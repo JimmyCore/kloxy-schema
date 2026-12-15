@@ -10,15 +10,6 @@ use std::path::Path;
 
 const PAGE: i64 = 102;
 
-/// Opens `path` as the twin (`twin`) or as the EWF session the twin is compared with.
-pub(crate) fn open_as(twin: bool, path: &Path) -> Workspace {
-    if twin {
-        Workspace::open(path)
-    } else {
-        Workspace::open_ewf(path)
-    }
-}
-
 /// Every file under `dir` by relative name.
 pub(crate) fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
@@ -65,7 +56,7 @@ fn an_ewf_project_opens_as_its_twin_with_the_same_model() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-on");
     let mut w = Workspace::open(p.path());
     assert_eq!(w.info().error, None);
-    assert!(w.doc.session.is_none() && w.doc.kloxy.is_some());
+    assert!(w.doc.kloxy.is_some());
     let twin = w.doc.twin.as_ref().expect("the twin link");
     assert_eq!(twin.state, kxadapter::ewf::TwinState::Made);
     assert_eq!(w.info().path.as_deref(), Some(p.path().to_str().unwrap()), "the title is the EWF project");
@@ -124,10 +115,6 @@ fn one_moved_device_changes_its_page_and_the_main_file_and_reads_back_in_ewf() {
     let again = Workspace::open(p.path());
     assert_eq!(again.doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::Reused);
     assert_eq!(motor(&again), (id, [at[0] + 20.0, at[1]]));
-    // opened as an EWF session it shows the move
-    let plain = Workspace::open_ewf(p.path());
-    assert!(plain.doc.session.is_some());
-    assert_eq!(plain.doc.model(PAGE).unwrap().devices.iter().find(|d| d.id == id).unwrap().at, [at[0] + 20.0, at[1]]);
 }
 
 #[test]
@@ -401,7 +388,7 @@ fn restoring_a_version_of_a_twin_keeps_it_a_twin_that_writes_back() {
     w.ver_save("verschoben").unwrap();
     assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]]);
     w.ver_restore(&root).unwrap();
-    assert!(w.doc.twin.is_some() && w.doc.session.is_none(), "still the twin of the EWF project");
+    assert!(w.doc.twin.is_some(), "still the twin of the EWF project");
     assert_eq!(motor(&w), (id, at));
     // the restored sheet goes into the EWF project with the next save
     assert!(kxcore::exec(&mut w, "file.save").ok);
@@ -421,10 +408,12 @@ fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_
     assert!(locked > 0 && w.info().dirty);
     w.save().expect("saved");
     // the EWF project read directly has the device locked, as a person would see it there
-    let plain = Workspace::open_ewf(p.path());
-    assert!(plain.doc.session.is_some());
-    assert_eq!(plain.doc.locked_set(PAGE).len(), locked);
-    assert!(plain.doc.locked_set(PAGE).contains(&id));
+    let mut plain = Session::open(p.path()).unwrap();
+    plain.ensure_loaded(PAGE).unwrap();
+    plain.apply_lock_keys(&kxsdk::editing::locks::load_from(&plain).pages);
+    let held = plain.model(PAGE).unwrap().user_locked.clone();
+    assert_eq!(held.len(), locked);
+    assert!(held.contains(&id));
     // undo takes the lock back on the twin; the next save removes it from the EWF project too
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
     assert!(w.doc.locked_set(PAGE).is_empty());

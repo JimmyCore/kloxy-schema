@@ -7,7 +7,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
 use kxproject::{find_project, Id, Project, Schematic};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::project::sidecar::KProject;
 use kxsdk::project::solution::{self as so, Choice, Fact, Reconcile};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -81,20 +81,11 @@ impl Document {
         }
     }
 
-    /// The sidecar of the open schematic, read or made when there is none yet.
-    fn sidecar(&mut self) -> &mut KProject {
-        if self.kp.is_none() {
-            let read = self.path.as_ref().and_then(|p| KProject::load(&sidecar_path(p)));
-            self.kp = read.or_else(|| self.ensure_kp().cloned()).or_else(|| Some(KProject::default()));
-        }
-        self.kp.as_mut().expect("the sidecar was just made")
-    }
-
-    /// The project records the solution logic works on: the sidecar on EWF; on kloxy a copy derived from the project
-    /// values of the schematic (texts, attributes, names of plants and places, what it received).
+    /// The project records the solution logic works on: a copy derived from the project values of the schematic (texts,
+    /// attributes, names of plants and places, what it received).
     fn kp_copy(&mut self) -> KProject {
-        if self.session.is_some() || self.kloxy.is_none() {
-            return self.sidecar().clone();
+        if self.kloxy.is_none() {
+            return KProject::default();
         }
         let first = self.page_nums().first().and_then(|n| self.model(*n));
         let k = self.kloxy.as_ref().expect("checked above");
@@ -104,11 +95,11 @@ impl Document {
         kp
     }
 
-    /// Runs `f` on the project records. On kloxy the changes go back into the schematic's project values, joined into
-    /// the undo step that is running.
+    /// Runs `f` on the project records; the changes go back into the schematic's project values, joined into the undo
+    /// step that is running.
     fn with_kp<R>(&mut self, f: impl FnOnce(&mut KProject) -> R) -> Result<R, String> {
-        if self.session.is_some() || self.kloxy.is_none() {
-            return Ok(f(self.sidecar()));
+        if self.kloxy.is_none() {
+            return Ok(f(&mut KProject::default()));
         }
         let before = self.kp_copy();
         let mut kp = before.clone();
@@ -139,16 +130,11 @@ impl Document {
         .map_err(|e| format!("Projektwerte konnten nicht ins Schema geschrieben werden: {e}"))
     }
 
-    /// What the open schematic shows of its project values, on either store.
+    /// What the open schematic shows of its project values.
     fn shown(&mut self) -> Option<so::Shown> {
-        match (self.session.as_ref(), self.kloxy.as_mut()) {
-            (Some(s), _) => Some(so::Shown::of_session(s)),
-            (None, Some(k)) => {
-                let texts = k.folder.data.project.texts.clone();
-                Some(so::Shown::of(k, Some(texts)))
-            }
-            _ => None,
-        }
+        let k = self.kloxy.as_mut()?;
+        let texts = k.folder.data.project.texts.clone();
+        Some(so::Shown::of(k, Some(texts)))
     }
 
     fn reconcile(&mut self) -> Reconcile {
@@ -196,10 +182,6 @@ impl Document {
             }
         }
     }
-
-    fn save_sidecar(&self) {
-        self.kp_changed();
-    }
 }
 
 fn file_name(p: &Path) -> String {
@@ -246,10 +228,6 @@ impl Workspace {
     fn take_updates_here(&mut self, r: &Reconcile) -> Result<(), String> {
         let Some(project) = self.doc.project.as_ref().map(|l| l.project.clone()) else { return Ok(()) };
         self.doc.with_kp(|kp| so::take_updates(&project, kp, &r.updates))?;
-        self.doc.save_sidecar();
-        if r.updates.iter().any(|u| matches!(u.fact, Fact::Attribute(_))) {
-            self.apply_title_block()?;
-        }
         Ok(())
     }
 
@@ -259,21 +237,9 @@ impl Workspace {
         self.doc.begin_project_step()
     }
 
-    /// Writes the attributes of the sidecar into the title blocks of the schematic, inside the running step.
-    fn apply_title_block(&mut self) -> Result<usize, String> {
-        // on kloxy the project values already went into the title blocks with the records
-        let Some(kp) = self.doc.kp.clone() else { return Ok(0) };
-        let Some(s) = self.doc.session.as_mut() else { return Ok(0) };
-        let n = kp.apply(s).map_err(|e| format!("Projektwerte konnten nicht ins Schema geschrieben werden: {e}"))?;
-        if n > 0 {
-            self.doc.touch_all();
-        }
-        Ok(n)
-    }
-
     /// The project of the open schematic and what differs, for the status bar and the dialog.
     pub fn project_state(&mut self) -> ProjectState {
-        if self.doc.path.is_none() || (self.doc.session.is_none() && self.doc.kloxy.is_none()) {
+        if self.doc.path.is_none() || (self.doc.kloxy.is_none()) {
             return ProjectState::default();
         }
         let r = self.doc.reconcile();
@@ -308,7 +274,7 @@ impl Workspace {
         let name = stem(&path);
         let shown = self.doc.shown();
         // on kloxy the records are part of the schematic: the change joins a step of its own
-        let stepped = self.doc.session.is_none() && self.begin_project_step();
+        let stepped = self.begin_project_step();
         if stepped {
             let step = self.doc.kloxy_mark();
             self.doc.kloxy_steps_created(step, &file);
@@ -327,7 +293,7 @@ impl Workspace {
         self.doc.project = Some(ProjectLink { file: file.clone(), project, schematic });
         self.doc.project_error = None;
         self.doc.project_files_gone.retain(|f| f != &file);
-        if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
+        if let Err(e) = self.doc.save_project() {
             self.doc.project = None;
             if stepped {
                 self.doc.rollback_project_step();
@@ -390,7 +356,6 @@ impl Workspace {
             let project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
             let shown = self.doc.shown();
             self.doc.with_kp(|kp| so::mark_received(&project, kp, shown.as_ref()))?;
-            self.doc.save_sidecar();
             Ok(())
         });
         if let Err(e) = joined {
@@ -433,16 +398,8 @@ impl Workspace {
         }
         self.doc.record_project(applied.into_iter().map(|a| a.delta));
         let done = match choice {
-            Choice::IntoProject => self.doc.save_project().map(|_| self.doc.save_sidecar()),
-            Choice::UseProject => {
-                self.doc.save_sidecar();
-                if matches!(d.fact, Fact::Attribute(_)) {
-                    self.apply_title_block().map(|_| ())
-                } else {
-                    Ok(())
-                }
-            }
-            Choice::Later => Ok(()),
+            Choice::IntoProject => self.doc.save_project(),
+            Choice::UseProject | Choice::Later => Ok(()),
         };
         if let Err(e) = done {
             if stepped {
@@ -492,14 +449,14 @@ impl Workspace {
         if let Some(link) = self.doc.project.as_mut() {
             link.project = project;
         }
-        if let Err(e) = self.doc.save_project().map(|_| self.doc.save_sidecar()) {
+        if let Err(e) = self.doc.save_project() {
             return format!(" {e}");
         }
         format!(" Projektfeld {} ändert das Projekt, betrifft {}.", quoted(&done), schematics(n))
     }
 
     pub(crate) fn project_guard(&self) -> Option<CommandOut> {
-        if self.doc.path.is_none() || (self.doc.session.is_none() && self.doc.kloxy.is_none()) {
+        if self.doc.path.is_none() || (self.doc.kloxy.is_none()) {
             return Some(out(self, false, "Kein Schema geöffnet.", vec![]));
         }
         if self.doc.proposal.project_work_waits() {

@@ -27,7 +27,7 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
     // a project that does not know the plants of the devices offers none of them and says so
     let mut other = Project::new();
     other.apply(&Edit::Add(Object::Plant(Plant { code: "ZZ9".into(), ..Plant::default() }))).unwrap();
-    let over = Schematics { devices: vec![Book::devices(&s)], session: None };
+    let over = Schematics { devices: vec![Book::devices(&s)] };
     let (none, notes) = offers::from_model(&over, Sources { project: Some(&other), ..src0 }, &other).unwrap();
     assert!(none.is_empty());
     assert!(notes.iter().any(|n| n.contains(&format!("={}", codes[0]))), "{notes:?}");
@@ -44,10 +44,10 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
 
     // the quantities add up to the devices with an article
     let mut offer = Offer { number: "2026-001".into(), version: 1, positions, ..Offer::default() };
-    let mut over = Schematics { devices: vec![Book::devices(&s)], session: Some(&mut s) };
-    let now = offers::values_now(&mut over, src, &p, &offer).unwrap();
+    let over = Schematics { devices: vec![Book::devices(&s)] };
+    let now = offers::values_now(&over, src, &p, &offer).unwrap();
     let total: f64 = now.iter().map(|(q, _)| q).sum();
-    let all = offers::count(&mut over, src, &p, &Count { what: Counted::Devices, plant: None, article: String::new() }).unwrap();
+    let all = offers::count(&over, &p, &Count { what: Counted::Devices, plant: None, article: String::new() }).unwrap();
     assert!(total > 0.0 && total <= all, "{total} of {all}");
     assert!(now.iter().all(|(q, pr)| *q >= 1.0 && pr.is_none()), "no prices in an empty article master");
 
@@ -58,18 +58,18 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
     assert!(unpriced.freeze(&now).unwrap_err().contains("Artikelstamm"));
     offer.freeze(&now).unwrap();
     offer.status = OfferStatus::Sent;
-    assert!(offers::compare(&offer, &offers::values_now(&mut over, src, &p, &offer).unwrap()).is_empty(), "nothing changed yet");
+    assert!(offers::compare(&offer, &offers::values_now(&over, src, &p, &offer).unwrap()).is_empty(), "nothing changed yet");
     if let Quantity::Counted { frozen, .. } = &mut offer.positions[0].quantity {
         *frozen = Some(now[0].0 + 1.0);
     }
-    let diff = offers::compare(&offer, &offers::values_now(&mut over, src, &p, &offer).unwrap());
+    let diff = offers::compare(&offer, &offers::values_now(&over, src, &p, &offer).unwrap());
     assert_eq!(diff.len(), 1);
     assert_eq!((diff[0].index, diff[0].quantity_now, diff[0].delta), (0, now[0].0, Money(-10_000)));
 
-    // a count of sheets and data points per plant runs
+    // a count of terminals and cables per plant runs
     let plant = p.objects().plants.iter().next().map(|(id, _)| id);
-    for what in [Counted::Sheets, Counted::DataPoints, Counted::Terminals, Counted::Cables] {
-        offers::count(&mut over, src, &p, &Count { what, plant, article: String::new() }).unwrap();
+    for what in [Counted::Terminals, Counted::Cables] {
+        offers::count(&over, &p, &Count { what, plant, article: String::new() }).unwrap();
     }
 }
 
@@ -84,17 +84,17 @@ fn the_counts_of_an_offer_agree_with_the_rows_of_the_lists() {
     let (devices, cables, terminals) = (rows(&mut s, "geraete"), rows(&mut s, "kabel"), rows(&mut s, "klemmen"));
     assert!(devices > 0 && terminals > 0);
     let p = Project::new();
-    let mut over = Schematics { devices: vec![Book::devices(&s)], session: None };
-    let mut count = |what| offers::count(&mut over, src, &p, &Count { what, plant: None, article: String::new() }).unwrap() as usize;
+    let over = Schematics { devices: vec![Book::devices(&s)] };
+    let count = |what| offers::count(&over, &p, &Count { what, plant: None, article: String::new() }).unwrap() as usize;
     assert_eq!((count(Counted::Devices), count(Counted::Cables), count(Counted::Terminals)), (devices, cables, terminals));
 
-    // sheets and data points need the lists of an EWF schematic
-    let e = offers::count(&mut over, src, &p, &Count { what: Counted::Sheets, plant: None, article: String::new() }).unwrap_err();
-    assert!(e.contains("EWF"), "{e}");
+    // sheets and data points are not counted from the model
+    let e = offers::count(&over, &p, &Count { what: Counted::Sheets, plant: None, article: String::new() }).unwrap_err();
+    assert!(e.contains("nicht"), "{e}");
 
     // the same schematic twice counts its devices once, its terminals twice
-    let mut twice = Schematics { devices: vec![Book::devices(&s), Book::devices(&s)], session: None };
+    let twice = Schematics { devices: vec![Book::devices(&s), Book::devices(&s)] };
     let n = |what| Count { what, plant: None, article: String::new() };
-    assert_eq!(offers::count(&mut twice, src, &p, &n(Counted::Devices)).unwrap() as usize, devices);
-    assert_eq!(offers::count(&mut twice, src, &p, &n(Counted::Terminals)).unwrap() as usize, 2 * terminals);
+    assert_eq!(offers::count(&twice, &p, &n(Counted::Devices)).unwrap() as usize, devices);
+    assert_eq!(offers::count(&twice, &p, &n(Counted::Terminals)).unwrap() as usize, 2 * terminals);
 }

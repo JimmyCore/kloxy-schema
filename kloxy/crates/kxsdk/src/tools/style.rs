@@ -131,7 +131,7 @@ pub(super) fn match_style(ctx: &mut ToolCtx, a: args::MatchStyle) -> ToolResult 
     }
     // only new things: what the proposal drew on its page (existing ones keep their look)
     if a.only_new {
-        if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.session.as_ref(), ctx.kloxy.as_ref()))) {
+        if let Some((pp, from)) = ctx.proposal.as_ref().map(|p| (p.page, p.new_from_in(ctx.kloxy.as_ref()))) {
             for f in fixes.iter_mut() {
                 if let crate::standard::drawing::StdFix::Styles { page, changes } = f {
                     if *page == pp {

@@ -155,21 +155,7 @@ pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
 
 /// Selected free drawing objects as symbol shapes; second value: skipped ones (device parts, arcs, pictures …).
 pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    let s = w.doc.session.as_ref();
-    let (Some(doc), Some(m)) = (s.and_then(|s| s.doc(w.view.sel_page())), s.and_then(|s| s.model(w.view.sel_page()))) else { return selected_model_shapes(w) };
-    let (mut shapes, mut skipped) = (Vec::new(), 0);
-    for i in w.sel_ids() {
-        let Some(o) = doc.obj(i) else { continue };
-        if m.group_of(i).is_some() {
-            skipped += 1;
-            continue;
-        }
-        match Shape::from_obj(o) {
-            Some(s) => shapes.push(s),
-            None => skipped += 1,
-        }
-    }
-    (shapes, skipped)
+    selected_model_shapes(w)
 }
 
 /// The selected drawing objects of a kloxy schematic as symbol shapes (line, arrow, rectangle, oval, polygon, text).

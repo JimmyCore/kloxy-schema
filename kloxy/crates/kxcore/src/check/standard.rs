@@ -5,15 +5,13 @@
 //! step; findings are addressed by the number of the check (`gen` must still match).
 
 use crate::check::catalogue::Run;
-use crate::check::checks::{find_symbol, Finding};
+use crate::check::checks::Finding;
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxewf::library::SymbolFile;
 use kxewf::session::designation::check_register;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
-use std::collections::HashMap;
 
 /// State of the standard for the UI.
 #[derive(Serialize, Clone, Debug, Default)]
@@ -111,34 +109,23 @@ impl Workspace {
         if fixes.is_empty() {
             return out(self, true, "Standard: nichts zu korrigieren.", vec![]);
         }
-        let syms = self.doc.std_symbols(&std);
-        let ewf = self.doc.session.is_some();
-        let r = if ewf {
-            self.doc.checkpoint();
-            let r = drawing::apply_fixes_with(self.doc.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft"), &fixes, true, &|id| syms.get(id.trim()).cloned())
-                .map_err(|e| e.to_string());
-            if matches!(r, Ok((0, _))) {
-                self.doc.drop_checkpoint();
-            }
-            r
-        } else {
-            // a kloxy project has no symbol style to correct: looks, moves and the designation letters, one undo step
-            let page = self.doc.page_nums().first().copied().unwrap_or(0);
-            let per_plant = self.doc.tags_per_plant();
-            let profile = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None });
-            self.doc
-                .edit_kloxy(page, false, |k| {
-                    let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
-                    if let Some(id) = &profile {
-                        let prof = kxewf::session::designation::Profile::from_id(id);
-                        n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
-                        k.set_tag_profile(prof.id());
-                    }
-                    Ok(n)
-                })
-                .map(|done| (done.value, Vec::new()))
-                .map_err(|e| e.to_string())
-        };
+        // there is no symbol style to correct: looks, moves and the designation letters, one undo step
+        let page = self.doc.page_nums().first().copied().unwrap_or(0);
+        let per_plant = false;
+        let profile = fixes.iter().find_map(|f| if let StdFix::TagProfile(p) = f { Some(p.clone()) } else { None });
+        let r = self
+            .doc
+            .edit_kloxy(page, false, |k| {
+                let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
+                if let Some(id) = &profile {
+                    let prof = kxewf::session::designation::Profile::from_id(id);
+                    n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+                    k.set_tag_profile(prof.id());
+                }
+                Ok(n)
+            })
+            .map(|done| (done.value, Vec::<String>::new()))
+            .map_err(|e| e.to_string());
         match r {
             Ok((0, errors)) => {
                 let more = if errors.is_empty() { String::new() } else { format!(" Nicht getauscht: {}", errors.join("; ")) };
@@ -152,12 +139,7 @@ impl Workspace {
                 let ch = self.doc.page_nums();
                 out(self, true, format!("{what}: {n} Änderungen (ein Rückgängig-Schritt).{more}"), ch)
             }
-            Err(e) => {
-                if ewf {
-                    self.rollback();
-                }
-                out(self, false, format!("Korrektur nicht möglich: {e}"), vec![])
-            }
+            Err(e) => out(self, false, format!("Korrektur nicht möglich: {e}"), vec![]),
         }
     }
 }
@@ -173,16 +155,10 @@ impl Document {
         }
     }
 
-    /// The findings of the standard over all sheets. The style of symbols is checked on EWF only.
+    /// The findings of the standard over all sheets.
     pub(crate) fn std_findings(&mut self, std: &Standard) -> Result<Vec<StdFinding>, String> {
         if !self.is_open() {
             return Err("Kein Schema geöffnet.".into());
-        }
-        let syms = self.std_symbols(std);
-        if let Some(s) = self.session.as_mut() {
-            for (n, _) in s.page_list() {
-                s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
-            }
         }
         let sheets: Vec<(i64, std::sync::Arc<kxmodel::Sheet>, std::collections::HashMap<kxmodel::ElementId, kxmodel::edit::Appearance>)> =
             self.page_nums().into_iter().filter_map(|n| Some((n, self.model(n)?, self.appearances(n)))).collect();
@@ -190,13 +166,8 @@ impl Document {
             .iter()
             .map(|(n, m, looks)| PageInput { page: *n, sheet: m, outline: Box::new(|id| looks.get(&id).and_then(|a| a.outline).or_else(|| m.extent(id))), principle: self.is_principle_sheet(*n) })
             .collect();
-        let project = self.has_project();
-        let issues = if std.check_tags && project { check_register(&self.devices(), std.profile()) } else { vec![] };
-        let symbols = |n: i64| match self.session.as_ref().and_then(|s| s.doc(n)) {
-            Some(doc) if std.check_symbols && project => drawing::symbol_findings(std, n, doc, &|id| syms.get(id.trim()).cloned()),
-            _ => vec![],
-        };
-        Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &symbols))
+        let issues = if std.check_tags && self.has_project() { check_register(&self.devices(), std.profile()) } else { vec![] };
+        Ok(drawing::check_pages(std, &pages, &self.devices(), &issues, &|_| vec![]))
     }
 
     /// The rules of the company standard over all sheets; none are run without a standard.
@@ -209,31 +180,15 @@ impl Document {
     /// Takes the most common text sizes, fonts and line width of the open schematic into the rules (a proposal only,
     /// saved with `std_save`).
     pub fn std_learn(&mut self, base: Standard) -> Result<Standard, String> {
-        let Some(s) = self.session.as_mut() else {
-            if !self.is_open() {
-                return Err("Kein Schema geöffnet.".into());
-            }
-            let sheets: Vec<_> = self.page_nums().into_iter().filter_map(|n| Some((self.model(n)?, self.is_principle_sheet(n)))).collect();
-            return Ok(drawing::learn_models(&base, &sheets));
-        };
-        for (n, _) in s.page_list() {
-            s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
+        if !self.is_open() {
+            return Err("Kein Schema geöffnet.".into());
         }
-        Ok(drawing::learn(&base, s))
-    }
-
-    /// The new symbols of the mapping, loaded once (for `check_with` and `apply_fixes_with`).
-    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
-        let libs = self.book.libraries();
-        std.symbol_map.iter().filter_map(|m| find_symbol(libs, &m.to).map(|s| (m.to.trim().to_string(), s))).collect()
+        let sheets: Vec<_> = self.page_nums().into_iter().filter_map(|n| Some((self.model(n)?, self.is_principle_sheet(n)))).collect();
+        Ok(drawing::learn_models(&base, &sheets))
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
-        let schema = match &self.session {
-            Some(s) => kxsdk::project::sidecar::schema_path(s),
-            None => self.project_path().cloned(),
-        };
-        schema.map(|p| drawing::project_stamp_path(&p))
+        self.project_path().map(|p| drawing::project_stamp_path(p))
     }
 
     /// The saved standard (the default without a file) with the labels for editing.

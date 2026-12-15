@@ -93,3 +93,15 @@ fn written_as_a_folder_and_read_back_it_is_the_same_project() {
     }
     assert!(convert::write_kxs(&mut s, &dir).is_err(), "an existing folder is not overwritten");
 }
+
+#[test]
+fn a_project_folder_is_converted_listed_and_read_for_its_devices_without_a_session() {
+    let (s, p) = open("folder-api");
+    let dir = p.dir().join("Kopie.kxs");
+    let report = convert::convert_project(p.path(), &dir).expect("converted");
+    assert!(report.sheets > 0 && kxkxp::Folder::open(&dir).is_ok());
+    assert!(convert::convert_project(p.path(), &dir).is_err(), "an existing folder is not overwritten");
+    let pages = convert::pages_of(p.path()).expect("pages");
+    assert_eq!(pages.iter().map(|x| x.0).collect::<Vec<_>>(), s.page_list().iter().map(|x| x.0).collect::<Vec<_>>());
+    assert_eq!(*convert::devices_of(p.path()).expect("devices"), *s.devices());
+}

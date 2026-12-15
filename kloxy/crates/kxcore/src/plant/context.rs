@@ -273,7 +273,7 @@ impl Workspace {
             }
             // counterpart in the principle diagram if the device has an AKS
             if let Some(d) = &dv {
-                if project && (self.doc.kp.as_ref().map(|k| !k.plant.aggregates.is_empty()).unwrap_or(false)) {
+                if project && self.doc.plant_model().is_some_and(|p| !p.aggregates.is_empty()) {
                     let rows = self.doc.nav_full();
                     let row = rows.iter().find(|r| r.electrical.iter().any(|x| x.page == page && x.sym == d.sym));
                     match row {

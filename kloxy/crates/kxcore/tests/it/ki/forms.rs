@@ -1,7 +1,7 @@
 //! The AI and the forms: a new sheet takes the form the company standard gives circuit diagrams and the agent reads its
 //! path grid and title block, the same on EWF and on its kloxy twin.
 
-use super::both::{ai_task, on_both, PAGE};
+use super::both::{ai_task, on_sample, PAGE};
 use kxmodel::form::SheetType;
 use kxsdk::standard::company::{CompanyProfile, SheetTypeRule};
 use kxsdk::standard::forms::{bytes, Division, FormSpec, TitleStyle};
@@ -9,7 +9,7 @@ use serde_json::json;
 
 #[test]
 fn a_new_sheet_of_the_ai_takes_the_form_of_its_type_and_the_agent_reads_its_paths() {
-    let (ewf, kloxy) = on_both("forms", |mut w| {
+    on_sample("forms", |mut w| {
         let company = kxtest::Temp::new("kxcore-ai-forms");
         let _here = kxcore::projdata::CompanyDirHere::enter(company.path());
         let ten = FormSpec { title: TitleStyle::Block, division: Division::Ten };
@@ -33,7 +33,5 @@ fn a_new_sheet_of_the_ai_takes_the_form_of_its_type_and_the_agent_reads_its_path
         // a model sheet named by the agent keeps its form
         let (like, _) = w.ai_tool(z, "add_page", &json!({"title": "Heizgruppe 3", "like_page": PAGE})).unwrap();
         assert_eq!(like["paths"], model["paths"]);
-        (model["paths"].clone(), v["paths"].clone())
     });
-    assert_eq!(ewf, kloxy);
 }

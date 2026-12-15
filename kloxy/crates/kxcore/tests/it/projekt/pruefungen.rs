@@ -147,16 +147,6 @@ fn pipe_check_reads_the_principle_sheets() {
     assert!(!w.info().dirty);
 }
 
-#[test]
-fn attribute_check_in_an_ewf_project_answers_with_the_hint_and_changes_nothing() {
-    // only the EWF project opened directly has no typed attributes
-    let proj = work_copy("attributes");
-    let mut w = super::ewf_store(proj.path());
-    let r = exec(&mut w, "check.attributes");
-    assert!(!r.ok && r.message.starts_with("Nur in KXS-Schemas") && r.message.contains("In KXS umwandeln"), "{}", r.message);
-    assert!(!w.info().dirty);
-}
-
 /// Device check on the sample project: the further terminals of strip 101X1 lack the reference to the first one, so
 /// they belong to no device; each finding points at its symbol.
 #[test]

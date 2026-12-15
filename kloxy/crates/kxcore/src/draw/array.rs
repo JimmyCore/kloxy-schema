@@ -28,7 +28,7 @@ impl Workspace {
         let Ok((page, clip)) = self.clip_of_selection() else { return Err("Reihe: zuerst Geräte oder Leitungen auswählen.".into()) };
         self.tool.cancel();
         self.tool.tool = Tool::Array;
-        self.tool.array = Some(ArrayState { page, bbox: clip.bbox(), typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
+        self.tool.array = Some(ArrayState { page, bbox: clip.bbox, typed: String::new(), last: None, hover: [0.0, 0.0], free: false });
         Ok("REIHE Zeiger vom Objekt wegziehen, Zahl tippen = Anzahl, Umschalt = Abstand frei, Klick oder Enter fügt ein, Esc".into())
     }
 

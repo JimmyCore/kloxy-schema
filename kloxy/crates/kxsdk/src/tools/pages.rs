@@ -13,9 +13,6 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let title = filled(&a.title, "title")?;
     ctx.ensure_proposal()?;
     let page = ctx.page;
-    if ctx.session.as_ref().is_some_and(|s| s.project().is_none()) {
-        return Err("Blätter gibt es nur in einem Schema".into());
-    }
     // model page when none is given: the task's page if it is a circuit page, else the next one (never the
     // cover page or an index just because the user is there)
     let like = match a.like_page {

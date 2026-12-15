@@ -42,30 +42,6 @@ pub enum Tool {
     Typical,
 }
 
-impl Tool {
-    /// The tool works on a kloxy schematic too.
-    pub fn on_kloxy(self) -> bool {
-        matches!(
-            self,
-            Tool::Select
-                | Tool::Line
-                | Tool::Point
-                | Tool::Text
-                | Tool::Field
-                | Tool::Place
-                | Tool::Move
-                | Tool::Terminal
-                | Tool::Shape
-                | Tool::Multi
-                | Tool::Array
-                | Tool::Feeder
-                | Tool::Pipe
-                | Tool::Typical
-                | Tool::Kit
-        )
-    }
-}
-
 /// State of the tools: active tool, settings, running operation.
 pub struct ToolState {
     /// PLC channel or card overview that labels the next placed symbol (`plc.place`)
@@ -252,11 +228,6 @@ impl ToolState {
         self.place_view = Some((device, pins));
     }
 
-    /// Whether the symbol placed next becomes a view of a device (then it gets no tag of its own).
-    pub(crate) fn places_view(&self) -> bool {
-        self.place_view.is_some()
-    }
-
     /// The device and pin name for the symbol just placed, and whether it was the last one.
     pub(crate) fn take_place_view(&mut self) -> Option<(kxmodel::DeviceId, Option<String>, bool)> {
         let (dev, pins) = self.place_view.as_mut()?;
@@ -422,7 +393,7 @@ pub struct DragOut {
 }
 
 impl DragOut {
-    /// Preview from a plan of the session; `moved` are the objects dragged along.
+    /// Preview from a wire plan; `moved` are the objects dragged along.
     pub(crate) fn of_plan(d: P, moved: &[kxmodel::ElementId], plan: &WireEdit, wire: bool) -> DragOut {
         let mut hidden: BTreeSet<kxmodel::ElementId> = moved.iter().copied().collect();
         hidden.extend(plan.change.iter().map(|c| c.0));
@@ -530,37 +501,19 @@ impl Document {
         kxmodel::follow::plan_move(&kxmodel::follow::Fabric::of(&m), &moved, d, route)
     }
 
-    /// Moves `moved` by `d` as one undo step on either store, or with `join` as part of the last step; the attached
+    /// Moves `moved` by `d` as one undo step, or with `join` as part of the last step; the attached
     /// wires follow around the other nets.
     pub(crate) fn drag(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P, join: bool) -> Result<(), kxmodel::edit::EditError> {
-        if self.session.is_some() {
-            if join {
-                self.joins += 1;
-            } else {
-                self.checkpoint();
-            }
-            self.move_following(page, moved, d);
-            self.touch(page);
-            return Ok(());
-        }
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
         self.edit_joined(page, join, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
     }
 
-    /// Moves each group of `moves` by its offset as one undo step on either store; the attached wires follow. Gives how
+    /// Moves each group of `moves` by its offset as one undo step; the attached wires follow. Gives how
     /// many groups moved.
     pub(crate) fn move_units(&mut self, page: i64, moves: &[(Vec<kxmodel::ElementId>, P)]) -> Result<usize, kxmodel::edit::EditError> {
         let moves: Vec<&(Vec<kxmodel::ElementId>, P)> = moves.iter().filter(|(_, d)| d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9).collect();
         if moves.is_empty() {
             return Ok(0);
-        }
-        if self.session.is_some() {
-            self.checkpoint();
-            for (ids, d) in &moves {
-                self.move_following(page, ids, *d);
-            }
-            self.touch(page);
-            return Ok(moves.len());
         }
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
         let moved = self.edit(page, |s| {
@@ -570,13 +523,6 @@ impl Document {
             Ok(moves.len())
         });
         moved.map(|e| e.value)
-    }
-
-    /// Moves `moved` by `d`; the wires attached to them follow around the other nets.
-    pub(crate) fn move_following(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P) {
-        let grid = self.grid_of(page).0;
-        let s = self.session.as_mut().expect("Schema offen: der Aufrufer prüft die Sitzung");
-        kxsdk::wiring::follow::move_following(s, page, moved, d, grid, true);
     }
 }
 
@@ -628,7 +574,7 @@ impl Workspace {
     /// new revision. The UI uses [`input_answer`](Self::input_answer).
     pub fn input(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
-        let mut out = self.input_ruled(ev);
+        let mut out = self.input_core(ev);
         let f = self.follow_after();
         if !f.pages.is_empty() {
             out.committed = Some(self.doc.gen);
@@ -651,32 +597,8 @@ impl Workspace {
         if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
             self.settle_follow();
         }
-        let mut out = self.input_ruled(ev);
-        out.core_us = t.elapsed().as_micros() as u64;
-        out
-    }
-
-    /// One input under the rules, for both ways (`input` and `input_answer`, the UI's):
-    /// an input that breaks a rule (lock, beside the page) is rolled back entirely, the domain message is in
-    /// the answer. Moves create no step, there the check only costs the pointer to the pages.
-    fn input_ruled(&mut self, ev: InputEv) -> InputOut {
-        let (page, tol) = (ev.page, ev.tol);
-        let guard = self.doc.rule_guard();
         let mut out = self.input_core(ev);
-        if let Some(msg) = self.enforce(guard) {
-            out.message = msg;
-            out.committed = Some(self.doc.gen);
-            out.selection = self.sel_ids();
-            out.flags = Some(self.flags());
-            // grips and anchor points back at the old spot (not where the rejected step had them)
-            out.off_sheet = false;
-            out.drag = None;
-            // the hover was for the rejected revision; the next move sets it again
-            out.hover.clear();
-            out.hover_marks.clear();
-            out.hover_text = None;
-            (out.handles, out.grips) = if self.tool.tool == Tool::Select && self.view.sel_page() == page { (self.wire_handles(tol), self.selection_grips(page)) } else { (vec![], vec![]) };
-        }
+        out.core_us = t.elapsed().as_micros() as u64;
         out
     }
 
@@ -690,8 +612,7 @@ impl Workspace {
     fn input_core(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
         let mut out = InputOut { page: ev.page, sel_page: self.view.sel_page(), ..Default::default() };
-        // a kloxy schematic has the tools that work through the operations; the others still need the EWF session
-        if self.doc.session.is_none() && !(self.doc.kloxy.is_some() && self.tool.tool.on_kloxy()) {
+        if self.doc.kloxy.is_none() {
             return out;
         }
         // non-finite coordinates (NaN, inf) never get into the document: reject the input, the running operation stays

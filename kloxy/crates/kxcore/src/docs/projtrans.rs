@@ -29,8 +29,7 @@ impl Document {
             unknown.sort();
             return Ok(unknown);
         }
-        let s = self.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-        s.untranslated_texts(table).map_err(|e| e.to_string())
+        Err("Kein Schema geöffnet.".into())
     }
 
     /// PDF of all sheets with translated texts; the schema stays untouched. Returns the number of sheets.
@@ -54,24 +53,7 @@ impl Document {
         }
         self.proposal.guard()?;
         let tr = if back { table.reversed() } else { table.clone() };
-        if self.session.is_none() {
-            return self.translate_kloxy(&tr);
-        }
-        self.checkpoint();
-        match self.session.as_mut().expect("Schema offen: weiter oben in dieser Funktion geprüft").translate_texts(&tr) {
-            Ok((0, unknown)) => {
-                self.drop_checkpoint();
-                Ok(TransResult::new(0, unknown))
-            }
-            Ok((n, unknown)) => {
-                self.touch_all();
-                Ok(TransResult::new(n, unknown))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Übersetzen fehlgeschlagen: {e}"))
-            }
-        }
+        self.translate_kloxy(&tr)
     }
 }
 

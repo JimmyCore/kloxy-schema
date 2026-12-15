@@ -4,12 +4,9 @@ use kxcore::{exec, Workspace};
 use kxsdk::project::sidecar::{Attribute, Target};
 
 /// A converted sample next to its original, both open.
-fn pair(tag: &str) -> (Workspace, Workspace, kxtest::Projekt) {
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut ewf = super::ewf_store(p.path());
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let k = Workspace::open(&p.path().with_extension("kxs"));
-    (ewf, k, p)
+    (super::kxs_of(p.path()), p)
 }
 
 /// The free fields of a sheet: place and text.
@@ -53,27 +50,21 @@ fn table(w: &Workspace) -> Vec<Attribute> {
 }
 
 #[test]
-fn project_attributes_with_a_free_field_are_written_into_every_sheet_as_on_the_original() {
+fn project_attributes_with_a_free_field_are_written_into_every_sheet() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, p) = pair("kxs-attributes");
+    let (mut k, p) = open("kxs-attributes");
     let start = attributes(&k);
-    assert_eq!(start, attributes(&ewf), "the defaults come from the form");
     let before = fields(&k);
-    assert_eq!(before, fields(&ewf));
-    for w in [&mut ewf, &mut k] {
-        let rows = table(w);
-        let r = w.project_data_set(rows, true);
-        assert!(r.ok, "{}", r.message);
+    let w = &mut k;
+    let rows = table(w);
+    let r = w.project_data_set(rows, true);
+    assert!(r.ok, "{}", r.message);
+    let w = &k;
+    let shown = attributes(w);
+    for (label, value) in [("Kunde", "Muster AG"), ("Bearbeiter", "A. Muster"), ("Bauherr", "Gemeinde")] {
+        assert!(shown.iter().any(|a| a.0 == label && a.1 == value), "{label} in {shown:?}");
     }
-    for w in [&ewf, &k] {
-        let shown = attributes(w);
-        for (label, value) in [("Kunde", "Muster AG"), ("Bearbeiter", "A. Muster"), ("Bauherr", "Gemeinde")] {
-            assert!(shown.iter().any(|a| a.0 == label && a.1 == value), "{label} in {shown:?}");
-        }
-    }
-    assert_eq!(attributes(&k), attributes(&ewf));
     let after = fields(&k);
-    assert_eq!(after, fields(&ewf), "the same field texts on every sheet");
     assert_ne!(after, before);
     assert!(after.iter().all(|(_, f)| f.iter().any(|x| x.1 == "A. Muster")), "the author stands on every sheet");
     // one undo step takes everything back, one redo brings it again
@@ -92,7 +83,7 @@ fn project_attributes_with_a_free_field_are_written_into_every_sheet_as_on_the_o
 #[test]
 fn attributes_without_applying_stay_in_the_project() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (_ewf, mut k, _p) = pair("kxs-attributes-keep");
+    let (mut k, _p) = open("kxs-attributes-keep");
     let before = fields(&k);
     let r = kxcore::exec_arg(&mut k, "proj.data", Some("Bearbeiter=B. Beispiel;anwenden=nein"));
     assert!(r.ok, "{}", r.message);
@@ -101,9 +92,9 @@ fn attributes_without_applying_stay_in_the_project() {
 }
 
 #[test]
-fn a_company_text_aimed_at_a_free_field_is_written_into_every_sheet_as_on_the_original() {
+fn a_company_text_aimed_at_a_free_field_is_written_into_every_sheet() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut ewf, mut k, _p) = pair("kxs-company-field");
+    let (mut k, _p) = open("kxs-company-field");
     let firm = kxtest::Temp::new("kxs-company-field-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     let field = k.project_data().fields.first().cloned().expect("a free field");
@@ -111,12 +102,10 @@ fn a_company_text_aimed_at_a_free_field_is_written_into_every_sheet_as_on_the_or
     profile.attributes.push(Attribute { label: "Firma".into(), value: "Muster AG".into(), target: Target::Field { rect: field.rect, label: field.label } });
     profile.save(firm.path()).expect("profile saved");
     let before = fields(&k);
-    for w in [&mut ewf, &mut k] {
-        let r = kxcore::exec_arg(w, "proj.company", Some("anwenden"));
-        assert!(r.ok, "{}", r.message);
-    }
+    let w = &mut k;
+    let r = kxcore::exec_arg(w, "proj.company", Some("anwenden"));
+    assert!(r.ok, "{}", r.message);
     let after = fields(&k);
-    assert_eq!(after, fields(&ewf), "the same field texts on every sheet");
     assert!(after.iter().all(|(_, f)| f.iter().any(|x| x.1 == "Muster AG")));
     assert!(exec(&mut k, "edit.undo").ok);
     assert_eq!(fields(&k), before, "one step");

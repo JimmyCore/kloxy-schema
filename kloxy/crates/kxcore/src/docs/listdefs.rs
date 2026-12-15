@@ -4,7 +4,7 @@
 
 use crate::docs::articles::default_paths;
 use crate::workspace::Document;
-use kxdocs::lists::{self as li, DefDirs, DefEntry, ListData, ListDef, Origin, Preview, Sources, SubjectChoice};
+use kxdocs::lists::{self as li, DefDirs, DefEntry, ListData, ListDef, Origin, Preview, SubjectChoice};
 use serde::Serialize;
 
 /// What the list editor works with: the definitions, presets to start from and the subjects with their fields.
@@ -40,24 +40,18 @@ impl Document {
     pub(crate) fn own_list_data(&mut self, kind: &str) -> Option<Result<ListData, String>> {
         let e = li::entry(&self.list_dirs(), kind).filter(|e| e.origin != Origin::Shipped)?;
         let paths = default_paths();
-        let Some(s) = self.session.as_mut() else { return Some(self.model_data(&e.def, &paths)) };
-        let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
-        Some(li::data_of(s, src, &e.def))
+        Some(self.model_data(&e.def, &paths))
     }
 
     /// Runs a definition being edited on the open project.
     pub fn list_preview(&mut self, def: &ListDef) -> Result<Preview, String> {
         let paths = default_paths();
-        let Some(s) = self.session.as_mut() else {
-            let problems = li::preview_problems(def, self.project.as_ref().map(|l| &l.project));
-            if !li::preview_runs(def, &problems) {
-                return Ok(Preview { problems, ..Default::default() });
-            }
-            let recs = self.model_records(def, &paths)?;
-            return Ok(li::preview_of(def, recs, problems));
-        };
-        let src = Sources { plant: self.kp.as_ref(), articles: &paths, project: self.project.as_ref().map(|l| &l.project) };
-        li::preview(s, src, def)
+        let problems = li::preview_problems(def, self.project.as_ref().map(|l| &l.project));
+        if !li::preview_runs(def, &problems) {
+            return Ok(Preview { problems, ..Default::default() });
+        }
+        let recs = self.model_records(def, &paths)?;
+        Ok(li::preview_of(def, recs, problems))
     }
 
     /// Saves a definition for the company or the project. Returns the lists the project sees now.

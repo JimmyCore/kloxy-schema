@@ -80,7 +80,6 @@ pub(crate) struct PlaceGeom {
     pub rot: u8,
     pub mirror: bool,
     pub sym: Rc<SymbolFile>,
-    pub ops: Vec<Transform>,
     /// Pins relative to the insertion point, in this orientation
     pub pins: Vec<P>,
     /// the same, turned a further quarter (for the hint "R: passend drehen")
@@ -245,7 +244,7 @@ impl Workspace {
         if frame[0] > frame[2] {
             frame = [0.0; 4];
         }
-        let g = Rc::new(PlaceGeom { id, name: info.name.clone(), rot, mirror, pins: turned(None), pins_turn: turned(Some(Transform::Rot90)), frame, ops, sym });
+        let g = Rc::new(PlaceGeom { id, name: info.name.clone(), rot, mirror, pins: turned(None), pins_turn: turned(Some(Transform::Rot90)), frame, sym });
         self.tool.place_geom = Some(g.clone());
         Some(g)
     }
@@ -272,7 +271,7 @@ impl Workspace {
     pub(crate) fn plan_place(&mut self, page: i64, raw: P, tol: f64, alt: bool) -> Option<(PlacePlan, Rc<PlaceGeom>)> {
         let g = self.ensure_place_geom()?;
         let ix = self.snap_index(page)?;
-        let binds = self.doc.place_binds(page, &g.sym);
+        let binds = self.doc.place_binds(&g.sym);
         let (grid, zero) = self.doc.grid_of(page);
         let c = if alt || !self.tool.grid_snap { raw } else { snap_grid(raw, zero, grid) };
         let bind = binds && !alt;
@@ -413,7 +412,7 @@ impl Workspace {
                 }
                 self.tool.place_auto = None;
                 let bind = !ev.alt;
-                let placed = if self.doc.session.is_some() { self.place_on_session(ev.page, &plan, &g, bind) } else { self.place_on_kloxy(ev.page, &plan, &g, bind) };
+                let placed = self.place_on_kloxy(ev.page, &plan, &g, bind);
                 match placed {
                     Ok(Placed { ids, plc, said }) => {
                         self.select_ids(ev.page, self.doc.device_parts(ev.page, &ids));
@@ -465,32 +464,7 @@ struct Placed {
 }
 
 impl Workspace {
-    /// Places the symbol of the plan on the EWF session as one undo step: the new device gets the next free tag, new
-    /// terminals the next number, a PLC box or an article its data.
-    fn place_on_session(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
-        let locked = self.doc.locked_set(page);
-        self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("Schema offen: input() prüft die Sitzung vor jedem Werkzeug");
-        let Some(range) = s.place_symbol_ops(page, &g.sym, plan.at, None, &g.ops, bind, &locked) else {
-            self.doc.drop_checkpoint();
-            return Err("Symbol konnte nicht gesetzt werden.".into());
-        };
-        // a view of an existing device takes that device's tag
-        let tags = if self.tool.places_view() { 0 } else { s.retag_pasted(page, &range) };
-        let terms = s.number_pasted_terminals(page, &range);
-        // PLC channel or card overview: card tag, terminal numbers, texts of the data point
-        let plc = self.tool.plc_bind.take().map(|b| crate::plant::plcdraw::box_placed(self, page, &range, &b));
-        // "place device from article": type and pin names of the article, in the same step
-        let typ_note = self.tool.place_typ.clone().and_then(|(t, src)| self.doc.type_placed(page, &range, &t, &src));
-        let typ_note = crate::commands::view_placed(self, page, &range).or(typ_note);
-        // the tag by path is given at once, as on kloxy
-        self.doc.apply_tag_rule_here();
-        self.doc.touch(page);
-        let said = format!("{}{}{}", if tags > 0 { ", Kennzeichen vergeben" } else { "" }, if terms > 0 { ", Klemme nummeriert" } else { "" }, typ_note.map(|n| format!(". {n}")).unwrap_or_default());
-        Ok(Placed { ids: range, plc, said })
-    }
-
-    /// Places the symbol of the plan on a kloxy schematic as one undo step: the store gives tag and terminal number and
+    /// Places the symbol of the plan as one undo step: the store gives tag and terminal number and
     /// links contacts and views.
     fn place_on_kloxy(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
@@ -522,32 +496,21 @@ impl Document {
         }
     }
 
-    /// Whether placing `sym` on `page` cuts the wires under its pins.
-    pub(crate) fn place_binds(&self, page: i64, sym: &SymbolFile) -> bool {
-        match &self.session {
-            Some(s) => s.place_binds(page, sym),
-            // a kloxy schematic is always a project
-            None => sym.is_device(),
-        }
+    /// Whether placing `sym` cuts the wires under its pins.
+    pub(crate) fn place_binds(&self, sym: &SymbolFile) -> bool {
+        sym.is_device()
     }
 
     /// The tag a device of `sym` placed at `at` on `page` would get, without placing it: with the path rule on, the tag
     /// the rule gives it there.
     pub(crate) fn default_tag(&mut self, page: i64, sym: &SymbolFile, at: P) -> Option<String> {
-        let next = match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.default_tag(page, sym),
-            (None, Some(k)) => k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym)),
-            _ => None,
-        }?;
+        let k = self.kloxy.as_ref()?;
+        let next = k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym))?;
         if !self.tag_rule_live() {
             return Some(next);
         }
         let (fixed, opts) = (self.path_rule()?.fixed(), self.tag_options());
-        let named = match (&mut self.session, &mut self.kloxy) {
-            (Some(s), _) => kxsdk::pathtags::preview(s, page, at, &next, &fixed, &opts),
-            (None, Some(k)) => kxsdk::pathtags::preview(k, page, at, &next, &fixed, &opts),
-            _ => None,
-        };
+        let named = self.kloxy.as_mut().and_then(|k| kxsdk::pathtags::preview(k, page, at, &next, &fixed, &opts));
         Some(named.map(|n| self.tag_text(&n)).unwrap_or(next))
     }
 

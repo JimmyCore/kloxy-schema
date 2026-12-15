@@ -118,19 +118,9 @@ fn clean(part: &str) -> Result<String, String> {
 }
 
 impl Document {
-    /// Sheet `num` as a sheet template, on either store.
+    /// Sheet `num` as a sheet template.
     pub fn sheet_template(&mut self, num: i64) -> Result<SheetTemplate, String> {
         let missing = || format!("Blatt {num} gibt es nicht.");
-        if self.session.is_some() {
-            let kind = self.chosen_kind(num);
-            let s = self.session.as_mut().ok_or_else(missing)?;
-            if !s.page_nums().contains(&num) {
-                return Err(missing());
-            }
-            let mut t = kxadapter::ewf::template_of(s, num)?;
-            t.kind = kind.map(kxkxp::map::sheet_kind_rec);
-            return Ok(t);
-        }
         let k = self.kloxy.as_mut().ok_or("Kein Schema geöffnet.")?;
         let sheet = kxmodel::edit::Book::open_sheet(k, num).ok_or_else(missing)?;
         SheetTemplate::capture(k, sheet).ok_or_else(missing)
@@ -199,6 +189,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
-
-#[cfg(test)]
-mod firm_templates_tests;

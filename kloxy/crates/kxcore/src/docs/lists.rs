@@ -1,10 +1,9 @@
 //! Lists in the workspace: list sheets as undo steps (table sheets, list sheets, rebuilding the rows). What the lists contain is `kxdocs::lists`.
 
 use crate::docs::articles::{default_paths, ArtSources};
-use crate::docs::projdata::sidecar_changed;
 pub use crate::docs::revisions::revision;
 use crate::workspace::{Document, Workspace};
-use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview, SheetSource};
+use kxdocs::lists::{self as li, kind_by_id, IoEntry, ListData, ListOverview};
 use kxmodel::edit::Book;
 use kxmodel::form::SheetType;
 use kxmodel::table::TableSpec;
@@ -49,29 +48,16 @@ impl Workspace {
     pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form_path: &Path, first: Option<i64>) -> Result<TableOut, String> {
         let form = kxplant::structure::read_form(form_path)?;
         let first = first.unwrap_or_else(|| self.doc.next_page_num());
-        // without a plant model one is made from the defaults now, BEFORE the step records its state: otherwise the step
-        // would record empty sheet kinds/plants/tag profiles, and undo would empty the new model's defaults
-        let kp_was_none = self.doc.session.is_some() && self.doc.kp.is_none();
-        if kp_was_none {
-            self.doc.ensure_kp();
-        }
         let area = kxsdk::standard::forms::FormExtras::load(form_path)?.area_for(key);
         match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form, area)) {
             Ok(done) => {
                 self.doc.touch_all();
-                sidecar_changed(&self.doc);
                 let pages = done.value;
                 let list = pages.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
                 let message = format!("{} auf Blatt {list} geschrieben ({} Zeilen). Erneut ausführen ersetzt das Blatt.", spec.title, spec.rows.len());
                 Ok(TableOut { message, rows: spec.rows.len(), changed: self.doc.page_nums(), pages, info: self.info() })
             }
-            Err(e) => {
-                // remove the plant model made only for this attempt
-                if kp_was_none {
-                    self.doc.kp = None;
-                }
-                Err(format!("Blatt konnte nicht geschrieben werden: {e}"))
-            }
+            Err(e) => Err(format!("Blatt konnte nicht geschrieben werden: {e}")),
         }
     }
 
@@ -89,7 +75,7 @@ impl Workspace {
     /// next free one), `title`: default that of the template. One undo step. A kloxy schematic has no list objects: the
     /// list becomes sheets with all its rows on the company form (a repeated call replaces them, `title` and `template`
     /// do not apply).
-    pub fn list_add_sheet(&mut self, kind: &str, num: Option<i64>, title: Option<&str>, template: Option<&Path>) -> Result<SheetOut, String> {
+    pub fn list_add_sheet(&mut self, kind: &str, num: Option<i64>, _title: Option<&str>, template: Option<&Path>) -> Result<SheetOut, String> {
         let k = kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
         if k.how != "objekt" || !k.can_create {
             return Err(match k.id {
@@ -97,56 +83,19 @@ impl Workspace {
                 _ => format!("„{}“ ist kein Listenobjekt; Tabellenblätter schreibt list_write.", k.title),
             });
         }
-        if self.doc.session.is_none() {
-            // a kloxy schematic has no list objects: the list becomes table sheets with the rows of its definition
-            self.doc.proposal.project_guard()?;
-            if template.is_some() {
-                return Err("In einem KXS-Schema gibt das Formular des Firmenstandards das Aussehen der Listenblätter vor, eine Vorlage lässt sich nicht wählen.".into());
-            }
-            if let Some(n) = num.filter(|n| self.doc.page_nums().contains(n) && !self.doc.table_pages(k.id).contains(n)) {
-                return Err(format!("Blatt {n} gibt es schon."));
-            }
-            let spec = self.doc.table_data(k.id)?.table_spec();
-            // the form the company gives this kind of sheet
-            let form = self.doc.form_for(SheetType::of(kxmodel::SheetKind::List, Some(k.id))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
-            let done = self.write_table_on(k.id, &spec, &form, num)?;
-            return Ok(SheetOut { message: done.message, page: done.pages.first().copied().unwrap_or(0), changed: done.changed, info: done.info });
-        }
-        if self.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listenblätter gibt es nur in einem Schema, nicht im Einzelblatt.".into());
-        }
+        // a kloxy schematic has no list objects: the list becomes table sheets with the rows of its definition
         self.doc.proposal.project_guard()?;
-        let (src, tpl_title) = match template {
-            Some(t) => {
-                let (n, tt) = li::template_page(t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {}.", t.display(), k.title))?;
-                (SheetSource::Page(t.to_path_buf(), n), tt)
-            }
-            None => match self.doc.list_templates(k.family).into_iter().next() {
-                Some(t) => {
-                    // read the template again: it may have changed between finding and opening
-                    let (n, tt) = li::template_page(&t, k.family).ok_or_else(|| format!("{} enthält kein Blatt mit einer {} mehr.", t.display(), k.title))?;
-                    (SheetSource::Page(t, n), tt)
-                }
-                None => (SheetSource::Own(self.doc.form_for(SheetType::of(kxmodel::SheetKind::List, Some(k.id))).ok_or("Kein Formular gefunden.")?), k.title.to_string()),
-            },
-        };
-        let taken = self.doc.list_overview().taken(k.id);
-        let num = num.unwrap_or_else(|| self.doc.next_page_num());
-        let title = title.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).unwrap_or(tpl_title);
-        self.doc.checkpoint();
-        let s = self.doc.session.as_mut().expect("project open: checked above");
-        match li::add_sheet(s, k.family, num, &title, &src, taken) {
-            Ok(()) => {
-                self.doc.touch_all();
-                self.view.clear_selection();
-                let first = if taken > 0 { format!(", beginnt bei Eintrag {}", taken + 1) } else { String::new() };
-                Ok(SheetOut { message: format!("{} als Blatt {num} angelegt{first}.", k.title), page: num, changed: self.doc.page_nums(), info: self.info() })
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Nicht möglich: {e}"))
-            }
+        if template.is_some() {
+            return Err("In einem KXS-Schema gibt das Formular des Firmenstandards das Aussehen der Listenblätter vor, eine Vorlage lässt sich nicht wählen.".into());
         }
+        if let Some(n) = num.filter(|n| self.doc.page_nums().contains(n) && !self.doc.table_pages(k.id).contains(n)) {
+            return Err(format!("Blatt {n} gibt es schon."));
+        }
+        let spec = self.doc.table_data(k.id)?.table_spec();
+        // the form the company gives this kind of sheet
+        let form = self.doc.form_for(SheetType::of(kxmodel::SheetKind::List, Some(k.id))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
+        let done = self.write_table_on(k.id, &spec, &form, num)?;
+        Ok(SheetOut { message: done.message, page: done.pages.first().copied().unwrap_or(0), changed: done.changed, info: done.info })
     }
 }
 
@@ -155,10 +104,9 @@ impl Document {
     fn pdf_sheets(&mut self) -> li::PdfSheets {
         let nums = self.page_nums();
         let (plant, place) = nums.last().map(|n| self.plant_and_place(*n)).unwrap_or_default();
-        let (project, logo) = match (&self.kloxy, self.session.as_mut()) {
-            (Some(k), None) => (k.project_texts().clone(), k.logo().and_then(kxadapter::ewf::logo_of)),
-            (_, Some(s)) => (s.project_header(), s.logo()),
-            _ => Default::default(),
+        let (project, logo) = match &self.kloxy {
+            Some(k) => (k.project_texts().clone(), k.logo().and_then(kxadapter::ewf::logo_of)),
+            None => Default::default(),
         };
         li::PdfSheets { first: self.next_page_num(), book: nums, plant, place, project, day: kxmodel::form::today(), logo }
     }
@@ -230,7 +178,7 @@ impl Document {
         match k.id {
             "geraete" => {
                 let d = self.list_data("geraete")?;
-                Ok(li::device_spec(&d, self.kp.as_ref()))
+                Ok(li::device_spec(&d, None))
             }
             "eingabe" => li::io_spec(self.list_data("eingabe")?),
             "bauteile" => self.parts_table_spec(&ArtSources::default()),
@@ -243,21 +191,18 @@ impl Document {
         if kind_by_id(kind).is_some_and(|k| k.id == "eingabe") && self.has_project() {
             // the I/O list of this state is cached
             let points: Vec<IoEntry> = self.io_rows().iter().map(io_entry).collect();
-            return Ok(li::io_data(self.kp.as_ref(), &points));
+            return Ok(li::io_data(None, &points));
         }
-        let Some(s) = self.session.as_mut() else {
-            kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
-            return self.model_data(li::data_def(kind)?, &default_paths());
-        };
-        li::data(s, self.kp.as_ref(), kind, &default_paths())
+        kind_by_id(kind).ok_or_else(|| format!("Listenart „{kind}“ gibt es nicht."))?;
+        self.model_data(li::data_def(kind)?, &default_paths())
     }
 
     /// All list sheets of the schema and whether their rows suffice.
     pub fn list_overview(&self) -> ListOverview {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => li::overview(s, self.kp.as_ref()),
-            (None, Some(_)) => self.table_overview(),
-            _ => ListOverview { sheets: vec![], stats: vec![] },
+        if self.kloxy.is_some() {
+            self.table_overview()
+        } else {
+            ListOverview { sheets: vec![], stats: vec![] }
         }
     }
 
@@ -283,28 +228,7 @@ impl Document {
     /// Rebuilds the rows of all list objects (bill of materials, terminal plan, cable list follow the project) and tells
     /// whether the rows suffice. If nothing changes, no undo step stays.
     pub fn list_rebuild(&mut self) -> Result<(usize, ListOverview), String> {
-        if self.kloxy.is_some() {
-            return self.list_rebuild_kloxy();
-        }
-        if self.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-            return Err("Listen gibt es nur in einem Schema, nicht im Einzelblatt.".into());
-        }
-        self.proposal.guard()?;
-        self.checkpoint();
-        match self.session.as_mut().expect("project open: checked above").refresh_lists() {
-            Ok(0) => {
-                self.drop_checkpoint();
-                Ok((0, self.list_overview()))
-            }
-            Ok(n) => {
-                self.touch_all();
-                Ok((n, self.list_overview()))
-            }
-            Err(e) => {
-                self.rollback();
-                Err(format!("Listen konnten nicht aufgebaut werden: {e}"))
-            }
-        }
+        self.list_rebuild_kloxy()
     }
 }
 

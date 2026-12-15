@@ -9,12 +9,7 @@ use tauri::State;
 /// Stations with slots, modules, channels and assignment, plus findings and the data points of the plant model.
 #[tauri::command]
 pub async fn plc_overview(core: State<'_, CoreHandle>) -> Result<PlcOverview, String> {
-    core.call(|c| {
-        // load the principle pages: the overview reports PLC symbols placed there (they are no devices)
-        plc::load_principle(c);
-        plc::overview(c)
-    })
-    .await
+    core.call(|c| plc::overview(c)).await
 }
 
 /// Search in the module catalog (shipped manufacturer data and `<company>/SPS`).

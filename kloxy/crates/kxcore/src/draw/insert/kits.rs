@@ -58,11 +58,7 @@ pub fn kit_plan(w: &mut Workspace, page: i64, k: usize, x0: f64) -> Result<KitPl
     if rails.is_empty() {
         let sets = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&w.doc);
         let set = sets.get(kit.rail_set_for(0)).or(sets.first()).ok_or("Keine Schienensätze in den Einstellungen.")?.clone();
-        let g = match (w.doc.session.as_mut(), w.doc.kloxy.as_mut()) {
-            (Some(s), _) => rail_geometry(s, page),
-            (None, Some(k)) => rail_geometry(k, page),
-            _ => return Err("Kein Schema offen.".into()),
-        };
+        let g = rail_geometry(w.doc.kloxy.as_mut().ok_or("Kein Schema offen.")?, page);
         rails = kxsdk::wiring::kits::plan_rails(&set, g);
         plan.new_rails = Some(set);
         plan.rails_preview = rails.iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect();
@@ -146,32 +142,6 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         Ok(y) => y,
         Err(e) => return no(w, e),
     };
-    if w.doc.session.is_none() {
-        return apply_kit_kloxy(w, page, k, &plan, &syms);
-    }
-    w.doc.checkpoint();
-    if let Some(set) = &plan.new_rails {
-        if let Err(e) = w.doc.put_rails(page, set) {
-            w.doc.drop_checkpoint();
-            return no(w, e);
-        }
-    }
-    let s = w.doc.session.as_mut().expect("Schema offen: exec_arg prüft is_open vor jedem Befehl");
-    let sheet = match kxsdk::ops::sheet_id(s, page) {
-        Ok(id) => id,
-        Err(e) => {
-            w.doc.drop_checkpoint();
-            return no(w, e.to_string());
-        }
-    };
-    let placed = place_kit(s, sheet, &plan.geometry, &syms);
-    w.select_ids(page, placed.objects);
-    w.doc.touch_all();
-    ok(w, format!("{} gesetzt. Weiter klicken setzt den nächsten, Esc beendet.", KITS[k].name), w.doc.page_nums())
-}
-
-/// [`apply_kit_at`] on a kloxy schematic: the missing rails and the kit through the operations of the model, one undo step.
-fn apply_kit_kloxy(w: &mut Workspace, page: i64, k: usize, plan: &KitPlan, syms: &KitSyms) -> CommandOut {
     let breaks = match &plan.new_rails {
         Some(_) => match w.doc.rail_break_syms() {
             Ok(y) => Some(y),
@@ -185,7 +155,7 @@ fn apply_kit_kloxy(w: &mut Workspace, page: i64, k: usize, plan: &KitPlan, syms:
             kxsdk::wiring::kits::put_rails(s, page, &missing, y).map_err(EditError::Refused)?;
         }
         let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
-        Ok(place_kit(s, sheet, &plan.geometry, syms))
+        Ok(place_kit(s, sheet, &plan.geometry, &syms))
     });
     match done {
         Ok(d) => {

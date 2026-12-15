@@ -42,8 +42,8 @@ fn save_roundtrip_keeps_the_change_and_original_is_untouched() {
 fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone() {
     let proj = kxtest::Projekt::mehrzweckhalle("save-as");
     let orig = proj.path().to_path_buf();
-    // save as of an EWF project: the copy is an EWF project
-    let mut w = super::ewf_store(&orig);
+    // save as of an EWF project: the copy is a KXS project of its own
+    let mut w = Workspace::open(&orig);
     let page_file = orig.join("0102.ewd");
     let before = std::fs::read(&page_file).unwrap();
     let n0 = count(&w);
@@ -56,10 +56,10 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     assert!(exec(&mut w, "mod.protect").ok);
     let locked = w.doc.locked_set(PAGE).len();
     assert!(locked > 0);
-    let target = orig.parent().unwrap().join("Kopie_saveas.ewf");
+    let target = orig.parent().unwrap().join("Kopie_saveas.kxs");
     // without a target and with an existing target: error
     assert!(!exec_arg(&mut w, "file.saveas", None).ok);
-    assert!(!exec_arg(&mut w, "file.saveas", Some(orig.to_str().unwrap())).ok, "an existing target is not overwritten");
+    assert!(!exec_arg(&mut w, "file.saveas", Some(kxadapter::ewf::twin_path(&orig).to_str().unwrap())).ok, "an existing target is not overwritten");
     let r = exec_arg(&mut w, "file.saveas", Some(target.to_str().unwrap()));
     assert!(r.ok, "{}", r.message);
     assert_eq!(std::fs::read(&page_file).unwrap(), before, "the original stays unchanged");
@@ -67,7 +67,7 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     assert!(!w.flags().dirty, "nothing is unsaved after save as");
     assert!(!target.join(".backup").exists());
     // the copy holds the change and the locks
-    let w2 = super::ewf_store(&target);
+    let w2 = Workspace::open(&target);
     assert_eq!(count(&w2), count(&w));
     assert_eq!(w2.doc.locked_set(PAGE).len(), locked);
     // working on and saving goes into the copy
@@ -78,5 +78,5 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     }
     assert!(exec(&mut w, "file.save").ok);
     assert_eq!(std::fs::read(&page_file).unwrap(), before);
-    assert_eq!(count(&super::ewf_store(&target)), n0);
+    assert_eq!(count(&Workspace::open(&target)), n0);
 }

@@ -24,7 +24,7 @@ pub struct IoOverview {
 #[tauri::command]
 pub async fn io_overview(core: State<'_, CoreHandle>) -> Result<IoOverview, String> {
     core.call(|c| {
-        let own = c.doc.kp.as_ref().map(|k| k.controllers.clone()).unwrap_or_default();
+        let own = c.doc.plc_record().controllers;
         let patterns = io::patterns(c);
         IoOverview { controllers: io::controllers(c), patterns, own }
     })
@@ -93,9 +93,9 @@ pub async fn pr_datapoint_info(core: State<'_, CoreHandle>) -> Result<DpInfo, St
     core.call(|c| {
         let page = c.view.sel_page();
         let sym = c.sel_ids().into_iter().find_map(|i| c.doc.placement_of_object(page, i));
-        let (aks, shown) = match (sym, c.doc.kp.as_ref()) {
-            (Some(sy), Some(kp)) => {
-                (kp.plant.princ_labels.iter().find(|l| l.page == page && l.sym == sy).map(|l| l.aks.clone()).filter(|a| !a.is_empty()), kp.plant.dp_marks.iter().any(|d| d.page == page && d.sym == sy))
+        let (aks, shown) = match (sym, c.doc.plant_model()) {
+            (Some(sy), Some(plant)) => {
+                (plant.princ_labels.iter().find(|l| l.page == page && l.sym == sy).map(|l| l.aks.clone()).filter(|a| !a.is_empty()), plant.dp_marks.iter().any(|d| d.page == page && d.sym == sy))
             }
             _ => (None, false),
         };

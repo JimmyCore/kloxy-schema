@@ -46,11 +46,11 @@ fn a_new_terminal_plan_takes_the_form_and_class_the_company_gives_terminal_plans
 }
 
 /// Three sheets drawn on a form with ten paths: the preview says which devices change their path before, the change
-/// does it on either store, and one undo takes all three back.
+/// does it, and one undo takes all three back.
 #[test]
-fn sheets_drawn_on_another_form_change_their_paths_as_one_undo_step_on_both_stores() {
+fn sheets_drawn_on_another_form_change_their_paths_as_one_undo_step() {
     let ten = FormSpec { title: TitleStyle::Block, division: Division::Ten };
-    let ((ewf_preview, ewf_places), (k_preview, k_places)) = crate::ki::both::on_both("set-form", |mut w| {
+    crate::ki::both::on_sample("set-form", |mut w| {
         let dir = kxtest::Temp::new("set-form");
         let form = dir.path().join(ten.file_name());
         std::fs::write(&form, bytes(ten)).unwrap();
@@ -70,8 +70,5 @@ fn sheets_drawn_on_another_form_change_their_paths_as_one_undo_step_on_both_stor
         assert!(w.undo());
         assert_eq!(places(&w), before, "one undo takes all three sheets back");
         assert_ne!(grid(&mut w, 101), (0, 10));
-        (preview.sheets, after)
     });
-    assert_eq!(ewf_preview, k_preview, "the same preview on both stores");
-    assert_eq!(ewf_places, k_places, "the same places on both stores");
 }

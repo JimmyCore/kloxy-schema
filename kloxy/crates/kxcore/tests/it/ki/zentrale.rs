@@ -1,7 +1,7 @@
 //! Dispatcher "kloxy" without model and without network: start tasks, read state, messages to the realtime conversation,
 //! session of the realtime conversation (instruction and tools). The storage is a throwaway folder.
 
-use super::both::on_both;
+use super::both::on_sample;
 use kxagents::agents::{Status, Store, Who};
 use kxai::AiConfig;
 use kxcore::Workspace;
@@ -112,7 +112,7 @@ fn spoken_words_go_into_the_conversation_and_the_realtime_session_has_the_tools(
 
 #[test]
 fn the_dispatcher_reads_pages_shows_them_and_sets_an_article_type() {
-    on_both("zentrale-lesen", |mut w| {
+    on_sample("zentrale-lesen", |mut w| {
         w.ai.tasks_dir = None;
         let pages = w.ai_dispatch_call("project_pages", &json!({})).unwrap();
         let list = pages.to_string();
@@ -159,7 +159,7 @@ fn a_task_on_page_zero_works_on_a_real_page_and_problems_can_be_reported() {
 
 #[test]
 fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
-    on_both("zentrale-kopie", |mut w| {
+    on_sample("zentrale-kopie", |mut w| {
         w.ai.tasks_dir = None;
         let pages = w.doc.book_pages();
         // title and texts suffice, the devices need not carry the sheet number

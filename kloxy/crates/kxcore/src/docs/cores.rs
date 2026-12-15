@@ -26,11 +26,8 @@ impl Workspace {
 
 impl Document {
     /// The core the conductors of the wire pieces `ids` on sheet `page` run in, as typed (`-W1:3`); empty when none;
-    /// `None` when they differ, or in an EWF project, which shows a core by its symbol.
+    /// `None` when they differ.
     pub fn wire_core(&self, page: i64, ids: &[ElementId]) -> Option<String> {
-        if self.session.is_some() {
-            return None;
-        }
         let m = self.model(page)?;
         let devs = self.devices();
         let mut seen: Vec<String> = ids
@@ -53,7 +50,7 @@ impl Document {
     /// The register with the type data of the cables, so each cable knows all its cores.
     pub(crate) fn typed_devices(&self) -> Devices {
         let paths = default_paths();
-        lists::typed_cables(&self.devices(), lists::Sources { plant: self.kp.as_ref(), articles: &paths, project: None })
+        lists::typed_cables(&self.devices(), lists::Sources { plant: None, articles: &paths, project: None })
     }
 
     /// The conductors the cores carry, assigned or at a core symbol.

@@ -117,9 +117,6 @@ impl Document {
         only_cables(kind)?;
         self.proposal.project_guard()?;
         let [cable] = cables_of(std::slice::from_ref(row))?[..] else { return Err("Diese Zeile ist kein Kabel.".into()) };
-        if self.session.is_some() {
-            return Err(kxewf::session::store::EWF_CABLES.into());
-        }
         let tag = tag.trim().trim_start_matches('-').trim();
         if tag.is_empty() {
             return Err("Das Kennzeichen darf nicht leer sein.".into());

@@ -95,25 +95,7 @@ impl Workspace {
         }
         let dir = dir.map(Path::to_path_buf).unwrap_or_else(company_dir);
         let (cp, _) = crate::base::settings::company::profile_for_edit(&dir);
-        if self.doc.kloxy.is_some() {
-            return self.company_apply_kloxy(&cp, &dir);
-        }
-        self.doc.checkpoint();
-        match cp.apply(self.doc.session.as_mut().expect("schema open: checked above in this function"), &dir) {
-            Ok(0) => {
-                self.doc.drop_checkpoint();
-                out(self, true, "Firmenprofil: im Schema stand schon alles so.", vec![])
-            }
-            Ok(n) => {
-                self.doc.touch_all();
-                let ch = self.doc.page_nums();
-                out(self, true, format!("Firmenprofil angewendet ({n} Änderungen). Mit Speichern ins Schema schreiben."), ch)
-            }
-            Err(e) => {
-                self.rollback();
-                out(self, false, format!("Firmenprofil konnte nicht angewendet werden: {e}"), vec![])
-            }
-        }
+        self.company_apply_kloxy(&cp, &dir)
     }
 }
 

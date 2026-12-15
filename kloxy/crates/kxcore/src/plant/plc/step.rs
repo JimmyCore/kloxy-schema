@@ -18,10 +18,6 @@ pub(crate) struct Plan {
     pub seats: Vec<Seat>,
     /// the cards the PLC data has before the step
     pub before: Vec<DeviceId>,
-    /// symbols whose texts on the sheet are older than the data (only an EWF project has them): they show the data again
-    pub stale: Vec<kxmodel::PlacementId>,
-    /// how many texts the step brought up to date
-    pub shown: std::cell::Cell<usize>,
 }
 
 impl Plan {
@@ -57,30 +53,13 @@ pub(crate) fn moved_cards(before: &Derived, after: &kxplc::PlcProject, devs: &De
 /// are the cards the step moves.
 pub(crate) fn plan(w: &Workspace, before: &Derived, record: Option<PlcRecord>, moved: &[DeviceId]) -> Plan {
     let devs = w.doc.devices();
-    Plan {
-        cat: plc_catalog(),
-        record: record.unwrap_or_else(|| w.doc.plc_record()),
-        seats: w.doc.seats().into_iter().filter(|s| !moved.contains(&s.card)).collect(),
-        before: cards(before, &devs),
-        stale: before.mismatches.iter().map(|m| m.sym).collect(),
-        shown: std::cell::Cell::new(0),
-    }
+    Plan { cat: plc_catalog(), record: record.unwrap_or_else(|| w.doc.plc_record()), seats: w.doc.seats().into_iter().filter(|s| !moved.contains(&s.card)).collect(), before: cards(before, &devs) }
 }
 
 /// Runs `body` on the schematic as one undo step, then sets the record and the seats
 /// of the cards as the drawing has them. An error takes everything back.
 pub(crate) fn run<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    run_in(w, page, plan, moved, true, body)
-}
-
-/// Like [`run`] inside a step that is open already (on EWF: the checkpoint of the caller): no step of its own.
-pub(crate) fn run_nested<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    run_in(w, page, plan, moved, false, body)
-}
-
-fn run_in<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], own_step: bool, body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    let r = if w.doc.session.is_some() { run_ewf(&mut w.doc, plan, moved, own_step, body) } else { run_kloxy(&mut w.doc, page, plan, moved, body) };
-    match r {
+    match run_kloxy(&mut w.doc, page, plan, moved, body) {
         Ok(v) => {
             w.doc.touch_all();
             w.follow_reset();
@@ -88,36 +67,6 @@ fn run_in<T>(w: &mut Workspace, page: i64, plan: &Plan, moved: &[DeviceId], own_
         }
         Err(e) => {
             w.tool.set_locked_click(None);
-            Err(e)
-        }
-    }
-}
-
-fn run_ewf<T>(doc: &mut Document, plan: &Plan, moved: &[DeviceId], own_step: bool, body: impl FnOnce(&mut dyn Schematic, &Plan) -> Result<T, String>) -> Result<T, String> {
-    if own_step {
-        doc.checkpoint();
-    }
-    doc.mark_side();
-    doc.put_seats(moved, &[]);
-    let s = doc.session.as_mut().ok_or("Kein Schema geöffnet.")?;
-    let tx = s.begin();
-    match body(s, plan) {
-        Ok(v) => {
-            plan.shown.set(plan.stale.iter().map(|m| s.plc_show_sym_texts(*m)).sum());
-            let (touched, now) = plan.seats_now(s);
-            doc.put_plc_record(plan.record.clone());
-            doc.put_seats(&touched, &now);
-            // the project file next to the EWF project keeps the seats and the record
-            doc.kp_changed();
-            Ok(v)
-        }
-        Err(e) => {
-            if let Some(s) = doc.session.as_mut() {
-                tx.rollback(s);
-            }
-            if own_step {
-                doc.rollback();
-            }
             Err(e)
         }
     }

@@ -74,8 +74,7 @@ fn a_sent_offer_shows_the_quantity_a_deleted_device_changed() {
 fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_schematic() {
     let p = kxtest::Projekt::mehrzweckhalle("kxcore-offers-all");
     let _here = kxcore::projdata::CompanyDirHere::enter(p.firma());
-    // the conversion reads the EWF session
-    let mut w = super::ewf_store(p.path());
+    let mut w = Workspace::open(p.path());
     assert!(w.project_create().ok);
     let key = w.address_book_set("", BookCompany { company: Company { name: "Gemeinde Nord".into(), ..Company::default() }, ..BookCompany::default() }).unwrap().key;
     assert!(w.project_party_add(PartyRole::Client, &key, &[]).ok);
@@ -95,15 +94,16 @@ fn quantities_are_counted_over_every_schematic_of_the_project_and_on_a_kloxy_sch
     assert!(terminals_one > 0.0);
 
     // the same schematic in kloxy format joins the project: its devices are the same ones, its terminals are more
-    assert!(exec(&mut w, "file.tokloxy").ok);
-    let kxs = p.path().with_extension("kxs");
-    let mut k = Workspace::open(&kxs);
-    assert!(k.doc.kloxy.is_some() && k.doc.session.is_none(), "{:?}", k.doc.error);
+    w.save().expect("saved");
+    let second = p.path().with_file_name("Zweit.kxs");
+    kxadapter::ewf::convert_project(p.path(), &second).unwrap();
+    let mut k = Workspace::open(&second);
+    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
     let r = k.project_add_to(&p.path().with_extension("kxp"));
     assert!(r.ok, "{}", r.message);
     // the EWF schematic opens again and finds the second one in its project
     drop(w);
-    let mut w = super::ewf_store(p.path());
+    let mut w = Workspace::open(p.path());
     let both = w.offer(id).unwrap();
     assert!(both.notes.is_empty(), "{:?}", both.notes);
     assert_eq!(both.positions[0].quantity_used, devices, "a device drawn twice counts once");

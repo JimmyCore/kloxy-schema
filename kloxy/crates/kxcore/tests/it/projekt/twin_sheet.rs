@@ -26,7 +26,7 @@ fn a_sheet_file_opens_as_a_kloxy_document_and_saves_without_a_change_byte_for_by
     let _settings = SettingsHere::enter();
     let (dir, file) = single("sheet-file-same");
     let mut w = Workspace::open(&file);
-    assert!(w.doc.is_open() && w.doc.kloxy.is_some() && w.doc.session.is_none(), "{:?}", w.doc.error);
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     assert_eq!(w.doc.page_nums().len(), 1);
     assert_eq!(w.info().path.as_deref(), Some(file.to_string_lossy().as_ref()), "the document shows the file the user opened");
     let before = snapshot(dir.path());

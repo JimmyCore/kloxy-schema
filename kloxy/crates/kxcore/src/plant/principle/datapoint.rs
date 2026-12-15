@@ -57,9 +57,6 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         None => w.sel_ids().into_iter().find_map(|i| w.doc.store().and_then(|s| kxsdk::principle::view::placement_of(s, page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
-    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
-        return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
-    }
     let plant = w.doc.plant_model().cloned().unwrap_or_default();
     let plant = &plant;
     let shown = plant.dp_marks.iter().any(|d| d.page == page && d.sym == sym);

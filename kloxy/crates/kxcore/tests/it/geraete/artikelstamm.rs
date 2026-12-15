@@ -218,27 +218,22 @@ fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_the
 }
 
 #[test]
-fn the_parts_and_the_used_types_of_a_kloxy_project_are_those_of_the_ewf_project() {
+fn the_parts_and_the_used_types_of_a_kloxy_project_are_overviewed_and_taken_over() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let dir = temp("kloxy");
     let src = sources(&dir);
-    let mut got = Vec::new();
-    for on in [false, true] {
-        let p = kxtest::Projekt::mehrzweckhalle(&format!("stamm-kloxy-{on}"));
-        let mut w = crate::projekt::twin::open_as(on, p.path());
-        assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
-        let ov = w.doc.parts_overview(&src).unwrap();
-        let rows: Vec<_> = ov.cabinets.iter().map(|c| (c.cabinet.clone(), c.parts.iter().map(|p| (p.typ.clone(), p.qty)).collect::<Vec<_>>())).collect();
-        let used = w.doc.used_article_types(&src);
-        // the types the catalog lacks are taken over, then deleting one of them only deprecates it
-        let n = w.doc.take_project_articles(&src).unwrap();
-        let typ = ov.cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("the project has types");
-        let id = articles::article_table(&src.paths()).items.iter().find(|i| i.typ == typ).expect("taken over").id.clone();
-        let r = articles::article_delete_used(&used, &src.paths(), &[id]).unwrap();
-        got.push((rows, n, r.deprecated.len(), r.deleted.len()));
-        let _ = std::fs::remove_dir_all(dir.join("Katalog"));
-    }
-    assert!(!got[0].0.is_empty() && got[0].1 > 0 && got[0].2 == 1, "{:?}", got[0]);
-    assert_eq!(got[0], got[1], "the same on both stores");
+    let p = kxtest::Projekt::mehrzweckhalle("stamm-kloxy");
+    let mut w = kxcore::Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let ov = w.doc.parts_overview(&src).unwrap();
+    let rows: Vec<_> = ov.cabinets.iter().map(|c| (c.cabinet.clone(), c.parts.iter().map(|p| (p.typ.clone(), p.qty)).collect::<Vec<_>>())).collect();
+    let used = w.doc.used_article_types(&src);
+    // the types the catalog lacks are taken over, then deleting one of them only deprecates it
+    let n = w.doc.take_project_articles(&src).unwrap();
+    let typ = ov.cabinets.iter().flat_map(|c| c.parts.iter()).find(|p| !p.typ.trim().is_empty()).map(|p| p.typ.clone()).expect("the project has types");
+    let id = articles::article_table(&src.paths()).items.iter().find(|i| i.typ == typ).expect("taken over").id.clone();
+    let r = articles::article_delete_used(&used, &src.paths(), &[id]).unwrap();
+    assert!(!rows.is_empty() && n > 0 && r.deprecated.len() == 1, "{rows:?} {n} {:?}", r.deprecated);
+    assert!(r.deleted.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

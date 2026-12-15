@@ -1,6 +1,5 @@
 //! The register: every tool once, schema from the argument type, permissions, call by name.
 
-use super::fx::Fx;
 use kxsdk::tools::registry::Need;
 use kxsdk::tools::tools;
 use serde_json::json;
@@ -33,7 +32,4 @@ fn every_tool_is_registered_once_with_its_schema() {
     // typicals set fields the model does not see
     assert!(tools().iter().find(|t| t.name == "place_field_feeder").unwrap().schema()["properties"].get("stub").is_none());
     assert!(tools().iter().find(|t| t.name == "add_page").unwrap().schema()["required"] == json!(["title"]));
-
-    let mut fx = Fx::sample("register", 101);
-    assert_eq!(fx.err("gibts_nicht", json!({})), "Unbekanntes Werkzeug 'gibts_nicht'");
 }

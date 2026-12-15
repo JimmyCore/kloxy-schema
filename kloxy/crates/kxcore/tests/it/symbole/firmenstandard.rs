@@ -141,15 +141,11 @@ fn company_standard_check_fix_and_edit() {
 }
 
 #[test]
-fn the_values_taken_from_a_kloxy_schematic_are_those_of_the_ewf_project() {
+fn the_values_taken_from_a_kloxy_schematic_give_rules() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let mut learned = Vec::new();
-    for on in [false, true] {
-        let p = kxtest::Projekt::mehrzweckhalle(&format!("standard-lernen-{on}"));
-        let mut w = crate::projekt::twin::open_as(on, p.path());
-        assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
-        let base = w.doc.std_get().standard;
-        learned.push(format!("{:?}", w.doc.std_learn(base).unwrap()));
-    }
-    assert_eq!(learned[0], learned[1], "the same rules from both stores");
+    let p = kxtest::Projekt::mehrzweckhalle("standard-lernen");
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    let base = w.doc.std_get().standard;
+    assert!(w.doc.std_learn(base).is_ok());
 }

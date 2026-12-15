@@ -1,10 +1,9 @@
 //! Tests der Projekt-Gruppe (Modul `projdata`): Projektdaten, Firmenprofil, Übersetzen, Raster, Einstellungen.
 //! Arbeitet nur mit einer Kopie des Beispielprojekts; der Firmenordner liegt immer in einem Temp-Ordner.
 
-use kxcore::exec;
 use kxcore::projdata;
 use kxcore::{CommandOut, InputEv, Workspace};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
 fn work_copy(tag: &str) -> kxtest::Projekt {
@@ -24,14 +23,6 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 /// The sample as the kloxy twin of its EWF project.
-/// The sample as an EWF project opened directly: what only it has (sidecar file, save as of an EWF project).
-fn open_ewf_direct(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy(tag);
-    let w = super::ewf_store(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 fn open_twin(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy(tag);
     let w = Workspace::open(proj.path());
@@ -48,14 +39,6 @@ fn work_copy_a3(tag: &str) -> kxtest::Projekt {
 fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
     let proj = work_copy_a3(tag);
     let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
-/// [`open_a3`] as an EWF project opened directly.
-fn open_ewf_direct_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
-    let w = super::ewf_store(proj.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     (w, proj)
 }
@@ -106,102 +89,21 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
     r
 }
 
-/// Ein Punkt auf einem wählbaren Gerät (geschlossener Pfad mit Objekt) von Blatt `page`.
-fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    use kxewf::draw::Prim;
-    let items = w.doc.page_items(page);
-    let ok = w.doc.selectable(page);
-    for it in items.iter() {
-        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
-            if ok(o) && pts.len() >= 4 {
-                return pts[0];
-            }
-        }
-    }
-    panic!("kein Gerät auf Blatt {page}");
-}
-
-fn select_device(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let p = device_point(w, page);
-    w.input(ev("down", page, p[0], p[1]));
-    w.input(ev("up", page, p[0], p[1]));
-    assert!(!w.view.selection().is_empty());
-    p
-}
-
 // ------------------------------------------------------------------ Projektdaten
 
 #[test]
-fn project_data_reads_the_attributes_of_the_schema() {
-    let (mut w, _p) = open_ewf_direct_a3("pd-read");
-    let r = projdata::proj_data(&mut w, None);
-    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
-    assert!(r.message.contains("Projektnummer = E-2014-01") && r.message.contains("Projektname = Schema-A3"), "{}", r.message);
-    let d = w.project_data();
-    assert!(d.is_project && !d.saved, "ohne Sidecar sind es die Vorgaben");
-    assert_eq!(d.header[0], "E-2014-01");
-    assert_eq!(d.attributes.len(), d.target_texts.len());
-    assert!(d.attributes.iter().any(|a| a.label == "Kunde"));
-    assert!(!d.fields.is_empty(), "freie Felder des Schriftfelds zur Auswahl");
-    // Lesen legt weder Schritt noch Datei an
-    assert!(!w.flags().can_undo);
-    assert!(!Path::new(&d.sidecar.unwrap()).exists());
-}
-
-#[test]
-fn project_data_sets_writes_the_header_and_is_one_undo_step() {
-    let (mut w, _p) = open_ewf_direct_a3("pd-set");
-    let r = check_undo_step(&mut w, |w| projdata::proj_data(w, Some("projektnummer=E-2026-07; Projektname = Neue Anlage ; kunde=Muster AG")));
-    assert!(r.message.contains("Projektdaten übernommen"), "{}", r.message);
-    assert_eq!(header(&w)[0], "E-2026-07");
-    assert_eq!(header(&w)[1], "Neue Anlage");
-    // der Sidecar hat auch das Attribut ohne Ziel; die Datei entsteht beim Speichern
-    assert!(!w.project_data().saved);
-    w.save().unwrap();
-    let d = w.project_data();
-    assert!(d.saved);
-    assert_eq!(d.attributes.iter().find(|a| a.label == "Kunde").unwrap().value, "Muster AG");
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(d.sidecar.unwrap()).unwrap()).unwrap();
-    assert_eq!(kp.attributes.iter().find(|a| a.label == "Projektnummer").unwrap().value, "E-2026-07");
-    // dieselben Werte noch einmal: im Schema ändert sich nichts, kein zweiter Schritt
-    assert!(w.undo());
-    assert_eq!(header(&w)[0], "E-2014-01", "Rückgängig stellt die Schema-Texte wieder her");
-    assert!(w.redo());
-    let r2 = projdata::proj_data(&mut w, Some("projektnummer=E-2026-07"));
-    assert!(r2.ok && r2.changed.is_empty(), "{}", r2.message);
-    assert!(w.undo());
-    assert!(!w.flags().can_undo, "der leere Lauf hat keinen Schritt hinterlassen");
-}
-
-#[test]
 fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
-    let (mut w, _p) = open_ewf_direct_a3("pd-new");
+    let (mut w, _p) = open_a3("pd-new");
     let r = projdata::proj_data(&mut w, Some("gibtesnicht=1"));
     assert!(!r.ok && r.message.contains("Projektnummer"), "nennt die vorhandenen: {}", r.message);
     assert!(!w.flags().can_undo);
-    assert!(!Path::new(&w.project_data().sidecar.unwrap()).exists(), "Fehleingabe schreibt nichts");
+    assert!(!w.flags().dirty, "a wrong input writes nothing");
     let r = projdata::proj_data(&mut w, Some("+Auftrag=A-77"));
     assert!(r.ok && r.message.contains("Auftrag"), "{}", r.message);
     assert!(w.project_data().attributes.iter().any(|a| a.label == "Auftrag" && a.value == "A-77"));
     assert!(w.flags().can_undo, "a new attribute without a target changes only the sidecar, as an undo step");
     // doppelt anlegen geht nicht
     assert!(!projdata::proj_data(&mut w, Some("+auftrag=1")).ok);
-}
-
-#[test]
-fn project_data_apply_no_only_saves() {
-    let (mut w, _p) = open_ewf_direct("pd-noapply");
-    let before = header(&w);
-    let r = projdata::proj_data(&mut w, Some("projektnummer=X-1;anwenden=nein"));
-    assert!(r.ok && r.changed.is_empty(), "{}", r.message);
-    assert_eq!(header(&w), before, "the schematic stays");
-    assert!(w.flags().can_undo, "saving in the sidecar alone is an undo step");
-    assert_eq!(w.project_data().attributes[0].value, "X-1");
-    // später übernehmen: der Wert aus dem Sidecar geht ins Schema
-    let r = projdata::proj_data(&mut w, Some("name=Zwei"));
-    assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
-    assert_eq!(header(&w)[0], "X-1");
-    assert_eq!(header(&w)[1], "Zwei");
 }
 
 /// The project texts of a kloxy schematic are the project's own and every form shows them: there is nothing to apply later.
@@ -466,16 +368,14 @@ fn settings_reject_bad_input_without_a_step() {
 }
 
 #[test]
-fn settings_tag_profile_goes_to_the_sidecar() {
-    let (mut w, _p) = open_ewf_direct("set-prof");
+fn settings_tag_profile_is_kept_with_the_project() {
+    let (mut w, p) = open("set-prof");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.ok, "{}", r.message);
-    assert!(!w.flags().can_undo, "das Profil liegt im Sidecar, nicht im Schema");
     assert_eq!(w.doc.project_settings().tag_profile, "81346-2009");
     assert!(w.flags().dirty, "the profile is a project record that is not saved yet");
     w.save().unwrap();
-    let kp: kxsdk::project::sidecar::KProject = serde_json::from_str(&std::fs::read_to_string(w.project_data().sidecar.unwrap()).unwrap()).unwrap();
-    assert_eq!(kp.tag_profile, "81346-2009");
+    assert_eq!(Workspace::open(p.path()).doc.project_settings().tag_profile, "81346-2009", "kept in the saved project");
     let r = projdata::proj_settings(&mut w, Some("profil=81346-2009"));
     assert!(r.message.contains("nichts zu ändern"), "{}", r.message);
 }
@@ -488,51 +388,4 @@ fn commands_need_an_open_schema() {
         let r = f(&mut w, Some("anwenden"));
         assert!(!r.ok, "{}", r.message);
     }
-}
-
-#[test]
-fn save_as_keeps_going_when_the_extras_cannot_be_copied_and_spares_a_sibling_of_the_other_kind() {
-    let proj = work_copy("saveas2");
-    let orig = proj.path().to_path_buf();
-    // save as of an EWF project: the copy is an EWF project
-    let mut w = super::ewf_store(&orig);
-    // Sperre, damit es Zusatzdaten gibt
-    select_device(&mut w, 102);
-    assert!(exec(&mut w, "mod.protect").ok);
-    w.save().unwrap();
-    let locked = w.doc.locked_set(102).len();
-    let parent = orig.parent().unwrap().to_path_buf();
-    // Ziel A: am Ort des Zusatzordners liegt eine Datei, das Kopieren der Zusatzdaten schlägt fehl
-    let a = parent.join("KopieA.ewf");
-    std::fs::write(parent.join("KopieA.kx"), "im Weg").unwrap();
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(a.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    assert!(r.message.contains("Zusatzdaten"), "die Warnung steht in der Meldung: {}", r.message);
-    assert_eq!(w.doc.path.as_deref(), Some(a.as_path()), "der Pfad zeigt auf die Kopie, nicht aufs Original");
-    assert_eq!(w.doc.project_path(), Some(&a));
-    assert_eq!(w.doc.locked_set(102).len(), locked, "die Sperren gelten weiter");
-    assert!(!w.flags().dirty);
-    // Ziel B: neben dem Ziel liegt ein gleichnamiges .ewd mit eigenen Zusatzdaten: die bleiben
-    let proj = work_copy("saveas3");
-    let (mut w, b) = (super::ewf_store(proj.path()), parent.join("KopieB.ewf"));
-    let sibling_dir = parent.join("KopieB.kx");
-    std::fs::create_dir_all(&sibling_dir).unwrap();
-    std::fs::write(sibling_dir.join("sperren.json"), "{\"pages\":{}}").unwrap();
-    std::fs::write(parent.join("KopieB.ewd"), "x").unwrap();
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(b.to_str().unwrap()));
-    assert!(r.ok, "{}", r.message);
-    assert_eq!(std::fs::read_to_string(sibling_dir.join("sperren.json")).unwrap(), "{\"pages\":{}}", "der Bestand des .ewd bleibt");
-}
-
-#[test]
-fn save_as_inside_the_schematic_itself_is_refused() {
-    let proj = work_copy("saveas-inside");
-    let orig = proj.path().to_path_buf();
-    // save as of an EWF project: the copy is an EWF project
-    let mut w = super::ewf_store(&orig);
-    let inside = orig.join("Kopie.ewf");
-    let r = kxcore::exec_arg(&mut w, "file.saveas", Some(inside.to_str().unwrap()));
-    assert!(!r.ok, "{}", r.message);
-    assert!(!inside.exists(), "nothing is left behind");
-    assert_eq!(w.doc.path.as_deref(), Some(orig.as_path()), "the path stays");
 }

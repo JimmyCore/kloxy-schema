@@ -23,19 +23,13 @@ impl Workspace {
 impl Document {
     /// Parts per cabinet with prices (EWF article data and article master).
     pub fn parts_overview(&mut self, src: &ArtSources) -> Result<PartsOverview, String> {
-        if self.session.is_none() {
-            let recs = self.model_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
-            return Ok(ev::parts_overview_of(&recs, &src.paths()));
-        }
-        ev::parts_overview(self.eval_session()?, &src.paths())
+        let recs = self.model_records(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
+        Ok(ev::parts_overview_of(&recs, &src.paths()))
     }
 
     /// The types of the project the article master does not know yet become articles; returns how many.
     pub fn take_project_articles(&mut self, src: &ArtSources) -> Result<usize, String> {
-        match self.session.as_ref() {
-            Some(s) => kxdocs::articles::article_take_project(s, &src.paths()),
-            None => kxdocs::articles::article_take_overview(&self.parts_overview(src)?, &src.paths()),
-        }
+        kxdocs::articles::article_take_overview(&self.parts_overview(src)?, &src.paths())
     }
 
     /// How often the open project uses each article type: what deleting an article checks.
@@ -45,9 +39,6 @@ impl Document {
 
     /// Table sheet of the parts list (all cabinets one below the other).
     pub fn parts_table_spec(&mut self, src: &ArtSources) -> Result<TableSpec, String> {
-        if self.session.is_some() {
-            return ev::parts_table_spec(self.eval_session()?, self.kp.as_ref(), &src.paths());
-        }
         let d = self.model_data(lists::shipped_def("bauteile").expect("the parts list is shipped"), &src.paths())?;
         if d.rows.is_empty() {
             return Err("Keine Geräte im Projekt.".into());
@@ -60,21 +51,13 @@ impl Document {
         kxdocs::lists::write_csv(&self.eval_data(id, src)?, to)
     }
 
-    fn eval_session(&self) -> Result<&kxewf::session::Session, String> {
-        self.session.as_ref().ok_or_else(|| ev::NOT_A_PROJECT.to_string())
-    }
-
     /// One evaluation as a table (header and rows).
     pub fn eval_data(&mut self, id: &str, src: &ArtSources) -> Result<ListData, String> {
         let paths = src.paths();
-        if self.session.is_none() {
-            return self.eval_data_model(id, &paths);
-        }
-        let s = self.session.as_mut().ok_or_else(|| ev::NOT_A_PROJECT.to_string())?;
-        ev::eval_data(s, self.kp.as_ref(), id, &paths)
+        self.eval_data_model(id, &paths)
     }
 
-    /// [`Document::eval_data`] on a kloxy schematic ([`Document::model_data`]).
+    /// [`Document::eval_data`] ([`Document::model_data`]).
     fn eval_data_model(&mut self, id: &str, paths: &kxdocs::articles::ArtPaths) -> Result<ListData, String> {
         if !ev::eval_kinds().iter().any(|k| k.id == id) {
             return Err(format!("Auswertung „{id}“ gibt es nicht."));
@@ -135,7 +118,7 @@ impl Document {
     /// The connections of the project, each with the cores it runs in, drawn or assigned.
     fn connections(&mut self) -> Result<Vec<kxmodel::wirelist::Connection>, String> {
         let pot = self.potentials()?;
-        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(self.kp.as_ref()));
+        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(None));
         self.add_assigned_cores(&mut cons);
         Ok(cons)
     }

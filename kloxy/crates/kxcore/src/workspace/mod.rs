@@ -1,9 +1,8 @@
-//! The core's document: session, page caches, selection, undo and saving.
+//! The core's document: the project, page caches, selection, undo and saving.
 //! One owner of the state, without a UI.
 
 use crate::base::symbols::{library_paths, SymbolBook};
 use crate::draw::tools::ToolState;
-use kxewf::session::Session;
 use serde::Serialize;
 use std::path::Path;
 use std::rc::Rc;
@@ -109,15 +108,6 @@ impl Workspace {
         })
     }
 
-    /// Opens what the path is as an EWF session, never as its twin. For tests of what the session itself does.
-    #[doc(hidden)]
-    pub fn open_ewf(path: &Path) -> Workspace {
-        if kxadapter::ewf::is_kxs(path) {
-            return Workspace::open_kxs(path);
-        }
-        Workspace::open_session(path, None)
-    }
-
     /// The document opened again from disk as the kind it is now: a twin stays a twin, a kloxy project one, a form its
     /// form. For restoring versions and revisions.
     pub(crate) fn reopen(&self) -> Workspace {
@@ -128,40 +118,6 @@ impl Workspace {
         Workspace::open(self.doc.twin.as_ref().map_or(path, |t| t.ewf.as_path()))
     }
 
-    /// Opens the EWF project `path` as an EWF session; `notice` is what the user is told about how it opened.
-    fn open_session(path: &Path, notice: Option<String>) -> Workspace {
-        let mut w = Workspace::default();
-        w.doc.open_notice = notice;
-        let t = Instant::now();
-        match Session::open(path) {
-            Ok(mut s) => {
-                // terminal plan by strip and number; the project file can choose EWF's order (`load_kproject`)
-                s.terminal_order = kxewf::session::listrows::TerminalOrder::Strip;
-                let nums: Vec<i64> = s.page_list().iter().map(|(n, _)| *n).collect();
-                for n in nums {
-                    if let Err(e) = s.ensure_loaded(n) {
-                        w.doc.error = Some(format!("Blatt {n}: {e}"));
-                    }
-                }
-                // symbol libraries: drawings with lists and cabinet need them to render
-                w.doc.book = SymbolBook::load(&library_paths());
-                s.symbol_lookup = Some(w.doc.book.lookup());
-                s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
-                w.doc.session = Some(s);
-                w.doc.path = Some(path.to_path_buf());
-                w.doc.load_kproject(path);
-                w.load_locks();
-                w.link_project();
-                crate::plant::structure::recent_add(path);
-            }
-            Err(e) => w.doc.error = Some(format!("{}: {e}", path.display())),
-        }
-        w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
-        w.doc.gen = 1;
-        w
-    }
-
-    /// Opens the kloxy schematic folder `path` (a `.kxs`): what needs the EWF session is not there on it.
     /// Opens the form file `path` (`.ewp`) in the form editor: as a KXS project of one sheet, its parts free.
     fn open_form_file(path: &Path) -> Workspace {
         let mut w = Workspace::default();
@@ -322,7 +278,7 @@ impl Document {
     }
 
     pub fn is_open(&self) -> bool {
-        self.session.is_some() || self.kloxy.is_some()
+        self.kloxy.is_some()
     }
 }
 

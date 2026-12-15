@@ -147,18 +147,13 @@ fn page_texts(m: &kxmodel::Sheet) -> Vec<PageText> {
 }
 
 impl Document {
-    /// Hit list over all pages (order: page, then drawing order), on either store.
+    /// Hit list over all pages (order: page, then drawing order).
     pub fn search(&mut self, q: &SearchQuery) -> SearchResult {
         let mut res = SearchResult::default();
         if q.text.is_empty() {
             return res;
         }
         'pages: for n in self.page_nums() {
-            if let Some(s) = self.session.as_mut() {
-                if s.ensure_loaded(n).is_err() {
-                    continue;
-                }
-            }
             let Some(m) = self.model(n) else { continue };
             let found: Vec<(PageText, usize, usize)> = page_texts(&m).into_iter().filter_map(|t| locate(&t.text, q).map(|(start, len)| (t, start, len))).collect();
             if found.is_empty() {

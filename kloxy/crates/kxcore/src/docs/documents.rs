@@ -113,19 +113,13 @@ impl Workspace {
     pub(crate) fn sync_field_data(&mut self) {
         let sheets: Vec<(i64, SheetId)> = if self.doc.project.is_some() { self.book_sheets().into_iter().map(|(n, id, _)| (n, id)).collect() } else { Vec::new() };
         let data = self.doc.project.as_ref().map(|l| std::sync::Arc::new(kxdocs::lists::field_data(&l.project, l.schematic, |id| sheets.iter().find(|s| s.1 == id).map(|s| s.0))));
-        if let Some(s) = self.doc.session.as_mut() {
-            s.field_data = data;
-        } else if let Some(k) = self.doc.kloxy.as_mut() {
+        if let Some(k) = self.doc.kloxy.as_mut() {
             k.field_data = data;
         }
     }
 
     fn book_sheets(&mut self) -> Vec<(i64, SheetId, HeadData)> {
-        match (self.doc.session.as_mut(), self.doc.kloxy.as_mut()) {
-            (Some(s), _) => read_book(s),
-            (None, Some(k)) => read_book(k),
-            _ => Vec::new(),
-        }
+        self.doc.kloxy.as_mut().map(|k| read_book(k)).unwrap_or_default()
     }
 
     /// The documents and issues of the open project.

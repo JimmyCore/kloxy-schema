@@ -3,9 +3,8 @@
 //! and the reconciliation principle <-> circuit diagram <-> catalog are in `pipecmd` and `recon`, re-exported here.
 //! Parameters come as text in `arg`: `key=value` separated by `;`.
 //!
-//! The plant model is in the project file (`Workspace::kp`, `<Name>.kx.json`) and is saved right after every
-//! change. Its state is part of the undo step on both stores (`Side` on EWF, `PlantStep` on kloxy): a command that
-//! changes schematic and model, or the model alone, is one step that takes back both. Numbers handed out stay used.
+//! The plant model is part of the project. Its state is part of the undo step: a command that changes schematic and
+//! model, or the model alone, is one step that takes back both. Numbers handed out stay used.
 //! If a command fails, schematic and model are reset.
 //!
 //! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<folder>` in `arg`
@@ -24,7 +23,7 @@ use catalog::choices_of;
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::plant::io::{invalidate, kp_changed};
+use crate::plant::io::invalidate;
 use crate::workspace::Workspace;
 use kxmodel::edit::EditError;
 use kxplant::principle::{dirty, Fail, Touch};
@@ -40,77 +39,12 @@ pub(crate) type P = [f64; 2];
 
 // ------------------------------------------------------------------ Changes to the plant model
 
-/// A step on the model (and maybe on the schematic), on either store: undo point, `f`, on error the model back (the
-/// schematic only if `Fail::dirty`), without a schematic change the point is dropped again. On an EWF project the model
-/// is saved into the sidecar afterwards; on a kloxy project it is part of the project and of the undo step.
+/// A step on the model (and maybe on the schematic): the model is copied out of the project, changed, and put back
+/// inside the one undo step of the edit; a failed step is taken back whole.
 pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
     if !w.doc.is_open() {
         return out(w, false, "Kein Schema geöffnet.", vec![]);
     }
-    if w.doc.kloxy.is_some() {
-        return plant_edit_kloxy(w, f);
-    }
-    if w.doc.session.as_ref().map(|s| s.project().is_none()).unwrap_or(true) {
-        return out(w, false, "Das braucht ein Projekt mit Blättern (Projektschema).", vec![]);
-    }
-    if w.doc.ensure_kp().is_none() {
-        return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
-    }
-    let before = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant.clone();
-    w.doc.checkpoint();
-    // labels and data point marks hang on symbols of the schematic: undo takes them along
-    w.doc.mark_side();
-    let r = {
-        let (Some(s), Some(kp)) = (w.doc.session.as_mut(), w.doc.kp.as_mut()) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-        f(s, &mut kp.plant)
-    };
-    match r {
-        Err(e) => {
-            // the model back first: the rollback writes the sidecar, and the half state must not land there
-            w.doc.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before.clone();
-            if e.dirty {
-                w.rollback();
-            } else {
-                w.doc.drop_checkpoint();
-            }
-            w.doc.kp.as_mut().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant = before;
-            out(w, false, e.msg, vec![])
-        }
-        Ok((msg, touch)) => {
-            let model_changed = w.doc.kp.as_ref().expect("Anlagenmodell vorhanden: ensure_kp weiter oben").plant != before;
-            let changed = match touch {
-                Touch::Nothing => {
-                    // a change of the model alone is a step of its own, as on a kloxy project
-                    if !model_changed {
-                        w.doc.drop_checkpoint();
-                    }
-                    vec![]
-                }
-                Touch::All => {
-                    w.doc.touch_all();
-                    w.doc.page_nums()
-                }
-                Touch::Pages(p) => {
-                    for n in &p {
-                        w.doc.touch(*n);
-                    }
-                    p
-                }
-            };
-            if model_changed {
-                kp_changed(w);
-            }
-            if model_changed || !changed.is_empty() {
-                invalidate(w);
-            }
-            out(w, true, msg, changed)
-        }
-    }
-}
-
-/// [`plant_edit`] on a kloxy project: the model is copied out of the project, changed, and put back inside the one undo
-/// step of the edit; a failed step is taken back whole.
-fn plant_edit_kloxy(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
     let page = w.view.sel_page();
     let mut done: Option<(String, Touch)> = None;
     let mut failed: Option<Fail> = None;

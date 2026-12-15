@@ -148,13 +148,10 @@ impl Workspace {
 }
 
 impl Document {
-    /// Wires, junctions and pins of page `page` without the nets, on either store.
+    /// Wires, junctions and pins of page `page` without the nets.
     pub(crate) fn wire_geometry(&self, page: i64) -> Option<PageGraph> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => s.doc(page).map(kxewf::session::nets::wire_geometry),
-            (None, Some(k)) => k.wire_geometry(k.sheet_numbered(page)?),
-            _ => None,
-        }
+        let k = self.kloxy.as_ref()?;
+        k.wire_geometry(k.sheet_numbered(page)?)
     }
 
     /// Wire to continue when a wire starts at `p`: the wire that ends there (`End`) or on which

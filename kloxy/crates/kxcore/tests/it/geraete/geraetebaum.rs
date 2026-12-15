@@ -165,11 +165,11 @@ fn navigator_lists_model_aggregates_without_devices_as_open() {
     assert!(r.suggest.contains("PU"), "tag suggestion: {}", r.suggest);
 }
 
-/// What the left column and the findings show of the sample, as text, once per store.
-fn columns_of(on: bool) -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
-    let proj = work_copy(&format!("both-{on}"));
-    let mut w = crate::projekt::twin::open_as(on, proj.path());
-    assert_eq!(w.doc.kloxy.is_some(), on, "{:?}", w.doc.error);
+/// What the left column and the findings show of the sample, as text.
+fn columns_of() -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
+    let proj = work_copy("both");
+    let mut w = kxcore::Workspace::open(proj.path());
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     let nav = w.doc.nav_rows().iter().map(|r| format!("{} {} {:?} {:?} {}", r.key, r.state, r.principle_pages, r.electrical_pages, r.channels)).collect();
     let tree = w.doc.device_tree();
     assert!(tree.is_project && tree.total > 0);
@@ -184,12 +184,8 @@ fn columns_of(on: bool) -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) 
 }
 
 #[test]
-fn the_navigator_the_device_tree_the_objects_and_the_findings_are_the_same_on_both_stores() {
+fn the_navigator_the_device_tree_the_objects_and_the_findings_are_filled_from_the_sample() {
     let _settings = kxcore::settings::SettingsHere::enter();
-    let (ewf, kloxy) = (columns_of(false), columns_of(true));
-    assert!(!ewf.0.is_empty() && !ewf.1.is_empty() && !ewf.2.is_empty() && !ewf.3.is_empty(), "the sample fills every list: {} {} {} {}", ewf.0.len(), ewf.1.len(), ewf.2.len(), ewf.3.len());
-    assert_eq!(ewf.0, kloxy.0, "the navigator");
-    assert_eq!(ewf.1, kloxy.1, "the device tree");
-    assert_eq!(ewf.2, kloxy.2, "the objects of a sheet");
-    assert_eq!(ewf.3, kloxy.3, "the findings");
+    let cols = columns_of();
+    assert!(!cols.0.is_empty() && !cols.1.is_empty() && !cols.2.is_empty() && !cols.3.is_empty(), "the sample fills every list: {} {} {} {}", cols.0.len(), cols.1.len(), cols.2.len(), cols.3.len());
 }

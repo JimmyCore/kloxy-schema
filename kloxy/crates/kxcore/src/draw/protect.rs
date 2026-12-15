@@ -1,6 +1,5 @@
 //! Locks: locked objects can no longer be selected, moved or deleted until they are free again.
-//! A lock is an attribute of the element (`Edit::SetLock`) on either store, so undo, copy and the files keep it;
-//! on an EWF project the file beside the schematic holds it (see `kxsdk::editing::locks`, written when saving).
+//! A lock is an attribute of the element (`Edit::SetLock`), so undo, copy and the files keep it.
 //! Form parts (`_lck`) stay as they are.
 
 use crate::base::geometry::GroupBox;
@@ -12,32 +11,12 @@ use kxmodel::ElementId;
 use std::collections::HashSet;
 use std::rc::Rc;
 
-impl Workspace {
-    /// Locks of an opened EWF project: the objects the companion file names are locked.
-    pub(crate) fn load_locks(&mut self) {
-        if let Some(s) = self.doc.session.as_mut() {
-            s.apply_lock_keys(&kxsdk::editing::locks::load_from(s).pages);
-        }
-        *self.doc.lock_cache.borrow_mut() = None;
-        self.tool.locked_click = None;
-    }
-}
-
 impl Document {
-    /// Writes the locks of an EWF project to its companion file (errors are reported, not swallowed).
-    pub(crate) fn save_locks(&mut self) -> Result<(), String> {
-        *self.lock_cache.borrow_mut() = None;
-        match self.session.as_ref() {
-            Some(s) => kxsdk::editing::locks::save_from(s).map_err(|e| e.to_string()),
-            None => Ok(()),
-        }
-    }
-
     pub fn has_locks(&self, page: i64) -> bool {
         self.model(page).is_some_and(|m| !m.user_locked.is_empty())
     }
 
-    /// Objects of the page the user has locked (all parts of a locked device), on either store.
+    /// Objects of the page the user has locked (all parts of a locked device).
     pub fn locked_set(&self, page: i64) -> Rc<HashSet<ElementId>> {
         if let Some((p, g, s)) = self.lock_cache.borrow().as_ref() {
             if *p == page && *g == self.gen {

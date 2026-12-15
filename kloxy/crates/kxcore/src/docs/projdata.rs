@@ -19,7 +19,7 @@
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
-use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
+use crate::workspace::{Workspace, PROPOSAL_OPEN};
 use kxdocs::project::{self as pd, ProjectData};
 use kxsdk::project::sidecar::{Attribute, Target};
 
@@ -28,11 +28,6 @@ pub use super::company::{company_dir, company_save, company_set_logo, proj_compa
 pub use super::projsettings::proj_settings;
 pub use crate::docs::pathguard::*;
 pub use crate::docs::projtrans::*;
-
-/// The sidecar changed: it is written with the schematic.
-pub(crate) fn sidecar_changed(doc: &Document) {
-    doc.kp_changed();
-}
 
 impl Workspace {
     /// Project data for the dialog: attributes of the sidecar (or the defaults, filled from the schema).
@@ -43,7 +38,7 @@ impl Workspace {
             let current = if page > 0 { self.doc.model(page) } else { first.clone() };
             return pd::kloxy_data(k.project_texts(), k.attributes(), first.as_deref(), current.as_deref());
         }
-        pd::project_data(self.doc.session.as_ref(), self.doc.kp.as_ref(), self.doc.path.as_deref(), self.view.sel_page())
+        pd::project_data(None, None, self.doc.path.as_deref(), self.view.sel_page())
     }
 
     /// Replaces the attributes (the dialog „Projektdaten“ sends the whole table), saves them in the sidecar and, with
@@ -56,59 +51,7 @@ impl Workspace {
         if self.doc.proposal.is_open() {
             return out(self, false, PROPOSAL_OPEN, vec![]);
         }
-        if self.doc.kloxy.is_some() {
-            return self.project_attributes_set(&attributes, apply);
-        }
-        let is_project = self.doc.session.as_ref().is_some_and(|s| s.project().is_some());
-        if let Err(e) = pd::check_targets(is_project, &attributes) {
-            return out(self, false, e, vec![]);
-        }
-        let Some(kp) = self.doc.ensure_kp() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
-        let changed_kp = kp.attributes != attributes;
-        // labels whose value changed: a project field among them changes the project or deviates from it
-        let changed: Vec<String> =
-            attributes.iter().filter(|a| !kp.attributes.iter().any(|b| b.label.trim() == a.label.trim() && b.value.trim() == a.value.trim())).map(|a| a.label.trim().to_string()).collect();
-        // one undo step for the attributes, the title blocks and the project file
-        self.doc.checkpoint();
-        if changed_kp {
-            self.doc.mark_side();
-        }
-        if let Some(kp) = self.doc.kp.as_mut() {
-            kp.attributes = attributes;
-        }
-        sidecar_changed(&self.doc);
-        if !apply {
-            // a header text not yet in the schematic is no change of the schematic, so it does not reach the project
-            let in_project = self.project_fields_changed(&changed);
-            if !changed_kp {
-                self.doc.drop_checkpoint();
-            }
-            let m = if changed_kp { "Projektdaten gespeichert (noch nicht ins Schema geschrieben)." } else { "Projektdaten unverändert." };
-            return out(self, true, format!("{m}{in_project}"), vec![]);
-        }
-        let r = {
-            let kp = self.doc.kp.clone().unwrap_or_default();
-            kp.apply(self.doc.session.as_mut().expect("schema open: checked above in this function"))
-        };
-        match r {
-            Ok(0) => {
-                let in_project = self.project_fields_changed(&changed);
-                if !changed_kp {
-                    self.doc.drop_checkpoint();
-                }
-                out(self, true, format!("Projektdaten gespeichert; im Schema stand schon alles so.{in_project}"), vec![])
-            }
-            Ok(n) => {
-                self.doc.touch_all();
-                let in_project = self.project_fields_changed(&changed);
-                let ch = self.doc.page_nums();
-                out(self, true, format!("Projektdaten übernommen ({n} Texte geändert). Mit Speichern ins Schema schreiben.{in_project}"), ch)
-            }
-            Err(e) => {
-                self.rollback();
-                out(self, false, format!("Projektdaten konnten nicht übernommen werden: {e}"), vec![])
-            }
-        }
+        self.project_attributes_set(&attributes, apply)
     }
 }
 

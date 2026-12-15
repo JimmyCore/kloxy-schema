@@ -19,9 +19,9 @@
 //! ([`Workspace::settle_follow`]): so it belongs to the step of its change, and whoever selects objects sees its state.
 //!
 //! **Computing ahead**: the reports the follow-up reads (nets, channel report, label report) are computed by a worker
-//! thread on a read copy of the session as soon as there is a change ([`Workspace::follow_ahead_job`],
-//! [`AheadJob::run`]). The follow-up in the core thread takes them when the session still has the same state (the same
-//! potentials) and only writes. If the copy comes too late or the state changed, it computes them itself.
+//! thread on a read copy of the project as soon as there is a change ([`Workspace::follow_ahead_job`],
+//! [`AheadJob::run`]). The follow-up in the core thread takes them when the project still has the same state and only
+//! writes. If the copy comes too late or the state changed, it computes them itself.
 
 use crate::workspace::{Document, Workspace};
 use kxewf::session::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
@@ -54,7 +54,7 @@ pub struct FollowState {
     pub(crate) tag_renames: Vec<(String, String)>,
 }
 
-/// What the follow-up reads besides the session: label templates, catalog (only with principle labels or
+/// What the follow-up reads besides the project: label templates, catalog (only with principle labels or
 /// data point circles), articles for the placeholders.
 pub(crate) struct FollowInputs {
     templates: Vec<LabelTemplate>,
@@ -70,19 +70,13 @@ impl FollowInputs {
     }
 }
 
-/// Job for the worker: compute the reports for the follow-up ahead on a read copy of the session.
+/// Job for the worker: compute the reports for the follow-up ahead on a read copy of the project.
 pub struct AheadJob {
-    view: AheadView,
+    view: Box<crate::workspace::KloxyView>,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
     gen: u64,
     navs: u64,
-}
-
-/// The read copy the reports are computed on.
-enum AheadView {
-    Ewf(Box<kxewf::session::Session>),
-    Kloxy(Box<crate::workspace::KloxyView>),
 }
 
 /// Reports computed ahead with what they are computed from.
@@ -98,37 +92,12 @@ pub struct Ahead {
 }
 
 impl AheadJob {
-    /// Computes in the worker thread. On the side the copy fills the session's shared caches (nets,
-    /// channel report, page facts, connection check, index): navigator, findings and I/O list find them afterwards.
+    /// Computes in the worker thread.
     pub fn run(self) -> Option<Ahead> {
         let inputs = FollowInputs::load(self.need_cat);
-        let (pot, chan, labels) = match self.view {
-            AheadView::Ewf(s) => {
-                let mut s = *s;
-                s.project()?;
-                let prinz = principle_places(&s.devices(), &self.princ_labels);
-                let pot = s.potentials().ok()?;
-                let chan = s.channel_report().ok()?;
-                let texts = s.sym_texts();
-                let labels = label_report_with(&LabelSources {
-                    store: &s,
-                    texts: &texts,
-                    pot: &pot,
-                    chan: &chan,
-                    templates: &inputs.templates,
-                    articles: &inputs.articles,
-                    prinzip: &|aks| prinz.get(&aks.to_ascii_uppercase()).cloned().unwrap_or_default(),
-                });
-                let _ = s.check_connections();
-                let _ = s.index();
-                (pot, chan, labels)
-            }
-            AheadView::Kloxy(v) => {
-                let mut d = v.document();
-                let (chan, labels) = d.text_reports(&inputs.articles, &inputs.templates)?;
-                (d.potentials().ok()?, chan, labels)
-            }
-        };
+        let mut d = self.view.document();
+        let (chan, labels) = d.text_reports(&inputs.articles, &inputs.templates)?;
+        let pot = d.potentials().ok()?;
         Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
     }
 }
@@ -245,19 +214,15 @@ impl Workspace {
         if !self.follow_due() || self.doc.follow.ahead_sent == Some(now) {
             return None;
         }
-        let view = match self.doc.session.as_ref() {
-            Some(s) if s.project().is_some() => AheadView::Ewf(Box::new(s.read_view())),
-            Some(_) => return None,
-            None => AheadView::Kloxy(Box::new(self.doc.kloxy_view()?)),
-        };
+        let view = Box::new(self.doc.kloxy_view()?);
         self.doc.follow.ahead_sent = Some(now);
         Some(AheadJob { view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
     }
 }
 
 impl Document {
-    /// Both reports of the open project (`None`: no project or nets not computable), on either store. Nets and channel
-    /// report come once per state.
+    /// Both reports of the open project (`None`: no project or nets not computable), Nets and channel report come once
+    /// per state.
     fn text_reports(&mut self, articles: &[kxewf::library::Article], templates: &[LabelTemplate]) -> Option<(Arc<ChanReport>, LabelReport)> {
         if !self.has_project() {
             return None;
@@ -297,15 +262,11 @@ impl Document {
     fn ahead_for_now(&mut self) -> Option<Ahead> {
         let a = self.follow.ahead.take()?;
         let (need_cat, labels) = (self.need_cat(), self.princ_labels());
-        // an EWF project shares its caches with the copy: the same potentials mean the same state; a kloxy project has
-        // none, so the counters tell, and what was computed goes into its caches
-        let same_state = match self.session.as_mut() {
-            Some(s) => Arc::ptr_eq(&s.potentials().ok()?, &a.pot),
-            None => (a.gen, a.navs) == (self.gen, self.navs),
-        };
+        // the counters tell whether the state is the same; what was computed goes into the caches
+        let same_state = (a.gen, a.navs) == (self.gen, self.navs);
         let fits = same_state && a.need_cat == need_cat && a.princ_labels == labels;
         self.follow.ahead_hits += u64::from(fits);
-        if fits && self.session.is_none() {
+        if fits {
             self.chk.potentials = Some((self.gen, a.pot.clone()));
             self.chk.chan = Some((self.gen, a.chan.clone()));
         }
@@ -347,10 +308,9 @@ impl Document {
         }
         let Ok(chan) = self.chan_report() else { return vec![] };
         let Some(plant) = self.plant_model() else { return vec![] };
-        match (self.session.as_ref(), self.kloxy.as_ref()) {
-            (Some(s), _) => kxsdk::principle::xrefs::text_targets(s, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
-            (None, Some(k)) => kxsdk::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
-            _ => vec![],
+        match self.kloxy.as_ref() {
+            Some(k) => kxsdk::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
+            None => vec![],
         }
     }
 
@@ -373,22 +333,15 @@ impl Document {
         let Ok(chan) = self.chan_report() else { return out };
         let Some(plant) = self.plant_model() else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match (self.session.as_ref(), self.kloxy.as_ref()) {
-                (Some(s), _) => kxsdk::principle::xrefs::page_texts(s, &chan, &plant.princ_labels, &plant.elec_refs, n)
-                    .into_iter()
-                    .filter_map(|(i, (pg, sym))| {
-                        let bb = s.doc(n)?.obj(i)?.bbox()?;
-                        Some(([bb[0] - 1.0, bb[1] - 1.0, bb[2] + 1.0, bb[3] + 1.0], pg, sym))
-                    })
-                    .collect(),
-                (None, Some(k)) => kxsdk::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
+            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match self.kloxy.as_ref() {
+                Some(k) => kxsdk::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
                     .into_iter()
                     .filter_map(|(i, (pg, sym))| {
                         let r = kxsdk::principle::view::text_rect(k, n, i)?;
                         Some(([r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0], pg, sym))
                     })
                     .collect(),
-                _ => vec![],
+                None => vec![],
             };
             if !v.is_empty() {
                 out.insert(n, v);
@@ -477,10 +430,8 @@ impl Workspace {
             let page = self.view.sel_page();
             let mut changed = false;
             let mut names: Vec<String> = Vec::new();
-            // tags by page and path (first: references and labels show the new tags afterwards); a kloxy project did it
-            // inside its edits
-            let mut renamed = std::mem::take(&mut self.doc.follow.tag_renames);
-            renamed.extend(self.doc.apply_tag_rule().map(|rep| rep.renamed).unwrap_or_default());
+            // tags by page and path, done inside the edits (first: references and labels show the new tags afterwards)
+            let renamed = std::mem::take(&mut self.doc.follow.tag_renames);
             if !renamed.is_empty() {
                 changed = true;
                 let shown: Vec<String> = renamed.iter().take(2).map(|(a, b)| format!("{a} → {b}")).collect();

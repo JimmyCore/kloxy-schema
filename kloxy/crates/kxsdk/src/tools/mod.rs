@@ -6,14 +6,14 @@
 //! (snapshot restored). Existing objects may be deleted, moved or retexted
 //! when the user asks for it – also only as part of the proposal.
 //!
-//! [`run_tool`] is a plain function over a [`ToolCtx`] (session, symbol index,
+//! [`run_tool`] is a plain function over a [`ToolCtx`] (project, symbol index,
 //! proposal state). The editor builds the context from its document state, calls
 //! `run_tool` and afterwards does the UI side (redraw, selection, status texts).
 //! Tool names, parameters, result JSON and error messages are what the models know:
 //! do not change them casually.
 
 use kxewf::library::{Library, SymbolFile};
-use kxewf::session::{default_line_style, Session};
+use kxewf::session::default_line_style;
 use kxmodel::edit::Schematic;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -35,8 +35,8 @@ mod symindex;
 use draw::*;
 use field::*;
 use pages::*;
-pub use pagesummary::{page_summary, page_view, sheet_view, View};
-pub use proposal::{gate_snapshot, Gate, Keep, Keeps, Proposal};
+pub use pagesummary::{sheet_view, View};
+pub use proposal::{Gate, Keep, Keeps, Proposal};
 pub use read::symbol_search;
 use read::*;
 use standard::*;
@@ -45,15 +45,11 @@ pub use symindex::{build_sym_index, cached_symbol, find_symbol, sym_index, SymIn
 
 /// Everything a tool call works on. Built by the editor from its document state.
 pub struct ToolCtx<'a> {
-    /// the open EWF project; `None` on a kloxy project
-    pub session: &'a mut Option<Session>,
-    /// the open kloxy project; `None` on an EWF project
+    /// the open project
     pub kloxy: &'a mut Option<kxkxp::store::Project>,
-    /// the gate at the start of a proposal this call may create, when the caller computed it (a kloxy project); on EWF
-    /// the tool computes it from the session
+    /// the gate at the start of a proposal this call may create, when the caller computed it
     pub gate: Option<Gate>,
-    /// the result of the gate for `check_consistency` (number of findings, the new ones) when the caller checked the
-    /// project (a kloxy project); EWF is checked by the tool itself
+    /// the result of the gate for `check_consistency` (number of findings, the new ones), computed by the caller
     pub checked: Option<(usize, Vec<String>)>,
     pub libs: &'a [Library],
     pub symbols: &'a mut HashMap<PathBuf, Option<Rc<SymbolFile>>>,
@@ -73,8 +69,6 @@ pub struct ToolCtx<'a> {
     pub clear_selection: bool,
     /// output: the agent created a page and works on it from now on (`add_page`)
     pub switched_page: Option<i64>,
-    /// output: devices whose tag the agent typed, which the path rule must leave as it is
-    pub hand_tags: Vec<kxmodel::DeviceId>,
     /// the company standard (plan F2), for the standard tools and the gate; `None` = none set up
     pub standard: Option<crate::standard::drawing::Standard>,
     /// page layout of the project (height per device kind): the drawing tools place symbols on it; `None` = free as given
@@ -123,61 +117,35 @@ impl ToolCtx<'_> {
         }
         let page = self.page;
         let base = self.gate.take();
-        let proposal = match (self.session.as_mut(), self.kloxy.as_ref()) {
-            (Some(s), _) => {
-                s.ensure_loaded(page).map_err(|e| e.to_string())?;
-                s.doc(page).ok_or("Blatt nicht gefunden")?;
-                let base = base.unwrap_or_else(|| Gate::of_session(s, self.standard.as_ref(), self.libs));
-                let mut p = Proposal::new(self.session_id, self.agent.clone(), page, &*s, base);
-                p.rails = self.rails.clone();
-                p
-            }
-            (None, Some(k)) => {
-                k.sheet_numbered(page).ok_or("Blatt nicht gefunden")?;
-                let mut p = Proposal::new(self.session_id, self.agent.clone(), page, k, base.unwrap_or_default());
-                p.rails = self.rails.clone();
-                p
-            }
-            (None, None) => return Err("Kein Dokument geöffnet".into()),
-        };
+        let k = self.kloxy.as_ref().ok_or("Kein Dokument geöffnet")?;
+        k.sheet_numbered(page).ok_or("Blatt nicht gefunden")?;
+        let mut proposal = Proposal::new(self.session_id, self.agent.clone(), page, k, base.unwrap_or_default());
+        proposal.rails = self.rails.clone();
         *self.proposal = Some(proposal);
         Ok(())
     }
 
-    /// The open schematic on either store.
+    /// The open schematic.
     pub(crate) fn schematic(&mut self) -> Result<&mut dyn Schematic, String> {
-        match (self.session.as_mut(), self.kloxy.as_mut()) {
-            (Some(s), _) => Ok(s),
-            (None, Some(k)) => Ok(k),
-            (None, None) => Err("Kein Dokument geöffnet".into()),
-        }
+        self.kloxy.as_mut().map(|k| k as &mut dyn Schematic).ok_or_else(|| "Kein Dokument geöffnet".to_string())
     }
 
     /// The open schematic with how it draws its elements.
     pub(crate) fn drawn(&mut self) -> Result<&mut dyn crate::sync::SyncStore, String> {
-        match (self.session.as_mut(), self.kloxy.as_mut()) {
-            (Some(s), _) => Ok(s),
-            (None, Some(k)) => Ok(k),
-            (None, None) => Err("Kein Dokument geöffnet".into()),
-        }
+        self.kloxy.as_mut().map(|k| k as &mut dyn crate::sync::SyncStore).ok_or_else(|| "Kein Dokument geöffnet".to_string())
     }
 
-    /// The model of sheet `page` on either store, the sheet read first if need be.
+    /// The model of sheet `page`, the sheet read first if need be.
     pub(crate) fn sheet(&mut self, page: i64) -> Result<std::sync::Arc<kxmodel::Sheet>, String> {
         let s = self.schematic()?;
         let id = s.open_sheet(page).ok_or("Blatt nicht gefunden")?;
         s.sheet(id).ok_or_else(|| "Blatt nicht gefunden".to_string())
     }
 
-    /// The tag of `device` was typed by the agent: the path rule leaves it as typed. On a kloxy project the mark is part of
-    /// the tool's change; on EWF the caller keeps it in the project file.
+    /// The tag of `device` was typed by the agent: the path rule leaves it as typed. The mark is part of the tool's change.
     pub(crate) fn typed_tag(&mut self, device: Option<kxmodel::DeviceId>) {
-        let Some(d) = device else { return };
-        match self.kloxy.as_mut() {
-            Some(k) if self.session.is_none() => {
-                k.set_tag_fixed(d, true);
-            }
-            _ => self.hand_tags.push(d),
+        if let (Some(d), Some(k)) = (device, self.kloxy.as_mut()) {
+            k.set_tag_fixed(d, true);
         }
     }
 

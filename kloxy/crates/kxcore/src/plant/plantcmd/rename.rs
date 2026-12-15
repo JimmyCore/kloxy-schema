@@ -31,7 +31,7 @@ pub struct RenameInfo {
 
 /// What the window "Aggregat umbenennen" needs.
 pub fn rename_info(w: &Workspace) -> RenameInfo {
-    let Some(plant) = w.doc.plant_model() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.session.as_ref().map(|s| s.project().is_some()).unwrap_or(false) } };
+    let Some(plant) = w.doc.plant_model() else { return RenameInfo { rows: vec![], selected: None, is_project: w.doc.kloxy.is_some() } };
     let mut rows: Vec<AggRow> = plant.aggregates.iter().map(|a| AggRow { id: a.id, anl: a.anl.clone(), tag: a.tag(), code: a.code.clone(), num: a.num.clone(), name: a.name.clone() }).collect();
     rows.sort_by(|a, b| (a.anl.as_str(), a.tag.as_str()).cmp(&(b.anl.as_str(), b.tag.as_str())));
     let page = current_page(w);

@@ -1,7 +1,7 @@
 //! Subtasks (`run_agents`), areas, a shared proposal, waiting for
 //! write right. Requests go to a mini server on 127.0.0.1 that gives fixed answers one after the other.
 
-use super::both::on_both;
+use super::both::on_sample;
 use kxagents::agents::{Status, Store};
 use kxagents::flow::{Answer, Card};
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
@@ -136,7 +136,7 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
 
 #[test]
 fn sub_tasks_are_checked_before_they_start() {
-    on_both("parse", |mut w| {
+    on_sample("parse", |mut w| {
         local_provider(&mut w, "http://127.0.0.1:9/v1");
         let lead = w.ai_new_task(7).unwrap();
         w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().ctx_page = 102;
@@ -165,7 +165,7 @@ fn mscore_parse(w: &mut Workspace, i: usize, v: &Value) -> Result<usize, String>
 
 #[test]
 fn a_sub_task_with_an_area_only_adds_inside_it_and_writes_into_the_leads_proposal() {
-    on_both("area", |mut w| {
+    on_sample("area", |mut w| {
         local_provider(&mut w, "http://127.0.0.1:9/v1");
         let lead = w.ai_new_task(7).unwrap();
         let child = w.ai_new_task(1).unwrap();

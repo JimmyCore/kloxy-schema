@@ -76,11 +76,7 @@ impl Document {
 
     /// Makes sure page `num` is read, so its model and head answer; `false` when there is no such page.
     fn page_ready(&mut self, num: i64) -> bool {
-        match (&mut self.session, &self.kloxy) {
-            (Some(s), _) => s.ensure_loaded(num).is_ok(),
-            (None, Some(k)) => k.sheet_numbered(num).is_some(),
-            _ => false,
-        }
+        self.kloxy.as_ref().is_some_and(|k| k.sheet_numbered(num).is_some())
     }
 
     /// `Kontakt -K1 (13) /12.3` for the placement `p`; empty when the project has none.

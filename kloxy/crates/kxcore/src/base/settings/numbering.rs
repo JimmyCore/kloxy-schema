@@ -40,9 +40,6 @@ impl Document {
     /// Resolves the rule and hands it to the open schematic, so what it places from now on follows it.
     pub(crate) fn apply_numbering(&mut self) -> ResolvedValue<TerminalInsert> {
         let rule = NUMBERING_TERMINAL_INSERT.resolve(&Cx::of(self));
-        if let Some(s) = self.session.as_mut() {
-            s.terminal_insert = rule.value;
-        }
         if let Some(k) = self.kloxy.as_mut() {
             k.terminal_insert = rule.value;
         }
@@ -59,10 +56,6 @@ impl Document {
     }
 
     pub(crate) fn refresh_numbering(&mut self) {
-        let rule = super::CHANNELS_AKS.value().rule();
-        if let Some(s) = self.session.as_mut() {
-            s.set_aks_rule(rule);
-        }
         // a kloxy schematic reads the rule when it builds the channel texts: what was built with another is dropped
         self.chk.chan = None;
         if let Err(error) = self.terminal_numbering() {

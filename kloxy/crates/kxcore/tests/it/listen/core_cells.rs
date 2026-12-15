@@ -23,10 +23,7 @@ fn findings(w: &mut Workspace) -> Vec<String> {
 fn a_core_typed_into_the_connection_list_runs_there_and_the_check_names_cores_used_twice_and_free() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("core-cells");
-    let mut ewf = Workspace::open_ewf(p.path()); // needs the EWF session: the converted project and its source are compared
-    assert!(exec(&mut ewf, "file.tokloxy").ok);
-    let mut k = Workspace::open(&p.path().with_extension("kxs"));
-    assert!(k.doc.kloxy.is_some(), "{:?}", k.doc.error);
+    let mut k = crate::projekt::kxs_of(p.path());
 
     // a cable of three cores that is not drawn
     let cable = k.doc.list_row_add("kabel", &NewRow { tag: "W90".into(), page: 104, ..NewRow::default() }).expect("added").cable;
@@ -61,8 +58,6 @@ fn a_core_typed_into_the_connection_list_runs_there_and_the_check_names_cores_us
     k.wire_set_core(pg, &ws, "").expect("taken off");
     assert_eq!(k.doc.wire_core(pg, &ws).as_deref(), Some(""));
     k.wire_set_core(pg, &ws, "-W90:1").expect("set again at the wire");
-    assert_eq!(ewf.doc.wire_core(pg, &ws), None, "EWF shows a core by its symbol");
-    assert_eq!(ewf.wire_set_core(pg, &ws, "-W90:1"), Err(kxewf::session::store::EWF_CORES.to_string()));
 
     // the same core on a second connection, and a core the cable does not have
     assert_eq!(k.list_set_cells(&[core_cell(&before, b, "-W90:1")], false).unwrap().set, 1);
@@ -77,7 +72,4 @@ fn a_core_typed_into_the_connection_list_runs_there_and_the_check_names_cores_us
     k.doc.list_rows_delete("kabel", &refs).expect("deleted");
     assert!(!k.doc.table_data("verbindungen").unwrap().rows[a][cores].contains("-W90"), "the cores went with the cable");
     assert!(k.doc.core_links().iter().all(|u| u.drawn.is_some()), "no assigned core is left");
-
-    let e = ewf.doc.table_data("verbindungen").unwrap();
-    assert_eq!(e.edit[col(&e, "Adern")], None, "EWF draws a core as a symbol");
 }

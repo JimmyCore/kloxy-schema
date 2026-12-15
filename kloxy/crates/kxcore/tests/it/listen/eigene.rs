@@ -93,7 +93,7 @@ fn a_company_attribute_of_plants_appears_in_an_own_list() {
 }
 
 #[test]
-fn lists_over_the_objects_of_the_project_read_the_same_on_a_kloxy_project() {
+fn lists_over_the_objects_of_the_project_read_on_a_kloxy_project() {
     use kxproject::{AttributeDef, AttributeOf, Date, Edit, Holder, Object, ObjectId, ObjectKind, Value, ValueType};
     let _einst = kxcore::settings::SettingsHere::enter();
     let def: li::ListDef = serde_json::from_value(json!({
@@ -102,26 +102,21 @@ fn lists_over_the_objects_of_the_project_read_the_same_on_a_kloxy_project() {
         "columns": [{ "header": "Anlage", "value": { "field": "code" } }, { "header": "Garantie bis", "value": { "field": "attr.warranty_until" } }]
     }))
     .unwrap();
-    let mut shown = Vec::new();
-    for on in [false, true] {
-        let p = kxtest::Projekt::mehrzweckhalle(&format!("kxcore-own-lists-kloxy-{on}"));
-        let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
-        let mut w = crate::projekt::twin::open_as(on, p.path());
-        assert!(w.doc.is_open() && w.doc.kloxy.is_some() == on, "{:?}", w.doc.error);
-        assert!(w.project_create().ok);
-        let project = &mut w.doc.project.as_mut().expect("a project").project;
-        let plant = project.objects().plants.iter().next().map(|(id, _)| ObjectId::from(id)).expect("the sample has plants");
-        let attr_def = AttributeDef { key: "warranty_until".into(), label: "Garantie bis".into(), applies_to: AttributeOf::Objects(ObjectKind::Plant), value_type: ValueType::Date, required: false };
-        let Some(ObjectId::AttributeDef(attr)) = project.apply(&Edit::Add(Object::AttributeDef(attr_def))).unwrap().new else { unreachable!() };
-        project.apply(&Edit::SetValue { on: Holder::Object(plant), attribute: attr, value: Some(Value::Date(Date::new(2029, 3, 31).unwrap())) }).unwrap();
-        let preview = w.doc.list_preview(&def).unwrap();
-        assert!(preview.problems.is_empty(), "{:?}", preview.problems);
-        w.doc.list_def_save(&def, Origin::Company).unwrap();
-        let t = w.doc.table_data("garantien").unwrap();
-        assert_eq!(t.rows.len(), 1, "{:?}", t.rows);
-        assert_eq!(preview.data.rows, t.rows, "the preview shows what the grid shows");
-        w.doc.list_def_remove("garantien", Origin::Company).unwrap();
-        shown.push(t.rows);
-    }
-    assert_eq!(shown[0], shown[1], "the same rows on both stores");
+    let p = kxtest::Projekt::mehrzweckhalle("kxcore-own-lists-kloxy");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = kxcore::Workspace::open(p.path());
+    assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    assert!(w.project_create().ok);
+    let project = &mut w.doc.project.as_mut().expect("a project").project;
+    let plant = project.objects().plants.iter().next().map(|(id, _)| ObjectId::from(id)).expect("the sample has plants");
+    let attr_def = AttributeDef { key: "warranty_until".into(), label: "Garantie bis".into(), applies_to: AttributeOf::Objects(ObjectKind::Plant), value_type: ValueType::Date, required: false };
+    let Some(ObjectId::AttributeDef(attr)) = project.apply(&Edit::Add(Object::AttributeDef(attr_def))).unwrap().new else { unreachable!() };
+    project.apply(&Edit::SetValue { on: Holder::Object(plant), attribute: attr, value: Some(Value::Date(Date::new(2029, 3, 31).unwrap())) }).unwrap();
+    let preview = w.doc.list_preview(&def).unwrap();
+    assert!(preview.problems.is_empty(), "{:?}", preview.problems);
+    w.doc.list_def_save(&def, Origin::Company).unwrap();
+    let t = w.doc.table_data("garantien").unwrap();
+    assert_eq!(t.rows.len(), 1, "{:?}", t.rows);
+    assert_eq!(preview.data.rows, t.rows, "the preview shows what the grid shows");
+    w.doc.list_def_remove("garantien", Origin::Company).unwrap();
 }

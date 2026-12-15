@@ -1,76 +1,27 @@
 //! PLC inputs and outputs as commands: choose controllers (I/O modules), assign channels, write I/O sheets, the I/O
-//! list for Excel. The domain logic is in `kxplant::io` and `kxewf::session::datapoints`. Parameters come as text in
-//! `arg`: `key=value` separated by `;` (keys per function).
+//! list for Excel. The domain logic is in `kxplant::io`. Parameters come as text in `arg`: `key=value` separated by `;`
+//! (keys per function).
 //!
-//! Changes to the schema are one undo step (rolled back on error, taken away when nothing changed). Changes only to the
-//! project file (sidecar `<name>.kx.json`) are no step, but are saved at once.
+//! Changes to the schema are one undo step (rolled back on error, taken away when nothing changed).
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxplant::io::{self as pio, ControllerInfo};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
 use kxsdk::wiring::linemode::LineMode;
 use std::path::{Path, PathBuf};
 
-// ------------------------------------------------------------------ project file (sidecar)
-
 impl crate::workspace::Document {
-    /// The plant model: the one of the kloxy project, or the one of the sidecar of an EWF project (`None` while that
-    /// does not exist).
+    /// The plant model of the open project.
     pub fn plant_model(&self) -> Option<&kxmodel::PlantModel> {
-        match &self.kloxy {
-            Some(k) => Some(k.plant()),
-            None => self.kp.as_ref().map(|k| &k.plant),
-        }
+        self.kloxy.as_ref().map(|k| k.plant())
     }
 
-    /// The open schematic as the store the principle commands read, on either store.
+    /// The open schematic as the store the principle commands read.
     pub fn store(&self) -> Option<&dyn kxsdk::sync::SyncStore> {
-        match (&self.session, &self.kloxy) {
-            (Some(s), _) => Some(s),
-            (None, Some(k)) => Some(k),
-            _ => None,
-        }
+        self.kloxy.as_ref().map(|k| k as &dyn kxsdk::sync::SyncStore)
     }
-
-    /// The project records of an EWF project changed (plant model, settings): they are in memory and the project counts as
-    /// unsaved until [`Document::write_sidecar`].
-    pub(crate) fn kp_changed(&self) {
-        if self.kp.is_some() && self.path.is_some() {
-            self.kp_unsaved.set(true);
-        }
-    }
-
-    /// Saving writes the sidecar of an EWF project when its records changed since the last save. Errors as text.
-    pub(crate) fn write_sidecar(&self) -> Result<(), String> {
-        if !self.records_unsaved() {
-            return Ok(());
-        }
-        if let (Some(kp), Some(path)) = (self.kp.as_ref(), self.path.as_ref()) {
-            let target = sidecar_path(path);
-            kp.save(&target).map_err(|e| format!("Projektdatei {} konnte nicht gespeichert werden: {e}", target.display()))?;
-        }
-        self.records_saved();
-        Ok(())
-    }
-
-    /// The plant model of the sidecar; when the file is missing it is made with the defaults (`None` without a
-    /// schematic). It must be there before anything is written into it.
-    pub fn ensure_kp(&mut self) -> Option<&mut KProject> {
-        if self.kp.is_none() {
-            let s = self.session.as_ref()?;
-            let first = s.page_list().first().map(|p| p.0).unwrap_or(0);
-            self.kp = Some(KProject::defaults(s, first));
-        }
-        self.kp.as_mut()
-    }
-}
-
-/// The project records of the open schematic changed: they are written with the schematic.
-pub(crate) fn kp_changed(w: &Workspace) {
-    w.doc.kp_changed();
 }
 
 /// Drops the cached lists when the plant model changes (they belong to the state of the schema).
@@ -94,28 +45,20 @@ pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     pio::controllers(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats)
 }
 
-/// Changes the controller patterns of the project with `f`; an EWF project keeps them in its project file (written with the
-/// schematic), a kloxy project in its file (one undo step). On an error nothing changes.
+/// Changes the controller patterns of the project with `f`, kept in the project (one undo step). On an error nothing
+/// changes.
 fn change_patterns(w: &mut Workspace, f: impl FnOnce(&mut Vec<String>) -> Result<bool, String>) -> Result<bool, String> {
     let mut record = w.doc.plc_record();
     if !f(&mut record.controllers)? {
         return Ok(false);
     }
-    if w.doc.session.is_some() {
-        if w.doc.ensure_kp().is_none() {
-            return Err("Das braucht ein geöffnetes Schema.".into());
-        }
-        w.doc.put_plc_record(record);
-        kp_changed(w);
-    } else {
-        let page = w.doc.page_nums().first().copied().unwrap_or(0);
-        w.doc
-            .edit_kloxy(page, false, |k| {
-                k.set_plc(record);
-                Ok(())
-            })
-            .map_err(|e| e.to_string())?;
-    }
+    let page = w.doc.page_nums().first().copied().unwrap_or(0);
+    w.doc
+        .edit_kloxy(page, false, |k| {
+            k.set_plc(record);
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
     invalidate(w);
     Ok(true)
 }
@@ -271,15 +214,8 @@ fn list_form(w: &Workspace, wanted: Option<&str>) -> Result<PathBuf, String> {
     if let Some(f) = crate::plant::pages::forms().first() {
         return Ok(PathBuf::from(&f.path));
     }
-    let Some(s) = w.doc.session.as_ref() else { return Err("Kein Formular gefunden (Ordner „Formulare“).".into()) };
-    let p = s.project().ok_or("Kein Schema geöffnet.")?;
-    let num = w.info().pages.iter().find(|x| x.kind == "elektro").map(|x| x.num).ok_or("Kein Formular gefunden (Ordner „Formulare“) und kein Elektro-Blatt als Vorlage.")?;
-    let f = p.page_path(num);
-    if f.is_file() {
-        Ok(f)
-    } else {
-        Err("Kein Formular gefunden (Ordner „Formulare“).".into())
-    }
+    let _ = w;
+    Err("Kein Formular gefunden (Ordner „Formulare“).".into())
 }
 
 /// `io.sheets` (I/O sheets): the I/O list as list sheets at the end of the project (plant, aggregate, data point,
@@ -318,12 +254,8 @@ pub fn io_sheets(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(spec) => spec,
         Err(e) => return out(w, false, e, vec![]),
     };
-    if w.doc.session.is_some() && w.doc.ensure_kp().is_none() {
-        return out(w, false, "Das braucht ein geöffnetes Schema.", vec![]);
-    }
     match w.write_table_on("io", &spec, &form, Some(first)) {
         Ok(o) => {
-            kp_changed(w);
             w.doc.lists.io = None;
             out(w, true, o.message, w.doc.page_nums())
         }

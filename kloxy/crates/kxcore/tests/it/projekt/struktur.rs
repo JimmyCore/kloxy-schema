@@ -275,17 +275,16 @@ fn sheet_kind_is_chosen_saved_and_follows_the_page() {
 
 #[test]
 fn page_as_template_writes_a_document_and_refuses_bad_targets() {
-    // the page template of an EWF project is an EWF document
     let proj = work_copy("template");
-    let w = super::ewf_store(proj.path());
+    let w = Workspace::open(proj.path());
     let dir = std::env::temp_dir().join(format!("kxcore-tpl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // without an extension .ewd is added
+    // without an extension .kxt is added
     let p = w.doc.save_template(102, &dir.join("Vorlage_12")).unwrap();
-    assert!(p.extension().unwrap() == "ewd" && p.is_file());
-    let doc = kxewf::doc::Doc::load(&p).expect("die Vorlage lässt sich wieder lesen");
-    assert_eq!(doc.objects.len(), w.doc.model(102).unwrap().order.len());
+    assert!(p.extension().unwrap() == "kxt" && p.is_file());
+    let template = kxkxp::template::SheetTemplate::load(&p).expect("die Vorlage lässt sich wieder lesen");
+    assert!(!template.drawing.items.is_empty());
     assert!(w.doc.save_template(102, &dir.join("gibt-es-nicht").join("x.ewd")).is_err());
     assert!(w.doc.save_template(999, &dir.join("y.ewd")).is_err());
 
@@ -293,7 +292,7 @@ fn page_as_template_writes_a_document_and_refuses_bad_targets() {
     let mut w = w;
     let o = exec_arg(&mut w, "sheet.template", Some(&p.display().to_string()));
     assert!(!o.ok && o.message.contains("schon"), "{}", o.message);
-    let o = exec_arg(&mut w, "sheet.template", Some(&dir.join("zwei.ewd").display().to_string()));
+    let o = exec_arg(&mut w, "sheet.template", Some(&dir.join("zwei.kxt").display().to_string()));
     assert!(o.ok, "{}", o.message);
     assert!(!w.info().can_undo, "Vorlage sichern ändert das Schema nicht");
 }

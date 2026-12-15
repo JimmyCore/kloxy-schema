@@ -1,7 +1,6 @@
-//! Commands on the kloxy twin of an EWF project: written back with the project, the EWF files read as after the same
-//! command on the EWF project itself.
+//! Commands on the kloxy twin of an EWF project: written back with the project when it is saved.
 
-use super::twin::{changed, open_as, snapshot};
+use super::twin::{changed, snapshot};
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, CommandOut, Workspace};
 use kxmodel::{Class, ElementId, P};
@@ -9,16 +8,15 @@ use std::collections::BTreeMap;
 
 pub(super) const PAGE: i64 = 102;
 
-/// What the command `run` leaves of the sample, saved: the EWF files (main file and sheets) and the answer. The project is
-/// opened as EWF (`twin` false) or as its kloxy twin, which writes the EWF project back when it is saved.
-fn after(tag: &str, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
-    after_in(&kxtest::Projekt::mehrzweckhalle(tag), twin, run)
+/// What the command `run` leaves of the sample, saved from its twin: the EWF files (main file and sheets) and the answer.
+fn after(tag: &str, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
+    after_in(&kxtest::Projekt::mehrzweckhalle(tag), run)
 }
 
 /// As [`after`], on a project that is already there.
-pub(crate) fn after_in(p: &kxtest::Projekt, twin: bool, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
-    let mut w = open_as(twin, p.path());
-    assert_eq!(w.doc.twin.is_some(), twin, "{:?}", w.info().error);
+pub(crate) fn after_in(p: &kxtest::Projekt, run: impl FnOnce(&mut Workspace) -> CommandOut) -> (BTreeMap<String, Vec<u8>>, CommandOut) {
+    let mut w = Workspace::open(p.path());
+    assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     let r = run(&mut w);
     assert!(r.ok, "{}", r.message);
     w.save().expect("saved");
@@ -65,13 +63,9 @@ pub(super) fn without_preview(bytes: &[u8]) -> Vec<u8> {
     [&bytes[..at], &bytes[end..]].concat()
 }
 
-/// The same command on the EWF project and on its twin leaves the same EWF files.
-fn same_files(tag: &str, run: impl Fn(&mut Workspace) -> CommandOut) -> (CommandOut, CommandOut) {
-    let go = |tag: String, twin: bool| after_in(&kxtest::Projekt::mehrzweckhalle(&tag), twin, &run);
-    let (ewf, a) = go(format!("{tag}-ewf"), false);
-    let (twin, b) = go(format!("{tag}-twin"), true);
-    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
-    (a, b)
+/// The command on the twin, saved: what it answers.
+fn answer(tag: &str, run: impl FnOnce(&mut Workspace) -> CommandOut) -> CommandOut {
+    after(tag, run).1
 }
 
 /// A spot on the sheet with nothing around it.
@@ -110,25 +104,25 @@ pub(super) fn draw_untidy_wires(w: &mut Workspace, at: P) {
 }
 
 #[test]
-fn switching_the_designation_letters_is_written_back_as_ewf_does_it() {
+fn switching_the_designation_letters_is_written_back_with_the_project() {
     let _settings = SettingsHere::enter();
-    let (a, b) = same_files("twin-desig", |w| exec_arg(w, "proj.designations.apply", Some("81346-2009")));
-    assert!(a.message.contains("umgestellt") && b.message == a.message, "{} / {}", a.message, b.message);
+    let a = answer("twin-desig", |w| exec_arg(w, "proj.designations.apply", Some("81346-2009")));
+    assert!(a.message.contains("umgestellt"), "{}", a.message);
 }
 
-/// Crooked, doubled and branching wires on a free spot, selected: arranged on both stores to the same wires and dots.
+/// Crooked, doubled and branching wires on a free spot, selected, are arranged and written back.
 #[test]
-fn arranged_wires_are_written_back_as_ewf_arranges_them() {
+fn arranged_wires_are_written_back() {
     let _settings = SettingsHere::enter();
-    let (a, b) = same_files("twin-tidy", |w| {
+    let a = answer("twin-tidy", |w| {
         draw_untidy_wires(w, free_spot(w));
         exec(w, "arr.wires")
     });
-    assert!(a.message.contains("Leitungen geordnet") && b.message == a.message, "{} / {}", a.message, b.message);
+    assert!(a.message.contains("Leitungen geordnet"), "{}", a.message);
 }
 
 /// A wire taken away from a terminal changes where the terminal leads to: the terminal plan of the EWF project follows when
-/// the twin is written back, as after the command on EWF; without the command EWF keeps the plan as it was.
+/// the twin is written back; without the command the plan stays as it was.
 #[test]
 fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
     let _settings = SettingsHere::enter();
@@ -151,11 +145,9 @@ fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
             CommandOut { ok: true, ..Default::default() }
         }
     };
-    let (ewf, _) = after("twin-plan-ewf", false, |w| cut(w, true));
-    let (twin, _) = after("twin-plan-twin", true, |w| cut(w, true));
-    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
-    let (only_cut, _) = after("twin-plan-cut", false, |w| cut(w, false));
-    assert_eq!(changed(&only_cut, &ewf), vec!["main.ewm".to_string()], "the plan is rebuilt in the main file only");
+    let (with_plan, _) = after("twin-plan-twin", |w| cut(w, true));
+    let (only_cut, _) = after("twin-plan-cut", |w| cut(w, false));
+    assert_eq!(changed(&only_cut, &with_plan), vec!["main.ewm".to_string()], "the plan is rebuilt in the main file only");
 }
 
 #[test]
@@ -182,12 +174,12 @@ fn the_ported_commands_answer_on_a_twin_without_a_project_change_when_nothing_is
     assert!(r.ok && r.message.contains("schon aktuell") && !w.info().dirty, "{}", r.message);
 }
 
-/// Project attributes aimed at a free field of the form are written into every sheet of the EWF project as EWF writes them.
+/// Project attributes aimed at a free field of the form are written into every sheet of the EWF project.
 #[test]
-fn project_attributes_with_a_free_field_are_written_back_as_ewf_writes_them() {
+fn project_attributes_with_a_free_field_are_written_back() {
     use kxsdk::project::sidecar::{Attribute, Target};
     let _settings = SettingsHere::enter();
-    let (a, b) = same_files("twin-attrs", |w| {
+    let a = answer("twin-attrs", |w| {
         let d = w.project_data();
         let field = d.fields.first().expect("a free field");
         let mut rows = d.attributes.clone();
@@ -198,17 +190,17 @@ fn project_attributes_with_a_free_field_are_written_back_as_ewf_writes_them() {
         rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
         w.project_data_set(rows, true)
     });
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+    assert!(a.ok, "{}", a.message);
 }
 
-/// An attribute without a field is kept in the sidecar of the EWF project, next to the three project texts, as EWF keeps it.
+/// An attribute without a field is kept in the sidecar of the EWF project, next to the three project texts.
 #[test]
-fn a_project_attribute_without_a_field_is_written_to_the_sidecar_as_ewf_writes_it() {
+fn a_project_attribute_without_a_field_is_written_to_the_sidecar() {
     use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
     let _settings = SettingsHere::enter();
-    let run = |tag: &str, twin: bool| {
+    let run = |tag: &str| {
         let p = kxtest::Projekt::mehrzweckhalle(tag);
-        let mut w = open_as(twin, p.path());
+        let mut w = Workspace::open(p.path());
         let mut rows = w.project_data().attributes.clone();
         rows.iter_mut().find(|a| a.label == "Projektnummer").expect("the number").value = "P-78".into();
         rows.push(Attribute { label: "Bauherr".into(), value: "Gemeinde".into(), target: Target::None });
@@ -216,36 +208,35 @@ fn a_project_attribute_without_a_field_is_written_to_the_sidecar_as_ewf_writes_i
         w.save().expect("saved");
         KProject::load(&sidecar_path(p.path())).expect("a sidecar").attributes
     };
-    let (ewf, twin) = (run("twin-sidecar-ewf", false), run("twin-sidecar-twin", true));
+    let twin = run("twin-sidecar-twin");
     assert!(twin.iter().any(|a| a.label == "Bauherr" && a.value == "Gemeinde"), "{twin:?}");
-    assert_eq!(twin, ewf, "the same rows");
 }
 
-/// The company logo, as a text or a picture, is written back as EWF writes it.
+/// The company logo, as a text or a picture, is written back.
 #[test]
-fn the_company_logo_is_written_back_as_ewf_writes_it() {
+fn the_company_logo_is_written_back() {
     let _settings = SettingsHere::enter();
     let firm = kxtest::Temp::new("twin-logo-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     let mut profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], logo_size: 20.0, ..Default::default() };
     profile.save(firm.path()).expect("profile saved");
     let apply = |w: &mut Workspace| exec_arg(w, "proj.company", Some("anwenden"));
-    let (a, b) = same_files("twin-logo-text", apply);
-    assert!(a.ok && b.ok && a.message == b.message, "{} / {}", a.message, b.message);
+    let a = answer("twin-logo-text", apply);
+    assert!(a.ok, "{}", a.message);
     // a picture
     let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
     profile.logo_image = Some("Logo.png".into());
     profile.save(firm.path()).expect("profile saved");
-    let (a, b) = same_files("twin-logo-picture", apply);
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+    let a = answer("twin-logo-picture", apply);
+    assert!(a.ok, "{}", a.message);
 }
 
-/// The fixed texts of the forms in translation are written back as EWF writes them.
+/// The fixed texts of the forms in translation are written back.
 #[test]
-fn translated_form_texts_are_written_back_as_ewf_writes_them() {
+fn translated_form_texts_are_written_back() {
     let _settings = SettingsHere::enter();
-    let (a, b) = same_files("twin-translate", |w| {
+    let a = answer("twin-translate", |w| {
         let dir = w.doc.path.as_ref().and_then(|p| p.parent()).expect("a folder").to_path_buf();
         let word = w
             .doc
@@ -261,14 +252,12 @@ fn translated_form_texts_are_written_back_as_ewf_writes_them() {
         std::fs::write(&table, format!("Zweitsprache\n\n*{word}\n>Translated\n")).unwrap();
         exec_arg(w, "proj.translate", Some(&format!("sprache={}", table.display())))
     });
-    assert!(a.message.contains("übersetzt") && b.message == a.message, "{} / {}", a.message, b.message);
+    assert!(a.message.contains("übersetzt"), "{}", a.message);
 }
 
-/// A release (index, rows of the title block, change sheet) is written back as EWF writes it. The files are the same but
-/// the one of the new change sheet, which a twin makes from the form like any new sheet; what that sheet shows is the same.
-/// The clouds are left out: their size follows the extent of the text, which the stores measure alike but not to the point.
+/// A release (index, rows of the title block, change sheet) is written back with a change sheet that shows the new text.
 #[test]
-fn a_release_is_written_back_as_ewf_writes_it() {
+fn a_release_is_written_back() {
     use kxdocs::revisions::RevSettings;
     use kxmodel::edit::Edit;
     use std::cell::RefCell;
@@ -291,19 +280,15 @@ fn a_release_is_written_back_as_ewf_writes_it() {
         *shown.borrow_mut() = texts;
         CommandOut { ok: true, message: o.message, ..Default::default() }
     };
-    let (on_ewf, on_twin) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
-    let (ewf, a) = after("twin-release-ewf", false, |w| release(&on_ewf, w));
-    let (twin, b) = after("twin-release-twin", true, |w| release(&on_twin, w));
-    assert_eq!(changed(&ewf, &twin), vec!["0106.ewd".to_string()], "the EWF files differ");
-    assert!(a.message.contains("freigegeben") && b.message == a.message, "{} / {}", a.message, b.message);
-    assert!(on_ewf.borrow().iter().any(|t| t == "Test"), "{:?}", on_ewf.borrow());
-    assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the change sheet shows the same");
+    let on_twin = RefCell::new(Vec::new());
+    let (_, a) = after("twin-release-twin", |w| release(&on_twin, w));
+    assert!(a.message.contains("freigegeben"), "{}", a.message);
+    assert!(on_twin.borrow().iter().any(|t| t == "Test"), "{:?}", on_twin.borrow());
 }
 
-/// The table sheets of a list are written back as EWF writes them: the main file and the sheet numbers kept in the project
-/// file are the same, the new sheets (made from the form like any new sheet) show the same texts.
+/// The table sheets of a list are written back: the new sheets (made from the form like any new sheet) show the table.
 #[test]
-fn table_sheets_are_written_back_as_ewf_writes_them() {
+fn table_sheets_are_written_back() {
     use std::cell::RefCell;
     let _settings = SettingsHere::enter();
     let run = |shown: &RefCell<Vec<(i64, Vec<String>)>>, w: &mut Workspace| {
@@ -320,53 +305,48 @@ fn table_sheets_are_written_back_as_ewf_writes_them() {
             .collect();
         r
     };
-    let (on_ewf, on_twin) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
-    let (ewf, a) = after("twin-tables-ewf", false, |w| run(&on_ewf, w));
-    let (twin, b) = after("twin-tables-twin", true, |w| run(&on_twin, w));
-    let new: Vec<String> = on_ewf.borrow().iter().map(|(n, _)| format!("{n:04}.ewd")).collect();
-    assert!(!new.is_empty() && a.message.contains("geschrieben") && b.message == a.message, "{} / {}", a.message, b.message);
-    assert!(changed(&ewf, &twin).iter().all(|n| new.contains(n)), "{:?} differ, only {new:?} may", changed(&ewf, &twin));
-    assert_eq!(on_twin.borrow().clone(), on_ewf.borrow().clone(), "the sheets show the same");
-    assert!(on_ewf.borrow().iter().any(|(_, t)| t.iter().any(|x| x == "Bauteilliste (1/1)" || x == "Schrank")), "{:?}", on_ewf.borrow());
+    let on_twin = RefCell::new(Vec::new());
+    let (twin, a) = after("twin-tables-twin", |w| run(&on_twin, w));
+    let new: Vec<String> = on_twin.borrow().iter().map(|(n, _)| format!("{n:04}.ewd")).collect();
+    assert!(!new.is_empty() && a.message.contains("geschrieben"), "{}", a.message);
+    assert!(new.iter().all(|n| twin.contains_key(n)), "{new:?} are written");
+    assert!(on_twin.borrow().iter().any(|(_, t)| t.iter().any(|x| x == "Bauteilliste (1/1)" || x == "Schrank")), "{:?}", on_twin.borrow());
 }
 
-/// A picture logo replaced by no logo is written back as EWF does it.
+/// A picture logo replaced by no logo is written back.
 #[test]
-fn a_picture_logo_replaced_by_no_logo_is_written_back_as_ewf_writes_it() {
+fn a_picture_logo_replaced_by_no_logo_is_written_back() {
     let _settings = SettingsHere::enter();
     let firm = kxtest::Temp::new("twin-logo-none-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     let raster = kxewf::image::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxewf::image::encode_png(&raster)).unwrap();
-    let (a, b) = same_files("twin-logo-none", |w| {
+    let a = answer("twin-logo-none", |w| {
         let picture = kxsdk::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };
         picture.save(firm.path()).expect("profile saved");
         assert!(exec_arg(w, "proj.company", Some("anwenden")).ok);
         kxsdk::standard::company::CompanyProfile::default().save(firm.path()).expect("profile saved");
         exec_arg(w, "proj.company", Some("anwenden"))
     });
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+    assert!(a.ok, "{}", a.message);
 }
 
-/// The names of plants and places are written back to the project file as EWF writes them.
+/// The names of plants and places are written back to the project file.
 #[test]
-fn the_names_of_plants_and_places_are_written_back_as_ewf_writes_them() {
+fn the_names_of_plants_and_places_are_written_back() {
     let _settings = SettingsHere::enter();
     let set = |w: &mut Workspace| {
         let info = w.doc.levels();
         let (plant, place) = (info.plants.first().expect("a plant").anl.clone(), info.places.first().expect("a place").ort.clone());
         exec_arg(w, "proj.levels", Some(&format!("name:{plant}=Heizgruppe Nord;fn:{plant}=H0;ort:{place}=B1")))
     };
-    let (ewf, a) = after("twin-levels-ewf", false, set);
-    let (twin, b) = after("twin-levels-twin", true, set);
-    assert_eq!(changed(&ewf, &twin), Vec::<String>::new(), "the EWF files differ");
-    assert!(b.message == a.message, "{} / {}", a.message, b.message);
+    let (twin, _) = after("twin-levels-twin", set);
     assert!(String::from_utf8_lossy(&twin["<carried>"]).contains("Heizgruppe Nord"), "the name is in the project file");
 }
 
-/// Every setting of the path rule, the rule off and on again and a tag set by hand are written back as EWF writes them.
+/// Every setting of the path rule and the rule off and on again are written back.
 #[test]
-fn the_settings_of_the_path_rule_are_written_back_as_ewf_writes_them() {
+fn the_settings_of_the_path_rule_are_written_back() {
     let _settings = SettingsHere::enter();
     for (tag, arg) in [
         ("twin-rule-off", "nummer"),
@@ -375,30 +355,27 @@ fn the_settings_of_the_path_rule_are_written_back_as_ewf_writes_them() {
         ("twin-rule-split", "leisten=aufteilen"),
         ("twin-rule-cables", "kabel=fortlaufend"),
     ] {
-        let (a, b) = same_files(tag, |w| exec_arg(w, "proj.tagrule", Some(arg)));
-        assert!(a.ok && b.ok, "{arg}: {} / {}", a.message, b.message);
+        let a = answer(tag, |w| exec_arg(w, "proj.tagrule", Some(arg)));
+        assert!(a.ok, "{arg}: {}", a.message);
     }
     // off, then on again with the options kept
-    let (a, b) = same_files("twin-rule-off-on", |w| {
+    let a = answer("twin-rule-off-on", |w| {
         assert!(exec_arg(w, "proj.tagrule", Some("kabel=fortlaufend")).ok);
         assert!(exec_arg(w, "proj.tagrule", Some("nummer")).ok);
         exec_arg(w, "proj.tagrule", Some("pfad"))
     });
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
+    assert!(a.ok, "{}", a.message);
 }
 
-/// A tag set by hand stays against the path rule: the project file of the twin names the device as EWF does. A device
-/// only this symbol shows keeps its record, and so its id, under the new tag in both.
+/// A tag set by hand stays against the path rule: the project file of the twin names the device.
 #[test]
-fn a_tag_set_by_hand_is_fixed_in_the_project_file_as_on_ewf() {
+fn a_tag_set_by_hand_is_fixed_in_the_project_file() {
     let _settings = SettingsHere::enter();
     let set = |w: &mut Workspace| {
         let id = w.doc.model(PAGE).unwrap().devices.iter().find(|d| d.class == Class::Field(kxmodel::FieldKind::Motor) && d.placement.is_some()).expect("a motor").id;
         w.select_ids(PAGE, [id]);
         exec_arg(w, "dev.tag", Some("-M9"))
     };
-    let (ewf, _) = after("twin-fixed-ewf", false, set);
-    let (twin, _) = after("twin-fixed-twin", true, set);
-    assert_eq!(ewf["<carried>"], twin["<carried>"]);
+    let (twin, _) = after("twin-fixed-twin", set);
     assert!(!String::from_utf8_lossy(&twin["<carried>"]).ends_with("[])"), "a device is fixed");
 }

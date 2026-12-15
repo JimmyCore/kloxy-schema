@@ -176,12 +176,6 @@ pub(super) fn devices_using(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::E
 /// Devices with the library symbol `id`: (page, symbol on the page, device number, tag), by page and place on the page.
 pub(super) fn devices_with(w: &mut Workspace, id: &str) -> Vec<(i64, kxmodel::ElementId, kxmodel::PlacementId, String)> {
     let pages = w.doc.page_nums();
-    if let Some(s) = w.doc.session.as_mut() {
-        for page in &pages {
-            // a page that does not load has no model below and is left out
-            let _ = s.ensure_loaded(*page);
-        }
-    }
     let devs = w.doc.devices();
     let mut out = Vec::new();
     for page in pages {

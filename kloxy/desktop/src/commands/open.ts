@@ -70,18 +70,3 @@ export async function openDocument() {
     store.set({ message: String(e) });
   }
 }
-
-/** "In KXS umwandeln": the core writes the `.kxs` next to the project, then it opens like any other schematic. */
-export async function convertToKloxy() {
-  try {
-    const r = await core.toKloxy();
-    store.set({ message: r.message });
-    guardUnsaved(async (discard) => {
-      showWorkspace(await core.openProject(r.path, discard));
-      // the report says what did not come along
-      store.set({ message: r.message });
-    });
-  } catch (e) {
-    store.set({ message: String(e) });
-  }
-}

@@ -179,18 +179,17 @@ fn the_symbols_of_a_kloxy_project_are_its_definitions_and_make_a_library_too() {
     let dir = temp("projekt-kloxy");
     copy_dir(&src.join("Mehrzweckhalle_Nord.ewf"), &dir.join("Mehrzweckhalle_Nord.ewf"));
     std::fs::copy(src.join("Mehrzweckhalle_Nord.kx.json"), dir.join("Mehrzweckhalle_Nord.kx.json")).unwrap();
-    let mut ewf = Workspace::open_ewf(&dir.join("Mehrzweckhalle_Nord.ewf")); // needs the EWF session: the converted project and its source are compared
     let mut twin = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
-    assert!(twin.doc.kloxy.is_some() && twin.doc.session.is_none(), "{:?}", twin.doc.error);
-    let from_ewf = io::import_preview(&mut ewf, &ImportSource::Projekt, &into(&dir.join("A.ewl"))).unwrap();
+    assert!(twin.doc.kloxy.is_some(), "{:?}", twin.doc.error);
     let neu = dir.join("B.ewl");
     let plan = io::import_preview(&mut twin, &ImportSource::Projekt, &into(&neu)).unwrap();
     assert!(plan.unreadable.is_empty(), "{:?}", plan.unreadable);
     // every symbol the sheets draw is among the definitions; a definition no device draws may come on top
-    let drawn: Vec<&String> = from_ewf.rows.iter().map(|r| &r.id).collect();
+    let drawn: std::collections::BTreeSet<String> = twin.doc.devices().placements().iter().map(|p| p.symbol.clone()).collect();
     let kept: Vec<&String> = plan.rows.iter().map(|r| &r.id).collect();
+    assert!(!drawn.is_empty());
     for id in &drawn {
-        assert!(kept.contains(id), "{id} is drawn but not kept: {kept:?}");
+        assert!(kept.contains(&id), "{id} is drawn but not kept: {kept:?}");
     }
     let done = io::import_apply(&mut twin, &ImportSource::Projekt, &into(&neu), &[]).unwrap();
     assert_eq!(done.written.len(), plan.rows.len());

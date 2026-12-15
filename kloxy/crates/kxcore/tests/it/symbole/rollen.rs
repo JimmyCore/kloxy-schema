@@ -34,17 +34,6 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     (w, firma, p)
 }
 
-/// The sample as an EWF schematic (the original of a converted one), with the symbols of `open`.
-fn open_ewf(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Projekt) {
-    let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let company = p.firma();
-    let firma = kxcore::projdata::CompanyDirHere::enter(&company);
-    let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
-    let probe = probe_library(&company);
-    let w = configured(Workspace::open_ewf(p.path()), SymbolBook::load(&[elektro, probe])); // needs the EWF session: it is converted with `file.tokloxy`
-    (w, firma, p)
-}
-
 /// The schematic at `path` with the symbol book `book` and no AI store.
 fn open_with(path: &Path, book: SymbolBook) -> Workspace {
     configured(Workspace::open(path), book)
@@ -75,14 +64,9 @@ fn terminal_widths(w: &Workspace, page: i64, before: &[kxmodel::ElementId]) -> V
     m.devices.iter().filter(|d| d.class == kxmodel::Class::Terminal && !before.contains(&d.symbol)).filter_map(|d| d.frame.map(|f| f[2] - f[0])).collect()
 }
 
-/// Library symbol, tag, terminal name and place of every terminal of the project, on either store.
+/// Library symbol, tag, terminal name and place of every terminal of the project.
 fn terminals(w: &mut Workspace) -> Vec<(String, String, String, [f64; 2])> {
     let pages = w.doc.page_nums();
-    if let Some(s) = w.doc.session.as_mut() {
-        for page in &pages {
-            s.ensure_loaded(*page).unwrap();
-        }
-    }
     let devs = w.doc.devices();
     let mut out = Vec::new();
     for page in pages {
@@ -197,23 +181,15 @@ fn the_ai_redraws_the_terminals_through_run_command() {
     assert!(terminals(&mut w).iter().any(|t| !t.0.starts_with("PRX")), "discarding takes it back");
 }
 
-/// The terminals of a kloxy schematic are redrawn as those of its original: the same symbols, tags, names and places, the
-/// same answer, one undo step back to the start.
+/// The terminals of a kloxy schematic are redrawn with the standard, one undo step back to the start.
 #[test]
-fn placed_terminals_are_redrawn_with_the_standard_on_a_kloxy_schematic_as_on_its_original() {
-    let (mut ewf, _firma, p) = open_ewf("rollen-kloxy");
-    assert!(kxcore::exec(&mut ewf, "file.tokloxy").ok);
-    let libraries: Vec<PathBuf> = ewf.doc.book.libraries().iter().map(|l| l.root.clone()).collect();
-    let mut k = open_with(&p.path().with_extension("kxs"), SymbolBook::load(&libraries));
+fn placed_terminals_are_redrawn_with_the_standard_on_a_kloxy_schematic() {
+    let (mut k, _firma, _p) = open("rollen-kloxy");
     let start = terminals(&mut k);
-    assert_eq!(start, terminals(&mut ewf));
-    choose_probe_terminals(&mut ewf);
     choose_probe_terminals(&mut k);
 
-    let (a, b) = (kxcore::exec(&mut ewf, "term.standard"), kxcore::exec(&mut k, "term.standard"));
-    assert!(a.ok && b.ok, "{} / {}", a.message, b.message);
-    assert_eq!(b.message, a.message);
-    assert_eq!(terminals(&mut k), terminals(&mut ewf), "the same symbols, tags, names and places");
+    let b = kxcore::exec(&mut k, "term.standard");
+    assert!(b.ok, "{}", b.message);
     assert!(terminals(&mut k).iter().all(|t| t.0.starts_with("PRX")), "every terminal in the standard");
     let again = kxcore::exec(&mut k, "term.standard");
     assert!(again.ok && again.message.contains("schon"), "{}", again.message);

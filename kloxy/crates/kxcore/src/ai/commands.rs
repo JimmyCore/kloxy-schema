@@ -12,7 +12,6 @@
 //!   it is taken back at once and the AI gets an error (`Workspace::fold_steps_since`).
 //! - It runs on the task's sheet, with the selection the AI gives (`handles`), and with `AiOrigin` (path protection).
 
-use super::toolmark::ToolMark;
 use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
 use kxsdk::tools::ToolCtx;
@@ -195,9 +194,6 @@ impl Workspace {
         let handles: Vec<kxmodel::ElementId> = if a.handles.is_empty() {
             Vec::new()
         } else {
-            if let Some(s) = self.doc.session.as_mut() {
-                s.ensure_loaded(page).map_err(|e| e.to_string())?;
-            }
             let m = self.doc.model(page).ok_or("Blatt nicht gefunden")?;
             a.handles.iter().map(|h| kxewf::model::from_handle(*h).filter(|id| m.has(*id)).ok_or_else(|| format!("Handle {h} gibt es auf Blatt {page} nicht"))).collect::<Result<_, _>>()?
         };
@@ -239,7 +235,7 @@ impl Workspace {
     /// `what` names the step in the message. Afterwards all sheets count as changed.
     pub(crate) fn ai_in_proposal<T>(&mut self, si: usize, what: &str, f: impl FnOnce(&mut Workspace) -> Result<T, String>) -> Result<T, String> {
         let (session_id, page) = (self.owner_of(si), self.ai.sessions[si].ctx_page);
-        if self.doc.session.is_none() && self.doc.kloxy.is_none() {
+        if self.doc.kloxy.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }
         self.ai_foreign_proposal(si)?;
@@ -249,11 +245,10 @@ impl Workspace {
                 let agent = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_default();
                 let standard = self.doc.std_load();
                 let unsaved = self.doc.is_dirty();
-                let gate = self.doc.session.is_none().then(|| self.doc.gate(standard.as_ref()));
+                let gate = Some(self.doc.gate(standard.as_ref()));
                 let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
                 let sheet_forms = self.doc.assigned_forms();
                 let mut ctx = ToolCtx {
-                    session: &mut self.doc.session,
                     kloxy: &mut self.doc.kloxy,
                     gate,
                     checked: None,
@@ -269,7 +264,6 @@ impl Workspace {
                     changed: false,
                     clear_selection: false,
                     switched_page: None,
-                    hand_tags: Vec::new(),
                     standard,
                     layout: None,
                     sheet_forms,
@@ -289,8 +283,8 @@ impl Workspace {
         };
         self.doc.proposal.ai_command = false;
         let folded = match from {
-            Some(ToolMark::Kloxy(from)) => self.fold_kloxy_steps_since(mark, &from),
-            _ => self.fold_steps_since(mark),
+            Some(from) => self.fold_kloxy_steps_since(mark, &from),
+            None => true,
         };
         // fetch all sheets again: numbering, updating and lists act on the whole project
         let pages: Vec<i64> = self.doc.loaded_pages();

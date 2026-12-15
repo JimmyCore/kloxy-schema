@@ -173,9 +173,6 @@ impl Document {
     /// slots, terminals of the overview, symbols to place) in the same libraries.
     pub fn reload_libraries(&mut self, paths: &[PathBuf]) {
         self.book.reload(paths);
-        if let Some(s) = self.session.as_mut() {
-            s.symbol_lookup = Some(self.book.lookup());
-        }
         if let Some(k) = self.kloxy.as_mut() {
             k.set_symbols(Some(std::sync::Arc::new(kxadapter::ewf::EwfSymbols::new(Some(self.book.lookup())))));
         }

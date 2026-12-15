@@ -15,13 +15,9 @@ pub(crate) fn derived(w: &Workspace, cat: &Catalog) -> Option<Derived> {
     Some(derive_with(&devs, &nat, cat, &stored, &w.doc.seats()))
 }
 
-/// The cards and channels in the drawing of the open project, on either store.
+/// The cards and channels in the drawing of the open project.
 pub(crate) fn native(w: &Workspace) -> Option<kxewf::session::plcnative::NativePlc> {
-    match (&w.doc.session, &w.doc.kloxy) {
-        (Some(s), _) => Some(s.native_plc()),
-        (None, Some(_)) => Some(kxplant::plc::native::read_model(&w.doc.devices())),
-        _ => None,
-    }
+    w.doc.kloxy.as_ref().map(|_| kxplant::plc::native::read_model(&w.doc.devices()))
 }
 
 /// Folder of the company's own module data: `<company>/SPS`.
