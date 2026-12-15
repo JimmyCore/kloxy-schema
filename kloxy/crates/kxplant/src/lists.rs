@@ -2,7 +2,6 @@
 //! per state and computes them on a worker.
 
 use kxewf::session::datapoints::DataPoint;
-use kxewf::session::Session;
 use kxsdk::plant::aggregates::PlantModel;
 use kxsdk::plant::navigator;
 use kxsdk::plant::reconcile;
@@ -80,15 +79,6 @@ impl From<&DataPoint> for IoRow {
     }
 }
 
-/// Navigator rows from session and plant model.
-pub fn nav(s: &mut Session, plant: &PlantModel) -> Vec<NavInfo> {
-    if s.project().is_none() {
-        return vec![];
-    }
-    let Ok(chan) = s.channel_report() else { return vec![] };
-    nav_info(&navigator::build(s, plant, &chan, &[]))
-}
-
 /// The navigator rows as the list shows them.
 pub fn nav_info(rows: &[navigator::NavRow]) -> Vec<NavInfo> {
     rows.iter()
@@ -118,16 +108,6 @@ pub fn nav_info(rows: &[navigator::NavRow]) -> Vec<NavInfo> {
             }
         })
         .collect()
-}
-
-/// Findings from session and plant model: connection check over all sheets, sheet layout, model ↔ schematic.
-pub fn problems(s: &mut Session, plant: &PlantModel) -> Vec<Problem> {
-    let found = s.check_connections().unwrap_or_default();
-    // the connection check loaded every page
-    let ix = s.index();
-    let sheets: Vec<(i64, &kxmodel::Sheet)> = ix.sheets().collect();
-    let store: Option<&dyn kxsdk::sync::SyncStore> = if s.project().is_some() { Some(&*s) } else { None };
-    problems_over(found, &sheets, store, plant)
 }
 
 /// Findings from the result of the connection check, the sheets, and, with a project, the schematic to compare with
@@ -169,9 +149,4 @@ pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, 
         }
     }
     out
-}
-
-/// I/O list from the session with the controller patterns.
-pub fn io_rows(s: &mut Session, pats: &[String]) -> Vec<IoRow> {
-    s.data_points(pats).map(|p| p.iter().map(IoRow::from).collect()).unwrap_or_default()
 }

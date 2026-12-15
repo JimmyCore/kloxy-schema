@@ -5,8 +5,7 @@
 //! matches a pattern of the project file (`KProject::controllers`) and whose pins are named like `DI3`, `AO2`, `E4`;
 //! the I/O list comes from the wiring.
 
-use kxewf::session::datapoints::{channel_of, default_patterns, Channel, DataPoint};
-use kxewf::session::Session;
+use kxewf::session::datapoints::{channel_of, default_patterns, Channel};
 use kxmodel::{norm_tag, PlacementId, Potentials};
 use kxsdk::project::sidecar::KProject;
 use serde::Serialize;
@@ -75,11 +74,6 @@ pub struct Wiring<'a> {
     pub pot: &'a Potentials,
     pub devs: &'a kxmodel::Devices,
     pub tag_of: TagOf<'a>,
-}
-
-/// Data points of the project for the patterns.
-pub fn data_points(s: &mut Session, pats: &[String]) -> Result<Vec<DataPoint>, String> {
-    s.data_points(pats).map_err(|e| format!("Datenpunkte konnten nicht gebildet werden: {e}"))
 }
 
 fn natural(s: &str) -> (String, u32) {
