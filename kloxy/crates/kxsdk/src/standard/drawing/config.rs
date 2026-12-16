@@ -95,6 +95,9 @@ pub struct Standard {
     pub symbol_map: Vec<crate::symbols::style::StyleMap>,
     /// role → symbol id where the company standard differs from the default ([`crate::symbols::roles`])
     pub symbol_roles: std::collections::BTreeMap<String, String>,
+    /// role → size in percent a symbol of the role is placed at where the company draws it larger or smaller
+    /// ([`kxmodel::scale`]); no entry: the size of the library
+    pub symbol_scales: std::collections::BTreeMap<String, u32>,
     /// folder template for new projects (tab Blätter › Ordner)
     pub folders: Vec<String>,
     pub log: Vec<LogEntry>,
@@ -129,6 +132,7 @@ impl Default for Standard {
             check_symbols: true,
             symbol_map: Vec::new(),
             symbol_roles: Default::default(),
+            symbol_scales: Default::default(),
             folders: crate::project::folders::DEFAULT_TREE.iter().map(|s| s.to_string()).collect(),
             log: Vec::new(),
             files: Default::default(),

@@ -57,6 +57,8 @@ export interface RulesForm {
   map: [string, string][];
   /** role -> chosen symbol id; missing or empty: the default */
   roles: Record<string, string>;
+  /** role -> size in percent; missing: the library size */
+  scales: Record<string, number>;
   note: string;
 }
 
@@ -79,6 +81,7 @@ export function toForm(e: StdEdit, note = "", s = e.standard): RulesForm {
     folders: s.folders.join("\n"),
     map: s.symbol_map.map((m) => [m.from, m.to]),
     roles: { ...(s.symbol_roles ?? {}) },
+    scales: { ...(s.symbol_scales ?? {}) },
     note,
   };
 }
@@ -125,6 +128,11 @@ export function buildStandard(f: RulesForm): Standard | string {
       .filter(([, v]) => v.trim())
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, v]) => [k, v.trim().toUpperCase()]),
+  );
+  s.symbol_scales = Object.fromEntries(
+    Object.entries(f.scales)
+      .filter(([, v]) => v > 0 && v !== 100)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
   return s;
 }

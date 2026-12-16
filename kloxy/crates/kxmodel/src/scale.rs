@@ -115,6 +115,18 @@ pub fn steps(ends: &[P], grid: f64) -> Vec<u32> {
     STEPS.iter().copied().filter(|p| *p == 100 || (spread(ends) > 0.01 && on_grid(ends, factor(*p), grid))).collect()
 }
 
+/// The steps a placed symbol offers: its pins and ports stand at `ends` (relative to the insertion point, as it is drawn
+/// now) at `current` percent.
+pub fn steps_placed(ends: &[P], current: u32, grid: f64) -> Vec<u32> {
+    let plain: Vec<P> = ends.iter().map(|p| [p[0] / factor(current), p[1] / factor(current)]).collect();
+    steps(&plain, grid)
+}
+
+/// The step after `current` among `offered`, the smallest again after the largest.
+pub fn next_step(offered: &[u32], current: u32) -> Option<u32> {
+    offered.iter().copied().find(|p| *p > current).or_else(|| offered.first().copied())
+}
+
 /// The steps a definition offers on `grid`.
 pub fn steps_of(def: &SymbolDefinition, grid: f64) -> Vec<u32> {
     let ends: Vec<P> = def.pins.iter().map(|p| p.at).chain(def.ports.iter().map(|p| p.at)).collect();
@@ -222,6 +234,17 @@ mod tests {
         assert_eq!(percent_of(&ends, &[[0.0, 25.0], [0.0, -25.0]]), None);
         // turned a quarter, it stands as far out
         assert_eq!(percent_of(&ends, &[[-30.0, 0.0], [30.0, 0.0]]), Some(150));
+    }
+
+    #[test]
+    fn a_placed_symbol_offers_the_steps_of_its_plain_size_and_the_next_one_cycles() {
+        // the contactor drawn at 150 %: pins at 30
+        assert_eq!(steps_placed(&[[0.0, 30.0], [0.0, -30.0]], 150, 10.0), vec![50, 100, 150, 200]);
+        assert_eq!(steps_placed(&[[0.0, 10.0]], 100, 10.0), vec![100, 200]);
+        assert_eq!(next_step(&[100, 150, 200], 100), Some(150));
+        assert_eq!(next_step(&[100, 150, 200], 200), Some(100));
+        assert_eq!(next_step(&[100, 200], 150), Some(200));
+        assert_eq!(next_step(&[], 100), None);
     }
 
     #[test]

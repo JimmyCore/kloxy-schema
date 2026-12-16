@@ -24,6 +24,7 @@ mod kennzeichnung_last;
 mod kloxy;
 mod kloxy_locks;
 mod kloxy_makro;
+mod kloxy_scale;
 mod kloxy_undo;
 mod kontextmenue;
 mod kopf_beide;

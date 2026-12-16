@@ -51,6 +51,7 @@ const std = (o: Partial<Standard> = {}): Standard => ({
   check_symbols: false,
   symbol_map: [{ from: "ETM017", to: "FAM101" }],
   symbol_roles: { motor: "FE1" },
+  symbol_scales: { motor: 150 },
   folders: ["A", "B"],
   log: [],
   ...o,
@@ -107,6 +108,7 @@ test("toForm shows missing values as empty fields and bold as 0/1/2", () => {
   assert.equal(f.folders, "A\nB");
   assert.deepEqual(f.map, [["ETM017", "FAM101"]]);
   assert.deepEqual(f.roles, { motor: "FE1" });
+  assert.deepEqual(f.scales, { motor: 150 });
   assert.notEqual(f.roles, e.standard.symbol_roles, "the form owns its copy");
   assert.equal(f.note, "note");
 });
@@ -145,6 +147,9 @@ test("buildStandard reads edited fields, with a decimal comma", () => {
   assert.deepEqual(built.symbol_map, [{ from: "A1", to: "B1" }], "half-filled pairs are dropped, ids upper-cased");
   assert.deepEqual(Object.keys(built.symbol_roles), ["alpha", "zeta"], "sorted by role, empty picks dropped");
   assert.deepEqual(built.symbol_roles, { alpha: "FE1", zeta: "FE2" });
+  f.scales = { zeta: 200, alpha: 100, beta: 50, gamma: 0 };
+  const sized = buildStandard(f) as Standard;
+  assert.deepEqual(Object.entries(sized.symbol_scales), [["beta", 50], ["zeta", 200]], "sorted by role, library size and empty picks dropped");
   assert.equal(isDirty(built, f), true, "differs from the stored rules");
 });
 

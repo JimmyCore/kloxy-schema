@@ -469,7 +469,15 @@ impl Workspace {
     fn place_on_kloxy(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
         let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
-        let place = move |s: &mut dyn kxmodel::edit::Schematic| kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice }).map(|a| a.new);
+        // the size the company draws a symbol of its role at; a symbol that does not offer it stays as the library has it
+        let percent = if g.sym.is_device() { crate::draw::modify::standard_size(self, &g.sym.id()) } else { 100 };
+        let place = move |s: &mut dyn kxmodel::edit::Schematic| {
+            let new = kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })?.new;
+            if let Some(device) = new.first().filter(|_| percent != 100) {
+                let _ = kxsdk::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent });
+            }
+            Ok(new)
+        };
         // a PLC box is linked with its channel row in the same step
         let (ids, plc) = match self.tool.plc_bind.take() {
             Some(bind) => crate::plant::plcdraw::place_box(self, page, &bind, place)?,

@@ -160,6 +160,8 @@ export const COMMANDS: Command[] = [
   // Arrange
   { id: "arr.connect", label: "Verbinden", cmd: "VERBINDEN", alias: "C", desc: "Zwei gewählte Dinge verbinden (Leitung und Klemme, zwei Geräte …); sonst Verbindungen in gerader Flucht vorschlagen – Enter zieht sie, Esc verwirft", stage: T2 },
   { id: "arr.wires", label: "Leitungen ordnen", cmd: "LEITUNGENORDNEN", stage: T2 },
+  { id: "arr.scale", label: "Grösse", cmd: "GRÖSSE", desc: "Gewählte Geräte in der nächsten Grösse des Symbols zeichnen (50, 100, 150, 200 %)", stage: T2 },
+  { id: "arr.scale.default", label: "Standardgrösse", cmd: "STANDARDGRÖSSE", desc: "Gewählte Geräte in der Grösse zeichnen, die der Firmenstandard für ihre Rolle vorgibt", stage: T2 },
   { id: "mod.protect", label: "Sperren", cmd: "SPERREN", keys: "Strg+Umschalt+L", desc: "Auswahl sperren (nicht mehr wählbar, verschiebbar, löschbar); ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben" },
   { id: "mod.lock", label: "Sperren", cmd: "SPERRE" },
   { id: "mod.unlock", label: "Entsperren", cmd: "ENTSPERREN", desc: "Zuletzt angeklicktes gesperrtes Objekt (oder die Auswahl) freigeben" },
