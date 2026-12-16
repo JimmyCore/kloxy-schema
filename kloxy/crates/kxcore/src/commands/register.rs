@@ -5,6 +5,7 @@ use super::CommandSpec;
 /// Commands the core can run. The UI shows everything else as disabled.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("proj.plant.new").kloxy(),
+    CommandSpec::project("proj.aggregates.take").kloxy(),
     CommandSpec::project("proj.plant.change").kloxy(),
     CommandSpec::page("proj.levels").kloxy(),
     CommandSpec::project("sheet.props").kloxy(),

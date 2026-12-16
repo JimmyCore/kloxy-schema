@@ -2,7 +2,10 @@
 
 use crate::edit::Holder;
 use crate::id::{Id, Table};
-use crate::{AttributeDef, Cabinet, Company, DataPoint, Document, Issue, Location, Offer, Order, Party, Person, Plant, ProjectArticle, Schematic, Space, Trade};
+use crate::{
+    Aggregate, AttributeDef, BusDevice, BusSegment, Cabinet, Company, Consumer, DataPoint, Document, FieldCable, Issue, Location, Network, Offer, Order, Party, Person, Plant, ProjectArticle,
+    Schematic, Space, Station, Trade,
+};
 
 /// What every project object says about itself.
 pub trait Linked {
@@ -222,5 +225,12 @@ kinds! {
     Issue in issues, "issue", "Planversand";
     ProjectArticle in articles, "project_article", "Projektartikel";
     DataPoint in data_points, "data_point", "Datenpunkt";
+    Aggregate in aggregates, "aggregate", "Aggregat";
+    Station in stations, "station", "Automationsstation";
+    BusSegment in bus_segments, "bus_segment", "Bussegment";
+    BusDevice in bus_devices, "bus_device", "Busgerät";
+    Network in networks, "network", "Netzwerk";
+    Consumer in consumers, "consumer", "Verbraucher";
+    FieldCable in field_cables, "field_cable", "Feldkabel";
     AttributeDef in attributes, "attribute", "Merkmal";
 }

@@ -1,5 +1,6 @@
 mod addressbook;
 mod attributes;
+mod automation;
 mod engineering;
 mod erp;
 mod file;

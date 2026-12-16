@@ -148,6 +148,10 @@ pub struct DataPoint {
     pub bacnet: BacnetObject,
     /// BACnet instance; 0: none given
     pub bacnet_instance: u32,
+    /// the bus device whose value it is; set only for a bus value
+    pub device: Option<Id<crate::BusDevice>>,
+    /// the value on that device as its profile names it (register, object, group object)
+    pub address: String,
 }
 
 impl DataPoint {
@@ -164,7 +168,9 @@ impl DataPoint {
 
 impl Linked for DataPoint {
     fn refs(&self) -> Vec<ObjectId> {
-        vec![ObjectId::from(self.plant)]
+        let mut out = vec![ObjectId::from(self.plant)];
+        out.extend(self.device.map(ObjectId::from));
+        out
     }
 
     fn name(&self) -> String {

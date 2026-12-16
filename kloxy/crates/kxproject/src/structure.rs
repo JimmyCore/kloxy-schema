@@ -185,6 +185,8 @@ pub struct Cabinet {
     pub control_voltages: Vec<Voltage>,
     /// degree of protection (`IP54`)
     pub ip_rating: String,
+    /// the sections (fields) of the assembly, in order (`Einspeisung`, `Steuerung`)
+    pub sections: Vec<String>,
     /// the party that builds it
     pub builder: Option<Id<Party>>,
 }

@@ -3,9 +3,10 @@
 use super::{number, Access, Catalog, Defs, FieldType, Link, Subject};
 use crate::kinds::{ObjectId, ObjectRef};
 use crate::{
-    Address, ArticlePurpose, AttributeDef, BacnetObject, Cabinet, Company, Counted, DataPoint, Date, Document, DocumentKind, Head, Id, IoKind, Issue, IssuePurpose, IssuedDoc, Location, LocationKind,
-    LocationLevel, NetworkForm, ObjectKind, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, PointFunction, Price, Progress,
-    ProjectArticle, ProjectStatus, Quantity, Release, Schematic, SchematicFormat, Scope, Space, SpaceKind, Trade, Value,
+    Address, Aggregate, ArticlePurpose, AttributeDef, BacnetObject, BusDevice, BusKind, BusSegment, Cabinet, Company, Connection, Consumer, Counted, DataPoint, Date, Document, DocumentKind,
+    FieldCable, Head, Id, IoKind, Issue, IssuePurpose, IssuedDoc, Location, LocationKind, LocationLevel, Network, NetworkForm, ObjectKind, Offer, OfferPosition, OfferStatus, Order, OrderKind,
+    OrderStatus, Party, PartyRole, Person, Phase, Plant, PlantStatus, PointFunction, Price, Progress, ProjectArticle, ProjectStatus, Quantity, Release, Schematic, SchematicFormat, Scope, Space,
+    SpaceKind, StartKind, Station, Trade, Value,
 };
 use kxmodel::placing::TerminalInsert;
 
@@ -81,6 +82,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("upstream_protection", "Vorsicherung", P)
         .text("control_voltages", "Steuerspannungen", P)
         .text("ip_rating", "Schutzart", P)
+        .text("sections", "Felder", P)
         .one("location", "Ort", obj(K::Location), Link::Id, P)
         .one("builder", "Schaltanlagenbauer", obj(K::Party), Link::Id, P);
 
@@ -117,6 +119,7 @@ pub(super) fn define(c: &mut Catalog) {
         .one("trade", "Gewerk", obj(K::Trade), Link::Id, P)
         .many("serves", "Versorgt", obj(K::Space), Link::Id, P)
         .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P)
+        .one("station", "Automationsstation", obj(K::Station), Link::Id, P)
         .one("schematic", "Schema", obj(K::Schematic), Link::Id, P);
     for s in Scope::ALL {
         d = d.one(scope_key(*s), s.label(), obj(K::Party), Link::Id, P);
@@ -210,7 +213,78 @@ pub(super) fn define(c: &mut Catalog) {
         .text("alarm_class", "Alarmklasse", P)
         .field("bacnet", "BACnet-Objekt", choice(BacnetObject::CHOICES), P)
         .field("bacnet_instance", "BACnet-Instanz", FieldType::Integer, P)
+        .text("address", "Wert am Busgerät", P)
+        .one("device", "Busgerät", obj(K::BusDevice), Link::Id, P)
         .one("plant", "Anlage", obj(K::Plant), Link::Id, P);
+
+    Defs::of(c, obj(K::Aggregate))
+        .text("code", "Code", P)
+        .text("number", "Nummer", P)
+        .text("tag", "Aggregat", Access::Derived)
+        .text("name", "Name", P)
+        .text("aggregate_type", "Aggregattyp", P)
+        .text("article", "Artikel", P)
+        .text("params", "Parameter", P)
+        .field("connection", "Anbindung", choice(Connection::CHOICES), P)
+        .one("plant", "Anlage", obj(K::Plant), Link::Id, P)
+        .one("location", "Ort", obj(K::Location), Link::Id, P);
+
+    Defs::of(c, obj(K::Station))
+        .text("tag", "Kennzeichen", P)
+        .text("name", "Name", P)
+        .text("family", "Familie", P)
+        .text("head", "CPU", P)
+        .text("ports", "Schnittstellen", P)
+        .field("bacnet_device", "BACnet-Geräteinstanz", FieldType::Integer, P)
+        .one("cabinet", "Schrank", obj(K::Cabinet), Link::Id, P);
+
+    Defs::of(c, obj(K::BusSegment))
+        .text("name", "Name", P)
+        .field("kind", "Busart", choice(BusKind::CHOICES), P)
+        .text("port", "Schnittstelle", P)
+        .field("terminated_first", "Abschluss am ersten Gerät", FieldType::Bool, P)
+        .field("terminated_last", "Abschluss am letzten Gerät", FieldType::Bool, P)
+        .field("supply_on_cable", "Speisung auf dem Buskabel", FieldType::Bool, P)
+        .text("cable_type", "Kabeltyp", P)
+        .field("length_m", "Länge", number("m"), P)
+        .one("master_station", "Station", obj(K::Station), Link::Id, P)
+        .one("master_gateway", "Gateway", obj(K::BusDevice), Link::Id, P);
+
+    Defs::of(c, obj(K::BusDevice))
+        .text("name", "Name", P)
+        .field("position", "Stelle in der Linie", FieldType::Integer, P)
+        .text("address", "Adresse", P)
+        .text("article", "Artikel", P)
+        .text("profile", "Geräteprofil", P)
+        .one("segment", "Segment", obj(K::BusSegment), Link::Id, P)
+        .one("aggregate", "Aggregat", obj(K::Aggregate), Link::Id, P)
+        .one("network", "Netzwerk", obj(K::Network), Link::Id, P);
+
+    Defs::of(c, obj(K::Network)).text("name", "Name", P).text("subnet", "Subnetz", P).field("vlan", "VLAN", FieldType::Integer, P).text("gateway", "Gateway", P).one(
+        "cabinet",
+        "Schrank",
+        obj(K::Cabinet),
+        Link::Id,
+        P,
+    );
+
+    Defs::of(c, obj(K::Consumer))
+        .field("power_kw", "Leistung", number("kW"), P)
+        .text("voltage", "Spannung", P)
+        .field("start", "Anlaufart", choice(StartKind::CHOICES), P)
+        .text("protection", "Schutzorgan", P)
+        .text("switching", "Schaltgerät", P)
+        .text("cable", "Kabel", P)
+        .one("aggregate", "Aggregat", obj(K::Aggregate), Link::Id, P);
+
+    Defs::of(c, obj(K::FieldCable))
+        .text("number", "Kabelnummer", P)
+        .text("cable_type", "Kabeltyp", P)
+        .text("from_object", "Von", P)
+        .text("from_terminal", "Von, Klemme", P)
+        .text("to_object", "Nach", P)
+        .text("to_terminal", "Nach, Klemme", P)
+        .field("length_m", "Länge", number("m"), P);
 
     let kinds: Vec<(&'static str, &'static str)> = crate::AttributeOf::all().into_iter().map(|k| (k.code(), k.label())).collect();
     Defs::of(c, obj(K::AttributeDef)).text("key", "Schlüssel", P).text("label", "Bezeichnung", P).field("applies_to", "Gilt für", FieldType::Choice(kinds), P).text("value_type", "Werttyp", P).field(
@@ -327,7 +401,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             ]
         }
         ObjectRef::DataPoint(x) => {
-            let DataPoint { plant, aggregate, function, number, io, signal, text: t, alarm_class, bacnet, bacnet_instance } = x;
+            let DataPoint { plant, aggregate, function, number, io, signal, text: t, alarm_class, bacnet, bacnet_instance, device, address } = x;
             vec![
                 ("aggregate", text(aggregate)),
                 ("function", code(function.code())),
@@ -339,7 +413,95 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
                 ("alarm_class", text(alarm_class)),
                 ("bacnet", (*bacnet != BacnetObject::None).then(|| bacnet.code()).and_then(code)),
                 ("bacnet_instance", (*bacnet_instance > 0).then(|| Value::Number(f64::from(*bacnet_instance)))),
+                ("address", text(address)),
+                ("device", one(*device)),
                 ("plant", one(Some(*plant))),
+            ]
+        }
+        ObjectRef::Aggregate(x) => {
+            let Aggregate { plant, code: c, number, name, aggregate_type, type_seen: _, article, params, location, connection } = x;
+            let params: Vec<String> = params.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            vec![
+                ("code", text(c)),
+                ("number", text(number)),
+                ("tag", text(&x.tag())),
+                ("name", text(name)),
+                ("aggregate_type", text(aggregate_type)),
+                ("article", text(article)),
+                ("params", text(&params.join("; "))),
+                ("connection", code(connection.code())),
+                ("plant", one(Some(*plant))),
+                ("location", one(*location)),
+            ]
+        }
+        ObjectRef::Station(x) => {
+            let Station { cabinet, tag, name, family, head, ports, bacnet_device } = x;
+            let ports: Vec<String> = ports.iter().map(|p| format!("{} ({})", p.name, p.medium.label())).collect();
+            vec![
+                ("tag", text(tag)),
+                ("name", text(name)),
+                ("family", text(family)),
+                ("head", text(head)),
+                ("ports", text(&ports.join(", "))),
+                ("bacnet_device", (*bacnet_device > 0).then(|| Value::Number(f64::from(*bacnet_device)))),
+                ("cabinet", one(*cabinet)),
+            ]
+        }
+        ObjectRef::BusSegment(x) => {
+            let BusSegment { name, kind, master_station, master_gateway, port, terminated_first, terminated_last, supply_on_cable, cable_type, length_m } = x;
+            vec![
+                ("name", text(name)),
+                ("kind", code(kind.code())),
+                ("port", text(port)),
+                ("terminated_first", Some(Value::Bool(*terminated_first))),
+                ("terminated_last", Some(Value::Bool(*terminated_last))),
+                ("supply_on_cable", Some(Value::Bool(*supply_on_cable))),
+                ("cable_type", text(cable_type)),
+                ("length_m", num(*length_m)),
+                ("master_station", one(*master_station)),
+                ("master_gateway", one(*master_gateway)),
+            ]
+        }
+        ObjectRef::BusDevice(x) => {
+            let BusDevice { name, segment, position, address, aggregate, article, profile, network } = x;
+            vec![
+                ("name", text(name)),
+                ("position", (*position > 0).then(|| Value::Number(f64::from(*position)))),
+                ("address", text(address)),
+                ("article", text(article)),
+                ("profile", text(profile)),
+                ("segment", one(*segment)),
+                ("aggregate", one(*aggregate)),
+                ("network", one(*network)),
+            ]
+        }
+        ObjectRef::Network(x) => {
+            let Network { name, subnet, vlan, gateway, cabinet } = x;
+            vec![("name", text(name)), ("subnet", text(subnet)), ("vlan", vlan.map(|v| Value::Number(f64::from(v)))), ("gateway", text(gateway)), ("cabinet", one(*cabinet))]
+        }
+        ObjectRef::Consumer(x) => {
+            let Consumer { aggregate, power_kw, voltage, start, protection, switching, cable } = x;
+            vec![
+                ("power_kw", num(*power_kw)),
+                ("voltage", voltage.and_then(|v| text(&v.to_string()))),
+                ("start", code(start.code())),
+                ("protection", text(protection)),
+                ("switching", text(switching)),
+                ("cable", text(cable)),
+                ("aggregate", one(Some(*aggregate))),
+            ]
+        }
+        ObjectRef::FieldCable(x) => {
+            let FieldCable { number, cable_type, from, to, length_m } = x;
+            let end = |o: Option<ObjectId>| o.and_then(|o| text(&o.code()));
+            vec![
+                ("number", text(number)),
+                ("cable_type", text(cable_type)),
+                ("from_object", end(from.object)),
+                ("from_terminal", text(&from.terminal)),
+                ("to_object", end(to.object)),
+                ("to_terminal", text(&to.terminal)),
+                ("length_m", num(*length_m)),
             ]
         }
         ObjectRef::Space(x) => {
@@ -354,7 +516,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("level", code(level.code())), ("code", text(c)), ("name", text(name)), ("kind", code(kind.code())), ("space", one(*space)), ("within", one(*within))]
         }
         ObjectRef::Cabinet(x) => {
-            let Cabinet { location, name, network_form, rated_current_a, short_circuit_ka, upstream_protection, control_voltages, ip_rating, builder } = x;
+            let Cabinet { location, name, network_form, rated_current_a, short_circuit_ka, upstream_protection, control_voltages, ip_rating, sections, builder } = x;
             let voltages: Vec<String> = control_voltages.iter().map(|v| v.to_string()).collect();
             vec![
                 ("location", one(Some(*location))),
@@ -365,6 +527,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
                 ("upstream_protection", text(upstream_protection)),
                 ("control_voltages", text(&voltages.join(", "))),
                 ("ip_rating", text(ip_rating)),
+                ("sections", text(&sections.join(", "))),
                 ("builder", one(*builder)),
             ]
         }
@@ -388,7 +551,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
         }
         ObjectRef::Plant(x) => {
-            let Plant { code: c, schematic, name, function, trade, plant_type, serves, cabinet, progress, scopes, devices: _ } = x;
+            let Plant { code: c, schematic, name, function, trade, plant_type, serves, cabinet, station, progress, scopes, devices: _ } = x;
             let mut v = vec![
                 ("code", text(c)),
                 ("name", text(name)),
@@ -397,6 +560,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
                 ("plant_type", text(plant_type)),
                 ("serves", many(serves)),
                 ("cabinet", one(*cabinet)),
+                ("station", one(*station)),
                 ("schematic", one(*schematic)),
                 ("progress", code(progress.code())),
             ];
