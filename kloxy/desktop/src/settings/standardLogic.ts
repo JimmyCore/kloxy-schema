@@ -224,5 +224,5 @@ export function createdLine(c: CompanyCreated): string {
   return `Firma eingerichtet: ${c.forms.length} Formulare, ${c.templates.length} Vorlagen, ${c.lists.length} Listen`;
 }
 
-/** The settings of the user after a company was set up: the new folder, and this person maintains its standard. */
-export const setupPatch = (f: SetupForm, created: CompanyCreated) => ({ paths: { company_dir: created.dir, standard_manager: true, manager_name: f.manager.trim() } });
+/** The settings of the user after a company was set up: the new folder (its user list names this person). */
+export const setupPatch = (created: CompanyCreated) => ({ paths: { company_dir: created.dir } });

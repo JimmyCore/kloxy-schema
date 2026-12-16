@@ -2,7 +2,7 @@
 // Arrows move, Left and Right fold and unfold, as in any tree; a page with a staged change is marked.
 
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { SettingScope } from "./ipc";
 import { pageId, type Page, type Root } from "./windowLogic";
 
@@ -27,6 +27,10 @@ export function SettingsTree({ tree, cursor, closed, marked, onRoot, onPage, onF
   const box = useRef<HTMLDivElement>(null);
   const lines: Line[] = tree.flatMap((root) => [{ kind: "root", root } as Line, ...(closed.has(root.scope) ? [] : root.pages.map((page) => ({ kind: "page", page }) as Line))]);
   const at = Math.max(0, lines.findIndex((l) => lineId(l) === cursor));
+  // the chosen line stays in view (a deep link may choose one further down)
+  useEffect(() => {
+    box.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [cursor]);
   const go = (l: Line | undefined) => {
     if (!l) return;
     if (l.kind === "root") onRoot(l.root.scope, true);

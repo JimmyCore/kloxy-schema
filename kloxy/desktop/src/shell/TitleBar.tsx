@@ -8,6 +8,7 @@ import { markQuitting } from "../dock/windows";
 import { store, useUi, view } from "../state";
 import { needsYou } from "../ai/TaskList";
 import { CmdIcon } from "./icons";
+import { UserBadge } from "../users/UserBadge";
 
 const win = () => {
   try {
@@ -80,6 +81,7 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Suchen</span>
         <span className="sg-key">Strg K</span>
       </div>
+      <UserBadge />
       <div className="sg-win">
         <span role="button" aria-label="Minimieren" onClick={() => void win()?.minimize()}><Minus size={16} /></span>
         <span role="button" aria-label="Maximieren" onClick={() => void win()?.toggleMaximize()}><Square size={14} /></span>

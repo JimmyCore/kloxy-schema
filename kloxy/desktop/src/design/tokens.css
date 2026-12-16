@@ -214,3 +214,18 @@
 .dialog { font-family: var(--font-ui); font-size: 15px; line-height: 20px; font-weight: 600; }
 .code { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 400; }
 .code-sm { font-family: var(--font-mono); font-size: 11px; line-height: 14px; font-weight: 400; }
+
+/* ---------- Fields and buttons (all schemes): soft line, a field a little lifted from its ground, square ---------- */
+:root {
+  --h-field: 26px;
+  --field-line: color-mix(in srgb, var(--line) 78%, var(--line-strong));
+  --field-line-hover: color-mix(in srgb, var(--line) 45%, var(--line-strong));
+  --field-bg: var(--surface-raised);
+  --field-off: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+:root[data-theme="dark"], :root:not([data-theme]) {
+  --field-bg: color-mix(in srgb, var(--surface-raised) 90%, var(--ink));
+}
+:root[data-theme="light"] {
+  --field-bg: #ffffff;
+}

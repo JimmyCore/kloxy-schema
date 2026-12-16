@@ -1,14 +1,15 @@
-// One row of the settings window: the label in a fixed column (a checkbox carries its own), the control of its kind, the help
-// under it, and at the end the lock and the reset to the level above. A staged change colours the label.
+// One row of the settings window: the label in a fixed column (a checkbox carries its own) with an info button when the
+// setting has help, the control of its kind, and at the end the lock and the reset to the level above. The help opens
+// under the row on demand; a staged change colours the label.
 
-import { ArrowCounterClockwise, Lock, LockOpen } from "@phosphor-icons/react";
-import { useState, type ReactNode } from "react";
+import { ArrowCounterClockwise, Info, Lock, LockOpen } from "@phosphor-icons/react";
+import { useId, useState, type ReactNode } from "react";
 import { sampleDrawing } from "./effectLogic";
 import type { SettingDef, SettingScope } from "./ipc";
 import { recordEditor } from "./plugins";
 import { SampleDrawing } from "./SampleDrawing";
 import { ValueControl } from "./valueControls";
-import { canLock, marks, valueText, type Shown, type Who } from "./windowLogic";
+import { canLock, marks, usefulHelp, valueText, type Shown, type Who } from "./windowLogic";
 
 export const rowDomId = (key: string): string => `st-${key.replace(/\W/g, "-")}`;
 
@@ -27,6 +28,15 @@ export function Marked({ text, query }: { text: string; query: string }) {
         ),
       )}
     </>
+  );
+}
+
+/** The small info button after a label: toggles the help line, shows it as tooltip too. */
+export function InfoButton({ label, help, open, controls, onToggle }: { label: string; help: string; open: boolean; controls: string; onToggle: () => void }) {
+  return (
+    <button type="button" className={`st-info${open ? " is-on" : ""}`} aria-expanded={open} aria-controls={controls} aria-label={`Hilfe: ${label}`} title={help} onClick={onToggle}>
+      <Info size={16} />
+    </button>
   );
 }
 
@@ -51,27 +61,33 @@ interface Props {
 
 export function SettingRow({ def, scope, who, s, can, staged, hit, query, other, onChange, onReset, onLock }: Props) {
   const [draft, setDraft] = useState<unknown>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpId = useId();
   const sample = def.preview ? sampleDrawing(def, draft ?? s.value, other) : null;
   const lockable = canLock(def, scope, who);
   const editor = def.kind.type === "record" ? recordEditor(def.kind.name) : undefined;
   const check = def.kind.type === "switch";
+  const help = usefulHelp(def.label, def.help);
+  // a search that finds the setting by its help shows the help
+  const helpHit = !!query.trim() && !!help && marks(help, query).some((m) => m.hit) && !marks(def.label, query).some((m) => m.hit);
+  const showHelp = !!help && (helpOpen || helpHit);
+  const info = help ? <InfoButton label={def.label} help={help} open={showHelp} controls={helpId} onToggle={() => setHelpOpen(!showHelp)} /> : null;
   const label: ReactNode = <Marked text={def.label} query={query} />;
   const above = scope === "project" ? "Firmenwert" : "Standardwert";
   const reset = s.deviates && can.ok;
   const cls = `st-row${check ? " is-check" : ""}${staged ? " is-staged" : ""}${hit ? " is-hit" : ""}${can.ok ? "" : " is-off"}`;
   return (
     <div className={cls} id={rowDomId(def.key)} data-key={def.key} title={can.why || undefined}>
-      {!check && <div className="st-label">{label}</div>}
-      <div className="st-field">
-        <div className="st-control">
-          <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} label={label} onChange={onChange} onDraft={setDraft} />
-          {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
+      {!check && (
+        <div className="st-label">
+          <span className="st-label-text">{label}</span>
+          {info}
         </div>
-        {def.help && (
-          <div className="st-help">
-            <Marked text={def.help} query={query} />
-          </div>
-        )}
+      )}
+      <div className="st-control">
+        <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} label={label} onChange={onChange} onDraft={setDraft} />
+        {check && info}
+        {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
       </div>
       <div className="st-acts">
         {lockable ? (
@@ -89,6 +105,11 @@ export function SettingRow({ def, scope, who, s, can, staged, hit, query, other,
           <ArrowCounterClockwise size={14} />
         </button>
       </div>
+      {showHelp && (
+        <div className="st-help" id={helpId}>
+          <Marked text={help} query={query} />
+        </div>
+      )}
     </div>
   );
 }
