@@ -190,6 +190,26 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_follows_the_link() 
     assert!(!kxsdk::editing::locks::locks_path(p.path()).exists());
 }
 
+#[test]
+fn a_new_twin_takes_the_locks_kept_beside_the_ewf_project() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-lock-new");
+    let mut t = open_twin(p.path(), None).unwrap();
+    let (sheet, id, _) = motor(&mut t);
+    t.project.apply(&Edit::SetLock { sheet, ids: vec![id], on: true }).expect("locked");
+    write_back(&mut t.project, &mut t.link, None).expect("written back");
+    let locked = locked_in_ewf(p.path());
+    assert!(locked.contains(&id));
+    // the twin is gone (deleted, or the project copied without it): the new one keeps the locks of the file beside it
+    let kxs = t.kxs.clone();
+    drop(t);
+    std::fs::remove_dir_all(&kxs).unwrap();
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert_eq!(Store::sheet(&t.project, sheet).unwrap().user_locked, locked, "the new twin has the locks");
+    // and writing it back keeps them in the file
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(locked_in_ewf(p.path()), locked);
+}
+
 /// Renames the first four tagged devices against their path (`-M90`, `-K91` ...) on any store.
 fn spoil(s: &mut dyn Schematic) {
     let devs = s.devices();

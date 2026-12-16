@@ -184,7 +184,8 @@ pub struct Twin {
 pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, String> {
     let kxs = twin_path(ewf);
     if !kxs.exists() {
-        let mut s = Session::open(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
+        // every sheet read and the locks beside the project applied, so the twin starts with them
+        let mut s = open_session(ewf, lookup.clone())?;
         super::write_kxs(&mut s, &kxs)?;
         let mut project = super::open_kxs(&kxs, lookup)?;
         let mut link = EwfLink::new(ewf, IdMap::identity(&mut project))?;
