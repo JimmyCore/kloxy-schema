@@ -1,6 +1,7 @@
 //! Offline fixtures of agent runs: a recorded sequence of tool calls, as the models of a lead and its subtasks would
 //! emit them, with the user working beside them, and the outcome the proposal must have. Every fixture runs twice on a
-//! fresh copy of Mehrzweckhalle Nord: once ending in discard, once in accept, undo and redo. No model, no network.
+//! fresh copy of Mehrzweckhalle Nord, converted into a kloxy schematic (the write-back into EWF is tested in kxadapter):
+//! once ending in discard, once in accept, undo and redo. No model, no network.
 //!
 //! A new case is one more entry in [`cases::all`]: the request, the calls (derived from the model of the sheet, never
 //! from fixed positions) and what is expected. A faulty variant expects [`Verdict::Blocks`], its valid counterpart
@@ -8,7 +9,7 @@
 
 mod cases;
 
-use super::both::on_sample;
+use super::both::on_kloxy_sample;
 use kxagents::agents::ChatSession;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{Class, ElementId, Field, Sheet};
@@ -100,7 +101,7 @@ enum End {
 fn check(id: &str, end: End) {
     let f = cases::all().into_iter().find(|f| f.id == id).unwrap_or_else(|| panic!("no fixture {id}"));
     let tag = format!("replay-{}-{end:?}", f.id);
-    if let Err(e) = on_sample(&tag, |mut w| replay(&mut w, &f, end)) {
+    if let Err(e) = on_kloxy_sample(&tag, |mut w| replay(&mut w, &f, end)) {
         panic!("{} „{}“ ({end:?}): {e}", f.id, f.prompt);
     }
 }

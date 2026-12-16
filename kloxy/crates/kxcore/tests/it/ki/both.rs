@@ -13,12 +13,24 @@ pub(crate) const PAGE: i64 = 102;
 pub(crate) fn on_sample<T>(tag: &str, body: impl Fn(Workspace) -> T) -> T {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle(&format!("both-{tag}"));
-    let mut w = Workspace::open(p.path());
+    let w = Workspace::open(p.path());
     assert!(w.doc.is_open() && w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    body(without_agents(w))
+}
+
+/// Like [`on_sample`], with the sample converted once into a kloxy schematic of its own: no EWF project is written back
+/// when saving.
+pub(crate) fn on_kloxy_sample<T>(tag: &str, body: impl Fn(Workspace) -> T) -> T {
+    let _settings = SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("kxs-{tag}"));
+    body(without_agents(crate::projekt::kxs_of(p.path())))
+}
+
+fn without_agents(mut w: Workspace) -> Workspace {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
-    body(w)
+    w
 }
 
 pub(crate) fn model(w: &Workspace) -> Arc<Sheet> {
