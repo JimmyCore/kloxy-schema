@@ -41,6 +41,8 @@ pub enum Step {
 pub enum Company {
     /// an own typical in the company folder
     Typical(kxcore::ai::typicals::Typical),
+    /// an article of the company catalogue
+    Article(Box<kxcatalog::Product>),
 }
 
 /// What the check gate must say about the finished proposal.
@@ -66,6 +68,8 @@ pub struct Expect {
     pub pages: usize,
     /// descriptions of new devices: each once, also after saving and reopening
     pub labels: Vec<&'static str>,
+    /// articles of new devices: how many devices carry each
+    pub articles: Vec<(&'static str, usize)>,
     /// requested items the lead's task holds: placed and open
     pub requests: Option<(usize, usize)>,
     pub verdict: Verdict,
@@ -124,7 +128,20 @@ macro_rules! fixtures {
     };
 }
 
-fixtures!(delegated_texts, delegated_short_circuit, delegated_script, pumps_partial, pumps_retried, assembly_failed, assembly_complete);
+fixtures!(
+    delegated_texts,
+    delegated_short_circuit,
+    delegated_script,
+    pumps_partial,
+    pumps_retried,
+    assembly_failed,
+    assembly_complete,
+    pt1000_from_pt100,
+    pt1000_draft,
+    sensor_generic,
+    valve_on_off,
+    pt1000_confirmed,
+);
 
 #[test]
 fn every_fixture_has_a_test() {
@@ -204,6 +221,10 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
         ensure(new_of(w, *c) == *n, || format!("{} new devices {c:?}, expected {n}", new_of(w, *c)))?;
     }
     labels_once(w, &expect.labels)?;
+    for (article, n) in &expect.articles {
+        let has: usize = w.doc.page_nums().into_iter().filter_map(|p| w.doc.model(p)).map(|m| m.devices.iter().filter(|d| d.article == *article).count()).sum();
+        ensure(has == *n, || format!("article {article} on {has} devices, expected {n}"))?;
+    }
     if let Some((placed, open)) = expect.requests {
         let r = task(w, lead).requests.clone();
         let has = (r.placed(), r.open().count());
@@ -301,7 +322,7 @@ fn labels_once(w: &Workspace, labels: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-/// The company keeps a typical: written where the program reads it.
+/// The company keeps a typical or an article: written where the program reads them.
 fn keep(c: Company) -> Result<(), String> {
     match c {
         Company::Typical(t) => {
@@ -309,6 +330,10 @@ fn keep(c: Company) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let text = serde_json::to_string(&t).map_err(|e| e.to_string())?;
             std::fs::write(dir.join(format!("{}.json", t.name.replace(|c: char| !c.is_alphanumeric(), "_"))), text).map_err(|e| e.to_string())
+        }
+        Company::Article(a) => {
+            let mut cat = kxcatalog::Catalog::open(&kxcore::settings::catalog_dir());
+            cat.save_product(*a, None, &kxcatalog::Author("Firma".into()), "").map(|_| ()).map_err(|e| e.to_string())
         }
     }
 }

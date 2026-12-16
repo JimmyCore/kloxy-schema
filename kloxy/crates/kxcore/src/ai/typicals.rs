@@ -9,12 +9,18 @@
 //! - **`build_typicals`** places a list of typicals from left to right on free paths (on request a new
 //!   sheet first), creates missing rails, puts field feeders on the terminal row of the packages and returns everything as one
 //!   proposal. What no longer fits on the sheet is in the result (the agent takes a further sheet).
+//! - An item may name an article of the catalogue (found with `search_article_master`), a signal and a variant. Before
+//!   anything is drawn the candidate is checked against what the request names explicitly (`binding`); afterwards the
+//!   function (label) goes into the description of its device and the article into its type.
 //! - Every item of the list is tracked in the task ([`kxagents::requests`]) by a key from the request: the same list again
 //!   draws only what is not placed yet, and a replay draws nothing. An item is drawn as a whole under the rules: if a part
 //!   fails, the whole item is taken back and the others stay.
 
+use super::binding;
 use crate::workspace::Workspace;
+use kxagents::fit::{Requirement, Variant};
 use kxagents::requests::{self, ItemState};
+use kxcatalog::{Catalog, Product};
 use kxmodel::op::{Act, Change};
 use kxsdk::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
 use kxsdk::wiring::kits::{rails_of, KITS};
@@ -65,6 +71,12 @@ pub(crate) enum ItemIn {
         label: String,
         #[serde(default)]
         key: String,
+        #[serde(default)]
+        article: String,
+        #[serde(default)]
+        signal: String,
+        #[serde(default)]
+        variant: Option<Variant>,
     },
 }
 
@@ -78,6 +90,12 @@ struct ItemSchema {
     label: Option<String>,
     /// eigener Schlüssel des Teils, wenn gleiche Teile sonst nicht zu unterscheiden sind; ohne Angabe aus Typical, Zweck und Reihenfolge
     key: Option<String>,
+    /// 'id' eines Artikels aus search_article_master, der gesetzt werden soll; er muss freigegeben sein und belegen, was verlangt ist
+    article: Option<String>,
+    /// verlangtes Signal, wenn es nicht schon im Namen steht
+    signal: Option<kxmodel::Signal>,
+    /// verlangt stetig (modulating) oder Auf/Zu (on_off)
+    variant: Option<Variant>,
 }
 
 fn t(name: &str, desc: &str, alias: &[&str], kit: &str) -> Typical {
@@ -144,10 +162,12 @@ pub fn find<'a>(list: &'a [Typical], want: &str) -> Option<&'a Typical> {
     list.iter().find(|t| names(t).any(|n| n == w)).or_else(|| list.iter().find(|t| names(t).any(|n| w.contains(&n) || n.contains(&w))))
 }
 
-/// Field device for a request: exact, contained, else the one with the most words in common.
+/// Field device for a request: exact, else the longest name contained in it or containing it (`Fühler PT1000` takes
+/// `Fühler PT100` before `Fühler`), else the one with the most words in common.
 pub fn best_device<'a>(devices: &'a [String], want: &str) -> Option<&'a String> {
     let w = norm(want);
-    if let Some(d) = devices.iter().find(|d| norm(d) == w).or_else(|| devices.iter().find(|d| norm(d).contains(&w) || w.contains(&norm(d)))) {
+    let contained = || devices.iter().filter(|d| norm(d).contains(&w) || w.contains(&norm(d))).max_by_key(|d| norm(d).chars().count());
+    if let Some(d) = devices.iter().find(|d| norm(d) == w).or_else(contained) {
         return Some(d);
     }
     let words: Vec<&str> = w.split(' ').filter(|x| x.chars().count() >= 3).collect();
@@ -196,19 +216,12 @@ impl Workspace {
 
     /// `build_typicals`: see module header.
     pub(crate) fn ai_build_typicals(&mut self, si: usize, a: BuildTypicals) -> Result<(Value, String), String> {
-        let items: Vec<(String, String, String)> = a
-            .items
-            .iter()
-            .map(|it| match it {
-                ItemIn::Name(s) => (s.trim().to_string(), String::new(), String::new()),
-                ItemIn::Full { typical, label, key } => (typical.trim().to_string(), label.trim().to_string(), key.trim().to_string()),
-            })
-            .filter(|(t, _, _)| !t.is_empty())
-            .collect();
+        let items: Vec<Asked> = a.items.iter().map(Asked::of).collect::<Result<Vec<_>, _>>()?.into_iter().filter(|it| !it.what.is_empty()).collect();
         if items.is_empty() || items.len() > 16 {
             return Err("1 bis 16 Typicals angeben.".into());
         }
-        let keys = requests::keys(&items.iter().map(|(t, l, k)| (t.as_str(), l.as_str(), k.as_str())).collect::<Vec<_>>())?;
+        let keys = requests::keys(&items.iter().map(|it| (it.what.as_str(), it.label.as_str(), it.key.as_str())).collect::<Vec<_>>())?;
+        let cat = items.iter().any(|it| !it.article.is_empty()).then(|| Catalog::open(&crate::base::settings::catalog_dir()));
         // resolve everything before anything is drawn
         let list = all_in(&company_typicals_dir());
         let kinds = self.field_devices_kinds(si);
@@ -218,8 +231,14 @@ impl Workspace {
         let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::wiring::feeder::by_role(&pairs, want).map(str::to_string));
         let mut plan: Vec<Item> = Vec::new();
         let mut unknown = Vec::new();
-        for ((want, label, _), key) in items.iter().zip(keys) {
-            let steps: Option<Vec<Step>> = match find(&list, want) {
+        for (asked, key) in items.iter().zip(keys) {
+            let (want, label) = (&asked.what, &asked.label);
+            let article = match (&cat, asked.article.as_str()) {
+                (Some(cat), a) if !a.is_empty() => Some(binding::article(cat, a)?),
+                _ => None,
+            };
+            let typical = find(&list, want);
+            let mut steps: Option<Vec<Step>> = match typical {
                 Some(t) => t
                     .teile
                     .iter()
@@ -232,9 +251,43 @@ impl Workspace {
                 Some([Step::Feeder(d)]) if find(&list, want).is_none() && !d.eq_ignore_ascii_case(want) => format!(" → {d}"),
                 _ => String::new(),
             };
+            // an article with a symbol of the library is drawn with that symbol
+            let drawn_as = article.as_ref().and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim()).filter(|s| kinds.iter().any(|(n, _)| n == s));
+            if let (Some(sym), Some(Step::Feeder(d))) = (drawn_as, steps.as_mut().and_then(|s| s.iter_mut().rev().find(|x| matches!(x, Step::Feeder(_))))) {
+                *d = sym.to_string();
+            }
             match steps {
                 Some(steps) => {
-                    plan.push(Item { key, what: want.clone(), label: label.clone(), name: if label.is_empty() { format!("{want}{chosen}") } else { format!("{want} ({label}){chosen}") }, steps })
+                    // the device that carries what the request names: the last field device of the item
+                    let device = steps.iter().rev().find_map(|s| if let Step::Feeder(d) = s { Some(d.as_str()) } else { None });
+                    let req = Requirement::of(want, asked.signal, asked.variant);
+                    // a named typical stands for a group: of its words only the technical ones bind its field device
+                    let req = if typical.is_some() && article.is_none() { Requirement { role: None, ..req } } else { req };
+                    let unmet = match device {
+                        Some(d) if req.is_technical() || req.role.is_some() || article.is_some() => {
+                            let kind = kinds.iter().find(|(n, _)| n == d).map(|(_, k)| k.as_str()).unwrap_or("");
+                            let c = match (&article, &cat) {
+                                (Some(p), Some(cat)) => binding::article_candidate(cat, p, d, kind),
+                                _ => binding::symbol_candidate(d, kind),
+                            };
+                            binding::shortfall(&req, &c)
+                        }
+                        None if req.is_technical() || article.is_some() => Some(format!("{want} hat kein Feldgerät, das belegt, was verlangt ist")),
+                        _ => None,
+                    };
+                    let chosen = match (&article, drawn_as) {
+                        (Some(p), _) => format!(" → Artikel {}", p.typ),
+                        _ => chosen,
+                    };
+                    plan.push(Item {
+                        key,
+                        what: want.clone(),
+                        label: label.clone(),
+                        name: if label.is_empty() { format!("{want}{chosen}") } else { format!("{want} ({label}){chosen}") },
+                        steps,
+                        article,
+                        unmet,
+                    })
                 }
                 None => unknown.push(want.clone()),
             }
@@ -308,6 +361,12 @@ impl Workspace {
         let mut errors: Vec<String> = Vec::new();
         let mut left_over: Vec<String> = Vec::new();
         for it in todo {
+            // a candidate that does not satisfy the request is not drawn
+            if let Some(u) = &it.unmet {
+                self.ai.sessions[owner].requests.set(&it.key, ItemState::Failed { reason: u.clone() });
+                errors.push(format!("{}: {u}", it.name));
+                continue;
+            }
             let need: f64 = it
                 .steps
                 .iter()
@@ -321,7 +380,7 @@ impl Workspace {
                 left_over.push(it.name);
                 continue;
             }
-            match self.build_item(si, page, x, &it.steps) {
+            match self.build_item(si, page, x, &it) {
                 Ok((done, ids)) => {
                     self.ai.sessions[owner].requests.set(&it.key, ItemState::Placed { page, ids });
                     placed.push(json!({ "key": it.key, "typical": it.name, "done": done }));
@@ -363,11 +422,11 @@ impl Workspace {
 
     /// Draws the parts of one item from `x` as a whole under the rules: the lines of what each part did and the handles of
     /// what is new on `page`. If a part fails or the item breaks a rule, everything of the item is taken back.
-    fn build_item(&mut self, si: usize, page: i64, mut x: f64, steps: &[Step]) -> Result<(Vec<String>, Vec<u64>), String> {
+    fn build_item(&mut self, si: usize, page: i64, mut x: f64, it: &Item) -> Result<(Vec<String>, Vec<u64>), String> {
         let mark = self.doc.tool_mark().ok_or("Kein Schema geöffnet.")?;
         let mut done = Vec::new();
         let mut drawn: Result<(), String> = Ok(());
-        for st in steps {
+        for st in &it.steps {
             let r = match st {
                 Step::Kit(k) => {
                     let r = self.ai_run_command(si, super::commands::RunCommand { id: "insert.kit".into(), target: Some(KITS[*k].name.to_string()), x: Some(x), ..Default::default() });
@@ -389,21 +448,42 @@ impl Workspace {
                 }
             }
         }
+        let drawn = drawn.and_then(|()| self.bind_item(page, &mark, it));
         let checked = drawn.and_then(|()| self.doc.tool_rules(&mark).map_err(|r| r.text));
         if let Err(e) = checked {
             self.doc.tool_rollback(mark);
             return Err(e);
         }
-        let ids = self
-            .doc
-            .tool_changes(&mark)
+        let ids = self.added_since(&mark, page).into_iter().map(kxmodel::handle).collect();
+        Ok((done, ids))
+    }
+
+    /// What is new on `page` since `mark`.
+    fn added_since(&self, mark: &super::toolmark::ToolMark, page: i64) -> Vec<kxmodel::ElementId> {
+        self.doc
+            .tool_changes(mark)
             .into_iter()
             .filter_map(|c| if let Change::Page { page: p, ops } = c { (p == page).then_some(ops) } else { None })
             .flatten()
             .filter(|o| o.act == Act::Add)
-            .map(|o| kxmodel::handle(o.id))
-            .collect();
-        Ok((done, ids))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    /// Binds what the item was asked for to its device: the last new field device of the item gets the function and the
+    /// article. An item without a field device keeps its function in the result only.
+    fn bind_item(&mut self, page: i64, mark: &super::toolmark::ToolMark, it: &Item) -> Result<(), String> {
+        if it.label.is_empty() && it.article.is_none() {
+            return Ok(());
+        }
+        let new = self.added_since(mark, page);
+        let m = self.doc.model(page).ok_or("Blatt nicht gefunden")?;
+        let device = m.devices.iter().filter(|d| d.class.is_field() && new.contains(&d.id)).max_by_key(|d| m.pos_of(d.id)).map(|d| d.id);
+        match device {
+            Some(id) => self.bind_device(page, id, &it.label, it.article.as_ref()),
+            None if it.article.is_some() => Err("Das gesetzte Typical hat kein Feldgerät für den Artikel.".into()),
+            None => Ok(()),
+        }
     }
 }
 
@@ -415,6 +495,39 @@ struct Item {
     /// as the result names it
     name: String,
     steps: Vec<Step>,
+    /// the article its field device is
+    article: Option<Product>,
+    /// what the candidate does not satisfy of the request; such an item is not drawn
+    unmet: Option<String>,
+}
+
+/// One item as the request writes it.
+struct Asked {
+    what: String,
+    label: String,
+    key: String,
+    article: String,
+    signal: Option<kxmodel::Signal>,
+    variant: Option<Variant>,
+}
+
+impl Asked {
+    fn of(it: &ItemIn) -> Result<Asked, String> {
+        Ok(match it {
+            ItemIn::Name(s) => Asked { what: s.trim().into(), label: String::new(), key: String::new(), article: String::new(), signal: None, variant: None },
+            ItemIn::Full { typical, label, key, article, signal, variant } => Asked {
+                what: typical.trim().into(),
+                label: label.trim().into(),
+                key: key.trim().into(),
+                article: article.trim().into(),
+                signal: match signal.trim() {
+                    "" => None,
+                    s => Some(kxmodel::Signal::parse_loose(s).ok_or_else(|| format!("Signal „{s}“ kenne ich nicht, z. B. 'Pt1000', '0-10V', '4-20mA'."))?),
+                },
+                variant: *variant,
+            },
+        })
+    }
 }
 
 #[cfg(test)]
@@ -432,6 +545,8 @@ mod tests {
         assert_eq!(best_device(&devs, "PT100").unwrap(), "Fühler PT100");
         assert_eq!(best_device(&devs, "Stellantrieb 0-10V Belimo").unwrap(), "Stellantrieb 0-10 V");
         assert!(best_device(&devs, "Kaffeemaschine").is_none());
+        let sensors = vec!["Fühler".to_string(), "Fühler PT100".to_string()];
+        assert_eq!(best_device(&sensors, "Fühler PT1000").unwrap(), "Fühler PT100", "the most specific name");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The recorded runs. Each faulty run stands next to a valid counterpart of the same request.
 
 use super::{Actor, Company, Expect, Fixture, Step, Verdict};
+use kxcatalog::{Connection, Meta, Product, Status};
 use kxcore::ai::typicals::{Part, Typical};
 use kxmodel::{Class, FieldKind, Placement, Sheet};
 use serde_json::{json, Value};
@@ -13,6 +14,11 @@ pub fn all() -> Vec<Fixture> {
         Fixture { id: "pumps-partial", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, run: pumps_partial },
         Fixture { id: "pumps-retried", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, run: pumps_retried },
         Fixture { id: "assembly-failed", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE.", page: 102, run: assembly_failed },
+        Fixture { id: "pt1000-from-pt100", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler.", page: 102, run: pt1000_from_pt100 },
+        Fixture { id: "pt1000-draft", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, run: pt1000_draft },
+        Fixture { id: "sensor-generic", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, run: sensor_generic },
+        Fixture { id: "valve-on-off", prompt: "Heizgruppe H01: Pumpe und stetiges Mischventil 0–10 V.", page: 102, run: valve_on_off },
+        Fixture { id: "pt1000-confirmed", prompt: "Heizgruppe H01: PT1000-Fühler für Vorlauf und Rücklauf, Artikel aus dem Katalog.", page: 102, run: pt1000_confirmed },
         Fixture { id: "assembly-complete", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + N + PE.", page: 102, run: assembly_complete },
     ]
 }
@@ -107,4 +113,64 @@ fn open_pole(sheet: &Sheet) -> (Placement, kxmodel::P, kxmodel::P) {
         .filter(|d| !d.tag().is_empty())
         .find_map(|d| pin(d, "1").zip(pin(d, "2")).filter(|(a, b)| (a[0] - b[0]).abs() < 0.01).map(|(a, b)| (d.clone(), a, b)))
         .expect("a device with poles 1-2 on the sheet")
+}
+
+const SENSOR: Class = Class::Field(FieldKind::Sensor);
+const VALVE: Class = Class::Field(FieldKind::Actuator);
+
+/// A sensor article of the catalogue, drawn with the library's generic sensor symbol.
+fn sensor_article(id: &str, typ: &str, signal: &str, status: Status) -> Step {
+    let connection = Connection { signal: signal.into(), symbol: "Fühler".into(), ..Default::default() };
+    let p = Product { meta: Meta { status, ..Meta::new(id) }, maker: "Siemens".into(), typ: typ.into(), name: "Tauchfühler".into(), connection: Some(connection), ..Default::default() };
+    Step::Company(Box::new(Company::Article(Box::new(p))))
+}
+
+/// The pump of the heating group and one more item on a new sheet.
+fn heating_group(item: Value) -> Step {
+    Step::Call { by: Actor::Lead, tool: "build_typicals", input: json!({ "new_page": "H01", "items": [{ "typical": "Pumpe 3~", "label": "Heizungspumpe" }, item] }) }
+}
+
+/// The pump stands and carries its function; the item that does not fit the request is not drawn and blocks.
+fn one_refused(blocks: &str) -> Expect {
+    Expect { devices: vec![(MOTOR, 1), (SENSOR, 0), (VALVE, 0)], pages: 1, labels: vec!["Heizungspumpe"], requests: Some((1, 1)), verdict: Verdict::Blocks(blocks.into()), ..Default::default() }
+}
+
+/// The library has only a PT100 sensor: it does not satisfy PT1000.
+fn pt1000_from_pt100(_: &Sheet) -> (Vec<Step>, Expect) {
+    (vec![heating_group(json!({ "typical": "Fühler PT1000", "label": "Vorlauf" }))], one_refused("verlangt Pt1000, Symbol „Fühler PT100“ ist Pt100"))
+}
+
+/// A draft article names PT1000, but nobody confirmed it.
+fn pt1000_draft(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![sensor_article("qae-entwurf", "QAE2121.010", "Pt1000", Status::Draft), heating_group(json!({ "typical": "Fühler PT1000", "label": "Vorlauf", "article": "qae-entwurf" }))];
+    (steps, one_refused("nur unbestätigt"))
+}
+
+/// A released generic sensor whose article names no signal.
+fn sensor_generic(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![sensor_article("fuehler-allgemein", "TF-1", "", Status::Released), heating_group(json!({ "typical": "Fühler PT1000", "label": "Vorlauf", "article": "fuehler-allgemein" }))];
+    (steps, one_refused("nicht belegt"))
+}
+
+/// The library's valve is a solenoid valve: on/off, no 0–10 V.
+fn valve_on_off(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![heating_group(json!({ "typical": "Stellventil", "label": "Mischventil", "signal": "0-10V", "variant": "modulating" }))];
+    (steps, one_refused("ist Auf/Zu"))
+}
+
+/// The valid counterpart: a released PT1000 article for flow and return; each sensor carries its function and the
+/// article.
+fn pt1000_confirmed(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![
+        sensor_article("qae2121", "QAE2121.010", "Pt1000", Status::Released),
+        Step::Call {
+            by: Actor::Lead,
+            tool: "build_typicals",
+            input: json!({ "new_page": "H01", "items": [
+                { "typical": "Fühler PT1000", "label": "Vorlauf", "article": "qae2121" },
+                { "typical": "Fühler PT1000", "label": "Rücklauf", "article": "qae2121" }
+            ] }),
+        },
+    ];
+    (steps, Expect { devices: vec![(SENSOR, 2)], pages: 1, labels: vec!["Vorlauf", "Rücklauf"], articles: vec![("QAE2121.010", 2)], requests: Some((2, 0)), ..Default::default() })
 }

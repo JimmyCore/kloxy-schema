@@ -60,7 +60,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         .word("Typicals lesen"),
         Spec::new(
             "build_typicals",
-            "Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room'.",
+            "Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room': dieselbe Liste noch einmal (mit new_page) setzt nur den Rest. Verlangt die Anfrage ein Signal oder stetig/Auf-Zu, nenne es (oder den Artikel aus search_article_master in 'article'); ein Gerät, das es nicht belegt, wird nicht gesetzt. 'label' wird die Bezeichnung des Geräts.",
             Need::Draw,
             |c: &mut Call, a: BuildTypicals| c.w.ai_build_typicals(c.si, a),
         )

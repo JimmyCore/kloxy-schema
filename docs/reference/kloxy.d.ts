@@ -359,10 +359,14 @@ declare const kx: {
    */
   list_typicals(args?: Record<string, unknown>): any;
   /**
-   * Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room'.
+   * Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room': dieselbe Liste noch einmal (mit new_page) setzt nur den Rest. Verlangt die Anfrage ein Signal oder stetig/Auf-Zu, nenne es (oder den Artikel aus search_article_master in 'article'); ein Gerät, das es nicht belegt, wird nicht gesetzt. 'label' wird die Bezeichnung des Geräts.
    */
   build_typicals(args: {
     items: {
+      /**
+       * 'id' eines Artikels aus search_article_master, der gesetzt werden soll; er muss freigegeben sein und belegen, was verlangt ist
+       */
+      article?: string;
       /**
        * eigener Schlüssel des Teils, wenn gleiche Teile sonst nicht zu unterscheiden sind; ohne Angabe aus Typical, Zweck und Reihenfolge
        */
@@ -372,9 +376,17 @@ declare const kx: {
        */
       label?: string;
       /**
+       * verlangtes Signal, wenn es nicht schon im Namen steht
+       */
+      signal?: "0-10V" | "0-2.5V" | "+-10V" | "0-20mA" | "4-20mA" | "Pt1000" | "Pt500" | "Pt100" | "Ni1000" | "Ni1000LS" | "Ni100" | "NTC10k" | "NTC20k" | "DI24" | "DI12" | "DI5" | "DI48" | "DI230AC" | "KONTAKT" | "DO24" | "REL" | "TRIAC" | "R2500" | "R300k";
+      /**
        * Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'; ein Feldgerät auch nach Rolle ('Stellventil', 'Frostschutzthermostat')
        */
       typical: string;
+      /**
+       * verlangt stetig (modulating) oder Auf/Zu (on_off)
+       */
+      variant?: "modulating" | "on_off";
     }[];
     /**
      * Titel eines neuen Blatts, auf das gezeichnet wird

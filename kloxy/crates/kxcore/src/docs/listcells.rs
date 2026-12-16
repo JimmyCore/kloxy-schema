@@ -139,24 +139,7 @@ impl Document {
         let tag = || devs.tagged_of(id).map(|t| format!("-{}", t.tag())).unwrap_or_default();
         Ok(match field {
             ListField::Typ => vec![Edit::SetArticle { sheet, device: d.id, article: value.to_string() }],
-            ListField::Bezeichnung => {
-                let set = Edit::SetDeviceText { sheet, device: d.id, field: Field::Desc, text: value.to_string() };
-                if d.text(&Field::Desc).is_some() {
-                    vec![set]
-                } else if value.is_empty() {
-                    vec![]
-                } else {
-                    // the symbol has no field «Bezeichnung»: it gets one below the tag
-                    let (size, at) = match d.text(&Field::Tag).and_then(|t| t.at.map(|at| (t.size, at))) {
-                        Some((size, at)) => (size.max(8.0), [at[0], at[1] - size.max(8.0) - 2.0]),
-                        None => {
-                            let frame = d.frame.or(d.bbox).ok_or_else(|| format!("Das Symbol von {} hat kein Feld «Bezeichnung».", tag()))?;
-                            (10.0, [frame[0], frame[1] - 12.0])
-                        }
-                    };
-                    vec![Edit::AddFields { sheet, view: d.id, fields: vec![NewField { field: Field::Desc, at, size }] }, set]
-                }
-            }
+            ListField::Bezeichnung => desc_edits(sheet, d, value).map_err(|e| format!("{e} ({})", tag()))?,
             ListField::Klemme => {
                 let pin = d.pins.first().ok_or_else(|| format!("{} hat keinen Anschluss.", tag()))?;
                 vec![Edit::SetPinName { sheet, pin: pin.id, name: value.to_string() }]
@@ -206,4 +189,24 @@ fn device_for_end(devs: &Devices, cable: &Cable, tag: &str) -> Option<DeviceId> 
         None if hits.len() == 1 => Some(hits[0].id),
         None => None,
     }
+}
+
+/// The operations that set the description of device `d` to `value`, as the properties do: a symbol without the field
+/// gets one below its tag.
+pub(crate) fn desc_edits(sheet: kxmodel::SheetId, d: &kxmodel::Placement, value: &str) -> Result<Vec<Edit>, String> {
+    let set = Edit::SetDeviceText { sheet, device: d.id, field: Field::Desc, text: value.to_string() };
+    if d.text(&Field::Desc).is_some() {
+        return Ok(vec![set]);
+    }
+    if value.is_empty() {
+        return Ok(vec![]);
+    }
+    let (size, at) = match d.text(&Field::Tag).and_then(|t| t.at.map(|at| (t.size, at))) {
+        Some((size, at)) => (size.max(8.0), [at[0], at[1] - size.max(8.0) - 2.0]),
+        None => {
+            let frame = d.frame.or(d.bbox).ok_or("Das Symbol hat kein Feld «Bezeichnung».")?;
+            (10.0, [frame[0], frame[1] - 12.0])
+        }
+    };
+    Ok(vec![Edit::AddFields { sheet, view: d.id, fields: vec![NewField { field: Field::Desc, at, size }] }, set])
 }

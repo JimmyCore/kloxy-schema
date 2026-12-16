@@ -6,6 +6,7 @@ pub mod access;
 pub mod agents;
 pub mod chat;
 pub mod day;
+pub mod fit;
 pub mod flow;
 pub mod plan;
 pub mod pointer;
