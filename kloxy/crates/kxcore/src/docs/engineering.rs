@@ -166,25 +166,16 @@ impl Document {
         Ok((made, message))
     }
 
-    /// Takes the aggregates the schematic keeps into the project's engineering model, in one undo step. The ones the
-    /// project already has stay as they are; those that differ are named.
+    /// Moves the aggregates the schematic itself still keeps (an older file) into the project, in one undo step. An
+    /// aggregate the project already has by plant, code and number stays as the project holds it.
     pub fn project_aggregates_take(&mut self) -> Result<String, String> {
-        let aggregates = self.plant_model().map(|m| m.aggregates.clone()).ok_or(NO_STORE)?;
-        if aggregates.is_empty() {
-            return Ok("Das Schema hat keine Aggregate.".into());
+        let kept = self.kloxy.as_ref().ok_or(NO_STORE)?.plant().aggregates.len();
+        if kept == 0 {
+            return Ok("Das Schema hält keine eigenen Aggregate, sie stehen im Projekt.".into());
         }
-        self.objects_commit(|p, schematic| {
-            let t = p.take_aggregates(schematic, &aggregates).map_err(|e| e.to_string())?;
-            let mut said = format!("{} von {} Aggregaten ins Projekt übernommen", t.added, aggregates.len());
-            if t.same > 0 {
-                said.push_str(&format!(", {} waren schon gleich da", t.same));
-            }
-            said.push('.');
-            if !t.differ.is_empty() {
-                said.push_str(&format!(" Im Projekt anders und unverändert: {}.", t.differ.join(", ")));
-            }
-            Ok((t.deltas, said))
-        })
+        let page = self.page_nums().first().copied().unwrap_or(1);
+        self.edit_plant_moving(page, false, true, |_, _| Ok(())).map_err(String::from)?;
+        Ok(format!("{kept} Aggregate ins Projekt übernommen."))
     }
 
     /// Removes project articles and data points in one undo step; a channel bound to a data point that goes is set free.
@@ -385,7 +376,7 @@ fn moved_keys(before: &BTreeMap<Id<DataPoint>, String>, after: &BTreeMap<Id<Data
 /// The text the store keeps of the own objects: none once no article and no data point is left.
 pub(crate) fn own_text(p: &Project) -> String {
     let t = p.objects();
-    if t.articles.is_empty() && t.data_points.is_empty() {
+    if t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() {
         String::new()
     } else {
         p.to_text()

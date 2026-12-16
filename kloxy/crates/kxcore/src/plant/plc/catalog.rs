@@ -81,7 +81,7 @@ pub fn module_detail(typ: &str) -> Option<ModuleType> {
 /// the project file.
 pub fn demands(w: &Workspace) -> Vec<Demand> {
     let mut out = match w.doc.plant_model().filter(|p| !p.aggregates.is_empty()) {
-        Some(plant) => pv::demands(plant, &crate::plant::principle::open_catalog(None).1),
+        Some(plant) => pv::demands(&plant, &crate::plant::principle::open_catalog(None).1),
         None => Vec::new(),
     };
     // a data point of the project file with the key of one of the plant model stands for it

@@ -13,7 +13,7 @@ use std::path::Path;
 
 fn run(w: &mut Workspace, katalog: Option<&Path>) -> Option<rc::Run> {
     let pats = patterns(w);
-    let plant = w.doc.plant_model().cloned().unwrap_or_default();
+    let plant = w.doc.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
     let (_, cat) = open_catalog(katalog.map(|p| p.to_str().unwrap_or("")));
     let points = w.doc.data_points(&pats).ok()?;
     Some(rc::run(w.doc.store()?, &plant, cat, &points))
@@ -23,7 +23,7 @@ fn run(w: &mut Workspace, katalog: Option<&Path>) -> Option<rc::Run> {
 /// Without a catalog (empty folder) the catalog findings are left out. Changes nothing. The data points are formed with
 /// the controllers of the project (`io::patterns`).
 pub fn reconcile_findings(w: &mut Workspace, katalog: Option<&Path>) -> Vec<ReconFinding> {
-    let plant = w.doc.plant_model().cloned().unwrap_or_default();
+    let plant = w.doc.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
     run(w, katalog).map(|r| rc::findings(&r, &plant)).unwrap_or_default()
 }
 

@@ -215,7 +215,7 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     w.save().unwrap();
     assert!(!w.flags().dirty);
     let on_disk = std::fs::read_to_string(sidecar(&w)).expect("Projektdatei beim Speichern geschrieben");
-    assert!(on_disk.contains("\"code\": \"PU\"") && on_disk.contains("Heizgruppenpumpe") && on_disk.contains("aggr.pu"), "{on_disk}");
+    assert!(on_disk.contains("Heizgruppenpumpe") && on_disk.contains("aggr.pu"), "{on_disk}");
     // numbers count up, also through the type's id, and the name otherwise comes from the type
     let r = principle::aggregate(&mut w, Some(&format!("typ=aggr.pu;anlage=L01;{ca}")));
     assert!(r.ok && r.message.contains("PU002 Pumpe"), "{}", r.message);
@@ -230,7 +230,8 @@ fn aggregate_goes_into_the_model_numbers_run_and_params_are_checked() {
     // parameters: only deviations from the default are saved
     let r = principle::aggregate(&mut w, Some(&format!("typ=PU;anlage=L01;param.drive=fu;param=voltage_v:400;{ca}")));
     assert!(r.ok, "{}", r.message);
-    let p = &w.doc.plant_model().unwrap().aggregates.last().unwrap().params;
+    let model = w.doc.plant_model().unwrap();
+    let p = &model.aggregates.last().unwrap().params;
     assert_eq!(p.get("drive").map(String::as_str), Some("fu"));
     assert!(!p.contains_key("voltage_v"), "400 ist der Vorgabewert: {p:?}");
     for (arg, part) in [
@@ -511,8 +512,8 @@ fn find<'a>(list: &'a [ReconFinding], kind: &str, tag: &str) -> &'a ReconFinding
 /// The units of the sample have no title in the schematic: take them out of the model (the app's own action), so only the
 /// differences a test makes show up.
 fn drop_sample_aggregates(w: &mut Workspace) {
-    let ids: Vec<u32> = w.doc.plant_model().unwrap().aggregates.iter().map(|a| a.id).collect();
-    for id in ids {
+    // the first change moves the aggregates to the project and gives them its ids: read the list again each time
+    while let Some(id) = w.doc.plant_model().unwrap().aggregates.first().map(|a| a.id) {
         let r = principle::reconcile(w, Some(&format!("aktion=entfernen;id={id}")));
         assert!(r.ok, "{}", r.message);
     }
@@ -595,7 +596,8 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     let r = principle::reconcile(&mut w, Some(&format!("aktion=entfernen;id={id}")));
     assert!(!r.ok && r.message.contains("nicht mehr"), "{}", r.message);
     w.save().unwrap();
-    assert!(std::fs::read_to_string(sidecar(&w)).unwrap().contains("\"num\": \"005\""));
+    let side = kxsdk::project::sidecar::KProject::load(&sidecar(&w)).expect("the sidecar");
+    assert!(side.objects.contains("\"number\": \"005\""), "the aggregate is among the own objects");
 }
 
 #[test]

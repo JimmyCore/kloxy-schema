@@ -410,7 +410,7 @@ impl Workspace {
 impl Document {
     /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
-        let label = self.plant_model().and_then(|p| p.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
+        let label = self.plant_model().and_then(|p| p.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned());
         let mut v = Vec::new();
         // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
         let native = {

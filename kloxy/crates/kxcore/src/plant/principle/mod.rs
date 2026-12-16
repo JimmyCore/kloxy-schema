@@ -39,7 +39,7 @@ pub(crate) type P = [f64; 2];
 
 // ------------------------------------------------------------------ Changes to the plant model
 
-/// A step on the model (and maybe on the schematic): the model is copied out of the project, changed, and put back
+/// A step on the model (and maybe on the schematic): the model is copied out of the open project, changed, and put back
 /// inside the one undo step of the edit; a failed step is taken back whole.
 pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &mut PlantModel) -> Result<(String, Touch), Fail>) -> CommandOut {
     if !w.doc.is_open() {
@@ -48,19 +48,15 @@ pub(crate) fn plant_edit(w: &mut Workspace, f: impl FnOnce(&mut dyn SyncStore, &
     let page = w.view.sel_page();
     let mut done: Option<(String, Touch)> = None;
     let mut failed: Option<Fail> = None;
-    let r = w.doc.edit_kloxy(page, false, |k| {
-        let mut plant = k.plant().clone();
-        match f(k, &mut plant) {
-            Ok(v) => {
-                k.set_plant(plant);
-                done = Some(v);
-                Ok(())
-            }
-            Err(e) => {
-                let msg = e.msg.clone();
-                failed = Some(e);
-                Err(EditError::Refused(msg))
-            }
+    let r = w.doc.edit_plant(page, false, |k, plant| match f(k, plant) {
+        Ok(v) => {
+            done = Some(v);
+            Ok(())
+        }
+        Err(e) => {
+            let msg = e.msg.clone();
+            failed = Some(e);
+            Err(EditError::Refused(msg))
         }
     });
     match (r, done) {

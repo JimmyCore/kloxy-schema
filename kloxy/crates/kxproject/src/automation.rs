@@ -323,68 +323,95 @@ impl Linked for FieldCable {
     }
 }
 
-/// What [`crate::Project::take_aggregates`] did.
-#[derive(Debug, Default)]
-pub struct TakenAggregates {
-    /// the changes of the project, in order
-    pub deltas: Vec<crate::Delta>,
-    pub added: usize,
-    /// aggregates the project already held the same way
-    pub same: usize,
-    /// aggregates the project holds with other values: the project's stay, these are named for the drafter
-    pub differ: Vec<String>,
-}
-
 impl crate::Project {
-    /// Takes the aggregates a schematic keeps of its plants into the project, as the schematic `schematic` of it. A
-    /// plant goes by its code; one the project lacks is added. An aggregate the project already has is left as it is.
-    pub fn take_aggregates(&mut self, schematic: Option<Id<crate::Schematic>>, aggregates: &[kxmodel::Aggregate]) -> Result<TakenAggregates, crate::EditError> {
+    /// The plant of `code` that a schematic sees; one the project lacks is added (its delta goes to `deltas`).
+    fn plant_for_code(&mut self, schematic: Option<Id<crate::Schematic>>, code: &str, deltas: &mut Vec<crate::Delta>) -> Result<Id<Plant>, crate::EditError> {
         use crate::{Edit, Object};
-        let mut out = TakenAggregates::default();
-        for a in aggregates {
-            let code = a.anl.trim().trim_start_matches('=');
-            let plant = match self.plant_of(code, schematic) {
-                Some(p) => p,
-                None => {
-                    let new = Plant { code: code.to_string(), schematic: self.plant_home(schematic), ..Plant::default() };
-                    let applied = self.apply(&Edit::Add(Object::Plant(new)))?;
-                    out.deltas.push(applied.delta);
-                    match applied.new {
-                        Some(ObjectId::Plant(p)) => p,
-                        _ => continue,
-                    }
-                }
-            };
-            let mine = Aggregate {
-                plant,
-                code: a.code.clone(),
-                number: a.num.clone(),
-                name: a.name.clone(),
-                aggregate_type: a.type_id.clone(),
-                type_seen: a.type_seen,
-                article: a.product_id.clone().unwrap_or_default(),
-                params: a.params.clone(),
-                ..Aggregate::default()
-            };
-            let key = mine.unique_key();
-            let there = self.objects().aggregates.iter().find(|(_, x)| x.unique_key() == key).map(|(_, x)| x.clone());
-            match there {
-                None => {
-                    out.deltas.push(self.apply(&Edit::Add(Object::Aggregate(mine)))?.delta);
-                    out.added += 1;
-                }
-                Some(x) if aggregate_equal(&x, &mine) => out.same += 1,
-                Some(_) => out.differ.push(format!("={code} {}", a.title())),
-            }
+        if let Some(p) = self.plant_of(code, schematic) {
+            return Ok(p);
         }
-        Ok(out)
+        let new = Plant { code: code.to_string(), schematic: self.plant_home(schematic), ..Plant::default() };
+        let applied = self.apply(&Edit::Add(Object::Plant(new)))?;
+        deltas.push(applied.delta);
+        match applied.new {
+            Some(ObjectId::Plant(p)) => Ok(p),
+            _ => Err(crate::EditError::Broken(format!("Die Anlage {code} wurde nicht angelegt."))),
+        }
     }
-}
 
-/// The facts a schematic knows of an aggregate agree with the project's: what only the project knows (location,
-/// connection) is not compared.
-fn aggregate_equal(project: &Aggregate, schematic: &Aggregate) -> bool {
-    project.name == schematic.name && project.aggregate_type == schematic.aggregate_type && project.article == schematic.article && project.params == schematic.params
+    /// The aggregates a schematic sees (those of the plants it sees) as its plant model has them: the id of each is the
+    /// project's.
+    pub fn aggregates_of(&self, schematic: Option<Id<crate::Schematic>>) -> Vec<kxmodel::Aggregate> {
+        let plants: std::collections::BTreeMap<Id<Plant>, &Plant> = self.plants_of(schematic).collect();
+        self.objects()
+            .aggregates
+            .iter()
+            .filter_map(|(id, a)| {
+                let plant = plants.get(&a.plant)?;
+                Some(kxmodel::Aggregate {
+                    id: id.as_u32(),
+                    anl: kxmodel::plant_key(&plant.code),
+                    code: a.code.clone(),
+                    num: a.number.clone(),
+                    name: a.name.clone(),
+                    type_id: a.aggregate_type.clone(),
+                    type_seen: a.type_seen,
+                    product_id: (!a.article.is_empty()).then(|| a.article.clone()),
+                    params: a.params.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// Writes what a schematic changed in its plant model back: `before` is what [`Project::aggregates_of`] gave (and
+    /// aggregates of an older file the schematic still keeps itself), `after` what it has now. An aggregate with the
+    /// id of one of the project that is no longer there is deleted, one that changed is set (what only the project
+    /// knows stays), every other is added. Plants go by code. Nothing is changed when one operation is refused.
+    pub fn put_aggregates(&mut self, schematic: Option<Id<crate::Schematic>>, before: &[kxmodel::Aggregate], after: &[kxmodel::Aggregate]) -> Result<Vec<crate::Delta>, crate::EditError> {
+        use crate::{Edit, Object};
+        let backup = self.clone();
+        let result = (|| {
+            let mut deltas = Vec::new();
+            let live = |p: &crate::Project, id: u32| p.objects().aggregates.get(Id::from_u32(id)).is_some();
+            let gone: Vec<u32> = before.iter().filter(|b| live(self, b.id) && !after.iter().any(|a| a.id == b.id)).map(|b| b.id).collect();
+            for id in gone {
+                deltas.push(self.apply(&Edit::Remove(ObjectId::Aggregate(Id::from_u32(id))))?.delta);
+            }
+            for a in after {
+                let known = before.iter().find(|b| b.id == a.id).filter(|_| live(self, a.id));
+                let plant = self.plant_for_code(schematic, a.anl.trim().trim_start_matches('='), &mut deltas)?;
+                let mut mine = Aggregate {
+                    plant,
+                    code: a.code.clone(),
+                    number: a.num.clone(),
+                    name: a.name.clone(),
+                    aggregate_type: a.type_id.clone(),
+                    type_seen: a.type_seen,
+                    article: a.product_id.clone().unwrap_or_default(),
+                    params: a.params.clone(),
+                    ..Aggregate::default()
+                };
+                match known {
+                    Some(b) if b == a => {}
+                    Some(_) => {
+                        let id = Id::from_u32(a.id);
+                        let now = self.objects().aggregates.get(id).cloned().unwrap_or_default();
+                        mine.location = now.location;
+                        mine.connection = now.connection;
+                        if mine != now {
+                            deltas.push(self.apply(&Edit::Set(ObjectId::Aggregate(id), Object::Aggregate(mine)))?.delta);
+                        }
+                    }
+                    None => deltas.push(self.apply(&Edit::Add(Object::Aggregate(mine)))?.delta),
+                }
+            }
+            Ok(deltas)
+        })();
+        if result.is_err() {
+            *self = backup;
+        }
+        result
+    }
 }
 
 #[cfg(test)]

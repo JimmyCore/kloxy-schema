@@ -212,6 +212,6 @@ impl Document {
     }
 
     fn plant(&self) -> PlantModel {
-        self.plant_model().cloned().unwrap_or_default()
+        self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default()
     }
 }

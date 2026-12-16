@@ -116,23 +116,27 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-pr-round");
     let before = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
     let mut w = Workspace::open(p.path());
-    assert_eq!(w.doc.plant_model(), Some(&before), "the twin holds the plant model of the sidecar");
+    // the aggregates of the sidecar show as the schematic's own until a change moves them to the project
+    let held = w.doc.plant_model().unwrap();
+    let keys = |m: &kxmodel::PlantModel| m.aggregates.iter().map(|a| (a.anl.clone(), a.code.clone(), a.num.clone(), a.name.clone())).collect::<Vec<_>>();
+    assert_eq!(keys(&held), keys(&before), "the twin holds the plant model of the sidecar");
+    assert_eq!(held.princ_labels, before.princ_labels);
+    drop(held);
     let r = exec_arg(&mut w, "pr.aggregate", Some(&format!("typ=PU;name=Pumpe;anlage=L01;blatt=105;spalte=2;{ca}")));
     assert!(r.ok, "{}", r.message);
-    let model = w.doc.plant_model().cloned().unwrap();
+    let model = w.doc.plant_model().unwrap().into_owned();
     assert_eq!(model.aggregates.len(), before.aggregates.len() + 1);
     w.save().expect("saved");
     drop(w);
     // the project file of the EWF project
     let written = KProject::load(&sidecar_path(p.path())).expect("the sidecar").plant;
-    assert_eq!((&written.aggregates, &written.princ_labels, &written.dp_marks), (&model.aggregates, &model.princ_labels, &model.dp_marks));
+    assert!(written.aggregates.is_empty(), "the aggregates are in the project, among the own objects");
+    assert_eq!((&written.princ_labels, &written.dp_marks), (&model.princ_labels, &model.dp_marks));
     // and as a twin again
     let w = Workspace::open(p.path());
     assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
-    assert_eq!(
-        (&w.doc.plant_model().unwrap().aggregates, &w.doc.plant_model().unwrap().princ_labels, &w.doc.plant_model().unwrap().dp_marks),
-        (&model.aggregates, &model.princ_labels, &model.dp_marks)
-    );
+    let again = w.doc.plant_model().unwrap();
+    assert_eq!((&again.aggregates, &again.princ_labels, &again.dp_marks), (&model.aggregates, &model.princ_labels, &model.dp_marks));
 }
 
 #[test]
