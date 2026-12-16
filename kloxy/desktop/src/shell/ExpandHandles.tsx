@@ -15,12 +15,11 @@ const names = (a: (string | null)[]) => a.filter((x): x is string => !!x).map(ta
 export function ExpandHandles() {
   const left = useUi((s) => s.leftOpen);
   const right = useUi((s) => s.rightOpen);
-  const ws = useUi((s) => s.workspace);
   const hasRight = useDock((s) => sideHasTabs(s, "right"));
-  const l1 = useDock((s) => activeTab(s, "left", ws));
-  const l2 = useDock((s) => activeTab(s, "left2", ws));
-  const r1 = useDock((s) => activeTab(s, "right", ws));
-  const r2 = useDock((s) => activeTab(s, "right2", ws));
+  const l1 = useDock((s) => activeTab(s, "left"));
+  const l2 = useDock((s) => activeTab(s, "left2"));
+  const r1 = useDock((s) => activeTab(s, "right"));
+  const r2 = useDock((s) => activeTab(s, "right2"));
   const leftLabel = names([l1, l2]) || "Linke Spalte";
   const rightLabel = names([r1, r2]) || "Rechte Spalte";
   // unterer Bereich: öffnet der Zähler der Befunde in der Statusleiste (kein Knopf über dem Blatt)

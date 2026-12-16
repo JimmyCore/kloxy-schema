@@ -7,6 +7,16 @@ pub const MAX_NAME: usize = 40;
 pub const MAX_PROMPT: usize = 8000;
 /// Effort levels the providers know (empty = the model's default).
 pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+/// Distinct levels the installed adapter can transmit. Compatible servers receive no effort field.
+pub fn provider_efforts(kind: kxai::ProviderKind) -> &'static [&'static str] {
+    match kind {
+        kxai::ProviderKind::Anthropic => &EFFORTS,
+        kxai::ProviderKind::OpenAi => &["low", "medium", "high"],
+        kxai::ProviderKind::OpenAiCompatible => &[],
+    }
+}
+
 /// The ids of the bundled agents.
 pub const STANDARD_IDS: std::ops::RangeInclusive<u64> = 1..=7;
 
@@ -35,6 +45,7 @@ pub struct ProviderChoice {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    pub efforts: &'static [&'static str],
     /// models for the fixed choice
     pub models: Vec<String>,
     /// models of the classes [fast, balanced, strong]
@@ -59,5 +70,18 @@ pub fn status_rank(s: Status) -> u8 {
         Status::Waiting => 2,
         Status::Done | Status::Interrupted => 1,
         Status::Ready => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxai::ProviderKind;
+
+    #[test]
+    fn adapters_offer_only_distinct_effort_levels() {
+        assert_eq!(provider_efforts(ProviderKind::Anthropic), EFFORTS);
+        assert_eq!(provider_efforts(ProviderKind::OpenAi), ["low", "medium", "high"]);
+        assert!(provider_efforts(ProviderKind::OpenAiCompatible).is_empty());
     }
 }

@@ -136,7 +136,7 @@ export function NewSheet() {
       {src === "sps" &&
         (!ov || ov.stations.length === 0 ? (
           <div className="sg-muted" style={{ padding: "0 var(--form-pad)", lineHeight: "18px" }}>
-            Noch keine Station. Im Arbeitsbereich SPS-E/A im Reiter „Steuerung“ eine Station anlegen und Karten stecken; jede Karte wird hier zu einem fertigen Kartenblatt.
+            Lege unter «SPS / E/A» im Reiter «SPS» eine Station an und stecke Karten. Hier erhält jede Karte ein eigenes Blatt.
           </div>
         ) : (
           <>

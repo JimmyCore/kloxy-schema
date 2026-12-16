@@ -45,13 +45,25 @@ pub static UI_SCROLL: Setting<String> = Setting {
 };
 
 pub static UI_SCHEME: Setting<String> = Setting {
-    meta: Meta::user("ui.scheme", Area::Display, Level::Experte, "Farbschema", "Farben der Oberfläche; Dracula ist immer dunkel")
+    meta: Meta::user("ui.scheme", Area::Display, Level::Basis, "Farbschema", "Material Light ist immer hell, Dracula immer dunkel.")
         .section("Oberfläche")
-        .synonyms(&["Farben", "Oberfläche", "Dracula", "Feldbus"])
+        .synonyms(&["Farben", "Oberfläche", "Dracula", "Feldbus", "Material Light", "Graphit"])
         .words(&["farbschema", "schema"]),
-    kind: Kind::Choice { options: &[opt("standard", "Standard"), opt("feldbus", "Feldbus"), opt("dracula", "Dracula")] },
+    kind: Kind::Choice { options: &[opt("standard", "Standard · Graphit"), opt("material", "Material Light"), opt("feldbus", "Feldbus"), opt("dracula", "Dracula")] },
     default: || "standard".into(),
     user: user!(ui.scheme),
+    company: None,
+    project: None,
+};
+
+pub static UI_ACCENT: Setting<String> = Setting {
+    meta: Meta::user("ui.accent", Area::Display, Level::Basis, "Akzentfarbe", "Farbe der Hauptaktionen. Die Farben im Schema bleiben erhalten.")
+        .section("Oberfläche")
+        .synonyms(&["Akzent", "Petrol", "Orange", "Violett", "Blau"])
+        .words(&["akzentfarbe"]),
+    kind: Kind::Choice { options: &[opt("scheme", "Wie Farbschema"), opt("teal", "Petrol"), opt("orange", "Orange"), opt("blue", "Blau"), opt("violet", "Violett")] },
+    default: || "scheme".into(),
+    user: user!(ui.accent),
     company: None,
     project: None,
 };

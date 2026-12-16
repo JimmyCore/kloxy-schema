@@ -1,0 +1,33 @@
+.sg-tile {
+  display: grid; grid-template-rows: auto auto 1fr; min-width: 0; gap: 6px; padding: 6px;
+  cursor: pointer; border: none; border-radius: var(--radius-1); text-align: left;
+  font: inherit; background: transparent; color: var(--ink);
+}
+.sg-tile:hover { background: var(--control-hover); }
+.sg-tile[aria-checked=true] { background: var(--selected-surface); }
+.st-tile-name { display: flex; justify-content: space-between; line-height: 16px; }
+.sg-tile[aria-checked=true] .st-tile-name { font-weight: var(--selected-weight); }
+.st-color-preview { display: grid; grid-template-columns: minmax(200px, 38%) 1fr; align-items: center; gap: 28px; }
+.st-color-sample { padding: 10px 14px 14px; border-radius: 5px; }
+.st-color-sample > span { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+.st-color-source { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.st-color-source .sg-input { max-width: 290px; }
+.st-color-source .st-link { padding: 0; }
+.st-contrast { color: var(--danger); }
+.st-color-section { margin-top: 24px; }
+.st-color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 286px), 1fr)); gap: 0 28px; }
+.st-color-field {
+  display: grid; grid-template-columns: minmax(0, 1fr) 125px 26px; align-items: center;
+  min-height: 50px; gap: 8px; border-bottom: 1px solid var(--line);
+}
+.st-color-field .st-icon:disabled { visibility: hidden; }
+.st-color-input {
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px;
+  border-radius: 4px; background: var(--field-bg); border: 1px solid var(--field-line);
+}
+.st-color-input:focus-within { border-color: var(--ink-muted); }
+.st-color-input input { border: none; outline: none; padding: 0; margin: 0; background: transparent; color: var(--ink); }
+.st-color-input input[type=color] { width: 22px; height: 22px; flex: none; cursor: pointer; }
+.st-color-input input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.st-color-input input[type=color]::-webkit-color-swatch { border: 1px solid var(--line); border-radius: 3px; }
+.st-color-input input[type=text] { min-width: 0; font: 13px var(--font-mono); }

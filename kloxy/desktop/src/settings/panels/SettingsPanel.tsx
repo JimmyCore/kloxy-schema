@@ -1,8 +1,8 @@
 // Settings window (Ctrl+,): generated from the registry. A tree with a root per scope (Programm, Firmenstandard, Projekt)
-// and its pages, a search over everything, and the page of the chosen node. Changes wait until "Übernehmen" or "OK".
+// and its pages, a search over everything, and the page of the chosen node. Changes wait until "Übernehmen".
 // What a setting is comes from its definition; plug-ins (`plugins.tsx`) draw what a plain control cannot.
 
-import { Info, LockSimple, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { GearSix, Info, LockSimple, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceDialog } from "../../ai/VoiceDialog";
 import { showFinding } from "../../commands/check";
@@ -18,12 +18,13 @@ import { needsAnswer, touchesSheets } from "../effectLogic";
 import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope, type StandardStatus } from "../ipc";
 import { BLOCKS, EXTRAS, type ExtraDef } from "../plugins";
 import { rowDomId, SettingRow } from "../SettingRow";
+import { useColorDraft } from "../SheetColorsEditor";
 import { SettingsTree } from "../SettingsTree";
 import { done, isStaged, pageStaged, pendingInOrder, resettable, shownStaged, stage, stageReset, stageResetAll, type Pending, type Staged } from "../staging";
 import { footerNotice } from "../standardLogic";
 import { onTarget, takeTarget } from "../target";
 import { writeUser } from "../userWrites";
-import { editable, firstPage, pageDefs, pageId, pageLayout, readOnlyNote, resolveTarget, rootLabel, searchHits, treeOf, type Group, type Page, type Target, type Who } from "../windowLogic";
+import { editable, firstPage, pageDefs, pageId, pageLayout, readOnlyNote, resolveTarget, rootLabel, searchHits, splitGroup, treeOf, type Group, type Page, type Target, type Who } from "../windowLogic";
 
 /** What the window remembers while the program runs: the node of the tree and the folded roots. */
 const memory: { cursor: string | null; closed: Set<SettingScope> } = { cursor: null, closed: new Set() };
@@ -41,7 +42,7 @@ export function SettingsPanel() {
   const [defs, setDefs] = useState<SettingDef[] | null>(null);
   const [status, setStatus] = useState<StandardStatus | null>(null);
   const [err, setErr] = useState("");
-  const [cursor, setCursor] = useState<string | null>(memory.cursor);
+  const [cursor, setCursor] = useState<string | null>(memory.cursor ?? "user/drawing");
   const [closed, setClosed] = useState<Set<SettingScope>>(memory.closed);
   const [query, setQuery] = useState("");
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -93,7 +94,8 @@ export function SettingsPanel() {
   const page = pageOf(tree, cursor);
   const who: Who = { manager: has(me, "standard"), project };
   const usersDirty = userDraft !== null && userList !== null && !sameUsers(userDraft, userList);
-  const pending = staged.size + (usersDirty ? 1 : 0);
+  const colors = useColorDraft();
+  const pending = staged.size + Number(usersDirty) + Number(colors.dirty);
 
   /** Goes to a setting or a plug-in: its root opens and its page shows. */
   const goTo = useCallback((r: { scope: SettingScope; area: string | null; key: string | null }) => {
@@ -108,7 +110,7 @@ export function SettingsPanel() {
   scopeRef.current = page?.scope ?? "user";
   const deepLink = useCallback(
     (t: Target) => {
-      if (!defsRef.current) return;
+      if (!defsRef.current || (!t.area && !t.scope && !t.key)) return;
       const key = t.key && COVERED[t.key] ? COVERED[t.key] : t.key;
       goTo(resolveTarget(defsRef.current, EXTRAS, { ...t, key }, scopeRef.current));
     },
@@ -187,6 +189,7 @@ export function SettingsPanel() {
         setUserList(userDraft);
         setUserDraft(null);
       }
+      colors.save();
       return true;
     } catch (e) {
       setErr(message(e));
@@ -197,12 +200,9 @@ export function SettingsPanel() {
       await load();
     }
   };
-  const ok = async () => {
-    if (pending === 0 || (await apply())) closePanel();
-  };
   /** Abbrechen, Esc and the close button: staged changes are thrown away, after one question. */
   const leave = () => {
-    if (asked) return;
+    if (asked || busy) return;
     if (discard) return setDiscard(false);
     if (pending > 0) return setDiscard(true);
     closePanel();
@@ -236,19 +236,12 @@ export function SettingsPanel() {
       <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || footerNotice(status)}>
         {err || footerNotice(status)}
       </div>
-      <Btn primary onClick={() => void ok()} disabled={busy}>
-        OK
-      </Btn>
-      <Btn onClick={leave} disabled={busy}>
-        Abbrechen
-      </Btn>
-      <Btn onClick={() => void apply()} disabled={busy || pending === 0}>
-        Übernehmen
-      </Btn>
+      <Btn onClick={leave} disabled={busy}>Schliessen</Btn>
+      <Btn primary onClick={() => void apply()} disabled={busy || !pending}>Übernehmen</Btn>
     </>
   );
   const frame = (body: React.ReactNode) => (
-    <Win title="Einstellungen" width={1040} height={612} room={150} footer={footer} onClose={leave} bare>
+    <Win title="Einstellungen" icon={<GearSix size={16} />} width={1040} height={612} room={150} footer={footer} onClose={leave} bare>
       {body}
     </Win>
   );
@@ -266,54 +259,71 @@ export function SettingsPanel() {
   };
   const isHit = (key: string) => focusKey === key;
 
+  const renderItem = (it: Group<ExtraDef>["items"][number]) => {
+    if (it.kind === "extra") {
+      const x = it.extra;
+      return (
+        <div key={x.id} id={rowDomId(x.id)} className={`st-block${isHit(x.id) ? " is-hit" : ""}`}>
+          {x.render({ colors: colors.editor, openVoice: () => setVoice(true), defs, status, reload: () => void load(), who: me, users: { saved: userList, draft: userDraft, may: mayUsers, set: setUserDraft } })}
+        </div>
+      );
+    }
+    const d = it.def;
+    const block = BLOCKS[d.key];
+    if (block)
+      return (
+        <div key={d.key} id={rowDomId(d.key)} className={`st-block${isHit(d.key) ? " is-hit" : ""}`}>
+          {block()}
+        </div>
+      );
+    return (
+      <SettingRow
+        key={d.key}
+        def={d}
+        scope={scope}
+        who={who}
+        s={shownStaged(d, scope, staged)}
+        can={editable(d, scope, who)}
+        staged={isStaged(staged, scope, d.key)}
+        hit={isHit(d.key)}
+        query={query}
+        other={valueOf}
+        onChange={(v) => change(d, scope, v)}
+        onReset={() => setStaged((s) => stageReset(s, d, scope))}
+        onLock={(on) => void lock(d, on)}
+      />
+    );
+  };
   const groups = (gs: Group<ExtraDef>[]) =>
-    gs.map((g) => (
-      <section key={g.key} className="st-group">
-        {g.key && <div className="st-sec">{g.title}</div>}
-        {g.items.map((it) => {
-          if (it.kind === "extra") {
-            const x = it.extra;
-            return (
-              <div key={x.id} id={rowDomId(x.id)} className={`st-block${isHit(x.id) ? " is-hit" : ""}`}>
-                {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load(), who: me, users: { saved: userList, draft: userDraft, may: mayUsers, set: setUserDraft } })}
-              </div>
-            );
-          }
-          const d = it.def;
-          const block = BLOCKS[d.key];
-          if (block)
-            return (
-              <div key={d.key} id={rowDomId(d.key)} className={`st-block${isHit(d.key) ? " is-hit" : ""}`}>
-                {block()}
-              </div>
-            );
-          return (
-            <SettingRow
-              key={d.key}
-              def={d}
-              scope={scope}
-              who={who}
-              s={shownStaged(d, scope, staged)}
-              can={editable(d, scope, who)}
-              staged={isStaged(staged, scope, d.key)}
-              hit={isHit(d.key)}
-              query={query}
-              other={valueOf}
-              onChange={(v) => change(d, scope, v)}
-              onReset={() => setStaged((s) => stageReset(s, d, scope))}
-              onLock={(on) => void lock(d, on)}
-            />
-          );
-        })}
-      </section>
-    ));
+    gs.map((g) => {
+      const direct = g.items.some((it) => it.kind === "def" && isHit(it.def.key));
+      const { main, advanced } = splitGroup(g.items, !!hits || direct, !!g.key && gs.length > 1);
+      if (!main.length) return (
+        <details className="st-advanced st-extra-group" key={`${scope}:${page?.area}:${g.key}`}>
+          <summary>{g.title} ({advanced.length})</summary>
+          {advanced.map(renderItem)}
+        </details>
+      );
+      return (
+        <section key={`${scope}:${page?.area}:${g.key}`} className="st-group">
+          {g.key && <div className="st-sec">{g.title}</div>}
+          {main.map(renderItem)}
+          {advanced.length > 0 && (
+            <details className="st-advanced">
+              <summary>Erweitert ({advanced.length})</summary>
+              {advanced.map(renderItem)}
+            </details>
+          )}
+        </section>
+      );
+    });
 
   return frame(
     <div className="st-win" onKeyDown={windowKey}>
       <div className="st-side">
         <div className="st-search">
           <MagnifyingGlass size={14} aria-hidden />
-          <input ref={search} value={query} placeholder="Suchen" aria-label="Einstellungen suchen" autoFocus onChange={(e) => typed(e.target.value)} onKeyDown={searchKey} />
+          <input ref={search} value={query} placeholder="Einstellungen suchen" aria-label="Einstellungen suchen" autoFocus onChange={(e) => typed(e.target.value)} onKeyDown={searchKey} />
           {query && (
             <button type="button" className="st-clear" aria-label="Suche leeren" onClick={() => (typed(""), search.current?.focus())}>
               <X size={12} />
@@ -324,7 +334,7 @@ export function SettingsPanel() {
           tree={tree}
           cursor={cursor && (cursor.startsWith("root:") || (page && cursor === pageId(page))) ? cursor : page ? pageId(page) : ""}
           closed={closed}
-          marked={(p) => pageStaged(staged, listed, p) || (usersDirty && p.scope === "company" && p.area === "users")}
+          marked={(p) => pageStaged(staged, listed, p) || (colors.dirty && p.area === "sheet_colors") || (usersDirty && p.scope === "company" && p.area === "users")}
           onRoot={(s, keyboard) => {
             setFocusKey(null);
             const first = firstPage(tree, s);
@@ -337,21 +347,11 @@ export function SettingsPanel() {
       <div className="st-page">
         <div className="st-title">
           <div className="st-crumb">
-            {page ? (
-              <>
-                <span className="st-crumb-root">{rootLabel(page.scope)}</span>
-                <span className="st-crumb-sep" aria-hidden>
-                  ›
-                </span>
-                <span className="st-crumb-page">{page.label}</span>
-              </>
-            ) : (
-              ""
-            )}
+            {page && <span className="st-crumb-page" title={rootLabel(page.scope)}>{page.label}</span>}
           </div>
-          <button type="button" className="st-link" disabled={toReset.length === 0} title={toReset.length ? "Alle Werte dieser Seite auf die Ebene darüber zurücksetzen" : undefined} onClick={() => page && setStaged((s) => stageResetAll(s, toReset, page.scope))}>
+          {page?.area !== "sheet_colors" && <button type="button" className="st-link" disabled={toReset.length === 0} title={toReset.length ? "Alle Werte dieser Seite auf die Ebene darüber zurücksetzen" : undefined} onClick={() => page && setStaged((s) => stageResetAll(s, toReset, page.scope))}>
             Zurücksetzen
-          </button>
+          </button>}
         </div>
         <div className="st-scroll">
           <div className="st-content">

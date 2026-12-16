@@ -9,12 +9,9 @@ import { showTab } from "../dock/actions";
 import { store, useUi } from "../state";
 import { modeLabel } from "./chat/ModeMenu";
 import { syncAi } from "./sync";
-import { GLYPH, WORD, needsYou, waitsOnOthers, when } from "./TaskList";
+import { GLYPH, WORD, needsYou, when } from "./TaskList";
 
-/** Reihenfolge: braucht dich, läuft (auch „wartet auf Unteraufträge“), dann nach letzter Änderung. */
-function rank(t: AiTask) {
-  return needsYou(t) ? 0 : t.status === "arbeitet" || waitsOnOthers(t) ? 1 : 2;
-}
+import { sessionList } from "./chat/sessionList";
 
 export function openTaskInColumn(t: { id: number; agent: number }) {
   store.set({ aiTask: t.id, aiList: false, agent: t.agent });
@@ -33,19 +30,15 @@ export function Leitstand() {
 
   const rows = useMemo(() => {
     if (!ai) return [];
-    const needle = q.trim().toLowerCase();
-    const top = ai.tasks
-      .filter((t) => t.parent == null && (!needle || `${t.title} ${t.last}`.toLowerCase().includes(needle)))
-      .sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
-    return top.flatMap((p) => {
-      const kids = ai.tasks.filter((c) => c.parent === p.id);
+    const { groups } = sessionList(ai.tasks, ai.agents, { query: q, agent: null });
+    return groups.flatMap(g => g.items).flatMap(({ task: p, children: kids }) => {
       return [{ t: p, depth: 0, kids: kids.length }, ...(closed.has(p.id) ? [] : kids.map((c, i) => ({ t: c, depth: i === kids.length - 1 ? 2 : 1, kids: 0 })))];
     });
   }, [ai, q, closed]);
 
   if (!ai) return <div className="sg-muted" style={{ padding: 12 }}>KI wird geladen …</div>;
   const name = (id: number) => ai.agents.find((a) => a.id === id)?.name ?? "Agent";
-  const chosen = ai.tasks.find((t) => t.id === sel) ?? null;
+  const chosen = rows.find(row => row.t.id === sel)?.t ?? null;
   const owner = proposalOwner(ai, chosen);
 
   const run = async (f: () => Promise<unknown>) => {
@@ -64,14 +57,14 @@ export function Leitstand() {
   const shown = rows.filter((r) => r.depth === 0).length;
 
   return (
-    <div className="ls" onKeyDown={(e) => { if (e.key === "Enter" && chosen) open(chosen); }}>
+    <div className="ls">
       <div className="ls-bar">
         <button type="button" className="sg-btn" disabled={!chosen} onClick={() => chosen && open(chosen)} title="Auftrag in der KI-Spalte öffnen (Doppelklick, Enter)">Öffnen</button>
         <button type="button" className="sg-btn" disabled={!chosen || chosen.status !== "arbeitet"} onClick={() => chosen && void run(() => core.aiStop(chosen.id))} title="Den Agenten anhalten. Ein Vorschlag bleibt stehen.">Anhalten</button>
         <span className="ls-sep" />
         <button type="button" className="sg-btn" disabled={!owner} onClick={() => void run(() => core.aiDecide(true))} title="Den Vorschlag dieses Auftrags übernehmen (ein Rückgängig-Schritt)">Übernehmen</button>
         <button type="button" className="sg-btn" disabled={!owner} onClick={() => void run(() => core.aiDecide(false))} title="Den Vorschlag dieses Auftrags verwerfen">Verwerfen</button>
-        <input className="sg-input ls-search" type="search" value={q} placeholder="Filtern …" aria-label="Aufträge filtern" onChange={(e) => setQ(e.target.value)} />
+        <input className="sg-input ls-search" type="search" value={q} placeholder="Chat oder Agent suchen" aria-label="Aufträge filtern" onChange={(e) => setQ(e.target.value)} />
         <span className="sg-muted ls-err" title={err}>{err}</span>
         <span className="sg-muted ls-day" title={`${shown === 1 ? "1 Auftrag" : `${shown} Aufträge`} in diesem Schema. Die Tagessumme zählt alle Aufträge aller Schemas seit Mitternacht.`}>
           heute <b>{money(day.cost)}</b>
@@ -104,6 +97,8 @@ export function Leitstand() {
                   className={`${t.id === sel ? "is-selected" : ""}${t.id === current ? " is-current" : ""}`}
                   onClick={() => setSel(t.id)}
                   onDoubleClick={() => open(t)}
+                  tabIndex={0}
+                  onKeyDown={e => { if (e.key === "Enter") { e.stopPropagation(); open(t); } }}
                   title={t.last}
                 >
                   <td className="ls-name">

@@ -14,8 +14,8 @@
 .se-list:focus-visible { box-shadow: inset 0 0 0 2px var(--select); }
 .se-row { position: absolute; left: 0; right: 0; height: 32px; display: flex; align-items: center; gap: 6px; padding-right: 4px; white-space: nowrap; overflow: hidden; color: var(--ink); }
 .se-row:hover { background: var(--surface-2); }
-.se-row.is-selected { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--ink); }
-.se-list:focus .se-row.is-selected, .se-list:focus-within .se-row.is-selected, .se:focus-within .se-row.is-selected { background: var(--select-soft); }
+.se-row.is-selected { background: var(--selected-surface); color: var(--selected-ink); font-weight: var(--selected-weight); }
+.se-list:focus .se-row.is-selected, .se-list:focus-within .se-row.is-selected, .se:focus-within .se-row.is-selected { background: var(--selected-surface); }
 .se-chev { flex: none; width: 12px; height: 12px; color: var(--ink-muted); }
 .se-node { cursor: default; }
 .se-node .se-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

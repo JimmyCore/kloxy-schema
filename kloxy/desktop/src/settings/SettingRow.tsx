@@ -7,7 +7,7 @@ import { useId, useState, type ReactNode } from "react";
 import { sampleDrawing } from "./effectLogic";
 import type { SettingDef, SettingScope } from "./ipc";
 import { recordEditor } from "./plugins";
-import { SampleDrawing } from "./SampleDrawing";
+import { GridPreview, SampleDrawing } from "./SampleDrawing";
 import { ValueControl } from "./valueControls";
 import { canLock, marks, usefulHelp, valueText, type Shown, type Who } from "./windowLogic";
 
@@ -63,7 +63,9 @@ export function SettingRow({ def, scope, who, s, can, staged, hit, query, other,
   const [draft, setDraft] = useState<unknown>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpId = useId();
-  const sample = def.preview ? sampleDrawing(def, draft ?? s.value, other) : null;
+  const scheme = other("ui.scheme");
+  const fixedTheme = def.key === "ui.theme_mode" && (scheme === "material" || scheme === "dracula");
+  const sample = def.preview && def.preview !== "grid" ? sampleDrawing(def, draft ?? s.value, other) : null;
   const lockable = canLock(def, scope, who);
   const editor = def.kind.type === "record" ? recordEditor(def.kind.name) : undefined;
   const check = def.kind.type === "switch";
@@ -74,10 +76,11 @@ export function SettingRow({ def, scope, who, s, can, staged, hit, query, other,
   const info = help ? <InfoButton label={def.label} help={help} open={showHelp} controls={helpId} onToggle={() => setHelpOpen(!showHelp)} /> : null;
   const label: ReactNode = <Marked text={def.label} query={query} />;
   const above = scope === "project" ? "Firmenwert" : "Standardwert";
-  const reset = s.deviates && can.ok;
+  const reset = s.deviates && can.ok && !fixedTheme;
   const cls = `st-row${check ? " is-check" : ""}${staged ? " is-staged" : ""}${hit ? " is-hit" : ""}${can.ok ? "" : " is-off"}`;
   return (
     <div className={cls} id={rowDomId(def.key)} data-key={def.key} title={can.why || undefined}>
+      {def.key === "sheet.grid" && <GridPreview spacing={draft ?? s.value} style={other("sheet.grid_style")} />}
       {!check && (
         <div className="st-label">
           <span className="st-label-text">{label}</span>
@@ -85,7 +88,20 @@ export function SettingRow({ def, scope, who, s, can, staged, hit, query, other,
         </div>
       )}
       <div className="st-control">
-        <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} label={label} onChange={onChange} onDraft={setDraft} />
+        {def.key === "ui.accent" && def.kind.type === "choice" ? (
+          <div className="st-accents" role="group" aria-label={def.label}>
+            {def.kind.options.map((option) => (
+              <button type="button" key={option.value} data-swatch={option.value} title={option.label} aria-label={option.label}
+                aria-pressed={option.value === s.value} disabled={!can.ok} onClick={() => onChange(option.value)}>
+                {option.value === "scheme" && "Auto"}
+              </button>
+            ))}
+          </div>
+        ) : fixedTheme ? (
+          <span className="sg-muted">{scheme === "material" ? "Hell · Material Light" : "Dunkel · Dracula"}</span>
+        ) : (
+          <ValueControl def={def} value={s.value} disabled={!can.ok} editor={editor} label={label} onChange={onChange} onDraft={setDraft} />
+        )}
         {check && info}
         {sample && <SampleDrawing drawing={sample} label={`Beispiel: ${def.label}`} />}
       </div>

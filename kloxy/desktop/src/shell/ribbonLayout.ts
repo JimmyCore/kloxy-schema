@@ -1,10 +1,8 @@
-// Layout of the ribbon: tabs per workspace, groups, buttons (ids from the command register).
-// Shared tabs are the same everywhere; each workspace adds a tab of its own (design system, ribbon block).
+// Persistent tool families. The sheet and selection never hide a family.
 
 import { SHEET_THEMES } from "../sheet";
 import { SCHEMES } from "../commands/scheme";
 import { LISTS } from "../lists/listKinds";
-import type { Workspace } from "../state";
 
 export type RibbonItem =
   | { big: string; menu?: boolean }
@@ -54,36 +52,26 @@ const datei: RibbonTab = {
   ],
 };
 
-const startElektro: RibbonTab = {
+const schema: RibbonTab = {
   id: "start",
-  label: "Start",
+  label: "Schema",
+  groups: [
+    { label: "KI", items: [{ big: "ai.session" }] },
+    { label: "Entwurf", items: [{ big: "file.new" }, { stack: ["sheet.new", "sheet.props", "proj.data"] }] },
+    { label: "Zeichnen", items: [{ big: "tool.select" }, { big: "tool.line", menu: true }, { big: "tool.symbol" }, { stack: ["tool.text", "tool.point", "tool.shapes"] }] },
+    { label: "Ändern", items: [MODIFY_GRID] },
+    { label: "Prüfen", items: [{ big: "view.findings" }, { stack: ["check.connections", "check.designations", "check.standard"] }] },
+  ],
+};
+
+const elektro: RibbonTab = {
+  id: "elektro",
+  label: "Elektro",
   groups: [
     { label: "Zeichnen", items: [{ big: "tool.line", menu: true }, { stack: ["tool.select", "tool.multi", "insert.net"] }, { stack: ["tool.point", "tool.text", "tool.shapes"] }] },
     { label: "Bauteile", items: [{ parts: "elektro" }, { big: "tool.symbol" }] },
     { label: "Ändern", items: [MODIFY_GRID] },
     { label: "Ordnen", items: [{ big: "arr.connect" }, { big: "auto.page" }] },
-  ],
-};
-
-const startPrinzip: RibbonTab = {
-  id: "start",
-  label: "Start",
-  groups: [
-    { label: "Zeichnen", items: [{ big: "pr.pipe" }, { stack: ["tool.select", "tool.text", "tool.shapes"] }] },
-    { label: "Anlage", items: [{ big: "pr.aggregate" }, { big: "pr.datapoint" }, { stack: ["pr.typical", "pr.catalog", "pr.reconcile"] }] },
-    { label: "Bauteile", items: [{ parts: "prinzip" }, { big: "tool.symbol" }] },
-    { label: "Ändern", items: [MODIFY_GRID] },
-  ],
-};
-
-const startSps: RibbonTab = {
-  id: "start",
-  label: "Start",
-  groups: [
-    { label: "Zeichnen", items: [{ big: "tool.line", menu: true }, { stack: ["tool.select", "tool.point", "tool.text"] }] },
-    { label: "SPS", items: [{ big: "plc.cardsearch" }, { big: "plc.pick" }, { stack: ["plc.refresh"] }] },
-    { label: "Bauteile", items: [{ parts: "sps" }, { big: "tool.symbol" }] },
-    { label: "Ändern", items: [MODIFY_GRID] },
   ],
 };
 
@@ -121,17 +109,21 @@ const klemmenKabel: RibbonTab = {
 
 const anlage: RibbonTab = {
   id: "anlage",
-  label: "Anlage und Katalog",
+  label: "Anlage",
   groups: [
     { label: "Anlage", items: [{ big: "pr.aggregate" }, { big: "pr.datapoint" }, { stack: ["pr.typical", "pr.rename"] }] },
     { label: "Katalog", items: [{ big: "pr.catalog" }, { stack: ["pr.reconcile"] }] },
+    { label: "Prinzip", items: [{ big: "pr.pipe" }, { parts: "prinzip" }, { big: "tool.symbol" }] },
   ],
 };
 
-const module: RibbonTab = {
+export const sps: RibbonTab = {
   id: "module",
   label: "SPS",
-  groups: [{ label: "SPS", items: [{ big: "plc.cardsearch" }, { big: "plc.pick" }, { stack: ["plc.refresh"] }] }],
+  groups: [
+    { label: "SPS", items: [{ big: "plc.cardsearch" }, { big: "plc.pick" }, { stack: ["plc.refresh"] }] },
+    { label: "Bauteile", items: [{ parts: "sps" }, { big: "tool.symbol" }] },
+  ],
 };
 
 const blatt: RibbonTab = {
@@ -172,7 +164,7 @@ const ansicht: RibbonTab = {
     { label: "Zoom", items: [{ big: "view.fit" }, { stack: ["view.zoomin", "view.zoomout"] }] },
     { label: "Oberfläche", items: [{ big: "view.scheme", menu: true }] },
     { label: "Blatt", items: [{ big: "view.paper" }, { big: "view.theme", menu: true }, { stack: ["view.grid", "view.snap", "view.track"] }, { stack: ["view.paths"] }] },
-    { label: "Fenster", items: [{ big: "view.ribbon" }, { stack: ["view.left", "view.right", "view.bottom"] }, { big: "view.focus" }, { stack: ["view.chat.float", "view.layout.reset", "ws.auto"] }] },
+    { label: "Fenster", items: [{ big: "view.ribbon" }, { stack: ["view.left", "view.right", "view.bottom"] }, { big: "view.focus" }, { stack: ["view.chat.float", "view.layout.reset"] }] },
   ],
 };
 
@@ -180,19 +172,9 @@ const ki: RibbonTab = {
   id: "ki",
   label: "KI",
   groups: [
-    { label: "Sitzung", items: [{ big: "ai.session" }, { stack: ["ai.check"] }] },
+    { label: "Arbeitsbereich", items: [{ big: "ai.overview" }, { big: "ai.session" }, { big: "ai.check" }] },
     { label: "Verwalten", items: [{ big: "ai.agents" }, { big: "ai.access" }] },
   ],
 };
 
-export function tabsFor(ws: Workspace): RibbonTab[] {
-  const own = ws === "elektro" ? klemmenKabel : ws === "prinzip" ? anlage : module;
-  const start = ws === "elektro" ? startElektro : ws === "prinzip" ? startPrinzip : startSps;
-  return [datei, start, einfuegen, aendern, own, blatt, projekt, ausgabe, ansicht, ki];
-}
-
-export const WORKSPACES: { id: Workspace; label: string; desc: string; cmd: string }[] = [
-  { id: "prinzip", label: "Prinzip", desc: "Anlagenschema, Aggregate, Datenpunkte", cmd: "ws.prinzip" },
-  { id: "elektro", label: "Elektro", desc: "Stromlauf, Klemmen, Kabel", cmd: "ws.elektro" },
-  { id: "sps", label: "SPS-E/A", desc: "Karten, Kanäle, Datenpunkte", cmd: "ws.sps" },
-];
+export const tabs: RibbonTab[] = [datei, schema, einfuegen, aendern, elektro, klemmenKabel, anlage, blatt, projekt, ausgabe, ansicht, ki];

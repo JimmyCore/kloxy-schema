@@ -40,6 +40,7 @@ pub static ALL: &[&dyn Def] = &[
     &UI_PAPER,
     &UI_SCROLL,
     &UI_SCHEME,
+    &UI_ACCENT,
     &SHEET_GRID,
     &SHEET_GRID_STYLE,
     &SHEET_CROSSHAIR,

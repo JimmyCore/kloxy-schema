@@ -29,6 +29,28 @@ export const isMajorLine = (k: number, every: number) => every > 1 && (((k % eve
 /** The page (top edge `top` on screen, height `h`) is at least partly inside a view of height `vh`. */
 export const pageVisible = (top: number, h: number, vh: number) => !(top > vh || top + h < 0);
 
+/** Align the edges of a stroke to physical pixels at the current display scale. */
+export function strokeCenter(at: number, width: number, dpr: number) {
+  const offset = Math.round(width * dpr) % 2 ? 0.5 : 0;
+  return (Math.round(at * dpr - offset) + offset) / dpr;
+}
+
+/** Rectangle for tiling the visible grid. The period is never rounded in CSS pixels. */
+export function gridTileSize(pitch: number, dpr: number, every: number, count: number) {
+  const period = every > 1 ? every : 1;
+  const size = Math.ceil(pitch * period * dpr * 2);
+  // For a sparse grid or a very large major interval it is cheaper to draw individual marks.
+  if (count < 128 || count < period * period * 2 || size > 512 || size < 1) return null;
+  return { period, size, span: period * pitch };
+}
+
+/** Only visit columns that can contribute a pixel. Include the largest cross and antialiasing at both edges. */
+export function visibleColumns(left: number, width: number, zoom: number, paper: number, zero: number, step: number) {
+  const lo = Math.max(0, (-left - 6) / zoom);
+  const hi = Math.min(paper, (width - left + 6) / zoom);
+  return [firstLine(lo, zero, step), lastLine(hi, zero, step)] as const;
+}
+
 /** Lowest visible y of a page in sheet units (page height `ph`, top edge `top` on screen). */
 export const visibleYLow = (ph: number, vh: number, top: number, zoom: number) => Math.max(0, ph - (vh - top) / zoom);
 

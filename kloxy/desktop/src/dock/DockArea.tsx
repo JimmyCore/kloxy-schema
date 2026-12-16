@@ -4,7 +4,7 @@
 // Reiter ziehen (drag.tsx) oder per Rechtsklick versetzen, lösen, ausblenden. Breiten und Höhen per Ziehen am Rand, gemerkt.
 
 import { ArrowSquareIn, ArrowSquareOut, CaretDown, CaretLeft, CaretRight, Check, DotsThree } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HScroll } from "../shell/HScroll";
 import { runCommand } from "../commands/registry";
 import { CommandLine } from "../shell/CommandLine";
@@ -12,7 +12,7 @@ import { TabBody, TabCount } from "../shell/Panels";
 import { useUi } from "../state";
 import { activateTab, attachTab, attachWindow, detachTabs, hideTabAction, moveTabTo, resetLayout, setDockSizes, showTab } from "./actions";
 import { tabPointerDown } from "./drag";
-import { activeTab, DOCK_ZONES, isDockZone, isFloat, sideOf, SIZE_LIMITS, TABS, tabInWs, tabLabel, tabMeta, zoneOfTab, ZONE_NAME, type DockZone } from "./model";
+import { activeTab, DOCK_ZONES, isDockZone, isFloat, sideOf, SIZE_LIMITS, TABS, isDockTab, tabLabel, tabMeta, zoneOfTab, ZONE_NAME, type DockZone } from "./model";
 import { dock, useDock } from "./store";
 
 const MOVE_LABEL: Record<DockZone, string> = {
@@ -40,11 +40,10 @@ interface MenuAt {
 
 function LeftViewList() {
   const layout = useDock(s => s);
-  const ws = useUi(s => s.workspace);
   return (
     <div role="group" aria-label="Ansichten links">
       <div className="sg-group">Ansichten links</div>
-      {TABS.filter(t => tabInWs(t.id, ws)).map(t => {
+      {TABS.filter(t => isDockTab(t.id)).map(t => {
         const zone = zoneOfTab(layout, t.id);
         const home = zone && isDockZone(zone) ? zone : layout.home[t.id]?.zone ?? t.zone;
         if (sideOf(home) !== "left") return null;
@@ -61,7 +60,7 @@ function LeftViewList() {
 }
 
 function TabMenu({ at, zone, tabs, onClose, viewsOnly = false }: { at: MenuAt; zone: string; tabs: string[]; onClose: () => void; viewsOnly?: boolean }) {
-  const hidden = useDock((s) => s.hidden);
+  const hidden = useDock((s) => s.hidden).filter(isDockTab);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: at.x, top: at.y });
   useEffect(() => {
@@ -122,8 +121,16 @@ function TabMenu({ at, zone, tabs, onClose, viewsOnly = false }: { at: MenuAt; z
 
 // ------------------------------------------------------------------ Gruppe
 
+// In the project column the group title doubles as the active tab. The handle remains draggable.
+function leftTitle(id: string) {
+  if (id === "blaetter") return "Projekt";
+  if (id === "projekt") return "Projektstruktur";
+  return tabLabel(id);
+}
+
 function DockTab({ id, zone, active, onMenu }: { id: string; zone: string; active: boolean; onMenu: (x: number, y: number) => void }) {
-  const label = tabLabel(id);
+  const left = zone === "left" || zone === "left2";
+  const label = left ? leftTitle(id) : tabLabel(id);
   return (
     <div
       role="tab"
@@ -149,19 +156,19 @@ function DockTab({ id, zone, active, onMenu }: { id: string; zone: string; activ
       }}
     >
       <span>{label}</span>
-      <TabCount id={id} />
+      {(!left || id !== "blaetter") && <TabCount id={id} />}
     </div>
   );
 }
 
 /** Reiterleiste und Inhalt eines Bereichs (`zone` = Bereich im Hauptfenster oder Name eines gelösten Fensters). */
 export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.ReactNode; style?: React.CSSProperties }) {
-  const ws = useUi((s) => s.workspace);
   const list = useDock((s) => s.zones[zone]);
   const act = useDock((s) => s.active[zone]);
-  const tabs = useMemo(() => (isFloat(zone) ? list ?? [] : (list ?? []).filter((t) => tabInWs(t, ws))), [list, ws, zone]);
+  const tabs = list ?? [];
   const cur = act && tabs.includes(act) ? act : tabs[0] ?? null;
   const [menu, setMenu] = useState<MenuAt | null>(null);
+  const left = zone === "left" || zone === "left2";
   const body = (id: string) => tabMeta(id)?.body ?? "scroll";
   // Reiter, die auch verdeckt bleiben (KI), und der gewählte
   const mounted = tabs.filter((t) => t === cur || KEEP_MOUNTED.has(t));
@@ -175,11 +182,28 @@ export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.
           setMenu({ x: e.clientX, y: e.clientY, tab: null });
         }}
       >
+        {left && cur ? (
+          <div className="dk-heading">
+            <div role="tablist" aria-label={ZONE_NAME[zone]}>
+              <DockTab id={cur} zone={zone} active onMenu={(x, y) => setMenu({ x, y, tab: cur })} />
+            </div>
+            {tabs.length > 1 && (
+              <label className="dk-view-picker" title="Ansicht wechseln">
+                <CaretDown size={12} aria-hidden />
+                <select aria-label={zone === "left" ? "Projektansicht" : "Werkzeugansicht"} value={cur}
+                  onChange={(event) => activateTab(zone, event.currentTarget.value)}>
+                  {tabs.map(id => <option key={id} value={id}>{id === "blaetter" ? "Projekt · Blätter" : leftTitle(id)}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        ) : (
         <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" role="tablist" label={isFloat(zone) ? "Reiter des Fensters" : ZONE_NAME[zone as DockZone]} cur={cur ? `[data-dk-tab="${CSS.escape(cur)}"]` : null} watch={tabs.join(",")}>
           {tabs.map((t) => (
             <DockTab key={t} id={t} zone={zone} active={t === cur} onMenu={(x, y) => setMenu({ x, y, tab: t })} />
           ))}
         </HScroll>
+        )}
         <div className="dk-tools">
           {cur && !isFloat(zone) && (
             <button type="button" className="sg-btn sg-btn--icon" aria-label={`${tabLabel(cur)} lösen (eigenes Fenster)`} title="Als Fenster lösen" onClick={() => detachTabs([cur])}>
@@ -281,13 +305,11 @@ function HeightHandle() {
 export function DockSide({ side }: { side: "left" | "right" }) {
   const [viewMenu, setViewMenu] = useState<MenuAt | null>(null);
   const open = useUi((s) => (side === "left" ? s.leftOpen : s.rightOpen));
-  const ws = useUi((s) => s.workspace);
   const low = side === "left" ? "left2" : "right2";
-  // eine Gruppe ohne Reiter dieses Arbeitsbereichs nimmt keinen Platz (sonst bliebe eine leere halbe Spalte)
-  const hasTop = useDock((s) => (s.zones[side] ?? []).some((t) => tabInWs(t, ws)));
-  const hasLow = useDock((s) => (s.zones[low] ?? []).some((t) => tabInWs(t, ws)));
-  const topA = useDock((s) => activeTab(s, side, ws));
-  const lowA = useDock((s) => activeTab(s, low, ws));
+  const hasTop = useDock((s) => (s.zones[side] ?? []).length > 0);
+  const hasLow = useDock((s) => (s.zones[low] ?? []).length > 0);
+  const topA = useDock((s) => activeTab(s, side));
+  const lowA = useDock((s) => activeTab(s, low));
   const split = useDock((s) => (side === "left" ? s.size.leftSplit : s.size.rightSplit));
   const topAuto = !!topA && tabMeta(topA)?.body === "auto";
   const lowAuto = !!lowA && tabMeta(lowA)?.body === "auto";

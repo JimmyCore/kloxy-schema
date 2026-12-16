@@ -49,6 +49,7 @@ export const KEYS: Record<string, string> = {
   End: "sheet.last",
   "Ctrl+Shift+D": "mod.array",
   "Ctrl+R": "mod.rotate",
+  "Ctrl+I": "ai.session",
   "Ctrl+L": "ai.session",
   "Ctrl+Shift+L": "mod.protect",
   "Ctrl+Shift+W": "auto.page",

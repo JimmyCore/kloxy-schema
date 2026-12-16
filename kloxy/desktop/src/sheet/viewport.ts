@@ -10,10 +10,18 @@ export function clampZoom(z: number) {
   return Math.min(8, Math.max(0.1, z));
 }
 
+/** WebView2 can report fractional noise even at 100% display scale. */
+export function pixelRatio() {
+  return Math.round((window.devicePixelRatio || 1) * 10000) / 10000;
+}
+
 export function resizeView(c: SheetController, w: number, h: number) {
   // hidden tab: do not take size 0, otherwise zoom and images are wrong afterwards
   if (w <= 0 || h <= 0) return;
-  c.dpr = window.devicePixelRatio || 1;
+  const dpr = pixelRatio();
+  if (c.dpr !== dpr) c.clearCache();
+  else if (c.vw === w && c.vh === h && !c.fitPending) return;
+  c.dpr = dpr;
   c.vw = w;
   c.vh = h;
   for (const cv of [c.base, c.over]) {

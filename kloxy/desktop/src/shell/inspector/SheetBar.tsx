@@ -1,11 +1,11 @@
-// Shown without a selection: one line about the sheet, with the way to its properties.
+// Without a selection show the current sheet and its location.
 
-import { Sliders } from "@phosphor-icons/react";
+import { ArrowUpRight } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { structure, type PageProps } from "../../plant/ipc_structure";
 import { openPageProps } from "../../plant/StructurePanels";
 import { useUi } from "../../state";
-import { sheetLine, sheetWhere } from "./inspectorLogic";
+import { sheetWhere } from "./inspectorLogic";
 
 /** Title, plant, place, index and sheet kind live in the sheet properties. */
 export function SheetBar() {
@@ -22,18 +22,19 @@ export function SheetBar() {
     };
   }, [page, title, message]);
   if (!page) return null;
-  const where = sheetWhere(props);
+  const current = props?.num === page ? props : null;
+  const where = sheetWhere(current);
   return (
-    <div className="sg-ins-head is-two">
-      <div className="t">
-        <b>Blatt {page}</b>
-        <span className="what" title={title}>{sheetLine(title, where)}</span>
-      </div>
-      <span className="acts">
-        <button type="button" className="sg-btn sg-btn--icon" title="Blatteigenschaften" aria-label="Blatteigenschaften" onClick={() => openPageProps(page)}>
-          <Sliders size={16} />
-        </button>
-      </span>
+    <div className="pn-properties">
+      <dl>
+        <dt>Blatt</dt><dd className="sg-mono">{page}</dd>
+        {title && <><dt>Titel</dt><dd title={title}>{title}</dd></>}
+        {where && <><dt>Kennung</dt><dd className="sg-mono" title={where}>{where}</dd></>}
+        {current?.plant_name && <><dt>Anlage</dt><dd title={current.plant_name}>{current.plant_name}</dd></>}
+      </dl>
+      <button type="button" className="pn-link" onClick={() => openPageProps(page)}>
+        Blatteigenschaften <ArrowUpRight size={14} />
+      </button>
     </div>
   );
 }

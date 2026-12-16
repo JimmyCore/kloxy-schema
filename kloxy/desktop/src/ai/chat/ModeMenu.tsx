@@ -1,7 +1,7 @@
 // Mode menu of the AI column: the modes of a task and its cost limit.
 
-import { Check } from "@phosphor-icons/react";
-import { useState } from "react";
+import { GearSix } from "@phosphor-icons/react";
+import { ChoicePicker } from "../../design/ChoicePicker";
 import type { AiMode } from "../../ipc";
 
 export const MODES: { id: AiMode; label: string; desc: string; draws: boolean }[] = [
@@ -19,42 +19,26 @@ export function modesFor(canDraw: boolean, allowAuto: boolean): AiMode[] {
 }
 
 export function ModeMenu({ mode, modes, limit, cost, locked, onMode, onLimit, onSettings }: { mode: AiMode; modes: AiMode[]; limit: number; cost: number; locked: boolean; onMode: (m: AiMode) => void; onLimit: (l: number) => void; onSettings: () => void }) {
-  const [draft, setDraft] = useState(limit > 0 ? limit.toFixed(2) : "");
   return (
-    <div className="sg-menu ch-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
-      <div className="sec">Modus für diesen Auftrag</div>
-      {MODES.filter((m) => modes.includes(m.id)).map((m) => (
-        <div key={m.id} role="menuitemradio" aria-checked={m.id === mode} className={`sg-mi${m.id === mode ? " is-checked" : ""}`} title={m.desc} onClick={() => onMode(m.id)}>
-          {m.id === mode ? <Check size={16} /> : <span />}
-          <div>{m.label}</div>
-          <span />
+    <ChoicePicker label="Modus" value={modeLabel(mode)} className="ch-mode"
+      items={MODES.filter(m => modes.includes(m.id)).map(m => ({
+        id: m.id, label: m.label, hint: m.desc, selected: m.id === mode, pick: () => onMode(m.id),
+      }))}
+      footer={<div className="ac-limit">
+        {locked && <small>Änderungen gelten ab der nächsten Nachricht.</small>}
+        <label>Kostengrenze ($)
+          <input className="sg-input" type="number" min={0} step={0.5}
+            defaultValue={limit > 0 ? limit.toFixed(2) : ""} placeholder="Keine"
+            aria-label="Kostengrenze in Dollar"
+            onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+            onBlur={e => {
+              const next = Math.max(0, parseFloat(e.target.value) || 0);
+              if (next !== limit) onLimit(next);
+            }} />
+        </label>
+        <div><span>Bisher {cost.toFixed(2)} $</span>
+          <button type="button" onClick={onSettings}><GearSix size={14} /> Einstellungen</button>
         </div>
-      ))}
-      {locked && <div className="sec">Der Agent arbeitet: der neue Modus gilt ab der nächsten Nachricht.</div>}
-      <div className="sep" />
-      <div className="sec">Kostengrenze</div>
-      <div className="ch-limit">
-        <input
-          className="sg-input"
-          type="number"
-          min={0}
-          step={0.5}
-          value={draft}
-          placeholder="keine"
-          aria-label="Kostengrenze in Dollar"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onLimit(Math.max(0, parseFloat(draft) || 0))}
-          onBlur={() => onLimit(Math.max(0, parseFloat(draft) || 0))}
-        />
-        <span className="sg-muted">$, bisher {cost.toFixed(2)} $</span>
-      </div>
-      <div className="sep" />
-      <div role="menuitem" className="sg-mi" onClick={onSettings}>
-        <span />
-        <div>Einstellungen › KI …</div>
-        <span />
-      </div>
-      <div className="sec">Umschalten: Umschalt+Tab in der Eingabe</div>
-    </div>
+      </div>} />
   );
 }

@@ -13,6 +13,8 @@ import { AccountBlock, UsersBlock, type UsersStage } from "../users/UsersBlocks"
 import { LibrariesPane } from "../symbols/LibrariesPane";
 import { Check } from "./controls";
 import type { RecordEditor } from "./valueControls";
+import { SheetColorsEditor, type ColorDraft } from "./SheetColorsEditor";
+import { colorFields, colorKeys } from "../sheet/sheetColors";
 import { SheetThemePicker } from "./SheetThemePicker";
 import type { SettingDef, StandardStatus } from "./ipc";
 import { CompanyStandardBlock, ProjectStandardBlock } from "./StandardBlocks";
@@ -26,6 +28,7 @@ export interface ExtraContext {
   reload: () => void;
   who: SignedIn | null;
   users: UsersStage;
+  colors: ColorDraft;
 }
 
 export interface ExtraDef extends Extra {
@@ -54,6 +57,11 @@ const link = (action: string, onClick: () => void): ReactNode => (
 export const EXTRAS: ExtraDef[] = [
   { id: "extra.account", area: "account", scope: "user", section: "", page: { label: "Konto", rank: -1 }, label: "Angemeldet als", synonyms: ["Benutzer", "Anmelden", "Rollen", "Name", "Kürzel", "Wechseln"], render: ({ who }) => <AccountBlock who={who} /> },
   { id: "extra.users", area: "users", scope: "company", section: "", page: { label: "Benutzer", rank: 1.5 }, label: "Benutzer der Firma", synonyms: ["Rollen", "Rechte", "Konto", "Kürzel", "Administrator", "Standardpfleger", "Katalogpfleger"], render: ({ users }) => <UsersBlock stage={users} /> },
+  {
+    id: "extra.sheet_colors", area: "sheet_colors", scope: "user", section: "", page: { label: "Blattfarben", rank: 6.5 },
+    label: "Blattfarben", synonyms: ["Rasterfarben", "Rasterfarbe", "Blattfarbe", "Leitungsfarbe", ...colorKeys.map((k) => colorFields[k].label)],
+    render: ({ colors }) => <SheetColorsEditor {...colors} />,
+  },
   { id: "extra.sheet_design", area: "display", scope: "user", section: "Blatt-Design", label: "Blatt-Design", synonyms: ["Blattvorlage", "Vorlage", "Schein", "Glow", "Hauptraster", "Farben des Blatts"], render: () => <SheetDesign /> },
   {
     id: "extra.keys",

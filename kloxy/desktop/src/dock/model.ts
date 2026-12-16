@@ -1,9 +1,4 @@
-// Dock-Layout: welche Reiter in welchem Bereich stehen (links oben/unten, rechts oben/unten, unten, gelöste Fenster).
-// Nur Daten und reine Funktionen, ohne React und Tauri: die Oberfläche (DockArea.tsx) und die Fenster (windows.ts) bauen darauf.
-// Ein Layout für alle Arbeitsbereiche: Reiter, die ein Arbeitsbereich nicht kennt, bleiben an ihrem Platz und sind dort nur
-// ausgeblendet. So springt nichts, wenn der Arbeitsbereich beim Blättern der Blattart folgt.
-
-export type Ws = "prinzip" | "elektro" | "sps";
+// One dock layout for all sheet kinds. Detached windows share the same tab catalogue.
 /** Bereiche im Hauptfenster. `left2`/`right2` sind die unteren Gruppen der Seitenspalten. */
 export type DockZone = "left" | "left2" | "right" | "right2" | "bottom";
 /** Ein Bereich oder ein gelöstes Fenster (Kennung = Fenstername, beginnt mit `panel-`). */
@@ -27,8 +22,8 @@ export const ZONE_NAME: Record<DockZone, string> = {
 export interface TabMeta {
   id: string;
   label: string;
-  /** Arbeitsbereiche, in denen der Reiter gilt; ohne Angabe: alle */
-  ws?: Ws[];
+  /** Retained only to recognise old saved layouts. */
+  retired?: boolean;
   /** Platz im Grundlayout */
   zone: DockZone;
   /** im Grundlayout ausgeblendet (Inhalt steckt schon in einem anderen Reiter) */
@@ -45,27 +40,27 @@ const WIDE: [number, number] = [960, 380];
 export const TABS: TabMeta[] = [
   { id: "projekt", label: "Projekt", zone: "left", body: "scroll", float: SIDE },
   { id: "blaetter", label: "Blätter", zone: "left", body: "scroll", float: SIDE },
-  { id: "geraete", label: "Geräte", ws: ["elektro"], zone: "left", body: "scroll", float: SIDE, off: true },
+  { id: "geraete", label: "Geräte", zone: "left", body: "scroll", float: SIDE, off: true },
+  { id: "inspektor", label: "Eigenschaften", zone: "left2", body: "auto", float: SIDE },
   { id: "symbole", label: "Symbole", zone: "left2", body: "fill", float: SIDE },
-  { id: "platz", label: "Zu platzieren", ws: ["elektro"], zone: "left2", body: "scroll", float: SIDE },
-  { id: "aggregate", label: "Aggregate", ws: ["prinzip"], zone: "left2", body: "scroll", float: SIDE },
-  { id: "katalog", label: "Katalog", ws: ["prinzip"], zone: "left2", body: "scroll", float: SIDE },
-  { id: "steuerung", label: "SPS", ws: ["sps"], zone: "left2", body: "scroll", float: SIDE },
+  { id: "platz", label: "Zu platzieren", zone: "left2", body: "scroll", float: SIDE },
+  { id: "aggregate", label: "Aggregate", zone: "left2", body: "scroll", float: SIDE },
+  { id: "katalog", label: "Katalog", zone: "left2", body: "scroll", float: SIDE },
+  { id: "steuerung", label: "SPS", zone: "left2", body: "scroll", float: SIDE },
   // alte Steuergeräte, SPS-Katalog und E/A-Tabelle: durch den Reiter „SPS“ ersetzt (Karte = Gerät); Ids bleiben für gespeicherte Layouts
-  { id: "module", label: "Steuergeräte", ws: [], zone: "left", body: "scroll", float: SIDE },
-  { id: "sps-katalog", label: "SPS-Katalog", ws: [], zone: "left2", body: "scroll", float: SIDE },
-  { id: "inspektor", label: "Eigenschaften", zone: "right", body: "auto", float: [380, 560] },
-  { id: "chat", label: "KI", zone: "right2", body: "fill", float: [440, 760] },
-  { id: "pruefen", label: "Prüfen", ws: ["elektro"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "dp", label: "Datenpunkte", ws: ["prinzip"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "sps-belegung", label: "E/A-Belegung", ws: ["sps"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "sps-dp", label: "SPS-Datenpunkte", ws: ["sps"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "sps-pruefen", label: "SPS-Prüfung", ws: ["sps"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "ea", label: "E/A-Tabelle", ws: [], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "standard", label: "Standard", ws: ["elektro", "prinzip"], zone: "bottom", body: "scroll", float: WIDE },
+  { id: "module", label: "Steuergeräte", retired: true, zone: "left", body: "scroll", float: SIDE },
+  { id: "sps-katalog", label: "SPS-Katalog", retired: true, zone: "left2", body: "scroll", float: SIDE },
+  { id: "chat", label: "Schema-Chat", zone: "right", body: "fill", float: [440, 760] },
+  { id: "pruefen", label: "Prüfen", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "dp", label: "Datenpunkte", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "sps-belegung", label: "E/A-Belegung", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "sps-dp", label: "SPS-Datenpunkte", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "sps-pruefen", label: "SPS-Prüfung", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "ea", label: "E/A-Tabelle", retired: true, zone: "bottom", body: "scroll", float: WIDE },
+  { id: "standard", label: "Standard", zone: "bottom", body: "scroll", float: WIDE },
   { id: "texte", label: "Texte", zone: "bottom", body: "scroll", float: WIDE },
-  { id: "rohrnetz", label: "Rohrnetz", ws: ["elektro", "prinzip"], zone: "bottom", body: "scroll", float: WIDE },
-  { id: "geraetecheck", label: "Geräte", ws: ["elektro"], zone: "bottom", body: "scroll", float: WIDE },
+  { id: "rohrnetz", label: "Rohrnetz", zone: "bottom", body: "scroll", float: WIDE },
+  { id: "geraetecheck", label: "Geräte", zone: "bottom", body: "scroll", float: WIDE },
   { id: "auftraege", label: "Aufträge", zone: "bottom", body: "scroll", float: WIDE },
   { id: "versionen", label: "Versionen", zone: "bottom", body: "scroll", float: WIDE },
   { id: "listen", label: "Listen", zone: "bottom", body: "fill", float: WIDE },
@@ -75,10 +70,7 @@ export const TABS: TabMeta[] = [
 const META = new Map(TABS.map((t) => [t.id, t]));
 export const tabMeta = (id: string): TabMeta | undefined => META.get(id);
 export const tabLabel = (id: string) => META.get(id)?.label ?? id;
-export const tabInWs = (id: string, ws: Ws) => {
-  const m = META.get(id);
-  return !!m && (!m.ws || m.ws.includes(ws));
-};
+export const isDockTab = (id: string) => META.has(id) && !META.get(id)?.retired;
 
 /** Bildschirmrechteck eines gelösten Fensters in physischen Pixeln (aussen links oben, Innengrösse). */
 export interface FloatRect {
@@ -100,7 +92,7 @@ export interface DockSizes {
 }
 
 /** Stand des Grundlayouts: ältere gespeicherte Layouts werden einmal auf das neue Grundlayout umgestellt (Breiten bleiben). */
-export const DOCK_REV = 3;
+export const DOCK_REV = 4;
 /** Ab Stand 3 steht die Blattliste sichtbar neben dem Projektbaum: ältere Layouts bekommen sie einmal dazu. */
 const PAGES_REV = 3;
 
@@ -122,19 +114,19 @@ export interface DockState {
 }
 
 export const SIZE_LIMITS = { sideMin: 200, sideMax: 900, bottomMin: 90, bottomMax: 900, splitMin: 0.15, splitMax: 0.85 };
-export const DEFAULT_SIZES: DockSizes = { left: 280, right: 320, bottom: null, leftSplit: 0.55, rightSplit: 0.62 };
+export const DEFAULT_SIZES: DockSizes = { left: 272, right: 380, bottom: null, leftSplit: 0.55, rightSplit: 0.62 };
 
 export function defaultDock(): DockState {
   const zones: Record<string, string[]> = { left: [], left2: [], right: [], right2: [], bottom: [] };
   const hidden: string[] = [];
   const home: DockState["home"] = {};
   for (const t of TABS) {
-    if (t.off) {
+    if (t.off || t.retired) {
       hidden.push(t.id);
       home[t.id] = { zone: t.zone, index: zones[t.zone].length };
     } else zones[t.zone].push(t.id);
   }
-  return { v: 1, rev: DOCK_REV, zones, active: { left: "blaetter", left2: "symbole", right: "inspektor", right2: "chat", bottom: "pruefen" }, hidden, home, floats: {}, size: { ...DEFAULT_SIZES } };
+  return { v: 1, rev: DOCK_REV, zones, active: { left: "blaetter", left2: "inspektor", right: "chat", bottom: "pruefen" }, hidden, home, floats: {}, size: { ...DEFAULT_SIZES } };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -160,14 +152,17 @@ export function normalizeDock(raw: unknown): DockState {
   for (const [z, list] of Object.entries(src)) {
     if (!isDockZone(z) && !isFloat(z)) continue;
     if (!Array.isArray(list)) continue;
-    const ok = list.filter(take);
+    const ok = list.filter((id) => isDockTab(id) && take(id));
     if (ok.length || isDockZone(z)) zones[z] = [...(zones[z] ?? []), ...ok];
   }
   const hidden = Array.isArray(o.hidden) ? o.hidden.filter(take) : [];
-  // fehlende Reiter (neu im Programm) an ihren Platz im Grundlayout
-  // der Projektbaum steht vorn in seiner Spalte, auch in gespeicherten Layouts
-  for (const t of TABS) if (!seen.has(t.id)) (t.id === "projekt" ? zones[t.zone].unshift(t.id) : zones[t.zone].push(t.id));
-  // (Reiter mit `off` kommen so in ihren Bereich: neu im Programm heisst sichtbar)
+  // New tabs use the normal location. Retired tabs cannot occupy an empty zone.
+  for (const t of TABS) {
+    if (seen.has(t.id)) continue;
+    if (t.retired) hidden.push(t.id);
+    else if (t.id === "projekt") zones[t.zone].unshift(t.id);
+    else zones[t.zone].push(t.id);
+  }
   const floats: Record<string, FloatRect | null> = {};
   const fsrc = o.floats && typeof o.floats === "object" ? o.floats : {};
   for (const z of Object.keys(zones)) {
@@ -200,6 +195,17 @@ export function normalizeDock(raw: unknown): DockState {
     zones[z].splice(at + 1, 0, "blaetter");
     active[z] = "blaetter";
   }
+  // Only migrate the old factory arrangement. Keep custom docks, active tools and user widths.
+  if ((o.rev ?? 1) < 4 && zones.right.join() === "inspektor" && zones.right2.join() === "chat" &&
+      zones.left2.join() === "symbole,platz,aggregate,katalog,steuerung") {
+    zones.left2.unshift("inspektor");
+    zones.right = ["chat"];
+    zones.right2 = [];
+    active.right = "chat";
+    delete active.right2;
+    if (!active.left2 || active.left2 === "symbole") active.left2 = "inspektor";
+    if (size.right === 320) size.right = DEFAULT_SIZES.right;
+  }
   return { v: 1, rev: DOCK_REV, zones, active, hidden, home, floats, size };
 }
 
@@ -209,20 +215,14 @@ export function zoneOfTab(s: DockState, id: string): string | null {
   return null;
 }
 
-/** Reiter eines Bereichs, die im Arbeitsbereich gelten (gelöste Fenster zeigen alle ihre Reiter). */
-export function visibleTabs(s: DockState, zone: string, ws: Ws): string[] {
-  const list = s.zones[zone] ?? [];
-  return isFloat(zone) ? list : list.filter((t) => tabInWs(t, ws));
-}
-
-/** Gewählter Reiter eines Bereichs, mit Rückfall auf den ersten sichtbaren. */
-export function activeTab(s: DockState, zone: string, ws: Ws): string | null {
-  const vis = visibleTabs(s, zone, ws);
+/** Active tab, falling back to the first tab in the zone. */
+export function activeTab(s: DockState, zone: string): string | null {
+  const vis = s.zones[zone] ?? [];
   const a = s.active[zone];
   return a && vis.includes(a) ? a : vis[0] ?? null;
 }
 
-/** Hat eine Seite überhaupt Reiter (auch solche anderer Arbeitsbereiche)? Davon hängt ab, ob die Spalte Platz bekommt. */
+/** Only occupied sides take space. */
 export function sideHasTabs(s: DockState, side: Side): boolean {
   if (side === "bottom") return (s.zones.bottom ?? []).length > 0;
   return (s.zones[side] ?? []).length + (s.zones[`${side}2`] ?? []).length > 0;
@@ -264,7 +264,7 @@ function rememberHome(s: DockState, id: string) {
 
 /** Reiter in einen Bereich oder ein Fenster setzen (an `index`, sonst ans Ende) und dort wählen. */
 export function moveTab(s0: DockState, id: string, zone: string, index?: number): DockState {
-  if (!META.has(id) || (!isDockZone(zone) && !isFloat(zone))) return s0;
+  if (!isDockTab(id) || (!isDockZone(zone) && !isFloat(zone))) return s0;
   const s = clone(s0);
   // Stelle im Zielbereich ohne den Reiter selbst: beim Verschieben innerhalb eines Bereichs zählt der alte Platz nicht
   const before = s.zones[zone] ?? [];
@@ -290,7 +290,7 @@ export function moveTab(s0: DockState, id: string, zone: string, index?: number)
 
 /** Reiter in ein neues Fenster lösen. `label` = Fenstername (`panel-…`). */
 export function floatTabs(s0: DockState, ids: string[], label: string, rect: FloatRect | null = null): DockState {
-  ids = ids.filter((id) => META.has(id));
+  ids = ids.filter(isDockTab);
   if (!ids.length || !isFloat(label)) return s0;
   const from = zoneOfTab(s0, ids[0]);
   const was = from ? s0.active[from] : undefined;
@@ -328,7 +328,7 @@ export function dockFloat(s0: DockState, label: string): DockState {
 }
 
 export function hideTab(s0: DockState, id: string): DockState {
-  if (!META.has(id) || s0.hidden.includes(id)) return s0;
+  if (!isDockTab(id) || s0.hidden.includes(id)) return s0;
   const s = clone(s0);
   rememberHome(s, id);
   detachFrom(s, id);

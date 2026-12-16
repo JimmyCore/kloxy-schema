@@ -1,12 +1,12 @@
 // Overlay layer: hover, selection, drag, previews, pointer of the agents. The order of the layers is part of the look.
-// The layers bound to the sheet (grid, locks, simulation, revision ...) are in `overlayLayers.ts`, the rest in
+// The layers bound to the sheet (revision, area ...) are in `overlayLayers.ts`, the rest in
 // overlaySelection.ts, overlayGuides.ts, overlayPlace.ts, overlayCursor.ts and overlayAgents.ts.
 
 import type { SheetController } from "./controller";
 import { drawAgents } from "./overlayAgents";
 import { drawPointer } from "./overlayCursor";
 import { drawGuides, drawTracks, drawWirePreview } from "./overlayGuides";
-import { drawAcquired, drawAreaBox, drawColumns, drawGrid, drawLineMarks, drawLocalGrid, drawLocks, drawLoose, drawPins, drawRevMarks, drawSim, makePaint } from "./overlayLayers";
+import { drawAcquired, drawAreaBox, drawLineMarks, drawLocalGrid, drawRevMarks, makePaint } from "./overlayLayers";
 import { calmTarget, POINTER_LIVE_MS } from "./overlayLogic";
 import { drawAutoLinks, drawPlaceTool } from "./overlayPlace";
 import { drawArrayCopies, drawDrag, drawFlash, drawFormField, drawGrips, drawMultiMarks, drawProposal, drawRubber, drawSelectionAndHover } from "./overlaySelection";
@@ -27,12 +27,6 @@ export function drawOverlay(c: SheetController) {
   ctx.clearRect(0, 0, c.over.width, c.over.height);
   const slots = c.layout();
   const paint = makePaint(c, slots);
-  drawGrid(c, slots);
-  drawColumns(c, slots);
-  drawLocks(c, slots, paint);
-  drawLoose(c, slots, paint);
-  drawPins(c, slots, paint);
-  drawSim(c, slots, paint);
   drawRevMarks(c, slots, paint);
   drawAreaBox(c, paint);
   // when the preview reaches over the page it is in the warning colour: releasing or clicking would be rejected

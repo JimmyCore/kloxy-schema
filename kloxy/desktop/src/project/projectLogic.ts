@@ -50,7 +50,7 @@ export const removeAt = <T>(list: T[], i: number): T[] => list.filter((_, k) => 
 
 /** Hint line of the project data window: the last message, else where the data is saved. */
 export function dataHint(note: string, d: ProjectData | null): string | undefined {
-  return note || (d && (d.saved ? `Gespeichert in ${d.sidecar}` : "Noch nicht gespeichert: es gelten die Vorgaben aus dem Schema.")) || undefined;
+  return note || (d && (d.saved ? (d.sidecar ? `Gespeichert in ${d.sidecar}` : "Im Projekt gespeichert") : "Noch nicht gespeichert: es gelten die Vorgaben aus dem Schema.")) || undefined;
 }
 
 // ---------------------------------------------------------------- company profile

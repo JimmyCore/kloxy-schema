@@ -162,6 +162,16 @@ export interface Group<X extends Extra = Extra> {
 
 const rank = <X extends Extra>(i: Item<X>): number => (i.kind === "def" && i.def.level === "experte" ? 1 : 0);
 
+/** Keep both grid controls next to the shared preview. Always reveal search results and direct links. */
+export function splitGroup<X extends Extra>(items: Item<X>[], reveal: boolean, foldWhole = false) {
+  if (reveal) return { main: items, advanced: [] };
+  const grid = (item: Item<X>) => item.kind === "def" && item.def.preview === "grid";
+  const advanced = items.filter((item) => rank(item) && !grid(item));
+  if (!foldWhole && advanced.length === items.length) return { main: items, advanced: [] };
+  const main = [...items.filter(grid), ...items.filter((item) => !grid(item) && !rank(item))];
+  return { main, advanced };
+}
+
 /** The page in groups: plug-ins marked `first`, the settings, the other plug-ins, each group in the order it first
  * appears; inside a group the basic rows come before the expert rows. `only`: the hits of a search. */
 export function pageLayout<X extends Extra>(defs: readonly SettingDef[], extras: readonly X[], p: { scope: SettingScope; area: string; label: string }, only: ReadonlySet<string> | null = null): Group<X>[] {

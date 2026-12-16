@@ -1,10 +1,15 @@
 // The tree on the left of the settings window: a root per scope (Programm, Firmenstandard, Projekt), the pages below.
 // Arrows move, Left and Right fold and unfold, as in any tree; a page with a staged change is marked.
 
-import { CaretDown, CaretRight } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, GridFour, Palette, Monitor, User, Keyboard, Folder, SlidersHorizontal, Books, ChatCircle, Tag, Users, FileText, Checks } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 import type { SettingScope } from "./ipc";
 import { pageId, type Page, type Root } from "./windowLogic";
+
+const icons: Record<string, typeof GridFour> = {
+  drawing: GridFour, sheet_colors: Palette, display: Monitor, account: User, keys: Keyboard, folders: Folder,
+  libraries: Books, ai: ChatCircle, tagging: Tag, users: Users, sheets: FileText, checks: Checks,
+};
 
 /** One line of the tree: a root or a page. */
 type Line = { kind: "root"; root: Root } | { kind: "page"; page: Page };
@@ -78,8 +83,10 @@ export function SettingsTree({ tree, cursor, closed, marked, onRoot, onPage, onF
               <div role="group">
                 {root.pages.map((p) => {
                   const id = pageId(p);
+                  const Icon = icons[p.area] ?? SlidersHorizontal;
                   return (
                     <div key={id} role="treeitem" aria-level={2} aria-selected={cursor === id} tabIndex={lines[at] && lineId(lines[at]) === id ? 0 : -1} className={`st-node${marked(p) ? " is-staged" : ""}`} onClick={() => onPage(p)}>
+                      <Icon size={14} aria-hidden />
                       <span className="st-node-label">{p.label}</span>
                     </div>
                   );

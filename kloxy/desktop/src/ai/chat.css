@@ -63,38 +63,13 @@
 .ch-menu .sep { height: 1px; margin: 4px 0; background: var(--line); }
 .ch-menu .sg-mi[aria-disabled="true"] { color: var(--ink-disabled); }
 .ch-menu .sg-mi[aria-disabled="true"] small { color: var(--ink-disabled); }
-.ch-efforts { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px var(--space-4) 4px; }
-.ch-efforts .sg-toggle { height: 22px; }
-.ch-efforts .sg-toggle[aria-disabled="true"] { color: var(--ink-disabled); }
 .ch-footer { display: flex; align-items: center; gap: 2px; align-self: stretch; }
 .ch-model { flex: 1; min-width: 0; justify-content: flex-start; color: var(--ink-muted); }
 .ch-model span.t { overflow: hidden; text-overflow: ellipsis; }
-.sg-btn.is-on { color: var(--ink); background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-line); }
+.sg-btn.is-on { color: var(--ink); background: var(--selected-surface); }
 .sg-btn.is-hot { background: var(--on-bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 
-/* Liste „Aufträge“ (K1): Kopf 30 wie der Kopf des Auftrags, damit beim Wechsel nichts springt. */
-.tl { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tl-head { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 var(--space-4); border-bottom: 1px solid var(--line); }
-.tl-title { font-weight: 600; flex: none; }
-.tl-search { flex: 1; min-width: 0; height: 22px; }
-.tl-filter { height: 26px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 var(--space-4); border-bottom: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow: hidden; }
-.tl-select { font: inherit; font-size: 11px; color: var(--ink); background: transparent; border: 0; padding: 0; cursor: default; }
-.tl-body { flex: 1; min-height: 0; overflow-y: auto; }
-.tl-empty { padding: 12px; line-height: 18px; }
-.tl-grp { height: 24px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); font-size: 11px; font-weight: 600; color: var(--ink-muted); border-bottom: 1px solid var(--line); }
-.tl-row { height: 40px; display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 0 var(--space-4); cursor: default; }
-.tl-row:hover { background: var(--surface-2); }
-.tl-row.is-current { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--ink-muted); }
 .tl-st { width: 16px; height: 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-1); display: inline-grid; place-items: center; font-size: 10px; color: var(--ink); }
-.tl-text { min-width: 0; display: flex; flex-direction: column; }
-.tl-t, .tl-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-t.is-b { font-weight: 600; }
-.tl-sub { font-size: 11px; line-height: 15px; color: var(--ink-muted); }
-.tl-rename { height: 20px; font-size: 12px; }
-.tl-when { font-size: 11px; color: var(--ink-muted); }
-.tl-foot { height: 22px; flex: none; display: flex; align-items: center; padding: 0 var(--space-4); border-top: 1px solid var(--line); font-size: 11px; white-space: nowrap; overflow: hidden; }
-.tl-menu { position: absolute; width: 210px; z-index: 20; }
-.tl-menu .sep { height: 1px; margin: 4px 0; background: var(--line); }
 
 /* Kopf des Auftrags: zur Liste · Agent · Titel · neuer Auftrag. */
 .ch-head { height: 30px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-bottom: 1px solid var(--line); }
@@ -147,7 +122,6 @@
 .ch-sub .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-parent { all: unset; box-sizing: border-box; height: 24px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-4); font-size: 11px; color: var(--ink-muted); border-bottom: 1px solid var(--line); cursor: default; white-space: nowrap; overflow: hidden; }
 .ch-parent:hover { color: var(--ink); }
-.tl-row.is-child { padding-left: 28px; }
 
 /* ---------------------------------------------------------------- K4: Titelleiste „n warten“, Leitstand */
 .sg-waiting { margin-left: auto; height: var(--h-control); display: inline-flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-1); color: var(--ink); font-size: 13px; cursor: default; white-space: nowrap; }
@@ -155,15 +129,15 @@
 .sg-waiting + .sg-cmdsearch { margin-left: var(--space-3); }
 
 .ls { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-.ls-bar { flex: none; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
+.ls-bar { flex: none; min-height: 36px; padding-block: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line); }
 .ls-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
-.ls-search { width: 200px; margin-left: var(--space-3); }
+.ls-bar .ls-search { width: min(200px, 100%); height: 28px; margin-block: 3px; }
 .ls-err { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--danger); }
 .ls-body { flex: 1; min-height: 0; overflow: auto; }
-.ls-table { table-layout: fixed; }
+.ls-table { table-layout: fixed; min-width: 820px; }
 .ls-table thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
 .ls-table tr { cursor: default; }
-.ls-table tr.is-current td:first-child { box-shadow: inset 2px 0 0 var(--ink-muted); }
+.ls-table tr.is-current td { background: var(--selected-surface); color: var(--selected-ink); font-weight: var(--selected-weight); }
 .ls-table td { overflow: hidden; text-overflow: ellipsis; }
 .ls-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .ls-name > span:last-child, .ls-name > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
