@@ -57,7 +57,7 @@ impl Default for RevSettings {
             clouds: false,
             sheet_page: None,
             sheet_title: "Änderungen".into(),
-            author: std::env::var("USERNAME").unwrap_or_default(),
+            author: String::new(),
         }
     }
 }

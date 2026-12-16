@@ -279,49 +279,6 @@ pub static PATHS_LIBRARIES: Setting<Vec<String>> = Setting {
     project: None,
 };
 
-macro_rules! role {
-    ($name:ident, $key:literal, $field:ident, $label:literal, $help:literal, [$($syn:literal),*]) => {
-        pub static $name: Setting<bool> = Setting {
-            meta: Meta::user($key, Area::Users, Level::Experte, $label, $help).synonyms(&[$($syn),*]),
-            kind: Kind::Switch,
-            default: || false,
-            user: user!(paths.$field),
-            company: None,
-            project: None,
-        };
-    };
-}
-
-role!(
-    PATHS_CATALOG_MANAGER,
-    "paths.catalog_manager",
-    catalog_manager,
-    "Pflegt den Firmenkatalog",
-    "Aggregate, Produkte und Artikel dieser Firma dürfen hier geändert werden",
-    ["Katalogpfleger", "Katalog"]
-);
-role!(
-    PATHS_STANDARD_MANAGER,
-    "paths.standard_manager",
-    standard_manager,
-    "Pflegt den Firmenstandard",
-    "Der Firmenstandard und seine Sperren dürfen hier geändert werden",
-    ["Standardpfleger", "Standard"]
-);
-
-pub static PATHS_MANAGER_NAME: Setting<String> = Setting {
-    meta: Meta::user("paths.manager_name", Area::Users, Level::Experte, "Name im Änderungsprotokoll", "Der Name, unter dem Änderungen am Firmenstandard im Protokoll stehen").synonyms(&[
-        "Autor",
-        "Standardpfleger",
-        "Protokoll",
-    ]),
-    kind: Kind::Text,
-    default: String::new,
-    user: user!(paths.manager_name),
-    company: None,
-    project: None,
-};
-
 pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::symbols::libs::LibPref>> = Setting {
     meta: Meta::user("symbols.libraries", Area::Libraries, Level::Experte, "Reihenfolge der Bibliotheken", "Reihenfolge, Name und Ein oder Aus je Symbolbibliothek")
         .synonyms(&["Bibliotheken", "Symbolbibliothek"]),

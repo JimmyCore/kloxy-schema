@@ -20,6 +20,7 @@ mod cmds_project;
 mod cmds_settings;
 mod cmds_structure;
 mod cmds_symbols;
+mod cmds_users;
 mod kern;
 mod startup;
 mod voice_rec;
@@ -73,6 +74,13 @@ fn main() {
             cmds_settings::rename_info,
             cmds_settings::rename_preview,
             cmds_settings::folders_tree,
+            // cmds_users: who is signed in, the users of the company
+            cmds_users::user_start,
+            cmds_users::user_current,
+            cmds_users::user_choose,
+            cmds_users::user_first_run,
+            cmds_users::users_list,
+            cmds_users::users_save,
             // cmds_check: Prüfungen, Norm, Simulation, Revisionsvergleich, Ausgabe
             cmds_check::designation_check,
             cmds_check::chan_check,

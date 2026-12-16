@@ -22,9 +22,9 @@ pub use files::{fingerprint, paths as standard_files, sync as sync_files, tracke
 pub use pin::{Pin, KEY as PIN_KEY};
 pub use update::{Difference, StandardDiff, StandardStatus};
 
-/// The name the change log shows for the person who changes the standard now.
+/// The name the change log shows for the person who changes the standard now: the one signed in.
 pub fn author() -> String {
-    let name = super::PATHS_MANAGER_NAME.value();
+    let name = crate::users::author();
     if name.trim().is_empty() {
         "unbekannt".into()
     } else {
@@ -56,7 +56,7 @@ pub fn overview() -> Result<Overview, String> {
     let (version, name, mut log) = standard.map_or((0, String::new(), Vec::new()), |s| (s.version, s.name, s.log));
     log.reverse();
     log.truncate(200);
-    Ok(Overview { dir: dir.display().to_string(), exists: version > 0, version, name, log, manager: super::PATHS_STANDARD_MANAGER.value(), author: author() })
+    Ok(Overview { dir: dir.display().to_string(), exists: version > 0, version, name, log, manager: crate::users::may(crate::users::Role::Standard), author: author() })
 }
 
 /// Only a person who maintains the standard changes it, never the AI.
@@ -64,8 +64,8 @@ fn guard_manager() -> Result<(), String> {
     if crate::docs::projdata::ai_origin() {
         return Err("Die KI ändert den Firmenstandard nicht; das macht die Person, die ihn pflegt.".into());
     }
-    if !super::PATHS_STANDARD_MANAGER.value() {
-        return Err("Den Firmenstandard ändert nur, wer ihn pflegt (Einstellungen, Daten).".into());
+    if !crate::users::may(crate::users::Role::Standard) {
+        return Err("Den Firmenstandard ändert nur, wer ihn pflegt.".into());
     }
     Ok(())
 }
@@ -85,10 +85,16 @@ pub fn import_from(file: &std::path::Path) -> Result<Imported, String> {
     import(&crate::docs::projdata::company_dir(), &bytes)
 }
 
-/// Makes a new company folder from the answers of the assistant; the person who sets it up maintains its standard.
+/// Makes a new company folder from the answers of the assistant; the person who sets it up is its first user and may
+/// do everything there.
 pub fn set_up_company(spec: &NewCompany) -> Result<Created, String> {
     if crate::docs::projdata::ai_origin() {
         return Err("Die KI richtet keine Firma ein; das macht eine Person.".into());
     }
-    create_company(spec)
+    let created = create_company(spec)?;
+    let me = crate::users::current();
+    if !me.account.is_empty() && crate::users::load(&spec.dir)?.is_none() {
+        crate::users::first_run(&spec.dir, &me.account, &spec.manager, "")?;
+    }
+    Ok(created)
 }

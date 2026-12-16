@@ -5,8 +5,9 @@ use super::pipeline::{open, put};
 use kxcore::layers::{self, Dirs, PipelineEdit};
 use kxcore::pipeline::FILE;
 use kxcore::projdata::CompanyDirHere;
-use kxcore::settings::{Scope, SettingsHere};
+use kxcore::settings::SettingsHere;
 use kxcore::step_kinds::{self, Field, ParamKind};
+use kxcore::users::{Role, SignedIn, SignedInHere};
 use kxcore::{exec, Workspace};
 use kxmodel::norm::{Group, RuleId, Severity};
 use kxmodel::pipeline::{Gate, Layer, Pipeline, Step, StepStatus, Target, Trigger};
@@ -30,8 +31,9 @@ fn step(id: &str, run: Target) -> Step {
     s
 }
 
-fn manager(w: &mut Workspace) {
-    assert!(w.setting_set("paths.standard_manager", Scope::User, Some(json!(true)), "").ok);
+/// Signs in a person who maintains the standard.
+fn manager() -> SignedInHere {
+    SignedInHere::enter(SignedIn::named("anna", "Anna", &[Role::Standard]))
 }
 
 fn ids(v: &layers::PipelineView) -> Vec<&str> {
@@ -45,9 +47,9 @@ fn origins(v: &layers::PipelineView) -> Vec<(&str, Layer)> {
 #[test]
 fn a_project_step_leaves_the_company_file_byte_identical() {
     let _settings = SettingsHere::enter();
-    let (mut w, held) = open("layers-company-bytes");
+    let (w, held) = open("layers-company-bytes");
     let _firm = CompanyDirHere::enter(&held.firma);
-    manager(&mut w);
+    let _who = manager();
     // the company builds on the shipped profile and adds a step of its own
     let company = edit(&w, Layer::Company, |_| {});
     layers::set_profile(&dirs(&w), Layer::Company, "iec-basis").unwrap();
@@ -84,9 +86,9 @@ fn a_project_step_leaves_the_company_file_byte_identical() {
 #[test]
 fn a_layer_adds_removes_reorders_and_overrides_and_the_view_names_the_origin_of_each_step() {
     let _settings = SettingsHere::enter();
-    let (mut w, held) = open("layers-ops");
+    let (w, held) = open("layers-ops");
     let _firm = CompanyDirHere::enter(&held.firma);
-    manager(&mut w);
+    let _who = manager();
     layers::set_profile(&dirs(&w), Layer::Company, "iec-basis").unwrap();
     let v = w.doc.pipeline_view(Layer::Company).unwrap();
     assert_eq!(ids(&v), vec!["group:connections", "group:designations", "group:devices", "group:forms", "group:texts", "group:pipes"]);
@@ -136,7 +138,7 @@ fn a_layer_adds_removes_reorders_and_overrides_and_the_view_names_the_origin_of_
 #[test]
 fn the_company_layer_is_changed_only_by_who_maintains_the_standard_and_the_project_layer_only_in_a_project() {
     let _settings = SettingsHere::enter();
-    let (mut w, held) = open("layers-roles");
+    let (w, held) = open("layers-roles");
     let _firm = CompanyDirHere::enter(&held.firma);
     let v = w.doc.pipeline_view(Layer::Company).unwrap();
     assert!(!v.editable && v.why_not.contains("Firmenstandard pflegt"), "{}", v.why_not);
@@ -144,7 +146,7 @@ fn the_company_layer_is_changed_only_by_who_maintains_the_standard_and_the_proje
     assert!(refused.unwrap_err().contains("Firmenstandard pflegt"));
     assert!(!dirs(&w).file(Layer::Company).unwrap().exists(), "nothing was written");
     assert!(w.doc.pipeline_view(Layer::Project).unwrap().editable);
-    manager(&mut w);
+    let _who = manager();
     assert!(w.doc.pipeline_view(Layer::Company).unwrap().editable);
 
     let no_project = Dirs { project: None, company: held.firma.clone() };
@@ -170,7 +172,7 @@ fn the_layered_pipeline_runs_by_hand_and_the_report_names_the_topmost_layer() {
     let _settings = SettingsHere::enter();
     let (mut w, held) = open("layers-run");
     let _firm = CompanyDirHere::enter(&held.firma);
-    manager(&mut w);
+    let _who = manager();
     let mut company = Pipeline::new("Firma", vec![step("pipes", Target::Group(Group::Pipes))]);
     company.triggers = vec![Trigger::Manual];
     std::fs::write(dirs(&w).file(Layer::Company).unwrap(), serde_json::to_string(&company).unwrap()).unwrap();
