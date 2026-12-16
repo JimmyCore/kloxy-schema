@@ -1,10 +1,11 @@
 //! The form and document kind class of each type of sheet, from the company standard: a new terminal plan takes the
 //! terminal plan form without asking, its document the class the company gives terminal plans.
 
+use kxadapter::ewf::form_bytes as bytes;
 use kxcore::Workspace;
 use kxmodel::form::SheetType;
 use kxsdk::standard::company::{CompanyProfile, SheetTypeRule};
-use kxsdk::standard::forms::{bytes, Division, FormSpec, TitleStyle};
+use kxsdk::standard::forms::{Division, FormSpec, TitleStyle};
 
 /// The path grid of the form of sheet `page`: first path and count, on either store.
 fn grid(w: &mut Workspace, page: i64) -> (i64, i64) {

@@ -1,7 +1,8 @@
 //! Export: choose symbols of a library and write them as a `.kloxysym` package or an `.ewl` folder.
 
 use super::package::{PackageManifest, PackedSymbol, MANIFEST, PACKAGE_EXT};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -129,7 +130,7 @@ pub fn export_symbols(scope: &ExportScope, to: &Path) -> Result<ExportResult, St
         if let Some(d) = to.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(d).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", d.display()))?;
         }
-        kxewf::doc::write_atomic(to, &kxcatalog::zip::write(&all)).map_err(|e| format!("{} nicht schreibbar: {e}", to.display()))?;
+        kxmodel::files::write_atomic(to, &kxcatalog::zip::write(&all)).map_err(|e| format!("{} nicht schreibbar: {e}", to.display()))?;
         to.to_path_buf()
     } else {
         let dest = if to.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewl")) { to.to_path_buf() } else { to.join(format!("{name}.ewl")) };

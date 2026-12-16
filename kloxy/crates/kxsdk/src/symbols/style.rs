@@ -8,10 +8,9 @@
 //! the swap gives the pin texts back). Otherwise the device is not touched and appears as a finding.
 
 use crate::standard::drawing::StdFix;
-use kxewf::doc::Doc;
-use kxewf::library::SymbolFile;
 use kxmodel::edit::{Edit, Schematic};
-use kxmodel::kindcode::compatible;
+use kxmodel::kindcode::{compatible, kind_of};
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Placement, Sheet};
 use serde::{Deserialize, Serialize};
 
@@ -61,12 +60,6 @@ pub struct Hit {
     pub skip: Option<Skip>,
 }
 
-/// Symbol id of a placed device (from the embedded graphics `Ext n`, `Placement::ext`).
-pub fn placed_id(doc: &Doc, ext: Option<i64>) -> Option<String> {
-    let n = ext.filter(|n| *n > 0)? as usize;
-    doc.exts.get(n - 1)?.get_str("symbol").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
-}
-
 /// Pins of a placed device relative to the insertion point, in object order.
 fn placed_pins(d: &Placement) -> Vec<(String, [f64; 2])> {
     d.pins.iter().map(|p| (p.name.clone(), [p.at[0] - d.at[0], p.at[1] - d.at[1]])).collect()
@@ -92,7 +85,7 @@ fn fmt(v: f64) -> String {
 
 /// Devices of a sheet that are to be swapped by the assignment. `symbols` gives the library symbol a placement shows
 /// (the register of the project knows it), `find` the new symbol by its id.
-pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<Hit> {
+pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, page: i64, map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> Vec<Hit> {
     let mut out = Vec::new();
     if map.is_empty() {
         return out;
@@ -104,11 +97,11 @@ pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>,
             _ if d.master.is_some() => Some(Skip::Part),
             None => Some(Skip::Missing),
             Some(new) => {
-                let old_kind = kxmodel::kindcode::kind_of(d.role, &d.family);
-                if !compatible(&old_kind, &new.kind()) {
-                    Some(Skip::Incompatible { old: old_kind, new: new.kind().trim().to_string() })
+                let (old_kind, new_kind) = (kind_of(d.role, &d.family), kind_of(new.role, &new.family));
+                if !compatible(&old_kind, &new_kind) {
+                    Some(Skip::Incompatible { old: old_kind, new: new_kind })
                 } else {
-                    pin_difference(&placed_pins(d), &new.pins()).map(Skip::Pins)
+                    pin_difference(&placed_pins(d), &new.pin_list()).map(Skip::Pins)
                 }
             }
         };
@@ -118,7 +111,7 @@ pub fn scan_sheet(sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>,
 }
 
 /// The new symbols of the assignment, loaded once by their id.
-pub fn new_symbols(map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolFile>) -> std::collections::HashMap<String, SymbolFile> {
+pub fn new_symbols(map: &[StyleMap], find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> std::collections::HashMap<String, SymbolDefinition> {
     map.iter().filter_map(|m| find(m.to.trim()).map(|s| (m.to.trim().to_string(), s))).collect()
 }
 
@@ -129,7 +122,7 @@ pub fn shown_in(devices: &kxmodel::Devices) -> impl Fn(&Placement) -> Option<Str
 
 /// Swaps the devices of the assignments `fixes` (`StdFix::SymbolStyle`) on any store, each in the place of the old one
 /// with tag, article, pin names and wires kept. Gives the number of swapped devices and why the others stay.
-pub fn apply_swaps<S: Schematic + ?Sized>(s: &mut S, fixes: &[StdFix], symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolFile>) -> (usize, Vec<String>) {
+pub fn apply_swaps<S: Schematic + ?Sized>(s: &mut S, fixes: &[StdFix], symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> (usize, Vec<String>) {
     let (mut done, mut left) = (0, Vec::new());
     for f in fixes {
         let StdFix::SymbolStyle { page, map } = f else { continue };

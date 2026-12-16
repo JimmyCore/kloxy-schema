@@ -166,7 +166,8 @@ pub fn create_company_library(company_dir: &Path) -> std::io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxewf::library::{Library, SymbolFile};
+    use kxewf::library::SymbolFile;
+    use kxmodel::library::Library;
 
     #[test]
     fn library_is_written_and_readable() {

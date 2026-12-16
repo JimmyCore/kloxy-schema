@@ -74,3 +74,37 @@ pub struct PageGroup {
     pub ort: String,
     pub pages: Vec<(i64, String)>,
 }
+
+/// Where copies of `src` go: from `start` on with the same gaps, or (without) the next free block of ten above the
+/// first source page. Old → new.
+pub fn copy_targets(existing: &[i64], src: &[i64], start: Option<i64>) -> Result<Vec<(i64, i64)>, String> {
+    let mut list: Vec<i64> = src.to_vec();
+    list.sort();
+    list.dedup();
+    let Some(&first) = list.first() else { return Err("Keine Blätter angegeben.".into()) };
+    if let Some(n) = list.iter().find(|n| !existing.contains(n)) {
+        return Err(format!("Blatt {n} gibt es nicht."));
+    }
+    let span = list[list.len() - 1] - first;
+    let free = |s: i64| s >= 1 && s + span <= 9999 && (s..=s + span).all(|n| !existing.contains(&n));
+    let start = match start {
+        Some(s) if free(s) => s,
+        Some(s) => return Err(format!("Ab Blatt {s} ist kein Platz: {s} bis {} müssen frei sein.", s + span)),
+        None => (1..=999).map(|k| (first / 10 + k) * 10).find(|s| free(*s)).ok_or("Kein freier Zehnerblock für die Kopie.")?,
+    };
+    Ok(list.iter().map(|n| (*n, start + n - first)).collect())
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::copy_targets;
+
+    #[test]
+    fn copies_go_to_the_next_free_block_or_the_given_start() {
+        let have = [1, 130, 131, 132, 140, 141];
+        assert_eq!(copy_targets(&have, &[130, 131, 132], None).unwrap(), vec![(130, 150), (131, 151), (132, 152)]);
+        assert_eq!(copy_targets(&have, &[132], Some(133)).unwrap(), vec![(132, 133)]);
+        assert!(copy_targets(&have, &[130, 131], Some(140)).is_err());
+        assert!(copy_targets(&have, &[7], None).unwrap_err().contains("7"));
+    }
+}

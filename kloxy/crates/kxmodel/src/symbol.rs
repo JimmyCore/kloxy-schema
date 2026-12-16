@@ -342,6 +342,11 @@ impl SymbolDefinition {
         }
     }
 
+    /// The article group without its brackets (`<K3L-10>` is `K3L-10`); `None` when the symbol names none.
+    pub fn article_group_name(&self) -> Option<String> {
+        self.article_group.trim().strip_prefix('<').and_then(|x| x.strip_suffix('>')).map(str::to_string)
+    }
+
     /// Pins as (name, point), like the index of the libraries lists them.
     pub fn pin_list(&self) -> Vec<(String, P)> {
         self.pins.iter().map(|p| (p.name.clone(), p.at)).collect()

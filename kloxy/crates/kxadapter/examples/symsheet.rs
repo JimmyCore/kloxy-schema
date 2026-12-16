@@ -1,8 +1,9 @@
 //! Zeichnet alle Symbole einer Bibliothek als HTML mit SVG: Zeichnung, Anschlüsse und Textfelder mit Beispieltexten.
-//! `cargo run -p kxsdk --example symsheet -- <Bibliothek.ewl> <aus.html> [dunkel]`
+//! `cargo run -p kxadapter --example symsheet -- <Bibliothek.ewl> <aus.html> [dunkel]`
 use kxewf::draw::symbol_prims;
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxmodel::draw::{Fill, Prim};
+use kxmodel::library::Library;
 
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")

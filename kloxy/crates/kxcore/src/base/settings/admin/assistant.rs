@@ -7,11 +7,12 @@
 use super::super::cx::CompanyData;
 use super::{changes, files};
 use crate::check::norm_rules::ColourRule;
+use kxadapter::ewf::build_form as build_preset;
 use kxkxp::file::SheetKind;
 use kxkxp::template::SheetTemplate;
 use kxsdk::standard::company::CompanyProfile;
 use kxsdk::standard::drawing::Standard;
-use kxsdk::standard::forms::{build_preset, preset_file_name, Paper, Preset, TitleStyle};
+use kxsdk::standard::forms::{preset_file_name, Paper, Preset, TitleStyle};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 

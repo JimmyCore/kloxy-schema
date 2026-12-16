@@ -1,5 +1,5 @@
 //! Zeichnet einen Ausschnitt eines Blatts als HTML mit SVG (zum Prüfen von Bauteilen ohne das Programm).
-//! `cargo run -p kxsdk --example pagesvg -- <Schema.ewf> <Blatt> <x0> <y0> <x1> <y1> <aus.html> [dunkel]`
+//! `cargo run -p kxadapter --example pagesvg -- <Schema.ewf> <Blatt> <x0> <y0> <x1> <y1> <aus.html> [dunkel]`
 //! Koordinaten in pt, y nach oben. Ohne gespeicherte Änderungen: das Schema muss vorher gespeichert sein.
 use kxewf::draw::doc_items;
 use kxmodel::draw::{Fill, Prim};

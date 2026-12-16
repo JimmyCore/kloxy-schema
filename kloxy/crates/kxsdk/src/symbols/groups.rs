@@ -423,7 +423,7 @@ mod shipped {
     #[test]
     fn the_shipped_symbols_mostly_find_a_group() {
         let lib = crate::testutil::library();
-        let idx = crate::tools::build_sym_index(&[lib]);
+        let idx = crate::tools::build_sym_index(&[lib], crate::testutil::read_symbol);
         let mut count: BTreeMap<&str, usize> = BTreeMap::new();
         for s in &idx {
             *count.entry(classify(s)).or_default() += 1;

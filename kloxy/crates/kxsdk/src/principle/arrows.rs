@@ -4,8 +4,6 @@
 //! arrow by whoever needs it (`direction_of`).
 
 use crate::principle::media::Medium;
-use kxewf::session::default_line_style;
-use kxewf::style::{Attr, Style};
 use kxmodel::edit::{Edit, Figure, Fill, Rgb, Schematic, Stroke};
 
 pub type P = [f64; 2];
@@ -30,17 +28,6 @@ pub fn arrow_points(at: P, dir: P, length: f64, width: f64) -> Vec<P> {
     let l = [base[0] + n[0] * width / 2.0, base[1] + n[1] * width / 2.0];
     let r = [base[0] - n[0] * width / 2.0, base[1] - n[1] * width / 2.0];
     vec![tip, l, r, tip]
-}
-
-/// Filled in the colour of the medium, 1 pt outline.
-pub fn arrow_style(m: &Medium) -> Style {
-    let mut s = default_line_style();
-    let color = format!("&00{:06X}", m.rgb);
-    s.set(Attr::Lsize, "1");
-    s.set(Attr::Lcolor, &color);
-    s.set(Attr::Fkind, "1");
-    s.set(Attr::Fcolor, &color);
-    s
 }
 
 /// Colour of the medium.
@@ -79,7 +66,7 @@ pub fn place_label<S: Schematic + ?Sized>(s: &mut S, page: i64, m: &Medium, a: P
 /// tool does: a path by line mode (`Ortho` = right angles), one `Line` per leg, junction dots where a
 /// leg ends on another line. Returns the new objects.
 #[allow(clippy::too_many_arguments)]
-pub fn route_pipe<S: Schematic + ?Sized>(s: &mut S, page: i64, from: P, to: P, style: &Style, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
+pub fn route_pipe<S: Schematic + ?Sized>(s: &mut S, page: i64, from: P, to: P, style: &Stroke, mode: crate::wiring::linemode::LineMode, obstacles: &[[f64; 4]], grid: f64) -> Vec<kxmodel::ElementId> {
     let path = crate::wiring::linemode::route(mode, false, from, to, obstacles, grid);
     let pieces: Vec<(P, P)> = path.windows(2).filter(|w| w[0] != w[1]).map(|w| (w[0], w[1])).collect();
     crate::ops::add_wires(s, page, &pieces, Some(style), true)
@@ -220,7 +207,7 @@ mod tests {
         for i in &new {
             let v = d.obj(*i).unwrap().raw_nums("line").unwrap();
             assert!(v[0] == v[2] || v[1] == v[3], "right angles: {v:?}");
-            assert!(crate::principle::media::medium_of(&d.obj(*i).unwrap().style).is_some_and(|m| m.short == "KW"));
+            assert!(crate::principle::media::medium_of(&kxewf::session::store::stroke_of_style(&d.obj(*i).unwrap().style)).is_some_and(|m| m.short == "KW"));
         }
         // the legs meet: the net has both
         let g = kxewf::session::nets::page_graph(d);
@@ -260,7 +247,8 @@ mod tests {
     #[test]
     fn a_placed_symbol_turns_with_its_ports_and_wires() {
         use crate::testutil::vendor;
-        use kxewf::library::{Library, SymbolFile};
+        use kxewf::library::SymbolFile;
+        use kxmodel::library::Library;
         use kxmodel::transform::Transform;
         let (_scratch, dir) = crate::testutil::sample("rotate-sym");
         let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
@@ -340,7 +328,7 @@ mod tests {
         doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
         s.add_page_doc(50, doc, "Prinzip").unwrap();
         let hv = MEDIA.iter().find(|m| m.short == "HV").unwrap();
-        let i = s.add_line(50, [100.0, 100.0], [300.0, 100.0], &crate::principle::media::style(hv)).unwrap();
+        let i = s.add_line(50, [100.0, 100.0], [300.0, 100.0], &kxewf::session::store::style_of_stroke(&crate::principle::media::style(hv))).unwrap();
         let line = s.doc(50).unwrap().obj(i).unwrap().raw_nums("line").unwrap();
         let (a, b) = ([line[0], line[1]], [line[2], line[3]]);
         let arrow = place_arrow(&mut s, 50, hv, a, b, [180.0, 104.0], true).unwrap();

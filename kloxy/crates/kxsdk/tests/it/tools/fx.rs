@@ -1,6 +1,7 @@
 //! The context of a tool call without an open document, and what the tests ask of it.
 
-use kxewf::library::{Library, SymbolFile};
+use kxmodel::library::Library;
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::tools::{run_tool, Proposal, SymInfo, ToolCtx};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -12,7 +13,7 @@ pub type ToolResult = Result<(Value, String), String>;
 /// A tool context with the standard symbol library and no document.
 pub struct Fx {
     pub libs: Vec<Library>,
-    pub symbols: HashMap<PathBuf, Option<Rc<SymbolFile>>>,
+    pub symbols: HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
     pub index: Option<Rc<Vec<SymInfo>>>,
     pub proposal: Option<Proposal>,
 }
@@ -31,6 +32,7 @@ impl Fx {
             gate: None,
             checked: None,
             libs: &self.libs,
+            read: crate::read_symbol,
             symbols: &mut self.symbols,
             index: &mut self.index,
             proposal: &mut self.proposal,

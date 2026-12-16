@@ -1,5 +1,5 @@
 //! Zeigt je Blatt die Klemmen (Symbolart `Kle…`): Bezugspunkt und Abstand zum Nachbarn auf derselben Höhe.
-//! `cargo run -p kxsdk --example kleprobe -- <Schema.ewf>`
+//! `cargo run -p kxadapter --example kleprobe -- <Schema.ewf>`
 use std::collections::BTreeMap;
 
 fn main() {

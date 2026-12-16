@@ -2,8 +2,6 @@
 
 use super::aufbau::{r10, Aufbau};
 use super::band::Band;
-use kxewf::doc::Doc;
-use kxewf::model;
 use kxmodel::edit::Schematic;
 use kxmodel::{PageHeader, Sheet};
 use std::collections::BTreeMap;
@@ -39,15 +37,9 @@ pub(super) fn sample(m: &Sheet, h: &PageHeader) -> Vec<(Band, f64)> {
     out
 }
 
-/// Reads the layout from sheets: per band each sheet votes with its most frequent height, the height with the most
-/// sheets wins (from two sheets). Only sheets with the frame height `frame_height` (`None`: that of the first circuit
-/// sheet) and at most `max_sheets` circuit sheets in the given order. What cannot be read stays default.
-pub fn learn_docs(docs: &[&Doc], frame_height: Option<f64>, max_sheets: usize) -> Aufbau {
-    let models: Vec<Sheet> = docs.iter().map(|d| model::sheet(d)).collect();
-    learn_sheets(&models.iter().collect::<Vec<_>>(), frame_height, max_sheets)
-}
-
-/// [`learn_docs`] over the models of the sheets.
+/// Reads the layout from the models of sheets: per band each sheet votes with its most frequent height, the height
+/// with the most sheets wins (from two sheets). Only sheets with the frame height `frame_height` (`None`: that of the
+/// first circuit sheet) and at most `max_sheets` circuit sheets in the given order. What cannot be read stays default.
 pub fn learn_sheets(models: &[&Sheet], frame_height: Option<f64>, max_sheets: usize) -> Aufbau {
     let mut fh = frame_height.filter(|h| *h > 200.0);
     let mut votes: BTreeMap<Band, Vec<f64>> = BTreeMap::new();

@@ -7,10 +7,10 @@ use super::catalogue::{finding_on_first_sheet, Run};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxewf::library::SymbolFile;
 use kxmodel::designation::{check_register, Profile};
 use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::norm::{Finding as Found, Group, RuleId};
+use kxmodel::symbol::SymbolDefinition;
 use serde::Serialize;
 
 /// State of the check and simulation views in the core.
@@ -47,12 +47,12 @@ pub struct Findings {
     pub note: String,
 }
 
-pub(crate) fn find_symbol(libs: &[kxewf::library::Library], id: &str) -> Option<SymbolFile> {
+pub(crate) fn find_symbol(libs: &[kxmodel::library::Library], id: &str) -> Option<SymbolDefinition> {
     let id = id.trim();
     if id.is_empty() {
         return None;
     }
-    libs.iter().find_map(|l| l.find(id)).and_then(|p| SymbolFile::load(&p).ok())
+    kxsdk::tools::find_symbol(libs, crate::base::symbols::SymbolBook::READ, id)
 }
 
 // ------------------------------------------------------------------ designation letters

@@ -7,7 +7,7 @@ use kxcatalog::Author;
 use kxewf::session::Session;
 
 /// The pipe network of a page of an EWF session.
-fn graph_of(s: &Session, page: i64, media: &crate::principle::media::MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<kxewf::library::SymbolFile>) -> graph::PGraph {
+fn graph_of(s: &Session, page: i64, media: &crate::principle::media::MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<kxmodel::symbol::SymbolDefinition>) -> graph::PGraph {
     match s.model(page) {
         Some(m) => graph::build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
         None => graph::PGraph { page, ..Default::default() },

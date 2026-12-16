@@ -21,7 +21,7 @@ pub(super) fn add_sheet(w: &mut Workspace, num: i64, title: &str, like: i64, pri
 }
 
 /// Places the symbol `file` on page `page` at `at`: its placement and all its parts.
-pub(super) fn place_symbol(w: &mut Workspace, page: i64, file: &kxewf::library::SymbolFile, at: [f64; 2]) -> (PlacementId, Vec<ElementId>) {
+pub(super) fn place_symbol(w: &mut Workspace, page: i64, file: &kxmodel::symbol::SymbolDefinition, at: [f64; 2]) -> (PlacementId, Vec<ElementId>) {
     let ids = w.doc.edit(page, |s| kxsdk::ops::place(s, page, file, at, None)).expect("symbol placed").value;
     let m = w.doc.model(page).unwrap();
     let sym = ids.iter().find_map(|id| m.device_of(*id).and_then(|d| d.placement)).expect("the symbol is a device");

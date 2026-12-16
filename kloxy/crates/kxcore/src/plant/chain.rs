@@ -182,7 +182,7 @@ impl Workspace {
         let plc = if src.plc {
             // the box symbols are looked up before the edit: it holds the document
             let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> =
-                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.definition(&info.path)).map(|f| (*id, f))).collect();
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
             let nat = super::plc::native(self).unwrap_or_default();
             self.doc
                 .edit_plant(page, true, |s, _| {

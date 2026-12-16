@@ -2,7 +2,6 @@
 //! an intermediate one, as the company standard says; no existing number changes.
 
 use kxcore::Workspace;
-use kxewf::library::SymbolFile;
 use kxmodel::placing::TerminalInsert;
 use kxmodel::{Class, DeviceId, PlacementId, Role};
 use std::collections::BTreeMap;
@@ -38,7 +37,7 @@ fn gap(w: &mut Workspace) -> (i64, DeviceId, [f64; 2]) {
 /// Places the terminal symbol `id` at `at` and gives its terminal number.
 fn place(w: &mut Workspace, page: i64, id: &str, at: [f64; 2]) -> String {
     let path = w.doc.book.libraries().iter().find_map(|l| l.find(id)).unwrap_or_else(|| panic!("symbol {id}"));
-    let sym = SymbolFile::load(&path).unwrap();
+    let sym = kxadapter::ewf::read_library_symbol(&path).unwrap();
     let new = w.doc.edit(page, |s| kxsdk::ops::place(s, page, &sym, at, None)).unwrap().value;
     let m = w.doc.model(page).unwrap();
     let d = m.devices.iter().find(|d| new.contains(&d.symbol)).expect("the new terminal");

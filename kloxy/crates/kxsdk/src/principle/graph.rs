@@ -21,10 +21,10 @@ use crate::plant::aggregates::PlantModel;
 use crate::principle::arrows::direction_of;
 use crate::principle::media::MediaTable;
 use crate::principle::ports::PortTable;
-use kxewf::library::SymbolFile;
 use kxmodel::connections::Severity;
 use kxmodel::edit::{Appearance, Stroke};
 use kxmodel::norm::RuleId;
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Devices, ElementId, ShapeKind, Sheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -154,7 +154,7 @@ fn role(text: &str) -> Option<&'static str> {
 }
 
 /// The pipe network of sheet `m` (number `page`); `looks` says how its elements are drawn, `devs` is the device register.
-pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementId, Appearance>, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
+pub fn build_from(page: i64, m: &Sheet, devs: &Devices, looks: &HashMap<ElementId, Appearance>, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> PGraph {
     let mut g = PGraph { page, ..Default::default() };
 
     // pipes and dots

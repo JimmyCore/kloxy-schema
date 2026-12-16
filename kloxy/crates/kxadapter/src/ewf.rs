@@ -17,6 +17,8 @@ mod adapter;
 mod cabinet;
 pub mod companions;
 mod form;
+mod formbuild;
+pub mod library;
 mod list_templates;
 mod lists;
 mod loss;
@@ -32,18 +34,21 @@ mod wide;
 
 pub use adapter::EwfAdapter;
 pub use cabinet::{add_view, draw, draw_view};
-pub use form::{open_form, read_form, save_form, write_form, FormOpen, FormRead};
+pub use form::{form_sheet, open_form, read_form, save_form, write_form, FormOpen, FormRead};
+pub use formbuild::{build_preset as build_form, bytes as form_bytes, ensure_default_form};
+pub use kxewf::session::SymbolLookupFn;
+pub use library::{read_library_symbol, symbol_lookup};
 pub use list_templates::{template_page, templates};
 pub use lists::{table_pages, table_pdf, PdfSheets};
 pub use loss::{Loss, LossKind, LossList};
 pub use project::{convert_project, devices_of, new_ewf_project, new_kxs_project, pages_of};
 pub use reader::{EwfForms, EwfSymbols};
 pub use reread::{reread, resolve, Choice, Conflict, Reread, SheetChange, Taken};
-pub use symbol::{definition_of, definition_of_spec, read_symbol, write_symbol};
+pub use symbol::{definition_of, definition_of_spec, read_symbol, symbol_prims, write_symbol};
 pub use template::{template_from_ewd, template_from_sheet, template_of, template_to_ewd};
 pub use to_ewf::{folder_to_ewf, to_ewf};
 pub use twin::{hash_files, hash_twin, losses, open_sheet_twin, open_twin, terminal_plan_stale, twin_path, write_back, write_back_with, EwfLink, Twin, TwinState, WriteBack, LINK_FILE};
-pub use wide::{logo_of, logo_rec, received_of, received_rec, WidePrints};
+pub use wide::{canonical_logo, logo_of, logo_rec, logo_same, received_of, received_rec, WidePrints};
 
 /// Counts of things lost on a sheet, by German description.
 #[derive(Default)]

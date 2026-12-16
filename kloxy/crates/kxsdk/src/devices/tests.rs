@@ -203,8 +203,7 @@ fn a_tag_typed_at_the_view_carrying_the_device_renames_it() {
 /// placement on the sheet.
 fn place(s: &mut kxewf::session::Session, id: &str, page: i64, at: [f64; 2], tag: &str) -> kxmodel::ElementId {
     let spec = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
-    let file = kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).unwrap();
-    let new = crate::ops::place(s, page, &file, at, Some(tag)).unwrap();
+    let new = crate::ops::place(s, page, &crate::library::definition_of_spec(&spec), at, Some(tag)).unwrap();
     s.model(page).unwrap().device_of(new[0]).unwrap().id
 }
 

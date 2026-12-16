@@ -301,7 +301,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
     if ch.text.is_empty() && !src.texts[1].is_empty() {
         draw::set_channel_text(s, ch.row, Field::Text(3), &src.texts[1])?;
     }
-    let placed = kxsdk::ops::place_def(s, page, &file, at, None).map_err(|e| e.to_string())?;
+    let placed = kxsdk::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
     let bx = view::model(s, page).and_then(|m| m.placement_of(placed.iter().copied())).ok_or("SPS-Box ohne Symbolnummer.")?;
     draw::relink(s, bx, Some(ch.row), None)?;
     // signal core(s) from above the terminals to the box terminals

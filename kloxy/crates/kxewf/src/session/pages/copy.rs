@@ -7,6 +7,7 @@ use crate::session::{Clipboard, Session};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
+pub use kxmodel::plants::copy_targets;
 pub use kxmodel::words::{swap_page_prefix, swap_words};
 
 impl Session {
@@ -148,26 +149,6 @@ impl Session {
     }
 }
 
-/// Where copies of `src` go: from `start` on with the same gaps, or (without) the next free block of ten above the
-/// first source page. Old → new.
-pub fn copy_targets(existing: &[i64], src: &[i64], start: Option<i64>) -> Result<Vec<(i64, i64)>, String> {
-    let mut list: Vec<i64> = src.to_vec();
-    list.sort();
-    list.dedup();
-    let Some(&first) = list.first() else { return Err("Keine Blätter angegeben.".into()) };
-    if let Some(n) = list.iter().find(|n| !existing.contains(n)) {
-        return Err(format!("Blatt {n} gibt es nicht."));
-    }
-    let span = list[list.len() - 1] - first;
-    let free = |s: i64| s >= 1 && s + span <= 9999 && (s..=s + span).all(|n| !existing.contains(&n));
-    let start = match start {
-        Some(s) if free(s) => s,
-        Some(s) => return Err(format!("Ab Blatt {s} ist kein Platz: {s} bis {} müssen frei sein.", s + span)),
-        None => (1..=999).map(|k| (first / 10 + k) * 10).find(|s| free(*s)).ok_or("Kein freier Zehnerblock für die Kopie.")?,
-    };
-    Ok(list.iter().map(|n| (*n, start + n - first)).collect())
-}
-
 /// Clipboard of `idxs` of a document, with Sym records from `syms`.
 pub(in crate::session) fn clip_from(doc: &Doc, idxs: &[usize], syms: &HashMap<i64, Record>) -> Clipboard {
     let mut objs = Vec::new();
@@ -207,11 +188,6 @@ mod copy_tests {
         assert_eq!(swap_page_prefix("-132K5", "132", "142"), "-142K5");
         assert_eq!(swap_page_prefix("-1325", "132", "142"), "-1325");
         assert_eq!(swap_page_prefix("-739D3", "132", "142"), "-739D3");
-        let have = [1, 130, 131, 132, 140, 141];
-        assert_eq!(copy_targets(&have, &[130, 131, 132], None).unwrap(), vec![(130, 150), (131, 151), (132, 152)]);
-        assert_eq!(copy_targets(&have, &[132], Some(133)).unwrap(), vec![(132, 133)]);
-        assert!(copy_targets(&have, &[130, 131], Some(140)).is_err());
-        assert!(copy_targets(&have, &[7], None).unwrap_err().contains("7"));
         let pages: Vec<(i64, String)> =
             [(1, "Deckblatt"), (130, "H12 Gruppe FBH / Anlagedeckblatt"), (131, "H12 Gruppe FBH Pumpe"), (140, "h12 Nachtrag"), (150, "S01 BWW")].iter().map(|(n, t)| (*n, t.to_string())).collect();
         let pl = plants_of(&pages);

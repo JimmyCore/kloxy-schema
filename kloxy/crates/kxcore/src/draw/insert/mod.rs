@@ -20,7 +20,7 @@ pub use rails::{ewd_files, insert_net, macro_dir, macro_file, net_dir, rail_sets
 pub use swap::{swap, swap_candidates, SwapCandidate};
 
 use crate::workspace::Document;
-use kxewf::library::SymbolFile;
+use kxmodel::symbol::SymbolDefinition;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -38,13 +38,13 @@ impl Document {
     }
 
     /// Symbol of a role (`kxsdk::symbols::roles`) with its file.
-    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolFile>> {
+    pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolDefinition>> {
         let info = self.book.role(key)?;
         self.book.symbol(&info.path)
     }
 
     /// Break points "Verweis <" and "Verweis >": the roles, else the first fitting kind (own first).
-    pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+    pub(crate) fn break_symbols(&mut self) -> Option<(Rc<SymbolDefinition>, Rc<SymbolDefinition>)> {
         let (a, b) = self.break_paths()?;
         Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
     }
@@ -52,7 +52,7 @@ impl Document {
     /// [`Self::break_symbols`] as definitions.
     pub(crate) fn break_definitions(&mut self) -> Option<(Rc<kxmodel::symbol::SymbolDefinition>, Rc<kxmodel::symbol::SymbolDefinition>)> {
         let (a, b) = self.break_paths()?;
-        Some((self.book.definition(&a)?, self.book.definition(&b)?))
+        Some((self.book.symbol(&a)?, self.book.symbol(&b)?))
     }
 
     /// The files of the two break point symbols.

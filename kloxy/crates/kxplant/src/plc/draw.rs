@@ -107,7 +107,7 @@ pub fn card_page(
     let sheet = s.open_sheet(page).ok_or("Blatt nicht geladen.")?;
     let frame = s.sheet(sheet).map(|d| d.header.frame).ok_or("Blatt nicht geladen.")?;
     let at = [frame[0] + 160.0, frame[1] + frame[3] - 80.0];
-    let range = kxsdk::ops::place_def(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
+    let range = kxsdk::ops::place(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
     let placement = |s: &dyn Schematic, range: &[ElementId]| s.sheet(sheet).and_then(|d| d.placement_of(range.iter().copied()));
     let card = placement(s, &range).ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
     let first = *range.first().ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
@@ -120,7 +120,7 @@ pub fn card_page(
         let ans = ps::row_terminals(m, c);
         let Some(file) = row_symbol(ans.len()) else { continue };
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
-        let Ok(r) = kxsdk::ops::place_def(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
+        let Ok(r) = kxsdk::ops::place(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
         let Some(row) = r.first().copied() else { continue };
         let (index, address) = (k as u16, address(station, slot, m, c));
         if kxsdk::ops::apply(s, page, |sheet| Edit::SeatChannel { sheet, row, card, index, address, pins: ans }).is_ok() {
@@ -136,7 +136,7 @@ pub fn card_page(
         kxsdk::ops::add_wires(s, page, &[([plan.x[0], *y], [plan.x[1], *y])], None, false);
         let Some((sp, sn)) = breaks else { continue };
         for (sym, x, next) in [(sn, plan.x[1], true), (sp, plan.x[0], false)] {
-            kxsdk::wiring::rails::put_break(s, (page, sheet), &kxsdk::ops::symbol_def(sym), [x, *y], name, next);
+            kxsdk::wiring::rails::put_break(s, (page, sheet), &kxsdk::ops::symbol(sym), [x, *y], name, next);
         }
     }
     for (a, b) in &plan.wires {
@@ -213,7 +213,7 @@ pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, 
         }
         let (page, sheet, elem) = view_of(s, bx)?;
         let before = s.sheet(sheet).and_then(|m| box_side(&m, bx)).unwrap_or(1.0);
-        let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol_def(file) }).map_err(String::from)?;
+        let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol(file) }).map_err(String::from)?;
         let m = s.sheet(sheet).ok_or("Blatt nicht geladen.")?;
         bx = m.placement_of(done.new.iter().copied()).ok_or("Box ohne Symbolnummer.")?;
         if box_side(&m, bx).unwrap_or(1.0) != before {

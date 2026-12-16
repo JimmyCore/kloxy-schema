@@ -130,6 +130,7 @@ impl Workspace {
             gate,
             checked,
             libs: &self.doc.book.libs,
+            read: crate::base::symbols::SymbolBook::READ,
             symbols: &mut self.doc.book.cache,
             index: &mut self.doc.book.index,
             proposal: &mut self.doc.proposal.current,
