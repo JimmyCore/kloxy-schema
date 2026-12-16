@@ -23,10 +23,13 @@ pub use compare::{differences, Difference, DifferenceKind};
 pub use idmap::{IdMap, Pairs, SheetLink};
 pub use pair::{fingerprints, rematch};
 
-use kxmodel::edit::{Applied, Edit, EditError, FormDef, Looks, Schematic, Symbol};
-use kxmodel::SheetId;
-use std::collections::HashSet;
+use kxmodel::edit::{Appearance, Applied, Edit, EditError, FormDef, Looks, Schematic, Symbol};
+use kxmodel::{ElementId, SheetId};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// How each element of a sheet draws.
+type Looked = HashMap<ElementId, Appearance>;
 
 /// A store the sync reads from or writes to: its operations, its book and how it draws.
 pub trait SyncStore: Schematic + Looks {}
@@ -172,9 +175,24 @@ pub(crate) struct Run<'a, T: SyncStore> {
     pub r: Report,
     /// a break point was made or deleted: the pairs of break points are made again at the end
     pub breaks: bool,
+    /// the looks of a target sheet, read once per state: the number of operations applied when they were read
+    looks: Option<(SheetId, usize, Arc<Looked>)>,
 }
 
 impl<T: SyncStore> Run<'_, T> {
+    /// How the target's sheet draws now. Reading every look of a sheet costs; it is read again only after an operation.
+    pub fn looks(&mut self, sheet: SheetId) -> Arc<Looked> {
+        let ops = self.r.counts.operations;
+        match &self.looks {
+            Some((s, n, m)) if *s == sheet && *n == ops => m.clone(),
+            _ => {
+                let m = Arc::new(self.t.appearances(sheet));
+                self.looks = Some((sheet, ops, m.clone()));
+                m
+            }
+        }
+    }
+
     fn done(&mut self, tally: Tally, sheet: Option<SheetId>) {
         let c = &mut self.r.counts;
         c.operations += 1;
@@ -250,7 +268,7 @@ impl<T: SyncStore> Run<'_, T> {
 /// pairs everything the sync made. A sheet that reads the same in both stores gets no operation.
 pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdMap, options: &Options) -> (IdMap, Report) {
     let mut map = map;
-    let mut run = Run { t: target, o: options, r: Report::default(), breaks: false };
+    let mut run = Run { t: target, o: options, r: Report::default(), breaks: false, looks: None };
     let pairs = book::sync_book(source, &mut run, &mut map);
     // the register is synced for the sheets in scope only
     let pages: Option<HashSet<i64>> =

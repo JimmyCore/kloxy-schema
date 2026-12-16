@@ -258,7 +258,7 @@ fn fit_device<T: SyncStore>(run: &mut Run<T>, sheet: SheetId, d: &Placement, la:
         run.apply(Tally::Text, edit);
     }
     // looks, then places: setting a text fits its frame
-    let lb = run.t.appearances(sheet);
+    let lb = run.looks(sheet);
     let Some(td) = device_at(run, sheet, first) else { return };
     for (st, id) in &pairs {
         let Some(tt) = td.texts.iter().find(|t| t.id == *id) else { continue };
@@ -268,7 +268,7 @@ fn fit_device<T: SyncStore>(run: &mut Run<T>, sheet: SheetId, d: &Placement, la:
             run.apply(Tally::Restyle, Edit::Restyle { sheet, ids: vec![*id], look });
         }
     }
-    let lb = run.t.appearances(sheet);
+    let lb = run.looks(sheet);
     let Some(td) = device_at(run, sheet, first) else { return };
     for (st, id) in pairs.iter().filter(|(st, _)| st.field != Field::Pin) {
         let (Some(want), Some(tt)) = (st.at, td.texts.iter().find(|t| t.id == *id)) else { continue };
@@ -309,19 +309,16 @@ fn restyle_line<T: SyncStore>(run: &mut Run<T>, sheet: SheetId, id: ElementId, h
 fn wires<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut SheetLink) {
     let tid = link.target;
     let Some(mut b) = run.t.sheet(tid) else { return };
-    let lb = run.t.appearances(tid);
+    let lb = run.looks(tid);
     for w in &a.wires {
         let want = stroke_of(la.get(&w.id), w.width);
         let tw = link.elements.to_target(w.id).and_then(|t| b.wires.iter().find(|x| x.id == t)).cloned();
         let Some(tw) = tw else {
             let edit = Edit::AddWires { sheet: tid, pieces: vec![(w.a, w.b)], stroke: Some(want), junctions: false };
+            // adding a wire leaves the others as they are: the sheet read before still finds them
             if let Some(new) = run.apply(Tally::Create, edit).and_then(|x| x.new.first().copied()) {
                 link.elements.insert(w.id, new);
             }
-            b = match run.t.sheet(tid) {
-                Some(b) => b,
-                None => return,
-            };
             continue;
         };
         let same = (near_pt(w.a, tw.a) && near_pt(w.b, tw.b)) || (near_pt(w.a, tw.b) && near_pt(w.b, tw.a));
@@ -345,8 +342,9 @@ fn wires<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
 
 fn junctions<T: SyncStore>(run: &mut Run<T>, a: &Sheet, link: &mut SheetLink) {
     let tid = link.target;
+    // adding or moving a junction leaves the others as they are: the sheet is read once
+    let Some(b) = run.t.sheet(tid) else { return };
     for j in &a.junctions {
-        let Some(b) = run.t.sheet(tid) else { return };
         match link.elements.to_target(j.id).and_then(|t| b.junctions.iter().find(|x| x.id == t)) {
             None => {
                 if let Some(new) = run.apply(Tally::Create, Edit::AddJunction { sheet: tid, at: j.at }).and_then(|x| x.new.first().copied()) {
@@ -380,14 +378,14 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
                 new
             }
         };
-        let lb = run.t.appearances(tid);
+        let lb = run.looks(tid);
         // the width of the frame it wraps in
         if let (Some(w), Some(h)) = (la.get(&t.id).and_then(|x| x.text_box), lb.get(&id).and_then(|x| x.text_box)) {
             if (w[2] - w[0] - (h[2] - h[0])).abs() > 0.5 {
                 run.apply(Tally::Restyle, Edit::Resize { sheet: tid, id, size: [w[2] - w[0], w[3] - w[1]] });
             }
         }
-        let lb = run.t.appearances(tid);
+        let lb = run.looks(tid);
         let Some(b) = run.t.sheet(tid) else { return };
         let Some(tt) = b.texts.iter().find(|x| x.id == id) else { continue };
         let have = text_look(lb.get(&id), tt.size, tt.bold, &tt.font, lb.get(&id).and_then(|x| x.text.as_ref()).and_then(|x| x.align));
@@ -396,7 +394,7 @@ fn texts<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut She
         }
         let Some(b) = run.t.sheet(tid) else { return };
         let Some(tt) = b.texts.iter().find(|x| x.id == id) else { continue };
-        let lb = run.t.appearances(tid);
+        let lb = run.looks(tid);
         let by = move_of_text(t.at, tt.at, want.align, la.get(&t.id).and_then(|x| x.text_box), lb.get(&id).and_then(|x| x.text_box));
         if !near_pt(by, [0.0, 0.0]) {
             run.apply(Tally::Move, Edit::Move { sheet: tid, ids: vec![id], by, wires: Wires::Stay });
@@ -515,7 +513,7 @@ fn shapes<T: SyncStore>(run: &mut Run<T>, a: &Sheet, la: &LookMap, link: &mut Sh
             continue;
         }
         // the look of one that was there
-        let lb = run.t.appearances(tid);
+        let lb = run.looks(tid);
         let (Some(want), Some(have)) = (app, lb.get(&id)) else { continue };
         if let (Some(w), Some(h)) = (&want.stroke, &have.stroke) {
             restyle_line(run, tid, id, h.clone(), w);
