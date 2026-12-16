@@ -1,0 +1,23 @@
+/* Window «Anlagenmodell»: tabs of the tables, the grid, the bar for a new row. */
+.sg-eng { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.sg-eng-tabs { flex: none; display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.sg-eng-bar { flex: none; display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.sg-eng-bar .sg-input { width: 140px; }
+.sg-eng-grid { flex: 1; min-height: 0; overflow: auto; }
+.sg-eng-grid table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.sg-eng-grid th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: left; font-weight: 500; white-space: nowrap; padding: 0 8px; height: 26px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.sg-eng-grid td { padding: 0; height: 26px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
+.sg-eng-grid td.is-mark, .sg-eng-grid th.is-mark { width: 28px; text-align: center; }
+.sg-eng-grid td.is-ro { padding: 0 8px; color: var(--muted); white-space: nowrap; }
+.sg-eng-grid tr.is-on td { background: var(--on-bg); }
+.sg-eng-grid tr.is-new td { background: var(--surface-2); }
+.sg-eng-cell { width: 100%; min-width: 90px; height: 25px; border: 0; background: transparent; padding: 0 8px; font: inherit; color: inherit; }
+.sg-eng-cell:focus { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--surface); }
+.sg-eng-empty { padding: 24px; color: var(--muted); }
+.sg-eng-imp { display: flex; flex-direction: column; gap: 12px; padding: 0 var(--form-pad); }
+.sg-eng-sheet { border: 1px solid var(--line); }
+.sg-eng-sheet-head { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
+.sg-eng-sheet-grid { overflow-x: auto; border-top: 1px solid var(--line); }
+.sg-eng-sheet-grid table { border-collapse: collapse; }
+.sg-eng-sheet-grid td, .sg-eng-sheet-grid th { padding: 2px 6px; border-right: 1px solid var(--line); white-space: nowrap; font-weight: normal; text-align: left; }
+.sg-eng-sheet-grid .sg-input { min-width: 120px; }

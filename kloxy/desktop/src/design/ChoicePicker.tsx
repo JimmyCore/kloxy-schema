@@ -13,9 +13,9 @@ export interface Choice {
 }
 
 /** Shared menu for chat, agent profiles and settings. The popup escapes scroll containers and narrow dock panes. */
-export function ChoicePicker({ label, value, items, className = "", disabled, searchable, footer, iconOnly }: {
+export function ChoicePicker({ label, value, items, className = "", disabled, searchable, footer, iconOnly, compact, children }: {
   label: string; value: string; items: Choice[]; className?: string; disabled?: boolean;
-  searchable?: boolean; footer?: ReactNode; iconOnly?: boolean;
+  searchable?: boolean; footer?: ReactNode; iconOnly?: boolean; compact?: boolean; children?: ReactNode;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -32,13 +32,16 @@ export function ChoicePicker({ label, value, items, className = "", disabled, se
     const popup = panel.current, button = trigger.current;
     const position = () => {
       const r = (iconOnly ? button.parentElement ?? button : button).getBoundingClientRect();
-      const width = Math.min(window.innerWidth - 20, Math.max(r.width, searchable ? 320 : footer ? 288 : 224));
-      const up = r.top > window.innerHeight - r.bottom;
+      const edge = compact ? 4 : 10;
+      const gap = compact ? 2 : 6;
+      const width = Math.min(window.innerWidth - edge * 2, Math.max(r.width, compact ? 168 : searchable ? 320 : footer ? 288 : 224));
+      const below = window.innerHeight - r.bottom;
+      const up = r.top > below && (!compact || below < popup.scrollHeight + gap + edge);
       const room = up ? r.top : window.innerHeight - r.bottom;
       Object.assign(popup.style, {
-        width: width + "px", left: Math.max(10, Math.min(r.left, window.innerWidth - width - 10)) + "px",
-        maxHeight: Math.min(396, room - 16) + "px",
-        top: up ? "auto" : r.bottom + 6 + "px", bottom: up ? window.innerHeight - r.top + 6 + "px" : "auto",
+        width: width + "px", left: Math.max(edge, Math.min(r.left, window.innerWidth - width - edge)) + "px",
+        maxHeight: Math.min(396, room - gap - edge) + "px",
+        top: up ? "auto" : r.bottom + gap + "px", bottom: up ? window.innerHeight - r.top + gap + "px" : "auto",
       });
     };
     position();
@@ -68,7 +71,7 @@ export function ChoicePicker({ label, value, items, className = "", disabled, se
       window.removeEventListener("resize", position);
       window.removeEventListener("scroll", outside, true);
     };
-  }, [open, searchable, iconOnly]);
+  }, [open, searchable, iconOnly, compact, !!footer]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const needle = query.trim().toLowerCase();
   const shown = open ? items.filter(x => !needle || [x.label, x.group, x.hint, x.search].join(" ").toLowerCase().includes(needle)) : [];
@@ -76,11 +79,20 @@ export function ChoicePicker({ label, value, items, className = "", disabled, se
     <>
       <button type="button" ref={trigger} className={`sg-btn ac-trigger ${className}`} aria-label={label}
         title={`${label} · ${value}`} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
+        onKeyDown={e => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            e.stopPropagation();
+            keyboard.current = true;
+            setQuery("");
+            setOpen(true);
+          }
+        }}
         disabled={disabled} onClick={e => { keyboard.current = e.detail === 0; if (!open) setQuery(""); setOpen(!open); }}>
-        {!iconOnly && <span>{value}</span>}<CaretDown size={iconOnly ? 12 : 10} weight="bold" aria-hidden />
+        {!iconOnly && (children ?? <span>{value}</span>)}<CaretDown size={iconOnly ? 12 : 10} weight="bold" aria-hidden />
       </button>
       {open && createPortal(
-        <div className="sg-menu ac-popup" ref={panel} id={id} tabIndex={-1} role="dialog" aria-label={label}
+        <div className={compact ? "sg-menu ac-popup ac-compact" : "sg-menu ac-popup"} ref={panel} id={id} tabIndex={-1} role="dialog" aria-label={label}
           onMouseDown={e => e.stopPropagation()}
           onKeyDown={e => {
             e.stopPropagation();
@@ -100,7 +112,7 @@ export function ChoicePicker({ label, value, items, className = "", disabled, se
             <label className="ac-search"><MagnifyingGlass size={15} />
               <input type="search" value={query} placeholder={label + " suchen …"} aria-label={label + " suchen"} onChange={e => setQuery(e.target.value)} />
             </label>
-          ) : <div className="ac-caption">{label}</div>}
+          ) : !compact && <div className="ac-caption">{label}</div>}
           <div role="menu" className="ac-options" aria-label={label}>
             {shown.map((x, i) => (
               <div key={x.id}>

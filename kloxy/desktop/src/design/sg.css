@@ -464,11 +464,6 @@ button.sg-mi { width: 100%; text-align: left; font: inherit; color: inherit; bac
 .sg-qi-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-qi-row .tag { color: var(--ink-muted); font-family: var(--font-mono); font-size: 11px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-qi-empty { padding: 10px var(--space-4); color: var(--ink-muted); }
-.sg-view-choice { display: flex; align-items: center; gap: var(--space-2); width: fit-content; padding: var(--space-2) var(--space-4); color: var(--ink-muted); }
-.sg-view-choice select { height: var(--h-control); padding-inline: var(--space-2); font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-1); cursor: pointer; }
-.sg-view-choice select:hover { background: var(--control-hover); }
-.sg-view-choice select:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
-.sg-view-choice option { color: var(--ink); background: var(--surface-raised); }
 
 /* Settings window (settings/panels/SettingsPanel.tsx): search and tree on the left, the page on the right. The page scrolls
    on its own in a column of at most 760 px; labels sit in one column so the controls align. Help opens per row. */

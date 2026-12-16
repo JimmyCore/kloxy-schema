@@ -1,20 +1,28 @@
 /* Project and inspector share a single column. Detached groups keep the normal tab strip. */
-.dk-side--left .dk-strip { background: var(--surface-2); align-items: center; padding-left: 12px; }
-.dk-heading { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
-.dk-heading [role=tablist] { min-width: 0; }
-.dk-heading .dk-tab.is-active {
-  max-width: 100%; padding: 0; background: transparent; color: var(--ink); border: none;
-}
+.dk-side--left .dk-strip { background: var(--surface-2); align-items: center; padding-left: 5px; }
+.dk-heading { flex: 1; min-width: 0; display: flex; align-items: center; }
+.dk-heading .dk-tab.is-active { max-width: 100%; padding: 0 8px; background: transparent; color: var(--ink); border: none; }
 .dk-heading .dk-tab span, .pn-head span, .pn-properties dd {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.dk-view-picker {
-  position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
-  color: var(--ink-muted); border-radius: var(--radius-1);
+.dk-heading .sg-btn.ac-trigger, .sg-btn.ac-trigger.sg-view-choice {
+  width: min(100%, 144px); height: 25px; justify-content: flex-start; padding: 0 7px;
+  font-size: 12px; font-weight: var(--selected-weight); color: var(--ink); border: 0;
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface-2));
 }
-.dk-view-picker:hover, .dk-view-picker:focus-within { color: var(--ink); background: var(--control-hover); }
-.dk-view-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.dk-view-picker option { color: var(--ink); background: var(--surface-raised); }
+.dk-heading .ac-trigger > svg, .sg-view-choice > svg { margin-left: auto; color: var(--ink-muted); }
+.dk-heading .count { flex: none; color: var(--ink-muted); font: 11px var(--font-mono); }
+.sg-btn.ac-trigger.sg-view-choice { margin: 4px 6px; max-width: calc(100% - 12px); }
+.pn-head .sg-btn.pn-view { flex: none; width: auto; height: 24px; gap: 4px; padding-inline: 5px; }
+.dk-heading .sg-btn.ac-trigger:hover, .sg-btn.ac-trigger.sg-view-choice:hover {
+  background: var(--control-hover); color: var(--ink);
+}
+.dk-heading .sg-btn.ac-trigger[aria-expanded=true], .sg-btn.ac-trigger.sg-view-choice[aria-expanded=true] {
+  background: var(--selected-surface); color: var(--selected-ink);
+}
+.dk-heading .sg-btn.ac-trigger:focus-visible, .sg-view-choice.ac-trigger:focus-visible {
+  outline: 1px solid var(--ink-muted); outline-offset: -1px;
+}
 .pn, .pn-properties { font-size: 12px; line-height: 17px; padding: 6px; }
 .pn-link, .pn-head button {
   display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 0 8px;
@@ -39,6 +47,6 @@
 .pn-properties dt { color: var(--ink-muted); }
 .pn-properties dd { margin: 0; }
 .pn-properties .pn-link { justify-content: space-between; }
-.pn :is(button, [role=button]):focus-visible, .pn-properties button:focus-visible, .dk-view-picker:has(select:focus-visible) {
+.pn :is(button, [role=button]):focus-visible, .pn-properties button:focus-visible {
   outline: 2px solid var(--ink-muted); outline-offset: -2px;
 }

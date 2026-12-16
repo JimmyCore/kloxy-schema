@@ -14,6 +14,7 @@ import type { ObjectLinks, ProjectTreeOut } from "./objectTree";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
+import type { CellIn, ImportRead, ModelTable, SheetSpec, TableKind } from "./engineering";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
 export interface Stamp {
@@ -457,4 +458,14 @@ export const proj = {
   listExportXlsx: (kinds: string[], path: string) => invoke<number>("list_export_xlsx", { kinds, path }),
   listTerminalOrder: (ewf: boolean) => invoke<ListSetOut>("list_terminal_order", { ewf }),
   listTerminalsSorted: () => invoke<boolean>("list_terminals_sorted"),
+
+  engineeringTables: () => invoke<TableKind[]>("engineering_tables"),
+  engineeringTable: (kind: string) => invoke<ModelTable>("engineering_table", { kind }),
+  engineeringCells: (cells: CellIn[]) => invoke<CommandOut>("engineering_cells", { cells }),
+  engineeringRows: (kind: string, rows: Array<Array<[string, string]>>) => invoke<CommandOut>("engineering_rows", { kind, rows }),
+  engineeringRemove: (ids: string[]) => invoke<CommandOut>("engineering_remove", { ids }),
+  engineeringCopy: (plant: string, code: string, name: string) => invoke<CommandOut>("engineering_copy", { plant, code, name }),
+  engineeringExport: (path: string, kind?: string) => invoke<string>("engineering_export", { path, kind }),
+  engineeringImportRead: (path: string) => invoke<ImportRead>("engineering_import_read", { path }),
+  engineeringImport: (path: string, specs: SheetSpec[]) => invoke<CommandOut>("engineering_import", { path, specs }),
 };

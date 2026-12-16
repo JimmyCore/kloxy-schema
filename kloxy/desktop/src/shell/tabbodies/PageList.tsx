@@ -4,7 +4,7 @@ import { useUi } from "../../state";
 import { openPanel } from "../panels/index";
 import { useDock } from "../../dock/store";
 import { zoneOfTab } from "../../dock/model";
-import { ProjectNavigator } from "./ProjectNavigator";
+import { PageViewPicker, ProjectNavigator } from "./ProjectNavigator";
 import { FolderRows } from "./FolderRows";
 import { ListPages } from "./ListPages";
 import type { MenuAt } from "./PageMenu";
@@ -64,15 +64,7 @@ export function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   }
   return (
     <>
-      {!single && (
-        <label className="sg-view-choice">
-          Ansicht
-          <select aria-label="Ansicht der Blätter" value={mode} onChange={(e) => pick(e.currentTarget.value === "ordner" ? "ordner" : "liste")}>
-            <option value="liste">Liste</option>
-            <option value="ordner">Ordner</option>
-          </select>
-        </label>
-      )}
+      {!single && <PageViewPicker mode={mode} pick={pick} />}
       {content}
     </>
   );

@@ -1,5 +1,6 @@
 import { Books, CaretDown, CaretRight, Cpu, FolderSimple, IdentificationCard, List, Table, Warning } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
+import { ChoicePicker } from "../../design/ChoicePicker";
 import { runCommand } from "../../commands/registry";
 import { showTab } from "../../dock/actions";
 import { activeTab } from "../../dock/model";
@@ -52,20 +53,27 @@ function ProjectLinks() {
   );
 }
 
+export function PageViewPicker({ mode, pick, icon = false }: {
+  mode: PagesView; pick: (mode: PagesView) => void; icon?: boolean;
+}) {
+  return (
+    <ChoicePicker compact className={icon ? "pn-view" : "sg-view-choice"} label="Ansicht der Blätter"
+      value={mode === "ordner" ? "Ordner" : "Blattliste"}
+      items={[
+        { id: "liste", label: "Blattliste", selected: mode === "liste", pick: () => pick("liste") },
+        { id: "ordner", label: "Ordner", selected: mode === "ordner", pick: () => pick("ordner") },
+      ]}>
+      {icon ? (mode === "ordner" ? <FolderSimple size={14} /> : <List size={14} />) : null}
+    </ChoicePicker>
+  );
+}
+
 /** The normal sheet list stays in the tree, including context menus and drag-to-reorder. */
 export function ProjectNavigator({ single, mode, pick, children }: {
   single: boolean; mode: PagesView; pick: (mode: PagesView) => void; children: ReactNode;
 }) {
   const name = useUi(s => s.docName);
-  const picker = !single && (
-    <label className="dk-view-picker" title={mode === "ordner" ? "Ordneransicht" : "Blattliste"}>
-      {mode === "ordner" ? <FolderSimple size={14} /> : <List size={14} />}
-      <select aria-label="Ansicht der Blätter" value={mode} onChange={e => pick(e.currentTarget.value === "ordner" ? "ordner" : "liste")}>
-        <option value="liste">Blattliste</option>
-        <option value="ordner">Ordner</option>
-      </select>
-    </label>
-  );
+  const picker = !single && <PageViewPicker icon mode={mode} pick={pick} />;
   return (
     <nav className="pn" aria-label="Projektnavigation">
       <button type="button" className="pn-link" onClick={() => runCommand("proj.data")}>

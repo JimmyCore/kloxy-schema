@@ -1,0 +1,60 @@
+//! Copying a plant with what hangs on it.
+
+use crate::{Aggregate, BusDevice, DataPoint, Delta, Edit, Id, Object, ObjectId, Plant, Project};
+use std::collections::BTreeMap;
+
+impl Project {
+    /// Copies the plant `from` as a plant with `code` and `name` (the name of the original when empty): its settings, its
+    /// aggregates, their bus devices (not yet on a bus, without address) and its data points on the new aggregates and
+    /// devices. All or none. Gives the new plant and what changed.
+    pub fn copy_plant(&mut self, from: Id<Plant>, code: &str, name: &str) -> Result<(Id<Plant>, Vec<Delta>), String> {
+        let source = self.objects().plants.get(from).cloned().ok_or("Die Anlage gibt es nicht (mehr).")?;
+        let code = code.trim().trim_start_matches('=').trim();
+        if code.is_empty() {
+            return Err("Der Anlagencode darf nicht leer sein.".into());
+        }
+        let backup = self.clone();
+        let result = (|| {
+            let mut deltas = Vec::new();
+            let name = if name.trim().is_empty() { source.name.clone() } else { name.trim().to_string() };
+            let applied = self.apply(&Edit::Add(Object::Plant(Plant { code: code.to_string(), name, ..source }))).map_err(|e| e.to_string())?;
+            let plant = match applied.new {
+                Some(ObjectId::Plant(p)) => p,
+                _ => return Err("Die Anlage wurde nicht angelegt.".to_string()),
+            };
+            deltas.push(applied.delta);
+            let mut aggregates: BTreeMap<Id<Aggregate>, Id<Aggregate>> = BTreeMap::new();
+            let originals: Vec<(Id<Aggregate>, Aggregate)> = self.objects().aggregates.iter().filter(|(_, a)| a.plant == from).map(|(i, a)| (i, a.clone())).collect();
+            for (old, a) in originals {
+                let applied = self.apply(&Edit::Add(Object::Aggregate(Aggregate { plant, ..a }))).map_err(|e| e.to_string())?;
+                if let Some(ObjectId::Aggregate(new)) = applied.new {
+                    aggregates.insert(old, new);
+                }
+                deltas.push(applied.delta);
+            }
+            let mut devices: BTreeMap<Id<BusDevice>, Id<BusDevice>> = BTreeMap::new();
+            let originals: Vec<(Id<BusDevice>, BusDevice)> =
+                self.objects().bus_devices.iter().filter(|(_, d)| d.aggregate.is_some_and(|a| aggregates.contains_key(&a))).map(|(i, d)| (i, d.clone())).collect();
+            for (old, d) in originals {
+                let name = if d.name.trim().is_empty() { String::new() } else { format!("{} {code}", d.name.trim()) };
+                let copy = BusDevice { name, segment: None, position: 0, address: String::new(), aggregate: d.aggregate.and_then(|a| aggregates.get(&a).copied()), ..d };
+                let applied = self.apply(&Edit::Add(Object::BusDevice(copy))).map_err(|e| e.to_string())?;
+                if let Some(ObjectId::BusDevice(new)) = applied.new {
+                    devices.insert(old, new);
+                }
+                deltas.push(applied.delta);
+            }
+            let points: Vec<DataPoint> = self.objects().data_points.iter().filter(|(_, d)| d.plant == from).map(|(_, d)| d.clone()).collect();
+            for d in points {
+                let device = d.device.and_then(|x| devices.get(&x).copied());
+                let applied = self.apply(&Edit::Add(Object::DataPoint(DataPoint { plant, device, ..d }))).map_err(|e| e.to_string())?;
+                deltas.push(applied.delta);
+            }
+            Ok((plant, deltas))
+        })();
+        if result.is_err() {
+            *self = backup;
+        }
+        result
+    }
+}

@@ -5,6 +5,7 @@
 
 import { ArrowSquareIn, ArrowSquareOut, CaretDown, CaretLeft, CaretRight, Check, DotsThree } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { ChoicePicker } from "../design/ChoicePicker";
 import { HScroll } from "../shell/HScroll";
 import { runCommand } from "../commands/registry";
 import { CommandLine } from "../shell/CommandLine";
@@ -128,6 +129,45 @@ function leftTitle(id: string) {
   return tabLabel(id);
 }
 
+/** A drag can also generate a browser click on release. Only a click-sized gesture opens the menu. */
+function ViewHeading({ id, tabs, zone, onMenu }: {
+  id: string; tabs: string[]; zone: string; onMenu: (x: number, y: number) => void;
+}) {
+  const clicked = useRef(false);
+  return (
+    <div className="dk-heading" data-dk-tab={id}
+      onPointerDown={e => {
+        if (!e.currentTarget.contains(e.target as Node) || e.button !== 0) return;
+        clicked.current = false;
+        tabPointerDown(e, id, () => { clicked.current = true; });
+      }}
+      onClickCapture={e => {
+        if (e.detail && !clicked.current && e.currentTarget.contains(e.target as Node)) e.stopPropagation();
+      }}
+      onContextMenu={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.currentTarget.contains(e.target as Node)) onMenu(e.clientX, e.clientY);
+      }}
+      onKeyDown={e => {
+        if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(r.left, r.bottom);
+        }
+      }}>
+      <ChoicePicker compact label={zone === "left" ? "Projektansicht" : "Werkzeugansicht"} value={leftTitle(id)}
+        items={tabs.map(tab => ({
+          id: tab, label: tab === "blaetter" ? "Projekt · Blätter" : leftTitle(tab),
+          selected: tab === id, pick: () => activateTab(zone, tab),
+        }))}>
+        <span>{leftTitle(id)}</span>
+        {id !== "blaetter" && <TabCount id={id} />}
+      </ChoicePicker>
+    </div>
+  );
+}
+
 function DockTab({ id, zone, active, onMenu }: { id: string; zone: string; active: boolean; onMenu: (x: number, y: number) => void }) {
   const left = zone === "left" || zone === "left2";
   const label = left ? leftTitle(id) : tabLabel(id);
@@ -183,20 +223,13 @@ export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.
         }}
       >
         {left && cur ? (
-          <div className="dk-heading">
-            <div role="tablist" aria-label={ZONE_NAME[zone]}>
+          tabs.length > 1 ? (
+            <ViewHeading id={cur} tabs={tabs} zone={zone} onMenu={(x, y) => setMenu({ x, y, tab: cur })} />
+          ) : (
+            <div className="dk-heading" role="tablist" aria-label={ZONE_NAME[zone]}>
               <DockTab id={cur} zone={zone} active onMenu={(x, y) => setMenu({ x, y, tab: cur })} />
             </div>
-            {tabs.length > 1 && (
-              <label className="dk-view-picker" title="Ansicht wechseln">
-                <CaretDown size={12} aria-hidden />
-                <select aria-label={zone === "left" ? "Projektansicht" : "Werkzeugansicht"} value={cur}
-                  onChange={(event) => activateTab(zone, event.currentTarget.value)}>
-                  {tabs.map(id => <option key={id} value={id}>{id === "blaetter" ? "Projekt · Blätter" : leftTitle(id)}</option>)}
-                </select>
-              </label>
-            )}
-          </div>
+          )
         ) : (
         <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" role="tablist" label={isFloat(zone) ? "Reiter des Fensters" : ZONE_NAME[zone as DockZone]} cur={cur ? `[data-dk-tab="${CSS.escape(cur)}"]` : null} watch={tabs.join(",")}>
           {tabs.map((t) => (
@@ -321,7 +354,9 @@ export function DockSide({ side }: { side: "left" | "right" }) {
   let lowStyle = fill;
   const splitter = hasTop && hasLow;
   if (splitter) {
-    if (topAuto) topStyle = { flex: "0 1 auto", maxHeight: pct(split) };
+    // Keep both left selectors at the same height when switching between short and long panels.
+    if (side === "left") topStyle = { flex: `0 0 ${pct(split)}` };
+    else if (topAuto) topStyle = { flex: "0 1 auto", maxHeight: pct(split) };
     else if (lowAuto) lowStyle = { flex: "0 1 auto", maxHeight: pct(1 - split) };
     else topStyle = { flex: `0 0 ${pct(split)}` };
   }
