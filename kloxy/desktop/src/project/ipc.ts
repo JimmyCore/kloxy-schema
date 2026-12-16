@@ -14,7 +14,7 @@ import type { ObjectLinks, ProjectTreeOut } from "./objectTree";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
-import type { CellIn, ImportRead, ModelTable, SheetSpec, TableKind } from "./engineering";
+import type { CellIn, ImportRead, MissingOut, ModelTable, NewPlantIn, PlantTypeOut, SheetSpec, TableKind } from "./engineering";
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
 export interface Stamp {
@@ -468,4 +468,8 @@ export const proj = {
   engineeringExport: (path: string, kind?: string) => invoke<string>("engineering_export", { path, kind }),
   engineeringImportRead: (path: string) => invoke<ImportRead>("engineering_import_read", { path }),
   engineeringImport: (path: string, specs: SheetSpec[]) => invoke<CommandOut>("engineering_import", { path, specs }),
+  engineeringPlantTypes: () => invoke<PlantTypeOut[]>("engineering_plant_types"),
+  engineeringPlantMake: (input: NewPlantIn) => invoke<CommandOut>("engineering_plant_make", { input }),
+  engineeringPlantDerive: (plant: string) => invoke<CommandOut>("engineering_plant_derive", { plant }),
+  engineeringMissing: (plant: string) => invoke<MissingOut[]>("engineering_missing", { plant }),
 };

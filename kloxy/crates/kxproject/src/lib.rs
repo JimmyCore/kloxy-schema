@@ -46,6 +46,7 @@ pub mod addressbook;
 mod attributes;
 mod automation;
 mod commerce;
+pub mod derive;
 mod documents;
 mod edit;
 mod engineering;

@@ -1,6 +1,7 @@
 ---
 title: How the SQL Server adapter talks to the database
-status: accepted
+status: superseded
+superseded-by: 2026-12-16-no-sql-server-for-now.md
 ---
 
 ## Context

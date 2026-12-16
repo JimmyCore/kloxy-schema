@@ -1,6 +1,7 @@
 ---
 title: Public SDK, the app first, extensions per company
-status: accepted
+status: superseded
+superseded-by: 2026-12-16-sdk-for-the-agents-not-for-customers.md
 ---
 
 ## Context

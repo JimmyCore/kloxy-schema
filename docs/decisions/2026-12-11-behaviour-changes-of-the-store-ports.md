@@ -21,7 +21,7 @@ Keep each change, or restore the old behaviour where it matters to the user.
 
 ## Decision
 
-Keep all; close the kloxy gaps of the last point in the stages of [EWF as an adapter](../plans/ewf-adapter.md).
+Keep all; close the kloxy gaps of the last point in the stages of [EWF as an adapter](../archive/ewf-adapter.md).
 
 ## Consequences
 

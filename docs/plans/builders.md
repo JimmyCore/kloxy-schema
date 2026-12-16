@@ -40,7 +40,7 @@ in the converter).
 | BLD-6b | Principle readers and groups on the model: the pipe network (`graph::build` reads the style of each pipe from the EWF object), the text groups and data point marks of a placed typical, the cross references | principle tests unchanged; a placed principle typical gives the same model on both stores | done |
 | BLD-7 | A new project from the company template in either store: the first sheet is made from the template and form once, then carried over for a kloxy schematic (the template stays an EWF project until it is kept as model objects) | a new project from the template opens on both stores with the same first sheet and head data | done |
 | BLD-8a | "Neues Projekt" asks for the format (EWF or kloxy), the command and the dialog pass it on | a kloxy project is created and opens | done |
-| BLD-8b | Live test in the app: create both formats, draw a typical, save, open again (what EWF cannot keep is listed when writing, [ADP](ewf-adapter.md) ADP-4, since every project opens as kloxy) | live: both formats | done |
+| BLD-8b | Live test in the app: create both formats, draw a typical, save, open again (what EWF cannot keep is listed when writing, [ADP](../archive/ewf-adapter.md) ADP-4, since every project opens as kloxy) | live: both formats | done |
 
 ## Notes
 

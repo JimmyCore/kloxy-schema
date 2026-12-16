@@ -818,3 +818,27 @@ pub async fn engineering_import_read(core: State<'_, CoreHandle>, path: String) 
 pub async fn engineering_import(core: State<'_, CoreHandle>, path: String, specs: Vec<kxcore::engineering_tables::SheetSpec>) -> Result<CommandOut, String> {
     core.call(move |c| c.engineering_import(Path::new(&path), &specs)).await
 }
+
+/// The plant types of the company catalog that are offered for new work.
+#[tauri::command]
+pub async fn engineering_plant_types(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::engineering_plants::PlantTypeOut>, String> {
+    core.call(|c| c.doc.engineering_plant_types()).await
+}
+
+/// Makes a plant of a plant type with its options, its data points derived.
+#[tauri::command]
+pub async fn engineering_plant_make(core: State<'_, CoreHandle>, input: kxcore::engineering_plants::NewPlantIn) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_make(&input)).await
+}
+
+/// Derives the data points, bus devices and consumers a plant lacks.
+#[tauri::command]
+pub async fn engineering_plant_derive(core: State<'_, CoreHandle>, plant: ObjectId) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_derive(plant)).await
+}
+
+/// What a plant still lacks.
+#[tauri::command]
+pub async fn engineering_missing(core: State<'_, CoreHandle>, plant: ObjectId) -> Result<Vec<kxcore::engineering_plants::MissingOut>, String> {
+    core.call_r(move |c| c.doc.engineering_missing(plant)).await
+}

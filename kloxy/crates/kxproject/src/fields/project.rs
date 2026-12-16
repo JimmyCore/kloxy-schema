@@ -114,6 +114,7 @@ pub(super) fn define(c: &mut Catalog) {
         .text("name", "Name", P)
         .text("function", "Übergeordnete Funktion", P)
         .text("plant_type", "Anlagentyp", P)
+        .text("options", "Optionen", P)
         .field("progress", "Fortschritt", choice(Progress::CHOICES), P)
         .field("status", "Status", choice(PlantStatus::CHOICES), Access::Derived)
         .one("trade", "Gewerk", obj(K::Trade), Link::Id, P)
@@ -551,13 +552,14 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             vec![("role", code(role.code())), ("company", one(Some(*company))), ("contacts", many(contacts)), ("trade", one(*trade))]
         }
         ObjectRef::Plant(x) => {
-            let Plant { code: c, schematic, name, function, trade, plant_type, serves, cabinet, station, progress, scopes, devices: _ } = x;
+            let Plant { code: c, schematic, name, function, trade, plant_type, options, serves, cabinet, station, progress, scopes, devices: _ } = x;
             let mut v = vec![
                 ("code", text(c)),
                 ("name", text(name)),
                 ("function", text(function)),
                 ("trade", one(*trade)),
                 ("plant_type", text(plant_type)),
+                ("options", text(&options.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; "))),
                 ("serves", many(serves)),
                 ("cabinet", one(*cabinet)),
                 ("station", one(*station)),

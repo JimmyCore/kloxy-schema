@@ -1,6 +1,7 @@
 ---
 title: Master data behind repositories, SQL Server first, files stay
-status: accepted
+status: superseded
+superseded-by: 2026-12-16-no-sql-server-for-now.md
 ---
 
 ## Context

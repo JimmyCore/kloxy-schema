@@ -1,8 +1,6 @@
 ---
-id: ADP
-title: EWF as an adapter, kloxy as the working format
-status: active
-branch: adp4
+status: archived
+summary: EWF as an adapter, kloxy as the working format (ADP); done. kloxy is the working format, EWF projects open as a kloxy twin and are written back on save; only kxadapter depends on kxewf; symbols, forms and libraries are kloxy definitions.
 ---
 
 ## Goal
