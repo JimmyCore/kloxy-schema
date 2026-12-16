@@ -1,6 +1,8 @@
 //! Consistency check of the whole catalog.
 
+use crate::device_profile::DeviceProfile;
 use crate::model::*;
+use crate::plant_type::PlantType;
 use crate::store::Catalog;
 use std::collections::HashSet;
 
@@ -33,6 +35,12 @@ impl Catalog {
         }
         for p in &self.products {
             out.extend(self.check_product(p));
+        }
+        for t in &self.plant_types {
+            out.extend(self.check_plant_type(t));
+        }
+        for p in &self.profiles {
+            out.extend(check_profile(p));
         }
         out
     }
@@ -119,6 +127,68 @@ impl Catalog {
         out
     }
 
+    /// Checks one plant type (also one that is being edited and not saved yet).
+    pub fn check_plant_type(&self, t: &PlantType) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let id = t.meta.id.as_str();
+        let mut add = |sev: Severity, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+        if !valid_id(id) {
+            add(Severity::Error, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+        }
+        if t.name.trim().is_empty() {
+            add(Severity::Error, "Bezeichnung fehlt".into());
+        }
+        let mut keys = HashSet::new();
+        for o in &t.options {
+            if o.key.is_empty() || !keys.insert(o.key.as_str()) {
+                add(Severity::Error, format!("Option „{}“: Schlüssel leer oder doppelt", o.key));
+            }
+            if let Some(d) = &o.default {
+                if !o.choices.is_empty() && !o.choices.contains(d) {
+                    add(Severity::Error, format!("Option „{}“: Vorgabe „{d}“ steht nicht in der Auswahl", o.key));
+                }
+            }
+        }
+        if t.aggregates.is_empty() {
+            add(Severity::Warning, "keine Aggregate".into());
+        }
+        for a in &t.aggregates {
+            let what = format!("Aggregat {}", a.code);
+            match self.aggregate_type(&a.aggregate_type) {
+                None => add(Severity::Error, format!("{what}: Aggregattyp „{}“ gibt es nicht", a.aggregate_type)),
+                Some(ty) => {
+                    if ty.code != a.code {
+                        add(Severity::Warning, format!("{what}: der Aggregattyp „{}“ hat den Code {}", ty.meta.id, ty.code));
+                    }
+                    for k in a.params.keys().chain(a.from_options.keys()) {
+                        if !ty.params.iter().any(|p| &p.key == k) {
+                            add(Severity::Error, format!("{what}: «{k}» ist kein Parameter von „{}“", ty.meta.id));
+                        }
+                    }
+                }
+            }
+            for o in a.from_options.values().chain(a.connection_option.iter()).chain(a.when.iter().map(|c| &c.param)) {
+                if !t.options.iter().any(|x| &x.key == o) {
+                    add(Severity::Error, format!("{what}: die Option «{o}» gibt es nicht"));
+                }
+            }
+            if let Some(o) = a.connection_option.as_deref().and_then(|k| t.options.iter().find(|x| x.key == k)) {
+                if o.choices.iter().any(|c| c != "wired" && c != "bus") {
+                    add(Severity::Error, format!("{what}: die Option «{}» bestimmt den Anschluss und darf nur wired und bus anbieten", o.key));
+                }
+            }
+            if a.count == 0 {
+                add(Severity::Error, format!("{what}: Anzahl 0"));
+            }
+            for no in [&a.article, &a.bus_article].into_iter().filter(|n| !n.is_empty()) {
+                if !self.products.iter().any(|p| &p.article_no == no) {
+                    add(Severity::Warning, format!("{what}: den Artikel «{no}» gibt es im Katalog nicht"));
+                }
+            }
+        }
+        out
+    }
+
     /// Checks one product (also one that is being edited and not saved yet).
     pub fn check_product(&self, p: &Product) -> Vec<Issue> {
         let mut out = Vec::new();
@@ -142,6 +212,9 @@ impl Catalog {
                         }
                     }
                 }
+            }
+            if !p.profile.is_empty() && self.device_profile(&p.profile).is_none() {
+                add(Severity::Error, id, format!("Geräteprofil „{}“ gibt es nicht", p.profile));
             }
             if p.typ.trim().is_empty() {
                 add(Severity::Error, id, "Typ fehlt".into());
@@ -167,4 +240,33 @@ impl Catalog {
         }
         out
     }
+}
+
+/// Checks one device profile.
+pub fn check_profile(p: &DeviceProfile) -> Vec<Issue> {
+    let mut out = Vec::new();
+    let id = p.meta.id.as_str();
+    let mut add = |sev: Severity, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+    if !valid_id(id) {
+        add(Severity::Error, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+    }
+    if p.name.trim().is_empty() {
+        add(Severity::Error, "Bezeichnung fehlt".into());
+    }
+    if p.bus.trim().is_empty() {
+        add(Severity::Error, "Busart fehlt".into());
+    }
+    let mut keys = HashSet::new();
+    for v in &p.values {
+        if v.key.is_empty() || !keys.insert(v.key.as_str()) {
+            add(Severity::Error, format!("Wert „{}“: Schlüssel leer oder doppelt", v.key));
+        }
+        if v.address.trim().is_empty() {
+            add(Severity::Warning, format!("Wert „{}“: Adresse im Gerät fehlt", v.key));
+        }
+    }
+    if p.values.is_empty() {
+        add(Severity::Warning, "keine Werte".into());
+    }
+    out
 }

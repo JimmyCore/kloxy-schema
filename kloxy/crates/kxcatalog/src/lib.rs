@@ -5,6 +5,8 @@
 //! Projects link to entries by id.
 //!
 //! - [`model`] entries, parameters, data point templates
+//! - [`plant_type`] plant types: aggregates and options of a kind of plant
+//! - [`device_profile`] device profiles: the values of a bus device
 //! - [`device_type`] device types: connections, groups and options of the real hardware
 //! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
 //! - [`check`] consistency check of the whole catalog
@@ -20,10 +22,12 @@
 pub mod bmecat_write;
 pub mod cache;
 pub mod check;
+pub mod device_profile;
 pub mod device_type;
 pub mod etim;
 pub mod import;
 pub mod model;
+pub mod plant_type;
 pub mod pricelist;
 pub mod search;
 pub mod seats;
@@ -35,8 +39,10 @@ pub mod xlsx_write;
 pub mod zip;
 
 pub use check::{Issue, Severity};
+pub use device_profile::{DeviceProfile, ProfileValue};
 pub use device_type::{BusAmount, Conn, ConnGroup, ConnKind, ConnRole, Current, DevOption, DeviceType, Limits, Mount, Origin, PartFinding, PartSymbol, PinMap, Place, Plug, SlotDef};
 pub use model::{AggregateType, CableData, Channel, Condition, Connection, DatapointTemplate, Entry, EtimFeature, ExpectedPoint, Function, Meta, ParamDef, Product, Status, Terminal, SIGNALS};
+pub use plant_type::{PlannedAggregate, PlantType, TypeAggregate};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use seats::{check_seats, BusUse, SeatProblem, SeatReport, Seating};
 pub use store::{Author, Catalog, Change, SaveError};

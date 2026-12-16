@@ -80,7 +80,15 @@ fn bus_points_are_marked_as_not_checkable() {
     let (d, mut c) = catalog("bus");
     let mut t = c.type_for_code("PU").unwrap().clone();
     let v = t.meta.version;
-    t.datapoints.push(kxcatalog::DatapointTemplate { function: kxcatalog::Function::X, channel: Channel::Bus, text: "Leistung (Modbus)".into(), required: false, when: None });
+    t.datapoints.push(kxcatalog::DatapointTemplate {
+        function: kxcatalog::Function::X,
+        channel: Channel::Bus,
+        text: "Leistung (Modbus)".into(),
+        required: false,
+        when: None,
+        key: String::new(),
+        signal: String::new(),
+    });
     c.save_type(t.clone(), Some(v), &Author("Test".into()), "Bus").unwrap();
     let mut m = PlantModel::default();
     let id = m.add("H12", &t, "Pumpe", BTreeMap::new(), &[]);

@@ -13,8 +13,10 @@
 //! * Entries in use are deprecated, not deleted; an unused product can be removed for good
 //!   (`remove_product`, logged as `v<old>->v0`).
 
+use crate::device_profile::DeviceProfile;
 use crate::device_type::DeviceType;
 use crate::model::*;
+use crate::plant_type::PlantType;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -67,6 +69,8 @@ pub struct Catalog {
     pub types: Vec<AggregateType>,
     pub products: Vec<Product>,
     pub device_types: Vec<DeviceType>,
+    pub plant_types: Vec<PlantType>,
+    pub profiles: Vec<DeviceProfile>,
     /// files that could not be read (name, reason): shown, never fatal
     pub problems: Vec<String>,
     /// `Some(time of the copy)` when the catalog folder was not reachable and the local copy is shown
@@ -79,7 +83,17 @@ pub struct Catalog {
 impl Catalog {
     /// Reads the catalog at `root`. A missing folder is an empty catalog.
     pub fn open(root: &Path) -> Catalog {
-        let mut c = Catalog { root: root.to_path_buf(), types: Vec::new(), products: Vec::new(), device_types: Vec::new(), problems: Vec::new(), offline: None, cache_dir: None };
+        let mut c = Catalog {
+            root: root.to_path_buf(),
+            types: Vec::new(),
+            products: Vec::new(),
+            device_types: Vec::new(),
+            plant_types: Vec::new(),
+            profiles: Vec::new(),
+            problems: Vec::new(),
+            offline: None,
+            cache_dir: None,
+        };
         c.load_from_folder();
         c
     }
@@ -116,6 +130,8 @@ impl Catalog {
         self.types = load_dir::<AggregateType>(&self.root, &mut self.problems);
         self.products = load_dir::<Product>(&self.root, &mut self.problems);
         self.device_types = load_dir::<DeviceType>(&self.root, &mut self.problems);
+        self.plant_types = load_dir::<PlantType>(&self.root, &mut self.problems);
+        self.profiles = load_dir::<DeviceProfile>(&self.root, &mut self.problems);
     }
 
     pub fn aggregate_type(&self, id: &str) -> Option<&AggregateType> {
@@ -162,6 +178,54 @@ impl Catalog {
 
     pub fn product(&self, id: &str) -> Option<&Product> {
         self.products.iter().find(|p| p.meta.id == id)
+    }
+
+    pub fn plant_type(&self, id: &str) -> Option<&PlantType> {
+        self.plant_types.iter().find(|t| t.meta.id == id)
+    }
+
+    pub fn device_profile(&self, id: &str) -> Option<&DeviceProfile> {
+        self.profiles.iter().find(|t| t.meta.id == id)
+    }
+
+    /// Plant types for new work: released ones; when nothing is released yet, the drafts.
+    pub fn offered_plant_types(&self) -> Vec<&PlantType> {
+        let rel: Vec<&PlantType> = self.plant_types.iter().filter(|t| t.meta.status == Status::Released).collect();
+        if rel.is_empty() {
+            self.plant_types.iter().filter(|t| t.meta.status == Status::Draft).collect()
+        } else {
+            rel
+        }
+    }
+
+    /// Saves a new or changed plant type. `expected`: version the editor started from (`None` = new entry).
+    pub fn save_plant_type(&mut self, mut t: PlantType, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError> {
+        self.writable()?;
+        save_entry(&self.root, &mut t, expected, who, note)?;
+        let v = t.meta.version;
+        match self.plant_types.iter_mut().find(|x| x.meta.id == t.meta.id) {
+            Some(x) => *x = t,
+            None => {
+                self.plant_types.push(t);
+                self.plant_types.sort_by(|a, b| a.name.cmp(&b.name));
+            }
+        }
+        Ok(v)
+    }
+
+    /// Saves a new or changed device profile. `expected`: version the editor started from (`None` = new entry).
+    pub fn save_device_profile(&mut self, mut t: DeviceProfile, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError> {
+        self.writable()?;
+        save_entry(&self.root, &mut t, expected, who, note)?;
+        let v = t.meta.version;
+        match self.profiles.iter_mut().find(|x| x.meta.id == t.meta.id) {
+            Some(x) => *x = t,
+            None => {
+                self.profiles.push(t);
+                self.profiles.sort_by(|a, b| a.name.cmp(&b.name));
+            }
+        }
+        Ok(v)
     }
 
     pub fn device_type(&self, id: &str) -> Option<&DeviceType> {

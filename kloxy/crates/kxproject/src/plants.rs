@@ -61,6 +61,8 @@ pub struct Plant {
     pub trade: Option<Id<Trade>>,
     /// key of the plant type in the company catalog
     pub plant_type: String,
+    /// the options chosen for the plant type (`pump` → `bus`), by the keys the type names them
+    pub options: std::collections::BTreeMap<String, String>,
     /// rooms, zones or buildings it serves
     pub serves: Vec<Id<Space>>,
     pub cabinet: Option<Id<Cabinet>>,

@@ -111,6 +111,7 @@ pub static ALL: &[&dyn Def] = &[
     &PROJECT_HIDE,
     &TAGS_RULE,
     &PLANTS_CODE_SCOPE,
+    &GENERATION_BACNET_FIRST,
     &TAGS_PATTERN,
     &TAGS_REORDER,
     &TAGS_SPLIT_STRIPS,
