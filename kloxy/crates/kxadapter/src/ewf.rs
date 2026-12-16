@@ -34,7 +34,7 @@ mod wide;
 
 pub use adapter::EwfAdapter;
 pub use cabinet::{add_view, draw, draw_view};
-pub use form::{form_sheet, open_form, read_form, save_form, write_form, FormOpen, FormRead};
+pub use form::{form_def, form_sheet, open_form, read_form, save_form, write_form, FormOpen, FormRead};
 pub use formbuild::{build_preset as build_form, bytes as form_bytes, ensure_default_form};
 pub use kxewf::session::SymbolLookupFn;
 pub use library::{read_library_symbol, symbol_lookup, write_library};

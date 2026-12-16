@@ -22,14 +22,16 @@ pub(super) struct Left {
     pub(super) read: BTreeMap<i64, (Vec<String>, Vec<String>)>,
 }
 
-/// What the saved EWF project at `path` shows on each sheet.
+/// What the saved EWF project at `path` shows on each sheet, read through the adapter.
 fn read_sheets(path: &std::path::Path) -> BTreeMap<i64, (Vec<String>, Vec<String>)> {
-    let mut s = kxewf::session::Session::open(path).expect("the saved project");
-    s.page_nums()
+    use kxmodel::edit::{Book, Store};
+    let (_t, mut k) = super::ewf_read(path);
+    k.sheets()
         .into_iter()
-        .map(|n| {
-            s.ensure_loaded(n).unwrap();
-            let m = s.model(n).unwrap();
+        .map(|info| {
+            let n = info.number;
+            let sheet = k.open_sheet(n).unwrap();
+            let m = Store::sheet(&k, sheet).unwrap();
             let mut tags: Vec<String> = m.devices.iter().map(|d| d.tag()).collect();
             let mut texts: Vec<String> = m.dev_texts().map(|t| t.text.clone()).chain(m.texts.iter().map(|t| t.text.clone())).collect();
             tags.sort();

@@ -2,7 +2,7 @@
 //! (`msedit::shell::structui::AGGREGATES`), each with its target data points.
 //!
 //! All entries start as drafts. The catalog administrator checks and releases them.
-//! Function letters follow `kxewf::session::datapoints` (A alarm, B state, R feedback,
+//! Function letters follow the data points of the schematic (A alarm, B state, R feedback,
 //! S command, X measurement, Y setpoint).
 
 use crate::model::*;

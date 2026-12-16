@@ -77,8 +77,9 @@ pub struct ToolCtx<'a> {
     pub standard: Option<crate::standard::drawing::Standard>,
     /// page layout of the project (height per device kind): the drawing tools place symbols on it; `None` = free as given
     pub layout: Option<crate::standard::sheet_layout::Aufbau>,
-    /// the forms the company standard gives types of sheets: a new sheet of that type takes its form
-    pub sheet_forms: Vec<(kxmodel::form::SheetType, PathBuf)>,
+    /// the forms the company standard gives types of sheets, read from their files (or why one cannot be read): a new
+    /// sheet of that type takes its form
+    pub sheet_forms: Vec<(kxmodel::form::SheetType, Result<std::sync::Arc<kxmodel::edit::FormDef>, String>)>,
 }
 
 /// One hit of the symbol search for the model: id, name, kind, trade group, own library.

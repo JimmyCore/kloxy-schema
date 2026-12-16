@@ -22,11 +22,7 @@ const PAPER: &str = "-10000 -10000 30000 30000";
 /// it opens: drawing a sheet on another form is the user's way, but it is an undo step, and the tests count steps.
 pub(crate) fn enlarge_sheets(project: &std::path::Path, pages: &[i64]) {
     for page in pages {
-        let file = project.join(kxewf::project::page_file_name(*page));
-        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let mut doc = kxewf::doc::Doc::parse(&bytes).expect("Blatt");
-        doc.set_header("paper", PAPER);
-        std::fs::write(&file, doc.to_bytes()).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        kxadapter::ewf::set_sheet_paper(project, *page, PAPER).unwrap_or_else(|e| panic!("{e}"));
     }
 }
 

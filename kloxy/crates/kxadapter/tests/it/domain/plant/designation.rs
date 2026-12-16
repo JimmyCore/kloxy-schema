@@ -1,15 +1,13 @@
-//! Letter profiles written through operations.
+//! Letter profiles written through operations, on the twin of the sample project.
 
-use kxewf::session::Session;
+use kxkxp::store::Project;
+use kxmodel::edit::Book;
 use kxsdk::plant::designation::{apply_profile, check_register, Profile};
 
-fn open(tag: &str) -> (Session, kxtest::Projekt) {
+fn open(tag: &str) -> (Project, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("desig-{tag}"));
-    let mut s = Session::open(p.path()).expect("sample project");
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    (s, p)
+    let twin = kxadapter::ewf::open_twin(p.path(), None).expect("the twin of the sample project");
+    (twin.project, p)
 }
 
 #[test]

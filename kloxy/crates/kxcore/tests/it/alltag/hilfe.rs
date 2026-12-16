@@ -1,7 +1,7 @@
-//! Helpers of the everyday workflows: a project copy opened as the app does, and a direct read of the EWF project.
+//! Helpers of the everyday workflows: a project copy opened as the app does, and a fresh read of the EWF project.
 
 use kxcore::{exec_arg, InputEv, Workspace};
-use kxewf::session::Session;
+use kxmodel::edit::{Book, Store};
 use kxmodel::Class;
 use kxmodel::{ElementId, Sheet};
 use std::path::Path;
@@ -15,13 +15,41 @@ pub(super) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, p)
 }
 
-/// The EWF project read directly, every sheet loaded.
-pub(super) fn ewf(project: &Path) -> Session {
-    let mut s = Session::open(project).expect("the EWF project reads");
-    for n in s.page_nums() {
-        s.ensure_loaded(n).expect("a sheet loads");
+/// The EWF project as written, read anew through the adapter into a folder of its own (not the twin of the project).
+pub(super) struct EwfRead {
+    store: kxkxp::store::Project,
+    _dir: kxtest::Temp,
+}
+
+impl EwfRead {
+    /// The numbers of its sheets.
+    pub(super) fn page_nums(&self) -> Vec<i64> {
+        self.store.sheets().into_iter().map(|i| i.number).collect()
     }
-    s
+
+    /// Its sheets: number and title.
+    pub(super) fn page_list(&self) -> Vec<(i64, String)> {
+        self.store.sheets().into_iter().map(|i| (i.number, i.title)).collect()
+    }
+
+    /// The model of sheet `page`.
+    pub(super) fn model(&self, page: i64) -> Option<Arc<Sheet>> {
+        Store::sheet(&self.store, self.store.sheet_of(page)?)
+    }
+
+    /// Its register of devices and cables.
+    pub(super) fn devices(&self) -> Arc<kxmodel::Devices> {
+        self.store.devices()
+    }
+}
+
+/// The EWF project at `project`, read anew with every sheet.
+pub(super) fn ewf(project: &Path) -> EwfRead {
+    let dir = kxtest::Temp::new("alltag-ewf-read");
+    let kxs = dir.join("read.kxs");
+    kxadapter::ewf::convert_project(project, &kxs).unwrap_or_else(|e| panic!("the EWF project reads: {e}"));
+    let store = kxadapter::ewf::open_kxs(&kxs, None).unwrap_or_else(|e| panic!("its kloxy copy opens: {e}"));
+    EwfRead { store, _dir: dir }
 }
 
 /// The model of sheet `page` in the EWF project at `project`.

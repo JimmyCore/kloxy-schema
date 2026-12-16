@@ -119,10 +119,11 @@ fn title_block_changes_reach_the_ewf_project_when_saving() {
         assert!(res.ok, "{}: {}", arg, res.message);
     }
     w.save().expect("saved");
-    let mut s = kxewf::session::Session::open(p.path()).expect("the EWF project");
-    assert_eq!(s.page_created(PAGE).as_deref(), Some("2025-02-01"));
-    assert_eq!(s.project_header()[1], "Neubau Halle");
-    s.ensure_loaded(PAGE).unwrap();
-    let m = s.model(PAGE).unwrap();
+    // the EWF project read afresh through the adapter
+    let (_t, mut k) = crate::projekt::ewf_read(p.path());
+    let sheet = kxmodel::edit::Book::open_sheet(&mut k, PAGE).expect("the sheet");
+    assert_eq!(kxmodel::edit::Book::head(&k, sheet).map(|h| h.created).as_deref(), Some("2025-02-01"));
+    assert_eq!(k.folder.data.project.texts[1], "Neubau Halle");
+    let m = kxmodel::edit::Store::sheet(&k, sheet).unwrap();
     assert!(m.form_items.iter().any(|f| f.kind == kxmodel::FormKind::Field("0".into()) && f.text.as_deref() == Some("AW") && kxmodel::form::same_rect(&kxmodel::form::xywh(f.bbox.unwrap()), &free)));
 }

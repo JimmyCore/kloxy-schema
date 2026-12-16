@@ -79,7 +79,7 @@ fn a_definition_is_placed_like_the_session_places_its_file_on_a_sheet_not_yet_op
     let q = kxtest::Projekt::mehrzweckhalle("ops-place-b");
     let (mut a, mut b) = (Session::open(p.path()).unwrap(), Session::open(q.path()).unwrap());
     let lib = kxtest::vendor("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl");
-    let def = crate::read_symbol(&kxmodel::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
+    let def = crate::domain::read_symbol(&kxmodel::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
     let at = [400.0, 400.0];
     let new = ops::place(&mut a, PAGE, &def, at, Some("-102K7")).unwrap();
     let old = b.place_symbol(PAGE, &kxewf::symdef::symbol_file_of(&def).unwrap(), at, Some("-102K7")).unwrap();

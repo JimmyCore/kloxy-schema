@@ -300,24 +300,6 @@ mod tests {
         assert!(is_rail_potential(&sets, " PE ") && !is_rail_potential(&sets, "24V"));
     }
 
-    #[test]
-    fn sample_sheet_rails_and_strips_are_read_without_trouble() {
-        let (_b, s) = crate::testutil::open_a3("kits_sheet");
-        let doc = s.doc(11).unwrap();
-        let rails = rails_of(&kxewf::model::sheet(doc));
-        // sorted from top to bottom
-        assert!(rails.windows(2).all(|w| w[0].y >= w[1].y));
-        assert!(rails.iter().all(|r| r.x0 <= r.x1 && !r.name.is_empty()));
-        // a terminal to the left on the same height continues its strip
-        if let Some(t) = kxewf::model::sheet(doc).of_class(kxmodel::Class::Terminal).next() {
-            let pt = t.at;
-            let (left, _) = strip_context(&kxewf::model::sheet(doc), [pt[0] + 100.0, pt[1]]);
-            assert!(left, "terminal at {pt:?} is left of a point 100 pt to its right");
-            let (left, _) = strip_context(&kxewf::model::sheet(doc), [pt[0] + 100.0, pt[1] + 200.0]);
-            let _ = left; // other heights depend on the sheet
-        }
-    }
-
     fn rail(n: &str, y: f64) -> Rail {
         Rail { name: n.into(), y, x0: 120.0, x1: 1560.0 }
     }
@@ -345,27 +327,5 @@ mod tests {
         // another set below the rails that are there
         let m = plan_missing(&default_rail_sets()[3], &[rail("L1", 1054.0)], (0.0, 0.0, 0.0), &[]);
         assert_eq!(m.iter().map(|r| r.y).collect::<Vec<_>>(), [1034.0, 1014.0]);
-    }
-
-    #[test]
-    fn rails_continue_over_junctions_in_the_sample() {
-        let (_b, mut s) = crate::testutil::open_sample("kits_junctions");
-        s.ensure_loaded(102).unwrap();
-        let rails = rails_of(&s.model(102).unwrap());
-        assert!(!rails.is_empty());
-        // EWF splits the rail at every junction: still one rail across the sheet
-        // (N on this sheet really is a short piece that bends down)
-        let l1 = rails.iter().find(|r| r.name == "L1").unwrap();
-        assert!(l1.x1 - l1.x0 > 1000.0, "L1 only {}..{}", l1.x0, l1.x1);
-        // and the next sheet takes that length for new rails
-        let (x0, x1, _) = rail_geometry(&mut s, 13);
-        assert!(x1 - x0 > 1000.0, "{x0}..{x1}");
-    }
-
-    #[test]
-    fn rail_geometry_falls_back_to_the_drawing_frame() {
-        let (_b, mut s) = crate::testutil::open_sample("kits_geometry");
-        let (x0, x1, y) = rail_geometry(&mut s, 11);
-        assert!(x0 < x1 && y > 0.0, "{x0} {x1} {y}");
     }
 }

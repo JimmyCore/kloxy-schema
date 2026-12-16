@@ -1,17 +1,20 @@
-//! Cabinet views on the session: overview, planning a move, messages, and where a dragged device would drop.
+//! Cabinet views on the store: overview, planning a move, messages, and where a dragged device would drop.
 
 use kxdocs::cabinet::{self as cab, CabDevBox, CabGeo, MoveReq};
-use kxewf::devices::placement_id;
-use kxewf::session::Session;
-use kxmodel::CabMove;
+use kxkxp::store::Project;
+use kxmodel::edit::History;
+use kxmodel::{CabMove, PlacementId};
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin.
+fn open(tag: &str) -> (kxtest::Projekt, Project) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
+    let s = crate::dokumente::lists::twin_store(p.path());
     (p, s)
+}
+
+/// A placement number of the cabinet fixtures below.
+fn placement_id(n: i64) -> PlacementId {
+    PlacementId::from_i64(n)
 }
 
 #[test]
@@ -33,13 +36,13 @@ fn the_sample_has_no_view_and_offers_its_places() {
 #[test]
 fn planning_a_move_without_a_view_fails_and_changes_nothing() {
     let (_p, mut s) = open("kxdocs-cab-plan");
-    assert!(!s.is_dirty());
+    let before = s.mark();
     let plan = cab::plan_move(&mut s, &MoveReq { ort: "+GIBTSNICHT".into(), sym: placement_id(1), mode: "left".into(), rail: 0, index: 0 });
     assert!(!plan.ok);
     assert!(!plan.error.is_empty());
     let bad = cab::plan_move(&mut s, &MoveReq { ort: "X".into(), sym: placement_id(1), mode: "quer".into(), rail: 0, index: 0 });
     assert!(!bad.ok);
-    assert!(!s.is_dirty());
+    assert!(Project::same_state(&before, &s.mark()), "nothing changed");
     assert_eq!(cab::tag_of(&mut s, "GIBTSNICHT", placement_id(1)), "");
     assert_eq!(cab::update(&mut s, &[]).unwrap(), (0, String::new()));
 }

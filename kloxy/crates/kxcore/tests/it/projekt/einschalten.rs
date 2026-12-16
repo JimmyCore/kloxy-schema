@@ -115,15 +115,20 @@ fn operating_devices_changes_the_potentials_and_reset_restores_them() {
 fn forced_contacts_and_selector_switch_and_coils() {
     let (mut w, _p) = open_a3("force");
     w.sim_set(true).unwrap();
+    // the contact 21/22 of -K1 and the selector switch -S1 on sheet 12
+    let m = w.doc.model(12).unwrap();
+    let placed = |f: &dyn Fn(&kxmodel::Placement) -> bool| m.devices.iter().find(|d| f(d)).and_then(|d| d.placement).expect("placement on sheet 12");
+    let contact = placed(&|d| d.tag().ends_with("-K1") && d.pin("21").is_some() && d.pin("22").is_some());
+    let selector = placed(&|d| d.tag().ends_with("S1"));
     // toggle a contact by hand (Alt+click) and back
-    let r = w.sim_operate(kxewf::devices::placement_id(80), 12, true).unwrap();
+    let r = w.sim_operate(contact, 12, true).unwrap();
     assert!(r.handled && r.message.contains("von Hand umgeschaltet"), "{}", r.message);
     assert!(w.sim_view().unwrap().stable);
-    let r = w.sim_operate(kxewf::devices::placement_id(80), 12, true).unwrap();
+    let r = w.sim_operate(contact, 12, true).unwrap();
     assert!(r.message.contains("wieder normal"), "{}", r.message);
-    // selector switch S1 (sym 77): 0 -> 1 -> 2 -> 0
+    // selector switch: 0 -> 1 -> 2 -> 0
     for want in [1, 2, 0] {
-        let r = w.sim_operate(kxewf::devices::placement_id(77), 12, false).unwrap();
+        let r = w.sim_operate(selector, 12, false).unwrap();
         assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
     }
     // a coil is not operated: it follows the circuit
@@ -267,7 +272,7 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
     use kxmodel::potentials::{PlacementFacts, Potentials};
     use kxmodel::sim::{simulate, SimState};
     use std::collections::BTreeSet;
-    let id = kxewf::devices::placement_id;
+    let id = kxmodel::PlacementId::from_i64;
     let mut pot = Potentials::default();
     // two potentials on sheet 1: net 0 = L+, net 1 = 0V
     pot.of_net.insert((1, 0), 0);

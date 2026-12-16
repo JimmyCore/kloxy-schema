@@ -19,6 +19,13 @@ pub fn form_sheet(def: &kxmodel::edit::FormDef) -> Result<kxmodel::Sheet, String
     Ok(kxewf::model::sheet(&doc))
 }
 
+/// The form for new sheets, read from its file (`.ewp`): the project keeps the file as the form's definition.
+pub fn form_def(path: &Path) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", path.display()))?;
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(std::sync::Arc::new(kxmodel::edit::FormDef { name, body: kxmodel::edit::SymbolBody::Ewf(bytes) }))
+}
+
 /// A form file read for editing: its sheet and the bytes it was read from.
 #[derive(Clone, Debug)]
 pub struct FormRead {

@@ -80,7 +80,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Some(f) => f,
             None => return out(w, false, "Kein Formular gefunden (Ordner „Formulare“ neben den Symbolbibliotheken).", vec![]),
         };
-    let form = match kxplant::structure::read_form(std::path::Path::new(&form)) {
+    let form = match kxadapter::ewf::form_def(std::path::Path::new(&form)) {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };

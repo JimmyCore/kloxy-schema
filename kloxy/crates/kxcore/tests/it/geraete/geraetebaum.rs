@@ -68,8 +68,8 @@ fn a_symbol_of_the_tree_is_found_on_its_sheet_and_nowhere_else() {
         assert!(w.doc.locate_symbol(other, r.sym).is_empty());
     }
     assert!(checked >= 5, "nur {checked} Symbole gefunden");
-    assert!(w.doc.locate_symbol(999, kxewf::devices::placement_id(1)).is_empty());
-    assert!(w.doc.locate_symbol(102, kxewf::devices::placement_id(-5)).is_empty());
+    assert!(w.doc.locate_symbol(999, kxmodel::PlacementId::from_i64(1)).is_empty());
+    assert!(w.doc.locate_symbol(102, kxmodel::PlacementId::from_i64(-5)).is_empty());
 }
 
 #[test]

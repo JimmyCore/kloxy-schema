@@ -14,14 +14,11 @@ pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::pro
     let p = kxtest::Projekt::mehrzweckhalle(&format!("plc-{tag}"));
     // the cases also draw far beside the form: the sheet is the page (rule `OffSheet`), so the test sheet gets a page that
     // holds form and test area
-    let page = kxewf::session::Session::open(p.path()).expect("the sample project").page_nums()[0];
+    let page = kxadapter::ewf::pages_of(p.path()).expect("the sample project")[0].0;
     enlarge_sheets(p.path(), &[page]);
     // the form file the commands take is an EWF sheet file, made from the project before the twin is
     let form = p.dir().join("form.ewd");
-    let mut original = kxewf::session::Session::open(p.path()).expect("the sample project");
-    original.ensure_loaded(page).unwrap();
-    original.save_page_as_template(page, &form).expect("form from the first sheet");
-    drop(original);
+    form_from(p.path(), page, &form);
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let firm = shared_firm();
@@ -36,15 +33,18 @@ pub(super) fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdat
     let page = 12;
     enlarge_sheets(p.path(), &[page]);
     let form = p.dir().join("form.ewd");
-    let mut original = kxewf::session::Session::open(p.path()).expect("Schema_A3");
-    original.ensure_loaded(page).unwrap();
-    original.save_page_as_template(page, &form).expect("form from sheet 12");
-    drop(original);
+    form_from(p.path(), page, &form);
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let firm = shared_firm();
     kxcore::plc::ensure_symbols_now(&mut w);
     (w, p, firm, page, form.display().to_string())
+}
+
+/// Sheet `page` of the EWF project `ewf` written as the sheet file `to`, through the adapter.
+fn form_from(ewf: &std::path::Path, page: i64, to: &std::path::Path) {
+    let sheet = kxadapter::ewf::template_from_sheet(ewf, Some(page)).expect("the sheet");
+    kxadapter::ewf::template_to_ewd(&sheet, None, to).expect("a sheet file");
 }
 
 /// The cards, channel rows and boxes the drawing shows.
@@ -265,21 +265,17 @@ fn a_plugged_card_has_a_seat_and_the_station_reads_it() {
     assert!(o.stations[0].slots.iter().any(|s| s.slot == 2 && s.module.is_some()), "the card sits in slot 2");
 }
 
-/// The reader of the model sees the cards, channel rows, boxes and CPUs of the written EWF project as the EWF reader
-/// does.
+/// The cards, channel rows, boxes and CPUs come back the same when the written EWF project is read again.
 #[test]
-fn the_reader_of_the_model_sees_what_the_ewf_reader_sees_after_the_write_back() {
+fn the_written_ewf_project_reads_back_with_the_same_cards_channels_and_boxes() {
     let (mut w, p, _firm, page, form) = open_sample("reader");
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
     put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
     w.save().expect("saved");
     let model = native(&w);
-    let mut s = kxewf::session::Session::open(p.path()).expect("the written project");
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    let ewf = s.native_plc();
+    let (_t, again) = crate::projekt::ewf_read(p.path());
+    let ewf = read_model(&kxmodel::edit::Book::devices(&again));
     assert_eq!(ewf.cards.len(), 1);
     assert_eq!(model.cards.len(), 1);
     let (a, b) = (&ewf.cards[0], &model.cards[0]);

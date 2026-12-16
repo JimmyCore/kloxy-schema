@@ -253,7 +253,7 @@ impl Workspace {
                 let unsaved = self.doc.is_dirty();
                 let gate = Some(self.doc.gate(standard.as_ref()));
                 let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
-                let sheet_forms = self.doc.assigned_forms();
+                let sheet_forms = self.doc.assigned_form_defs();
                 let mut ctx = ToolCtx {
                     kloxy: &mut self.doc.kloxy,
                     gate,

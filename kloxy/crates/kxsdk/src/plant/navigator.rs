@@ -151,7 +151,8 @@ pub struct NavSource<'a> {
     pub page_place: Box<dyn Fn(i64) -> Option<String> + 'a>,
 }
 
-fn cabinet_in(src: &NavSource, sym: kxmodel::PlacementId) -> Option<CabRef> {
+/// The cabinet of a placement: the cabinet list that holds it, else the place of its device or sheet.
+pub fn cabinet_in(src: &NavSource, sym: kxmodel::PlacementId) -> Option<CabRef> {
     let devs = src.devices;
     let info = devs.placement(sym)?;
     let in_list = (src.cabinet_listing)(sym);

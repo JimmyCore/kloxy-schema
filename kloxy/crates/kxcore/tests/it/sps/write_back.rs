@@ -5,7 +5,6 @@
 use super::commands::{built, free_channel, state};
 use super::station::{native, put_on, select_placement};
 use kxcore::{exec_arg, Workspace};
-use kxewf::session::Session;
 use kxmodel::plcnative::NativePlc;
 use kxmodel::PlacementId;
 use kxsdk::project::sidecar::{sidecar_path, KProject};
@@ -25,13 +24,10 @@ fn run(w: &mut Workspace, steps: &[(&str, &str)]) {
     }
 }
 
-/// The cards, rows and boxes the EWF reader finds in the project as it is on disk.
+/// The cards, rows and boxes of the project as it is on disk, read afresh through the adapter.
 fn ewf_plc(p: &kxtest::Projekt) -> NativePlc {
-    let mut s = Session::open(p.path()).expect("the written project");
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    s.native_plc()
+    let (_t, k) = crate::projekt::ewf_read(p.path());
+    kxplant::plc::native::read_model(&kxmodel::edit::Book::devices(&k))
 }
 
 /// The project file next to the EWF project.
@@ -133,18 +129,14 @@ fn a_plc_text_changed_in_the_ewf_project_is_taken_over_when_the_twin_opens() {
     w.save().expect("saved");
     drop(w);
     // MacSchema's side: the data point typed on the channel row of the card sheet
-    {
-        let mut s = Session::open(p.path()).expect("the project");
-        for n in s.page_nums() {
-            s.ensure_loaded(n).unwrap();
-        }
-        let row = s.native_plc().cards.iter().find(|c| c.typ == "PCD2.E110").map(|c| c.channels[0].row).expect("the row of E0");
-        let sym = row.as_i64();
-        let doc = s.doc(990).expect("the card sheet");
-        let i = doc.objects.iter().position(|o| o.raw_kind() == "sTx1" && o.raw_int("sym") == Some(sym)).expect("the data point text of the row");
-        s.set_object_text_slots(990, i, "L01.VE22.SM09");
-        s.save().expect("saved by EWF");
-    }
+    crate::projekt::twin::from_outside(p.path(), |k| {
+        use kxmodel::edit::{Book, Edit, Store};
+        let plc = kxplant::plc::native::read_model(&k.devices());
+        let row = plc.cards.iter().find(|c| c.typ == "PCD2.E110").map(|c| c.channels[0].row).expect("the row of E0");
+        let sheet = k.open_sheet(990).expect("the card sheet");
+        let device = Store::sheet(k, sheet).unwrap().devices.iter().find(|d| d.placement == Some(row)).map(|d| d.id).expect("the row on the card sheet");
+        k.apply(&Edit::SetDeviceText { sheet, device, field: kxmodel::Field::Text(1), text: "L01.VE22.SM09".into() }).expect("the data point text of the row");
+    });
     let twin = Workspace::open(p.path());
     assert!(twin.doc.twin.is_some(), "{:?}", twin.info().error);
     let notice = twin.info().notice.expect("a notice");

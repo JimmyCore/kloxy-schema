@@ -1,18 +1,17 @@
 //! Reconciliation findings with their actions, and the actions as steps on the plant model.
 
 use kxcatalog::Catalog;
-use kxewf::session::Session;
+use kxkxp::store::Project;
 use kxplant::principle::recon as rc;
 use kxplant::principle::{dirty, Fail, Touch};
 use kxsdk::plant::aggregates::PlantModel;
 use std::collections::BTreeMap;
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin: its kloxy store.
+fn open(tag: &str) -> (kxtest::Projekt, Project) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
+    let w = kxcore::Workspace::open(p.path());
+    let s = w.doc.kloxy.unwrap_or_else(|| panic!("the sample opens: {:?}", w.doc.error));
     (p, s)
 }
 

@@ -5,9 +5,11 @@ mod losses;
 mod open;
 mod plant;
 mod plc;
+mod plc_native;
 mod reread;
 mod sheet;
 mod tables;
+mod terminals;
 mod write_back;
 
 use std::collections::BTreeMap;

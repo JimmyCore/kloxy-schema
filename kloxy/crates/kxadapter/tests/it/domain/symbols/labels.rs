@@ -1,11 +1,13 @@
-//! Label templates on a real sheet (copy of the sample project).
+//! Label templates on an EWF sheet: the text follows the template, a typed text stays.
 
-use super::*;
-use crate::testutil::{sample, vendor};
+use crate::domain::sample;
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxmodel::chantext::AksRule;
+use kxmodel::articles::Article;
+use kxmodel::chantext::{AksRule, ChanReport};
 use kxmodel::library::Library;
+use kxmodel::Potentials;
+use kxsdk::symbols::labels::*;
 
 /// The label check of an EWF session.
 fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {
@@ -22,8 +24,8 @@ fn report(s: &mut Session, t: &[LabelTemplate]) -> LabelReport {
 #[test]
 fn templates_fill_follow_and_respect_typing() {
     let (_scratch, dir) = sample("labels");
-    let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
-    let elib = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
+    let lib = crate::domain::library();
+    let elib = Library::open(&crate::domain::vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(102).unwrap();
     let mut doc = s.doc(102).unwrap().clone();

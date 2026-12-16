@@ -75,3 +75,21 @@ pub(crate) fn kxs_of(path: &std::path::Path) -> kxcore::Workspace {
 pub(crate) fn apply_edit(w: &mut kxcore::Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> kxmodel::edit::Edit) -> Vec<kxmodel::ElementId> {
     w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
 }
+
+/// The EWF project `ewf` read afresh through the adapter, as a kloxy schematic of its own (not the twin the project may
+/// have); hold the folder as `_t`.
+pub(crate) fn ewf_read(ewf: &std::path::Path) -> (kxtest::Temp, kxkxp::store::Project) {
+    let t = kxtest::Temp::new("ewf-read");
+    let to = t.join("read.kxs");
+    kxadapter::ewf::convert_project(ewf, &to).unwrap_or_else(|e| panic!("{e}"));
+    let k = kxadapter::ewf::open_kxs(&to, None).unwrap_or_else(|e| panic!("{e}"));
+    (t, k)
+}
+
+/// The model of sheet `page` of the EWF project `ewf`, read afresh through the adapter.
+pub(crate) fn ewf_model(ewf: &std::path::Path, page: i64) -> std::sync::Arc<kxmodel::Sheet> {
+    use kxmodel::edit::{Book, Store};
+    let (_t, mut k) = ewf_read(ewf);
+    let sheet = k.open_sheet(page).unwrap_or_else(|| panic!("sheet {page}"));
+    Store::sheet(&k, sheet).expect("the model of the sheet")
+}

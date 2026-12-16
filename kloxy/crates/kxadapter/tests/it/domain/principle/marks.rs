@@ -1,11 +1,13 @@
-//! Data point marks on a real sheet (copy of the sample project).
+//! Data point marks at a principle symbol: shown, following the symbol and the data points, hidden.
 
-use super::*;
-use crate::testutil::{sample, vendor};
+use super::{ewf_library, placement_in, principle_sheet};
+use crate::domain::sample;
 use kxcatalog::{Author, Catalog};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxmodel::library::Library;
+use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::principle::marks::{create, follow, remove, wanted, FollowReport};
+use kxsdk::principle::view::symbol_frame;
 use std::collections::{BTreeMap, HashMap};
 
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
@@ -19,19 +21,13 @@ fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {
 fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let (_scratch, dir) = sample("dpmarks");
     let (cdir, cat) = catalog("follow");
-    let Some(ty) = cat.types.iter().find(|t| t.code == "PU" && !t.datapoints.is_empty()) else { return };
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
+    let ty = cat.types.iter().find(|t| t.code == "PU" && !t.datapoints.is_empty()).expect("a pump type with data points in the seed catalog");
+    let hlk = ewf_library("HLK-Technik");
     let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(102).unwrap();
-    let mut doc = s.doc(102).unwrap().clone();
-    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(80, doc, "Prinzip Datenpunkte").unwrap();
+    principle_sheet(&mut s, 102, 80, "Prinzip Datenpunkte");
     let r = s.place_symbol(80, &pump, [400.0, 500.0], None).unwrap();
-    let sym = {
-        let d = s.doc(80).unwrap();
-        d.objs(&r).into_iter().find_map(|o| (o.raw_kind() == "Symb").then(|| o.raw_int("sym")).flatten()).map(kxewf::devices::placement_id).unwrap()
-    };
+    let sym = placement_in(&s, 80, &r);
     let mut plant = PlantModel::default();
     let id = plant.add_numbered("L01", "PU", "001", "Heizgruppenpumpe", &ty.meta.id, ty.meta.version, BTreeMap::new()).unwrap();
 
@@ -87,7 +83,7 @@ fn marks_follow_the_symbol_and_the_data_points_of_the_aggregate() {
     let turned = s.rotate_symbols(80, &[sym_id], kxmodel::transform::Transform::Rot90);
     assert!(turned > 0, "the pump could be turned");
     {
-        let (_, frame_now) = crate::principle::label::symb_geometry(&s, 80, sym).unwrap();
+        let (_, frame_now) = symbol_frame(&s, 80, sym).unwrap();
         let rep = follow(&mut s, &mut list, &by);
         assert!(rep.notes.is_empty(), "no note: {rep:?}");
         assert_eq!(list.len(), 1, "still followed");

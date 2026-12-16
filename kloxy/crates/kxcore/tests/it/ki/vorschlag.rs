@@ -402,11 +402,9 @@ fn a_twin_with_an_accepted_proposal_writes_back_what_the_proposal_gives() {
         w.accept_proposal().unwrap();
         w.save().expect("saved");
         assert!(!w.info().dirty);
-        // the EWF project as it is on disk now
+        // the EWF project as it is on disk now, read afresh through the adapter
         let path = std::path::PathBuf::from(w.info().path.expect("path"));
-        let mut s = kxewf::session::Session::open(&path).expect("EWF project");
-        s.ensure_loaded(PAGE).unwrap();
-        let written = digest(&s.model(PAGE).unwrap());
+        let written = digest(&crate::projekt::ewf_model(&path, PAGE));
         assert!(written.1.iter().any(|t| t.0 == "Text der KI"));
         assert_eq!(written, digest(&model(&w)), "the written EWF project is the sheet of the twin");
     });

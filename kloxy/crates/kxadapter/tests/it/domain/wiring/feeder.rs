@@ -1,8 +1,6 @@
-//! A cable of a field feeder, placed through `Store` on the sample project.
+//! A cable of a field feeder, placed through `Store` on the twin of the sample project.
 
-use kxewf::session::Session;
-use kxmodel::edit::Store;
-use kxmodel::library::Library;
+use kxmodel::edit::{Book, Store};
 use kxmodel::Class;
 
 const PAGE: i64 = 102;
@@ -10,9 +8,10 @@ const PAGE: i64 = 102;
 #[test]
 fn the_cores_of_a_new_cable_are_numbered_from_left_to_right() {
     let p = kxtest::Projekt::mehrzweckhalle("feeder-cable");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxewf::symwrite::write_library).unwrap());
-    let sym = |name: &str| kxsdk::ops::symbol(&crate::read_symbol(&lib.find(name).expect(name)).unwrap());
-    let mut s = Session::open(p.path()).expect("sample project");
+    // the symbols of Firma Elektro as its builders describe them
+    let defs: Vec<_> = kxsdk::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, d)| d).collect();
+    let sym = |name: &str| kxsdk::ops::symbol(defs.iter().find(|d| d.id == name).expect(name));
+    let mut s = kxadapter::ewf::open_twin(p.path(), None).expect("the twin of the sample project").project;
     let sheet = kxsdk::ops::sheet_id(&mut s, PAGE).unwrap();
     let cores = [[400.0, 300.0], [420.0, 300.0], [440.0, 300.0]];
     let first = kxsdk::wiring::feeder::place_cable(&mut s, sheet, &cores, &sym("FEW001"), &sym("FEW002")).expect("the first core");

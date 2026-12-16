@@ -8,7 +8,6 @@ publish = false
 [dependencies]
 kxprint = { path = "../kxprint" }
 kxmodel = { path = "../kxmodel", features = ["serde", "schema"] }
-kxewf = { path = "../kxewf" }
 kxsdk = { path = "../kxsdk" }
 kxadapter = { path = "../kxadapter" }
 kxkxp = { path = "../kxkxp" }

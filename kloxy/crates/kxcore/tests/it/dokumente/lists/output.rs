@@ -2,24 +2,24 @@
 //! Excel file come from the same rows.
 
 use kxdocs::lists::{self as li, ListData, ListDef};
-use kxewf::session::Session;
-use kxmodel::edit::{Book, FormDef, Store, SymbolBody};
+use kxkxp::store::Project;
+use kxmodel::edit::{Book, FormDef, Store};
 use kxmodel::form::layout::{Form, ListArea};
 use kxmodel::table::{layout, rows_per_sheet, TableOutput, TableSpec};
 use std::sync::Arc;
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin.
+fn open(tag: &str) -> (kxtest::Projekt, Project) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
+    let s = super::twin_store(p.path());
     (p, s)
 }
 
+/// A form of the sample data as the app reads it, and the bytes of its file.
 fn form_def(name: &str) -> (Arc<FormDef>, Vec<u8>) {
-    let bytes = std::fs::read(kxtest::vendor(&format!("MacSchema_Data/Formulare/{name}"))).unwrap();
-    (Arc::new(FormDef { name: name.into(), body: SymbolBody::Ewf(bytes.clone()) }), bytes)
+    let path = kxtest::vendor(&format!("MacSchema_Data/Formulare/{name}"));
+    let bytes = std::fs::read(&path).unwrap();
+    (kxadapter::ewf::form_def(&path).unwrap(), bytes)
 }
 
 /// A parts list over several cabinets, from records.
@@ -139,7 +139,7 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
     s.apply_sheet(&kxmodel::edit::SheetEdit::SetHead { sheet: again[0], head }).unwrap();
     let third = li::write_table_sheets(&mut s, 200, &again, &short, &form, None).unwrap();
     assert_ne!(third, again);
-    s.save().unwrap();
+    s.folder.save().unwrap();
     drop(p);
 }
 
@@ -147,9 +147,9 @@ fn rows_go_onto_sheets_of_the_session_and_a_second_run_replaces_them() {
 fn the_pdf_and_the_excel_file_have_the_rows_of_the_sheets() {
     let t = kxtest::Temp::new("kxdocs-output-files");
     let d = parts();
-    let (_, form) = form_def("A3-Formular_2 (1-8).ewp");
+    let (def, form) = form_def("A3-Formular_2 (1-8).ewp");
     let spec = d.table_spec();
-    let area = *Form::of("", &kxewf::model::sheet(&kxewf::doc::Doc::parse(&form).unwrap())).list_areas.first().unwrap();
+    let area = *Form::of("", &kxadapter::ewf::form_sheet(&def).unwrap()).list_areas.first().unwrap();
     let pages = layout(&spec, &area);
     let pdf = kxadapter::ewf::table_pdf(&spec, &form, &kxadapter::ewf::PdfSheets { first: 200, ..Default::default() }).unwrap();
     assert!(pdf.starts_with(b"%PDF"));

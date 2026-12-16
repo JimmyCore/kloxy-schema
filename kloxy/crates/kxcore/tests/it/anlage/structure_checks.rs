@@ -1,35 +1,34 @@
 //! Checks before a structure change and what the dialogs show.
 
-use kxewf::session::Session;
-use kxmodel::edit::{Book, HeadData};
+use kxkxp::store::Project;
+use kxmodel::edit::{Book, HeadData, Store};
 use kxplant::structure::{self as st, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew};
 use kxsdk::project::sheetkind::SheetKind;
 use kxsdk::project::sidecar::KProject;
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin: its kloxy store.
+fn open(tag: &str) -> (kxtest::Projekt, Project) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
+    let w = kxcore::Workspace::open(p.path());
+    let s = w.doc.kloxy.unwrap_or_else(|| panic!("the sample opens: {:?}", w.doc.error));
     (p, s)
 }
 
 /// The sheets of the book with their heads.
-fn rows(s: &Session) -> Vec<PageRow> {
+fn rows(s: &Project) -> Vec<PageRow> {
     Book::sheets(s)
         .into_iter()
         .map(|info| {
-            let p = s.page_settings(info.number).unwrap_or_default();
-            PageRow { head: HeadData { title: p.title, plant: p.anl, place: p.ort, index: p.idx, created: String::new() }, info }
+            let head = s.sheet_of(info.number).and_then(|id| s.head(id)).unwrap_or_default();
+            PageRow { head: HeadData { created: String::new(), ..head }, info }
         })
         .collect()
 }
 
 /// The properties of page `num` as the dialog shows them.
-fn props(s: &Session, num: i64) -> PageProps {
+fn props(s: &Project, num: i64) -> PageProps {
     let row = rows(s).into_iter().find(|r| r.num() == num).unwrap();
-    let header = s.doc(num).unwrap().header();
+    let header = s.sheet_of(num).and_then(|id| Store::sheet(s, id)).unwrap().header.clone();
     st::page_props(&PageSource { row: &row, header: &header, shown: "elektro", choice: SheetKind::Auto, plant_names: &Default::default(), is_project: true })
 }
 
@@ -78,7 +77,7 @@ fn levels_are_checked_and_empty_values_remove_the_entry() {
 #[test]
 fn page_props_and_a_patch_list_only_real_changes() {
     let (_p, mut s) = open("plant-structure-props");
-    let num = s.page_nums()[0];
+    let num = Book::sheets(&s)[0].number;
     let cur = props(&s, num);
     assert_eq!(cur.num, num);
     let same = st::plan_props(&cur, &PagePatch { title: Some(cur.title.clone()), ..Default::default() }).unwrap();

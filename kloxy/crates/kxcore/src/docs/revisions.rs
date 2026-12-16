@@ -87,7 +87,7 @@ impl Document {
     /// The form a new sheet of type `sheet` takes, read from its file.
     pub fn form_def_for(&self, sheet: SheetType) -> Result<std::sync::Arc<kxmodel::edit::FormDef>, String> {
         let path = self.form_for(sheet).ok_or(rev::NO_FORM)?;
-        kxplant::structure::read_form(&path)
+        kxadapter::ewf::form_def(&path)
     }
 
     /// The form a new sheet of type `sheet` takes: the one the company standard gives the type, else
@@ -99,6 +99,11 @@ impl Document {
     /// The forms the company standard gives types of sheets, those whose file is there.
     pub fn assigned_forms(&self) -> Vec<(SheetType, PathBuf)> {
         crate::base::settings::assigned_forms(self)
+    }
+
+    /// [`Document::assigned_forms`] read from their files.
+    pub fn assigned_form_defs(&self) -> Vec<(SheetType, Result<std::sync::Arc<kxmodel::edit::FormDef>, String>)> {
+        self.assigned_forms().into_iter().map(|(t, path)| (t, kxadapter::ewf::form_def(&path))).collect()
     }
 
     /// The form for new sheets: the company's form, else the first `.ewp` of the forms.

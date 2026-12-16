@@ -1,4 +1,4 @@
-//! What the agent sees of a page (`get_page`), read from the page's model (`kxewf::model`).
+//! What the agent sees of a page (`get_page`), read from the page's model.
 
 use super::r1;
 use kxmodel::handle;

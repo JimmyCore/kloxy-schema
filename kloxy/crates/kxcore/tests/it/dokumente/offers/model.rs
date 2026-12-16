@@ -1,17 +1,17 @@
 //! Positions from the model: one per plant and article, counted the way the device list counts; a sent offer against
 //! the model now shows the changed quantities.
 
+use crate::dokumente::lists::twin_store;
 use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, Sources};
 use kxdocs::offers::{self, Schematics};
-use kxewf::session::Session;
 use kxmodel::edit::Book;
 use kxproject::{Count, Counted, Edit, Money, Object, Offer, OfferStatus, Plant, Price, Project, Quantity};
 
 #[test]
 fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_changed() {
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-offers");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-offers");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let src0 = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
@@ -76,11 +76,11 @@ fn positions_come_from_the_devices_of_each_plant_and_a_sent_offer_shows_what_cha
 #[test]
 fn the_counts_of_an_offer_agree_with_the_rows_of_the_lists() {
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-offers-count");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-offers-count");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let src = Sources { plant: None, articles: &paths, project: None, channels: None, schematic: None };
-    let rows = |s: &mut Session, id: &str| crate::dokumente::lists::preview(s, src, li::shipped_def(id).unwrap()).unwrap().data.rows.len();
+    let rows = |s: &mut kxkxp::store::Project, id: &str| crate::dokumente::lists::preview(s, src, li::shipped_def(id).unwrap()).unwrap().data.rows.len();
     let (devices, cables, terminals) = (rows(&mut s, "geraete"), rows(&mut s, "kabel"), rows(&mut s, "klemmen"));
     assert!(devices > 0 && terminals > 0);
     let p = Project::new();
@@ -103,7 +103,7 @@ fn the_counts_of_an_offer_agree_with_the_rows_of_the_lists() {
 fn project_articles_and_data_points_count_in_an_offer_and_an_article_keeps_its_unit() {
     use kxproject::{DataPoint, IoKind, PointFunction, ProjectArticle};
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-offers-objects");
-    let s = Session::open(pr.path()).unwrap();
+    let s = twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-offers-objects");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let over = Schematics { devices: vec![(None, Book::devices(&s))] };
@@ -158,7 +158,7 @@ fn project_articles_and_data_points_count_in_an_offer_and_an_article_keeps_its_u
 fn a_device_counts_once_per_plant_and_the_same_code_in_two_schematics_is_two_plants_unless_codes_are_unique_in_the_project() {
     use kxproject::{PlantScope, Schematic};
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-offers-schematics");
-    let s = Session::open(pr.path()).unwrap();
+    let s = twin_store(pr.path());
     let codes: std::collections::BTreeSet<String> = Book::devices(&s).devices().iter().map(|d| d.plant.trim().trim_start_matches('=').to_string()).filter(|c| !c.is_empty()).collect();
     let all = |scope: PlantScope| {
         let mut p = Project::new();

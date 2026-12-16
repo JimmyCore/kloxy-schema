@@ -606,14 +606,18 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     open_with(tag, |_| {})
 }
 
-/// The sample as a kloxy schematic, converted from an EWF project that `prepare` has changed (for what only EWF files can
-/// hold).
-fn open_from_ewf(tag: &str, prepare: impl FnOnce(&mut kxewf::session::Session)) -> (Workspace, kxtest::Projekt) {
+/// The sample as a kloxy schematic, with `prepare` run on its store before it opens (what the commands of the core
+/// would follow up, e.g. channel texts, stays as `prepare` left it).
+fn open_prepared(tag: &str, prepare: impl FnOnce(&mut kxkxp::store::Project)) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = kxewf::session::Session::open(p.path()).expect("the EWF project");
-    prepare(&mut s);
-    s.save().expect("saved");
-    (super::kxs_of(p.path()), p)
+    let to = p.path().with_extension("kxs");
+    kxadapter::ewf::convert_project(p.path(), &to).unwrap_or_else(|e| panic!("{e}"));
+    let mut k = kxadapter::ewf::open_kxs(&to, None).unwrap_or_else(|e| panic!("{e}"));
+    prepare(&mut k);
+    k.folder.save().expect("saved");
+    let w = Workspace::open(&to);
+    assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
+    (w, p)
 }
 
 /// Like [`open`], with `prepare` run on the schematic.
@@ -2907,82 +2911,57 @@ fn an_own_net_is_set_on_a_kloxy_schematic() {
     assert!(!k.flags().can_undo, "one step");
 }
 
-/// Puts the sheet objects of a symbol onto a sheet of an EWF session: a group with the symbol, its texts (kind, text) and its
-/// connections (name, point). The ids are the symbol and the symbol it is linked to. A row of a PLC card is locked.
-fn put_group(s: &mut kxewf::session::Session, page: i64, (id, partner): (i64, i64), kind: &str, at: [f64; 2], texts: &[(&str, &str)], pins: &[(&str, [f64; 2])]) {
-    use kxewf::doc::Obj;
-    use kxewf::style::Style;
-    s.ensure_loaded(page).expect("sheet");
-    let doc = s.doc_mut(page).expect("sheet");
-    let enc = doc.enc;
-    let mut b = Obj::new(if kind.starts_with("lMod") { "SBeg_lck" } else { "SBeg" }, Style::initial());
-    b.raw_set_nums("bound", &[at[0], at[1], 136.0, 100.0]);
-    doc.objects.push(b);
-    let mut y = Obj::new("Symb", Style::initial());
-    y.raw_set_nums("pt", &at);
-    y.rec.set("kind", kind);
-    y.raw_set_nums("rect", &[at[0], at[1], 136.0, 100.0]);
-    y.rec.set("sym", &id.to_string());
-    y.rec.set("ref", &partner.to_string());
-    doc.objects.push(y);
-    for (n, (k, t)) in texts.iter().enumerate() {
-        let mut o = Obj::new(k, Style::initial());
-        o.rec.set("sym", &id.to_string());
-        o.raw_set_nums("rect", &[at[0], at[1] + 20.0 * n as f64, 136.0, 9.0]);
-        o.set_text(t, enc);
-        doc.objects.push(o);
+/// A device symbol of `family` with the role `role`: a box with its tag, description and first text, and the pins `pins`
+/// (name, place from the insertion point).
+fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P)]) -> kxmodel::symbol::SymbolDefinition {
+    use kxmodel::symbol::{Lettering, SymbolPin, TextField};
+    let field = |field: kxmodel::Field, n: f64| TextField { field, lettering: Lettering { area: [0.0, 20.0 * n, 136.0, 9.0], look: Default::default() }, sample: String::new() };
+    kxmodel::symbol::SymbolDefinition {
+        id: id.into(),
+        name: id.into(),
+        role,
+        family: kxmodel::Family::new(family),
+        device: true,
+        frame: [0.0, 0.0, 136.0, 100.0],
+        fields: vec![field(kxmodel::Field::Tag, 0.0), field(kxmodel::Field::Desc, 1.0), field(kxmodel::Field::Text(1), 2.0)],
+        pins: pins.iter().map(|(name, at)| SymbolPin { name: name.to_string(), at: *at, lettering: Lettering { area: [3.0, -4.0, 8.0, 12.0], look: Default::default() } }).collect(),
+        ..Default::default()
     }
-    for (name, pt) in pins {
-        let mut o = Obj::new("sAns", Style::initial());
-        o.rec.set("sym", &id.to_string());
-        o.raw_set_nums("pt", pt);
-        o.raw_set_nums("rect", &[pt[0] + 3.0, pt[1] - 4.0, 8.0, 12.0]);
-        o.set_text(name, enc);
-        doc.objects.push(o);
+}
+
+/// Places `def` at `at` on sheet `page` with `tag` and the texts `texts`; gives the device.
+fn put(k: &mut kxkxp::store::Project, page: i64, def: &kxmodel::symbol::SymbolDefinition, at: kxmodel::P, tag: Option<&str>, texts: &[(kxmodel::Field, &str)]) -> kxmodel::ElementId {
+    use kxmodel::edit::{Book, Edit, Store};
+    let ids = kxsdk::ops::place(k, page, def, at, tag).unwrap_or_else(|e| panic!("{} on sheet {page}: {e:?}", def.id));
+    let sheet = k.open_sheet(page).unwrap();
+    let device = Store::sheet(k, sheet).unwrap().devices.iter().find(|d| ids.contains(&d.id)).map(|d| d.id).expect("the placed device");
+    for (field, text) in texts {
+        k.apply(&Edit::SetDeviceText { sheet, device, field: field.clone(), text: text.to_string() }).expect("the text");
     }
-    doc.objects.push(Obj::new("SEnd", Style::initial()));
+    device
+}
+
+/// A wire from `a` to `b` on sheet `page`.
+fn wire(k: &mut kxkxp::store::Project, page: i64, a: kxmodel::P, b: kxmodel::P) {
+    kxsdk::ops::apply(k, page, |sheet| kxmodel::edit::Edit::AddWire { sheet, from: a, to: b, stroke: None }).expect("a wire");
 }
 
 /// Puts PLC I/O boxes onto the sample: three boxes on sheet 104, each with a row on the card sheet 103. The first two are
-/// wired to the sensors -104R4 (AKS L01.TF01) and -104R2 (L01.TF02); the first names the wrong sensor, the second has no text, the
-/// third has a text and a digital address but nothing wired.
-fn add_io_boxes(s: &mut kxewf::session::Session) {
-    use kxewf::raw::Record;
-    let (card_page, box_page) = (103, 104);
-    let (ci, bi) = {
-        let p = s.project().expect("project");
-        (p.page_by_num(card_page).expect("card sheet").index, p.page_by_num(box_page).expect("box sheet").index)
-    };
+/// wired to the sensors -104R4 (AKS L01.TF01) and -104R2 (L01.TF02); the first names the wrong sensor, the second has no
+/// text, the third has a text and a digital address but nothing wired.
+fn add_io_boxes(w: &mut kxkxp::store::Project) {
+    use kxmodel::Field;
+    let (card_page, page) = (103, 104);
     // (x of the box connection, address, data point text, wired up to the line of the sensor)
     let boxes = [(780.0, "AE1.1", "L01.TF02.MW01", true), (380.0, "AE1.2", "", true), (1100.0, "DE1.1", "L01.PU01.MW01", false)];
-    let first = s.project().expect("project").next_sym_index();
-    let card = first;
-    let rows_and_boxes: Vec<(i64, i64)> = (0..boxes.len() as i64).map(|k| (first + 1 + 2 * k, first + 2 + 2 * k)).collect();
-    let p = s.project_mut().expect("project");
-    let sym = |id: i64, lines: &[(&str, String)]| {
-        let mut r = Record::new(format!("Sym {id}"));
-        for (k, v) in lines {
-            r.set(k, v);
-        }
-        r
-    };
-    p.put_sym(sym(card, &[("kind", "MMod_D".into()), ("lage", format!("{card_page}.9")), ("pge", ci.to_string()), ("typ", "PCD2.E165".into())]));
-    for (k, ((row, bx), (_, address, text, _))) in rows_and_boxes.iter().zip(&boxes).enumerate() {
-        let texts = vec![("txt", address.to_string()), ("tx1", text.to_string())];
-        let mut rl = vec![("kind", format!("lMod_{k:03}")), ("lage", format!("{card_page}.9")), ("pge", ci.to_string()), ("sym", bx.to_string()), ("mod", card.to_string()), ("ans", "0".into())];
-        rl.extend(texts.clone());
-        p.put_sym(sym(*row, &rl));
-        let mut bl = vec![("kind", "LAbb_inp".to_string()), ("lage", format!("{box_page}.9")), ("pge", bi.to_string()), ("sym", row.to_string()), ("ans", "0".into())];
-        bl.extend(texts);
-        p.put_sym(sym(*bx, &bl));
-    }
-    let style = kxewf::session::default_line_style();
-    for (k, ((row, bx), (x, address, text, wired))) in rows_and_boxes.iter().zip(&boxes).enumerate() {
-        put_group(s, card_page, (*row, *bx), &format!("lMod_{k:03}"), [1000.0, 300.0 + 120.0 * k as f64], &[("sBez", address), ("sTx1", text)], &[]);
-        let at = [*x, 900.0];
-        put_group(s, box_page, (*bx, *row), "LAbb_inp", at, &[("sBez", address), ("sTx1", text)], &[("1", at)]);
-        if *wired {
-            s.add_line(box_page, [*x, 784.0], at, &style).expect("a wire to the sensor line");
+    let def = symbol("TBOX01", kxmodel::Role::Linked, "Abb_inp", &[("1", [0.0, 0.0])]);
+    for (k, (x, address, text, wired)) in boxes.into_iter().enumerate() {
+        let row = symbol(&format!("TROW{k:02}"), kxmodel::Role::LinkedPart, &format!("Mod_{k:03}"), &[]);
+        put(w, card_page, &row, [1000.0, 300.0 + 120.0 * k as f64], None, &[(Field::Desc, address), (Field::Text(1), text)]);
+        let at = [x, 900.0];
+        put(w, page, &def, at, None, &[(Field::Desc, address), (Field::Text(1), text)]);
+        if wired {
+            wire(w, page, [x, 784.0], at);
         }
     }
 }
@@ -3005,7 +2984,7 @@ fn chan_texts(w: &Workspace, num: i64) -> Vec<(kxmodel::ElementId, String)> {
 fn the_texts_of_plc_channels_are_checked_on_a_kloxy_schematic() {
     use kxmodel::chantext::ChanKind;
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open_from_ewf("kxs-chantext", add_io_boxes);
+    let (mut k, _p) = open_prepared("kxs-chantext", add_io_boxes);
     // the symbols and texts of every placement are read from the model as from the EWF objects
     let b = k.doc.sym_texts();
     let fields = |t: &kxmodel::symtexts::SymTexts| -> std::collections::BTreeMap<kxmodel::PlacementId, Vec<(kxmodel::ElementId, String)>> {
@@ -3051,25 +3030,15 @@ fn report_has(w: &mut Workspace, kind: kxmodel::chantext::ChanKind) -> bool {
 
 /// Puts a controller with two channel connections (DI0, AI1) onto sheet 104 of the sample and wires them to the sensors -104R4 and
 /// -104R2 (through their terminals and cores), so that both are data points.
-fn add_controller(s: &mut kxewf::session::Session) {
-    use kxewf::raw::Record;
+fn add_controller(w: &mut kxkxp::store::Project) {
     let page = 104;
-    let index = s.project().expect("project").page_by_num(page).expect("sheet").index;
-    let id = s.project().expect("project").next_sym_index();
-    let ken = s.project_mut().expect("project").intern_ken("SPS", "MMod_D", "", "");
-    let mut rec = Record::new(format!("Sym {id}"));
-    for (k, v) in [("kind", "MMod_D"), ("lage", "104.9"), ("name", "SPS Test"), ("typ", "PCD2.E165")] {
-        rec.set(k, v);
-    }
-    rec.set("pge", &index.to_string());
-    rec.set("ken", &ken.to_string());
-    s.project_mut().expect("project").put_sym(rec);
     let pins = [("DI0", [1300.0, 900.0]), ("AI1", [1300.0, 940.0])];
-    put_group(s, page, (id, 0), "MMod_D", [1300.0, 900.0], &[("sKen", "SPS")], &pins);
-    let style = kxewf::session::default_line_style();
+    let def = symbol("TSPS01", kxmodel::Role::Main, "Mod_D", &[("DI0", [0.0, 0.0]), ("AI1", [0.0, 40.0])]);
+    let device = put(w, page, &def, [1300.0, 900.0], Some("-SPS"), &[(kxmodel::Field::Desc, "SPS Test")]);
+    kxsdk::ops::apply(w, page, |sheet| kxmodel::edit::Edit::SetArticle { sheet, device, article: "PCD2.E165".into() }).expect("the type");
     // the sensor R4 on DI0, the sensor R2 on AI1
     for (a, b) in [([780.0, 784.0], [780.0, 900.0]), ([780.0, 900.0], pins[0].1), ([380.0, 784.0], [380.0, 940.0]), ([380.0, 940.0], pins[1].1)] {
-        s.add_line(page, a, b, &style).expect("a wire");
+        wire(w, page, a, b);
     }
 }
 
@@ -3077,7 +3046,7 @@ fn add_controller(s: &mut kxewf::session::Session) {
 #[test]
 fn the_data_points_and_the_excel_list_are_read() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open_from_ewf("kxs-datapoints", add_controller);
+    let (mut k, _p) = open_prepared("kxs-datapoints", add_controller);
     let pats = kxmodel::datapoints::default_patterns();
     let points = k.doc.data_points(&pats).unwrap();
     assert_eq!(points.len(), 2, "{points:#?}");
@@ -3097,25 +3066,12 @@ fn the_data_points_and_the_excel_list_are_read() {
 }
 
 /// Adds a controller with a free channel (DI3) and a device with a free pin to sheet 104 of the sample, for `io.assign`.
-fn add_free_channel(s: &mut kxewf::session::Session) {
-    use kxewf::raw::Record;
+fn add_free_channel(w: &mut kxkxp::store::Project) {
     let page = 104;
-    let index = s.project().expect("project").page_by_num(page).expect("sheet").index;
-    let first = s.project().expect("project").next_sym_index();
-    for (n, (tag, kind, name, at, pin)) in
-        [("SPS2", "MMod_D", "SPS Frei", [1300.0, 700.0], ("DI3", [1300.0, 700.0])), ("B9", "MGer_B", "Fuehler", [1500.0, 700.0], ("1", [1500.0, 700.0]))].into_iter().enumerate()
-    {
-        let id = first + n as i64;
-        let ken = s.project_mut().expect("project").intern_ken(tag, kind, "", "");
-        let mut rec = Record::new(format!("Sym {id}"));
-        for (k, v) in [("kind", kind), ("lage", "104.9"), ("name", name)] {
-            rec.set(k, v);
-        }
-        rec.set("pge", &index.to_string());
-        rec.set("ken", &ken.to_string());
-        s.project_mut().expect("project").put_sym(rec);
-        put_group(s, page, (id, 0), kind, at, &[("sKen", tag)], &[pin]);
-    }
+    let controller = symbol("TSPS02", kxmodel::Role::Main, "Mod_D", &[("DI3", [0.0, 0.0])]);
+    put(w, page, &controller, [1300.0, 700.0], Some("-SPS2"), &[(kxmodel::Field::Desc, "SPS Frei")]);
+    let sensor = symbol("TGER01", kxmodel::Role::Main, "Ger_B", &[("1", [0.0, 0.0])]);
+    put(w, page, &sensor, [1500.0, 700.0], Some("-B9"), &[(kxmodel::Field::Desc, "Fuehler")]);
 }
 
 /// Choosing the controllers and assigning a channel give answers on a kloxy schematic. One undo step takes the wire back;
@@ -3124,9 +3080,9 @@ fn add_free_channel(s: &mut kxewf::session::Session) {
 fn the_io_commands_choose_controllers_and_assign_channels() {
     let _einst = kxcore::settings::SettingsHere::enter();
     // consecutive tags: the path rule would number the hand-made devices on the first edit
-    let (mut k, _p) = open_from_ewf("kxs-io", |s| {
-        add_controller(s);
-        add_free_channel(s);
+    let (mut k, _p) = open_prepared("kxs-io", |w| {
+        add_controller(w);
+        add_free_channel(w);
     });
     assert!(kxcore::exec_arg(&mut k, "proj.tagrule", Some("nummer")).ok);
     let mut k = settled(k);
@@ -3298,9 +3254,9 @@ fn the_pdf_of_a_list_shows_the_title_block_of_its_sheets() {
 #[test]
 fn the_io_sheets_are_written() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut k, _p) = open_from_ewf("kxs-io-sheets", |s| {
-        add_controller(s);
-        add_free_channel(s);
+    let (mut k, _p) = open_prepared("kxs-io-sheets", |w| {
+        add_controller(w);
+        add_free_channel(w);
     });
     assert!(kxcore::exec_arg(&mut k, "proj.tagrule", Some("nummer")).ok);
     let pages = k.doc.page_nums();

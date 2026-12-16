@@ -5,7 +5,6 @@ use crate::pages::PageOut;
 use crate::workspace::Workspace;
 use kxkxp::file::SheetKind as FileKind;
 use kxkxp::template::SheetTemplate;
-use kxplant::structure as st;
 use kxsdk::wiring::drawing::DrawingPlaced;
 use kxsdk::wiring::template::add_from_template;
 use std::path::Path;
@@ -42,7 +41,7 @@ impl Workspace {
     fn place_template(&mut self, num: i64, template: &SheetTemplate, title: &str) -> Result<DrawingPlaced, String> {
         let fallback = match template.form {
             Some(_) => None,
-            None => self.doc.form_for(kxmodel::form::SheetType::Circuit).and_then(|f| st::read_form(&f).ok()),
+            None => self.doc.form_for(kxmodel::form::SheetType::Circuit).and_then(|f| kxadapter::ewf::form_def(&f).ok()),
         };
         let wanted = template.kind.filter(|k| *k != FileKind::List);
         let placed = self.doc.edit_kloxy(num, false, |k| {

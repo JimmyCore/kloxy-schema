@@ -5,13 +5,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-# Layer rule (L1): knows neither kxewf nor kxai nor egui.
+# Layer rule (L1): knows no file format of schematics, no kxai and no UI.
 # kxsdk (L2) links the catalog to the plant model and the schema.
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# reading .xlsx product lists (ZIP + XML); both are already in the build through kxewf and the fonts
+# reading .xlsx product lists (ZIP + XML); both are already in the build through the schematic formats and the fonts
 miniz_oxide = "0.8"
 roxmltree = "0.20"
 

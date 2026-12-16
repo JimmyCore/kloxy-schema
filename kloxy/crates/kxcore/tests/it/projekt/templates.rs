@@ -43,13 +43,12 @@ fn listed(w: &Workspace, page: i64) -> (String, [f64; 4], &'static str) {
 fn old_templates(ewf: &Path, firma: &Path) -> Vec<PathBuf> {
     let dir = firma.join("Vorlagen").join("Alt");
     std::fs::create_dir_all(&dir).unwrap();
-    let mut project = kxewf::session::Session::open(ewf).expect("the EWF project");
     SHEETS
         .iter()
         .map(|(page, name)| {
             let file = dir.join(format!("{name}.ewd"));
-            project.ensure_loaded(*page).expect("the sheet");
-            project.save_page_as_template(*page, &file).expect("a template page");
+            let sheet = kxadapter::ewf::template_from_sheet(ewf, Some(*page)).expect("the sheet");
+            kxadapter::ewf::template_to_ewd(&sheet, None, &file).expect("a template page");
             file
         })
         .collect()

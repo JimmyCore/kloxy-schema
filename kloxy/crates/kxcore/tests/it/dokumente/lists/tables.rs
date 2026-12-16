@@ -1,16 +1,13 @@
-//! Lists and evaluations on the session: tables with references, I/O list, CSV and Excel.
+//! Lists and evaluations on the store: tables with references, I/O list, CSV and Excel.
 
 use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, IoEntry};
-use kxewf::session::Session;
+use kxkxp::store::Project;
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin.
+fn open(tag: &str) -> (kxtest::Projekt, Project) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    // the models are read from loaded sheets, as in the workspace
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
+    let s = super::twin_store(p.path());
     (p, s)
 }
 

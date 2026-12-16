@@ -2,7 +2,6 @@
 //! open state, and the release files.
 
 use kxdocs::revisions::{kloxy, RevisionFolder};
-use kxewf::session::Session;
 use kxkxp::io::{folder_files, Files};
 use kxmodel::edit::{Book, Edit, Store};
 use std::path::PathBuf;
@@ -15,9 +14,8 @@ fn open_plain(dir: &std::path::Path) -> Result<kxkxp::store::Project, String> {
 /// The sample converted into a kloxy schematic, with its revision folder started.
 fn started(tag: &str) -> (kxtest::Projekt, PathBuf, RevisionFolder) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
     let dir = p.dir().join("Halle.kxs");
-    kxadapter::ewf::write_kxs(&mut s, &dir).expect("converted");
+    kxadapter::ewf::convert_project(p.path(), &dir).expect("converted");
     let f = RevisionFolder::beside(&dir).expect("folder beside the schematic");
     f.start(&dir).expect("start");
     (p, dir, f)

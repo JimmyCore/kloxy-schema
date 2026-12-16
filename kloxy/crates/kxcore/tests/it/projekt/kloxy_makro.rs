@@ -55,24 +55,20 @@ fn a_macro_saved_from_a_kloxy_schematic_is_inserted_with_a_new_tag_and_one_undo_
 fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("kxs-ewd");
-    // the macro is saved by the EWF project itself, as MacSchema keeps it
+    // an EWF page with the content of sheet 102, as MacSchema saves a macro
     let dir = p.dir().join("makros");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("Motor.ewd");
-    {
-        let mut ewf = kxewf::session::Session::open(p.path()).expect("the EWF project");
-        ewf.ensure_loaded(102).unwrap();
-        let m = ewf.model(102).unwrap();
-        let ids = m.devices.iter().find(|d| d.tag() == "-102M2").expect("the motor").members.clone();
-        ewf.save_macro(102, &ids, &file).expect("saved");
-    }
+    let page = kxadapter::ewf::template_from_sheet(p.path(), Some(102)).expect("sheet 102");
+    kxadapter::ewf::template_to_ewd(&page, None, &file).expect("written as an EWF page");
     assert!(file.is_file());
     let mut k = super::kxs_of(p.path());
     k.view.set_sel_page(102);
     let before = devices(&k, 102);
-    let r = insert::insert_macro(&mut k, Some(&format!("{}@600,200", file.display())));
+    // placed as drawn: the content of a whole sheet fits only where it was
+    let r = insert::insert_macro(&mut k, Some(&file.display().to_string()));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(devices(&k, 102), before + 1, "{}", r.message);
+    assert_eq!(devices(&k, 102), 2 * before, "every device of the page comes once more: {}", r.message);
 }
 
 /// An electrical sheet without rails.

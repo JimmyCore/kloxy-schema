@@ -54,14 +54,14 @@ impl Workspace {
     }
 
     pub fn page_new(&mut self, num: i64, title: &str, form: &str) -> Result<PageOut, String> {
-        let form = kxplant::structure::read_form(Path::new(form))?;
+        let form = kxadapter::ewf::form_def(Path::new(form))?;
         let title = title.to_string();
         self.book_op(num, format!("Blatt {num} erstellt."), move |s, _| s.apply_sheet(&SheetEdit::Add { number: num, title, form }).map(|_| ()))
     }
 
     /// What drawing `pages` on the form file `form` would do to each of them, without doing it.
     pub fn page_form_preview(&self, pages: &[i64], form: &str) -> Result<FormPreview, String> {
-        let def = kxplant::structure::read_form(Path::new(form))?;
+        let def = kxadapter::ewf::form_def(Path::new(form))?;
         let (form_sheet, layout) = form_layout(&def)?;
         let devices = self.doc.devices();
         let mut sheets = Vec::new();
@@ -75,7 +75,7 @@ impl Workspace {
     /// Draws `pages` on the form file `form`, as one undo step: frame and title block of the form, its paper and paths;
     /// the devices take their new paths and what shows their place follows.
     pub fn page_set_form(&mut self, pages: &[i64], form: &str) -> Result<PageOut, String> {
-        let def = kxplant::structure::read_form(Path::new(form))?;
+        let def = kxadapter::ewf::form_def(Path::new(form))?;
         let first = *pages.first().ok_or("Kein Blatt gewählt.")?;
         let (pages, name) = (pages.to_vec(), def.name.clone());
         let msg = match pages.len() {

@@ -489,7 +489,3 @@ pub fn check_model(g: &PGraph, plant: &PlantModel) -> Vec<PFinding> {
 fn aggregate_code(plant: &PlantModel, aks: &str) -> Option<String> {
     crate::principle::label::aggregate_for(plant, aks).map(|a| a.code.clone())
 }
-
-#[cfg(test)]
-#[path = "graph_tests.rs"]
-mod tests;

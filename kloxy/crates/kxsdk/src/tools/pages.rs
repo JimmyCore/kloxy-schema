@@ -36,11 +36,10 @@ pub(super) fn add_page(ctx: &mut ToolCtx, a: args::AddPage) -> ToolResult {
     let kind = if s.is_principle(like) { SheetType::Principle } else { SheetType::Circuit };
     let assigned = a.like_page.is_none().then(|| assigned.iter().find(|(t, _)| *t == kind).map(|(_, p)| p.clone())).flatten();
     let (form, from) = match assigned {
-        Some(path) => {
-            let bytes = std::fs::read(&path).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", path.display()))?;
-            let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let from = format!("Formular {name} der Blattart {}", kind.label());
-            (std::sync::Arc::new(kxmodel::edit::FormDef { name, body: kxmodel::edit::SymbolBody::Ewf(bytes) }), from)
+        Some(form) => {
+            let form = form?;
+            let from = format!("Formular {} der Blattart {}", form.name, kind.label());
+            (form, from)
         }
         None => {
             let model_sheet = crate::ops::sheet_id(s, like).map_err(String::from)?;

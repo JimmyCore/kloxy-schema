@@ -46,7 +46,7 @@ impl Workspace {
     /// [`Workspace::list_write_table`] on the form file `form`; `first`: the first number for new sheets (default: the
     /// highest plus one).
     pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form_path: &Path, first: Option<i64>) -> Result<TableOut, String> {
-        let form = kxplant::structure::read_form(form_path)?;
+        let form = kxadapter::ewf::form_def(form_path)?;
         let first = first.unwrap_or_else(|| self.doc.next_page_num());
         let area = kxsdk::standard::forms::FormExtras::load(form_path)?.area_for(key);
         match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form, area)) {
@@ -282,7 +282,7 @@ impl Document {
             None => (self.list_sheet_spec(key)?.1, SheetType::List),
         };
         let path = self.form_for(sheet_type).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
-        let form = kxplant::structure::read_form(&path)?;
+        let form = kxadapter::ewf::form_def(&path)?;
         let area = kxsdk::standard::forms::FormExtras::load(&path)?.area_for(key);
         Ok(TableJob { key: key.to_string(), spec, form, area })
     }

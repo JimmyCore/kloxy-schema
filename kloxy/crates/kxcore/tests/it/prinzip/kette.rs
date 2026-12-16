@@ -51,9 +51,8 @@ fn with_plc(w: &mut Workspace, tag: &str, like: i64) -> (Vec<NatChannel>, kxcore
     // the form file the command takes is an EWF sheet file, read from the project the twin was made from
     let form = firm.join("form.ewd");
     let ewf = w.doc.twin.as_ref().expect("a twin").ewf.clone();
-    let mut original = kxewf::session::Session::open(&ewf).expect("the EWF project");
-    original.ensure_loaded(like).unwrap();
-    original.save_page_as_template(like, &form).unwrap_or_else(|e| panic!("form from sheet {like}: {e}"));
+    let sheet = kxadapter::ewf::template_from_sheet(&ewf, Some(like)).unwrap_or_else(|e| panic!("sheet {like}: {e}"));
+    kxadapter::ewf::template_to_ewd(&sheet, None, &form).unwrap_or_else(|e| panic!("form from sheet {like}: {e}"));
     let r = exec_arg(w, "plc.sheet", Some(&format!("typ=PCD2.W380;station=1;steckplatz=1;blatt=990;formular={}", form.display())));
     assert!(r.ok, "{}", r.message);
     add_sheet(w, 60, "Feldgeräte Lüftung", like, false);

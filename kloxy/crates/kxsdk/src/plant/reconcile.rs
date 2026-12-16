@@ -16,7 +16,7 @@
 //! | `PointsNotCheckable` | bus points: no wiring to compare with |
 //!
 //! Data points are compared per aggregate, by function letter and channel. The wired side
-//! (`kxewf` data point list) is given in as [`WiredPoint`], so the comparison is testable without a schema.
+//! (the data point list of the schematic) is given in as [`WiredPoint`], so the comparison is testable without a schema.
 
 use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, AggregateCatalog, PlantModel};
 use crate::plant::sheets;

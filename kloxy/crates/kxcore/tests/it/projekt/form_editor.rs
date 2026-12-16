@@ -59,11 +59,11 @@ fn a_form_is_made_from_a_preset_edited_in_undo_steps_and_written_locked() {
     let r = w.form_import_frame(&dxf).expect("the frame");
     assert!(r.message.contains("1 Teile"), "{}", r.message);
 
-    // saved, every part is locked again
+    // saved and opened again, the field is kept (that the file holds locked parts only is a test of the adapter)
     w.save().expect("saved");
-    let doc = kxewf::doc::Doc::parse(&std::fs::read(&path).unwrap()).unwrap();
-    assert!(doc.objects.iter().all(|o| o.raw_kind().ends_with("_lck")), "a form file holds locked parts only");
-    let f = Form::of("", &kxewf::model::sheet(&doc));
+    let again = Workspace::open(&path);
+    assert!(again.doc.is_open(), "{:?}", again.doc.error);
+    let f = form(&again);
     assert!(f.title_block.fields.iter().chain(f.zones.fields.iter()).any(|x| x.key == key), "the field is kept");
 }
 

@@ -93,11 +93,11 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 |---|---|
 | `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern`, `tempo` |
 | `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`, `untrusted`; shared helpers in `common.rs` |
-| `kxsdk` | `tools` (helper `Fx` in `fx.rs`) |
+| `kxsdk` | `devices`, `files`, `tools` (helper `Fx` in `fx.rs`) |
 | `kxcatalog` | `catalog`, `types`, `import`, `search`; shared helpers in `common.rs` |
 | `kxproject` | `project` (helper `sample()`, `ok`, `refused` in `fixture.rs`), `fields` |
 | `kxkxp` | `format` (fixture in `fixture.rs`), `untrusted` |
-| `kxadapter` | `adapter`, `ewf`, `untrusted` |
+| `kxadapter` | `adapter`, `domain` (`kxsdk` on EWF projects), `ewf`, `sync`, `twin`, `untrusted` |
 
 **By function, never by origin.** The file is named after what it checks: `zeichnen/einfuegen.rs`,
 `zeichnen/griffe.rs`, `geraete/artikel.rs`, `sps/station.rs`, `projekt/csv.rs`.
@@ -137,7 +137,8 @@ let mut w = kxcore::Workspace::open(p.path());
 let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma()); // only if the test needs a company folder
 ```
 
-`kxsdk` has `testutil::sample(name)` and `testutil::open_sample(name)` (sheet 102 loaded).
+Domain functions of `kxsdk` on the sample opened from EWF are tested in `kxadapter/tests/it/domain/` (helpers
+`sample(name)` and `open_sample(name)`, sheet 102 loaded); `kxsdk` itself does not know EWF.
 
 | Sheet | Content |
 |---|---|

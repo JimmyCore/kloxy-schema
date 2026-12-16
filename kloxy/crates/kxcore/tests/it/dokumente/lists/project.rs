@@ -3,7 +3,6 @@
 
 use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, ListDef, Sources};
-use kxewf::session::Session;
 use kxproject::{AttributeDef, AttributeOf, Date, Edit, Holder, Object, ObjectId, ObjectKind, Plant, Progress, Project, Trade, Value, ValueType};
 
 fn add(p: &mut Project, o: Object) -> ObjectId {
@@ -50,7 +49,7 @@ fn plants() -> ListDef {
 #[test]
 fn a_list_over_plants_shows_their_trade_and_a_company_attribute() {
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-list-project");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = super::twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-list-project");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let p = project();
@@ -82,7 +81,7 @@ fn a_list_over_plants_shows_their_trade_and_a_company_attribute() {
 fn the_interface_list_shows_who_takes_the_work_on_each_device_and_has_the_rows_of_the_device_list() {
     use kxproject::{Assignment, Company, DeviceScopes, Party, PartyRole, Scope};
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-list-interfaces");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = super::twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-list-interfaces");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
 

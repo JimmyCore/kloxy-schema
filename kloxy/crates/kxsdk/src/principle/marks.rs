@@ -186,7 +186,3 @@ pub fn follow<S: SyncStore + ?Sized>(s: &mut S, marks: &mut Vec<DpMarks>, wanted
     *marks = keep;
     rep
 }
-
-#[cfg(test)]
-#[path = "marks_tests.rs"]
-mod tests;

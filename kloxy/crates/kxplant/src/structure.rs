@@ -1,7 +1,7 @@
 //! Plants, places, levels and page properties: what the dialogs show and the checks before a change. The caller
 //! holds the undo step, saves the sidecar and answers the UI.
 
-use kxmodel::edit::{EditError, FormDef, HeadData, Schematic, SheetEdit, SheetInfo, SymbolBody};
+use kxmodel::edit::{EditError, FormDef, HeadData, Schematic, SheetEdit, SheetInfo};
 use kxmodel::{Devices, PageHeader};
 use kxsdk::project::sheetkind::SheetKind;
 use kxsdk::project::sidecar::KProject;
@@ -274,12 +274,6 @@ pub fn check_plant_new(p: &PlantNew) -> Result<NewPlant, String> {
         return Err("Das Formular gibt es nicht. Ein Formular (.ewp) wählen.".into());
     }
     Ok(NewPlant { anl, ort, name: one_line(&p.name), first: p.first, titles, form })
-}
-
-/// The form for new sheets, read from its file.
-pub fn read_form(path: &Path) -> Result<Arc<FormDef>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", path.display()))?;
-    Ok(Arc::new(FormDef { name: path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), body: SymbolBody::Ewf(bytes) }))
 }
 
 /// Adds the sheets of a new plant: the titles from `first` on at the next free numbers, each on `form`, with plant and

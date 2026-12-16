@@ -43,7 +43,7 @@ impl Workspace {
     pub fn plant_new(&mut self, p: PlantNew) -> Result<StructOut, String> {
         self.doc.guard_project()?;
         let p = st::check_plant_new(&p)?;
-        let form = st::read_form(&p.form)?;
+        let form = kxadapter::ewf::form_def(&p.form)?;
         // the plant name is part of the same step
         let added = self.doc.edit_kloxy(p.first, false, |k| {
             let nums = st::add_plant(k, &p, &form)?;

@@ -240,14 +240,13 @@ mod tests {
 
     #[test]
     fn a_placed_terminal_keeps_its_kind_of_role() {
-        let kind = |name: &str, number: &str| kxewf::estimate::terminal_kind(name, number).value;
-        assert_eq!(terminal_role(true, "ETX001", kind("Klemme mit Kennz.", "1")), "klemme.erste");
-        assert_eq!(terminal_role(true, "ETX001", kind("Klemme", "PE")), "klemme.erste", "the first carries the tag, whatever its kind");
-        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "7")), "klemme.folgende");
-        assert_eq!(terminal_role(false, "etx004", kind("Klemme PE", "PE")), "klemme.pe");
-        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "pe")), "klemme.pe");
-        assert_eq!(terminal_role(false, "ETX002", kind("Klemme", "N")), "klemme.n");
-        assert_eq!(terminal_role(false, "XYZ123", kind("Trennklemme 4 mm²", "3")), "klemme.trenn");
-        assert_eq!(terminal_role(false, "FEX006", kind("", "3")), "klemme.sicherung", "a known fuse terminal symbol wins over the kind");
+        use kxmodel::TerminalKind as K;
+        assert_eq!(terminal_role(true, "ETX001", K::Through), "klemme.erste");
+        assert_eq!(terminal_role(true, "ETX001", K::PE), "klemme.erste", "the first carries the tag, whatever its kind");
+        assert_eq!(terminal_role(false, "ETX002", K::Through), "klemme.folgende");
+        assert_eq!(terminal_role(false, "etx004", K::PE), "klemme.pe");
+        assert_eq!(terminal_role(false, "ETX002", K::N), "klemme.n");
+        assert_eq!(terminal_role(false, "XYZ123", K::Disconnect), "klemme.trenn");
+        assert_eq!(terminal_role(false, "FEX006", K::Through), "klemme.sicherung", "a known fuse terminal symbol wins over the kind");
     }
 }

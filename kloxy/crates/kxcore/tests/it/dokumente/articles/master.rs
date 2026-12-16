@@ -57,17 +57,18 @@ fn the_search_ranks_by_type_and_finds_products_and_their_group() {
 }
 
 #[test]
-fn a_type_is_set_on_a_device_of_the_session() {
+fn a_type_is_set_on_a_device_of_the_schematic() {
     use kxdocs::articles::apply_type;
+    use kxmodel::edit::{Book, Store};
     let t = kxtest::Temp::new("kxdocs-art-type");
     let src = catalog(&t);
     let p = kxtest::Projekt::mehrzweckhalle("kxdocs-art-type");
-    let mut s = kxewf::session::Session::open(p.path()).unwrap();
+    let mut s = crate::dokumente::lists::twin_store(p.path());
     let page = 102;
-    s.ensure_loaded(page).unwrap();
-    let d = s.model(page).unwrap().devices.iter().find(|d| d.placement.is_some()).cloned().expect("a device on sheet 102");
+    let model = |s: &kxkxp::store::Project| s.sheet_of(page).and_then(|id| Store::sheet(s, id)).expect("sheet 102");
+    let d = model(&s).devices.iter().find(|d| d.placement.is_some()).cloned().expect("a device on sheet 102");
     let sym = d.placement.unwrap();
-    let typ = |s: &kxewf::session::Session| s.model(page).unwrap().placement(sym).map(|d| d.article.clone()).unwrap_or_default();
+    let typ = |s: &kxkxp::store::Project| model(s).placement(sym).map(|d| d.article.clone()).unwrap_or_default();
     assert_eq!(apply_type(&mut s, page, d.symbol, "XY-1", &src).as_deref(), Ok("Artikeltyp XY-1 gesetzt."));
     assert_eq!(typ(&s), "XY-1");
     assert_eq!(apply_type(&mut s, page, d.symbol, "", &src).as_deref(), Ok("Artikeltyp entfernt."));

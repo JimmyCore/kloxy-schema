@@ -292,31 +292,4 @@ mod tests {
         assert_eq!(r, vec![[0.0, 0.0], [30.0, 0.0], [30.0, 10.0]], "horizontal leg first");
         assert_eq!(connect_path(LineMode::Free, 10.0, side, end, &[]), vec![[0.0, 0.0], [30.0, 10.0]]);
     }
-
-    #[test]
-    fn connect_units_reads_devices_and_wires_of_a_sheet() {
-        let (_b, s) = crate::testutil::open_a3("connect_units");
-        let doc = s.doc(11).unwrap();
-        let groups = doc.groups();
-        let Some(&(a, b)) = groups.iter().find(|(a, b)| (*a..=*b).any(|i| doc.objects[i].raw_kind() == "sAns")) else { return };
-        let ids = doc.ids();
-        let sel: BTreeSet<kxmodel::ElementId> = (a..=b).map(|i| kxmodel::ElementId::from_u32(ids[i])).collect();
-        let units = connect_units(&s.model(11).unwrap(), &s.appearances(11), &sel, &|_| false);
-        assert_eq!(units.len(), 1);
-        match &units[0] {
-            ConnUnit::Device { pins, free, .. } => {
-                assert!(!pins.is_empty());
-                assert_eq!(pins.len(), free.len(), "nothing is connected when `connected` says so");
-            }
-            _ => panic!("device expected"),
-        }
-        // everything connected: no free pins left
-        let units = connect_units(&s.model(11).unwrap(), &s.appearances(11), &sel, &|_| true);
-        match &units[0] {
-            ConnUnit::Device { free, .. } => assert!(free.is_empty()),
-            _ => panic!("device expected"),
-        }
-        // empty selection: nothing
-        assert!(connect_units(&s.model(11).unwrap(), &s.appearances(11), &BTreeSet::new(), &|_| false).is_empty());
-    }
 }

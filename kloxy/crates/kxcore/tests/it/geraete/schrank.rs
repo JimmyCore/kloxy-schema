@@ -211,7 +211,7 @@ fn moves_and_their_preview_are_one_undo_step_each() {
     let o = k.doc.cabinet_move(&req("at", to, 0)).expect("moved");
     assert_eq!(o.overview.views[0].rails[to].groups[0].sym, g.sym);
     let steps = k.flags().can_undo;
-    let unknown = kxewf::devices::placement_id(999_999);
+    let unknown = kxmodel::PlacementId::from_i64(999_999);
     assert!(k.doc.cabinet_move(&MoveReq { sym: unknown, ..req("left", 0, 0) }).is_err());
     assert!(k.doc.cabinet_move(&req("rail", 99, 0)).is_err());
     assert!(k.doc.cabinet_move(&MoveReq { ort: "gibtsnicht".into(), ..req("left", 0, 0) }).is_err());

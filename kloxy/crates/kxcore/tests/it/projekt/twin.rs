@@ -2,7 +2,6 @@
 
 use kxcore::settings::SettingsHere;
 use kxcore::Workspace;
-use kxewf::session::Session;
 use kxmodel::edit::{Book, Edit, Store, Wires};
 use kxmodel::{Class, ElementId, FieldKind};
 use std::collections::BTreeMap;
@@ -43,33 +42,25 @@ fn move_motor(w: &mut Workspace, by: kxmodel::P) {
     w.doc.edit(PAGE, |s| s.apply(&Edit::Move { sheet, ids: vec![id], by, wires: Wires::Follow })).expect("moved");
 }
 
-/// The place of the device `id` in the EWF project, read directly.
+/// The place of the device `id` in the EWF project, read afresh through the adapter.
 fn place_in_ewf(ewf: &Path, id: ElementId) -> kxmodel::P {
-    let mut s = Session::open(ewf).unwrap();
-    s.ensure_loaded(PAGE).unwrap();
-    s.model(PAGE).unwrap().devices.iter().find(|d| d.id == id).expect("the device").at
+    super::ewf_model(ewf, PAGE).devices.iter().find(|d| d.id == id).expect("the device").at
 }
 
 #[test]
 fn an_ewf_project_opens_as_its_twin_with_the_same_model() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-on");
-    let mut w = Workspace::open(p.path());
+    let w = Workspace::open(p.path());
     assert_eq!(w.info().error, None);
     assert!(w.doc.kloxy.is_some());
     let twin = w.doc.twin.as_ref().expect("the twin link");
     assert_eq!(twin.state, kxadapter::ewf::TwinState::Made);
     assert_eq!(w.info().path.as_deref(), Some(p.path().to_str().unwrap()), "the title is the EWF project");
     assert!(kxadapter::ewf::twin_path(p.path()).join(kxadapter::ewf::LINK_FILE).is_file());
-    // the model of every sheet is the one of the EWF project
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    assert_eq!(w.doc.page_nums(), s.page_nums());
-    let link = w.doc.twin.as_ref().unwrap().link.ids.clone();
-    let left = kxsdk::sync::differences(w.doc.kloxy.as_mut().unwrap(), &mut s, &link);
-    assert!(left.is_empty(), "{}", left.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("\n"));
+    // the sheets are those of the EWF project (that the twin reads like it element by element is a test of the adapter)
+    let pages: Vec<i64> = kxadapter::ewf::pages_of(p.path()).unwrap().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(w.doc.page_nums(), pages);
 }
 
 #[test]
@@ -157,14 +148,26 @@ fn a_twin_saved_as_another_folder_is_a_kloxy_project_of_its_own() {
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF project is not the copy's");
 }
 
-/// The EWF project edited the way MacSchema would: a plain EWF session that saves.
+/// The EWF project changed by another program: a copy of it opens as a twin of its own, is changed by `change` and
+/// written back, and the files that changed are put over those of the project, which its own twin does not know of.
+pub(crate) fn from_outside(ewf: &Path, change: impl FnOnce(&mut kxkxp::store::Project)) {
+    let other = kxtest::Projekt::copy_of(ewf, "twin-outside-copy");
+    let mut t = kxadapter::ewf::open_twin(other.path(), None).expect("the copy opens");
+    change(&mut t.project);
+    kxadapter::ewf::write_back(&mut t.project, &mut t.link, None).expect("the copy is written");
+    let (now, was) = (snapshot(other.path()), snapshot(ewf));
+    for (name, bytes) in now.iter().filter(|(n, b)| was.get(*n).is_some_and(|x| x != *b)) {
+        std::fs::write(ewf.join(name), bytes).unwrap();
+    }
+}
+
+/// The EWF project edited the way MacSchema would: the motor moved by `by`.
 fn in_macschema(ewf: &Path, by: kxmodel::P) {
-    let mut s = Session::open(ewf).unwrap();
-    s.ensure_loaded(PAGE).unwrap();
-    let sheet = s.open_sheet(PAGE).unwrap();
-    let id = s.sheet(sheet).unwrap().devices.iter().find(|d| d.class == Class::Field(FieldKind::Motor) && d.placement.is_some()).unwrap().id;
-    s.apply(&Edit::Move { sheet, ids: vec![id], by, wires: Wires::Stay }).unwrap();
-    s.save().unwrap();
+    from_outside(ewf, |k| {
+        let sheet = k.open_sheet(PAGE).unwrap();
+        let id = Store::sheet(k, sheet).unwrap().devices.iter().find(|d| d.class == Class::Field(FieldKind::Motor) && d.placement.is_some()).unwrap().id;
+        k.apply(&Edit::Move { sheet, ids: vec![id], by, wires: Wires::Stay }).unwrap();
+    });
 }
 
 /// The twin saved on its own, as when the program ended before the EWF project was written.
@@ -195,12 +198,9 @@ fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
 
 /// The EWF project edited the way MacSchema would: a text logo and a row in its sidecar.
 fn logo_in_macschema(ewf: &Path, name: &str) {
-    use kxadapter::ewf::companions::schema_path;
     use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
-    let mut s = Session::open(ewf).unwrap();
-    assert!(s.set_text_logo(&kxewf::session::TextLogo { lines: vec![name.into()], size: 22.0, bold: true }));
-    s.save().unwrap();
-    let path = sidecar_path(&schema_path(&s).unwrap());
+    from_outside(ewf, |k| assert!(k.set_logo(Some(kxkxp::file::LogoRec::Text { lines: vec![name.into()], size_pt: 22.0, bold: true }))));
+    let path = sidecar_path(ewf);
     let mut kp = KProject::load(&path).unwrap_or_default();
     kp.attributes.push(Attribute { label: "Bauherr".into(), value: name.into(), target: Target::None });
     kp.save(&path).unwrap();
@@ -242,12 +242,9 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
 
 /// The project file of the EWF project edited the way MacSchema would, and its numbering kind switched off.
 fn settings_in_macschema(ewf: &Path) {
-    use kxadapter::ewf::companions::schema_path;
     use kxsdk::project::sidecar::{sidecar_path, KProject};
-    let mut s = Session::open(ewf).unwrap();
-    assert!(kxadapter::ewf::companions::set_mode(&mut s, "knn"));
-    s.save().unwrap();
-    let path = sidecar_path(&schema_path(&s).unwrap());
+    from_outside(ewf, |k| assert!(k.set_path_rule_on(false)));
+    let path = sidecar_path(ewf);
     let mut kp = KProject::load(&path).unwrap_or_default();
     kp.tag_rule = String::new();
     kp.tag_reorder = true;
@@ -398,7 +395,7 @@ fn restoring_a_version_of_a_twin_keeps_it_a_twin_that_writes_back() {
 }
 
 #[test]
-fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_with_undo() {
+fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_goes_with_undo() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-lock");
     let mut w = Workspace::open(p.path());
@@ -409,16 +406,12 @@ fn a_lock_set_on_the_twin_is_there_when_the_ewf_project_opens_directly_and_goes_
     let locked = w.doc.locked_set(PAGE).len();
     assert!(locked > 0 && w.info().dirty);
     w.save().expect("saved");
-    // the EWF project read directly has the device locked, as a person would see it there
-    let mut plain = Session::open(p.path()).unwrap();
-    plain.ensure_loaded(PAGE).unwrap();
-    plain.apply_lock_keys(&kxadapter::ewf::companions::load_locks(&plain).pages);
-    let held = plain.model(PAGE).unwrap().user_locked.clone();
-    assert_eq!(held.len(), locked);
-    assert!(held.contains(&id));
+    // the lock is kept beside the EWF project (that EWF read directly shows the device locked is a test of the adapter)
+    assert!(kxsdk::editing::locks::locks_path(p.path()).is_file(), "the lock file beside the EWF project");
     // undo takes the lock back on the twin; the next save removes it from the EWF project too
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
     assert!(w.doc.locked_set(PAGE).is_empty());
     w.save().expect("saved");
-    assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty(), "the lock file went with it");
+    assert!(!kxsdk::editing::locks::locks_path(p.path()).exists(), "the lock file went with it");
+    assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty());
 }

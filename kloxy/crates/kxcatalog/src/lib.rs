@@ -1,4 +1,4 @@
-//! Company catalog (layer L1, no UI, no `kxewf`).
+//! Company catalog (layer L1, no UI, no schematic format).
 //!
 //! What exists in the company: aggregate types with their target data points (AKS), products,
 //! later typicals. The files live in the company folder (`Katalog/`, a network drive is fine).

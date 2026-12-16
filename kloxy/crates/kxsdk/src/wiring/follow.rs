@@ -192,17 +192,6 @@ impl kxmodel::edit::Router for Routing {
     }
 }
 
-/// A router for tests that lays following wires straight from the fixed end to the new place.
-#[cfg(test)]
-pub(crate) struct Straight;
-
-#[cfg(test)]
-impl kxmodel::edit::Router for Straight {
-    fn follow<'a>(&'a self, _: &Sheet, _: &[ElementId], _: P, _: f64) -> kxmodel::edit::FollowFn<'a> {
-        Box::new(|a, c, _| vec![a, c])
-    }
-}
-
 /// Does the path stay inside `bounds`, off the frames of other devices, and touch nothing in `wires` and `points`?
 fn clear_path(path: &[P], a: P, c: P, wires: &[(P, P)], points: &[P], frames: &[[f64; 4]], bounds: Option<[f64; 4]>) -> bool {
     if let Some(b) = bounds {

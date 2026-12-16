@@ -1,21 +1,26 @@
-//! The pipe network on a real sheet (copy of the sample project).
+//! The pipe network of a principle sheet: nets, media, ports, flow arrows and their findings.
 
-use super::*;
-use crate::principle::media::MEDIA;
-use crate::testutil::def_of;
-use crate::testutil::{sample, setup_a3, vendor};
+use super::{ewf_library, principle_sheet};
+use crate::domain::{def_of, sample};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxmodel::library::Library;
+use kxmodel::connections::Severity;
+use kxmodel::norm::RuleId;
 use kxmodel::symbol::SymbolDefinition;
+use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::principle::arrows::{arrow_points, place_arrow};
+use kxsdk::principle::graph::{build_from, check_model, PGraph};
+use kxsdk::principle::label::PrincipleLabel;
+use kxsdk::principle::media::{MediaTable, Medium, MEDIA};
+use kxsdk::principle::ports::{PortName, PortTable};
 
 /// The EWF style of a line of a medium.
-fn style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
-    kxewf::session::store::style_of_stroke(&crate::principle::media::style(m))
+fn style(m: &Medium) -> kxewf::style::Style {
+    kxewf::session::store::style_of_stroke(&kxsdk::principle::media::style(m))
 }
 
 /// An arrow polygon: filled in the colour of the medium, 1 pt outline.
-fn arrow_style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
+fn arrow_style(m: &Medium) -> kxewf::style::Style {
     use kxewf::style::Attr;
     let mut s = kxewf::session::default_line_style();
     let color = format!("&00{:06X}", m.rgb);
@@ -38,18 +43,28 @@ fn medium(name: &str) -> kxewf::style::Style {
     style(MEDIA.iter().find(|m| m.name == name).unwrap())
 }
 
+/// A pump of the EWF library.
+fn pump() -> SymbolFile {
+    SymbolFile::load(&ewf_library("HLK-Technik").find("KTM003").unwrap()).unwrap()
+}
+
+/// A principle sheet `num` with a pump; gives the session and the pump's ports.
+fn pump_sheet(dir: &std::path::Path, num: i64) -> (Session, Vec<[f64; 2]>) {
+    let mut s = Session::open(dir).unwrap();
+    principle_sheet(&mut s, 102, num, "Prinzip Pfeile");
+    s.place_symbol(num, &pump(), [300.0, 500.0], None).expect("Pumpe gesetzt");
+    let pts = s.port_points(num).into_iter().map(|p| p.0).collect();
+    (s, pts)
+}
+
 #[test]
 fn pipes_between_ports_make_nets_with_media_and_findings() {
     let (_scratch, dir) = sample("pgraph");
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
+    let pump = pump();
     let table = MediaTable::default();
     let ports = PortTable::default();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(102).unwrap();
-    let mut doc = s.doc(102).unwrap().clone();
-    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(70, doc, "Prinzip Test").unwrap();
+    principle_sheet(&mut s, 102, 70, "Prinzip Test");
     for x in [300.0, 600.0] {
         s.place_symbol(70, &pump, [x, 500.0], None).unwrap();
     }
@@ -99,14 +114,10 @@ fn pipes_between_ports_make_nets_with_media_and_findings() {
 #[test]
 fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     let (_scratch, dir) = sample("pgraph_role");
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
+    let pump = pump();
     let table = MediaTable::default();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(102).unwrap();
-    let mut doc = s.doc(102).unwrap().clone();
-    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(71, doc, "Prinzip Rolle").unwrap();
+    principle_sheet(&mut s, 102, 71, "Prinzip Rolle");
     s.place_symbol(71, &pump, [300.0, 500.0], None).unwrap();
     let a = s.port_points(71)[0].0;
     s.add_line(71, a, [a[0] + 90.0, a[1]], &medium("Heizung Rücklauf")).unwrap();
@@ -117,8 +128,8 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     };
     let mut ports = PortTable::default();
     let file = def_of(&pump);
-    let first = crate::principle::ports::PortTable::default().ports_of(&file)[0].pt;
-    ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Vorlauf".into() }]);
+    let first = PortTable::default().ports_of(&file)[0].pt;
+    ports.set(&sign, vec![PortName { pt: first, name: "Vorlauf".into() }]);
     let find = move |id: &str| (id == sign).then(|| file.clone());
     let g = build(&s, 71, &table, &ports, &find);
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipePortMedium && f.severity == Severity::Warning && f.text.contains("Vorlauf") && f.text.contains("Rücklauf")), "{:?}", g.findings);
@@ -126,23 +137,9 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
     assert!(g.nets[0].ports[0].named);
 }
 
-fn pump_sheet(dir: &std::path::Path, num: i64) -> (Session, Vec<[f64; 2]>) {
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let pump = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
-    let mut s = Session::open(dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(num, doc, "Prinzip Pfeile").unwrap();
-    s.place_symbol(num, &pump, [300.0, 500.0], None).expect("Pumpe gesetzt");
-    let pts = s.port_points(num).into_iter().map(|p| p.0).collect();
-    (s, pts)
-}
-
 #[test]
 fn flow_arrows_give_a_direction_and_are_checked() {
-    use crate::principle::arrows::place_arrow;
-    let (_scratch, dir) = setup_a3("pgraph_arrow");
+    let (_scratch, dir) = sample("pgraph_arrow");
     let (mut s, pts) = pump_sheet(&dir, 72);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
@@ -166,19 +163,18 @@ fn flow_arrows_give_a_direction_and_are_checked() {
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowsOpposed && f.text.contains("gegeneinander")), "{:?}", g.findings);
 
     // an arrow in the air
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &arrow_style(hv)).unwrap();
     let g = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowOffPipe && f.text.contains("auf keinem Rohr")), "{:?}", g.findings);
     // an ordinary filled triangle that is too big is no arrow
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &arrow_style(hv)).unwrap();
     let g2 = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert_eq!(g2.arrows.len(), g.arrows.len());
 }
 
 #[test]
 fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared() {
-    use crate::principle::arrows::place_arrow;
-    let (_scratch, dir) = setup_a3("pgraph_inlet");
+    let (_scratch, dir) = sample("pgraph_inlet");
     let (mut s, pts) = pump_sheet(&dir, 73);
     let table = MediaTable::default();
     let hv = MEDIA.iter().find(|m| m.name == "Heizung Vorlauf").unwrap();
@@ -193,11 +189,10 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
         let sym = s.port_points(73)[0].1.unwrap();
         s.devices().placement(sym).unwrap().symbol.clone()
     };
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let file = def_of(&SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap());
+    let file = def_of(&pump());
     let mut ports = PortTable::default();
     let first = PortTable::default().ports_of(&file)[0].pt;
-    ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Saug".into() }]);
+    ports.set(&sign, vec![PortName { pt: first, name: "Saug".into() }]);
     let find = {
         let (sign, file) = (sign.clone(), file.clone());
         move |id: &str| (id == sign).then(|| file.clone())
@@ -215,7 +210,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Pumpe", "", 0, Default::default()).unwrap();
     let sym = s.port_points(73)[0].1.unwrap();
-    plant.princ_labels.push(crate::principle::label::PrincipleLabel { page: 73, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
+    plant.princ_labels.push(PrincipleLabel { page: 73, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
     assert!(check_model(&g, &plant).is_empty(), "{:?}", check_model(&g, &plant));
     // a second port of the pump with another kind of medium (only if the symbol has a second port)
     if pts.len() >= 2 {
@@ -224,24 +219,17 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
         let g = build(&s, 73, &table, &ports, &find);
         assert!(check_model(&g, &plant).iter().any(|f| f.text.contains("verschiedene Medien")), "{:?}", check_model(&g, &plant));
     }
-    // an aggregate that is drawn without any pipe
-    let (_s2, pts2) = (0, 0);
-    let _ = (_s2, pts2);
 }
 
 #[test]
 fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_findings() {
     let (_scratch, dir) = sample("pgraph_model");
-    let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    // a library symbol with two connection points
-    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| def_of(f).ports.len() >= 2) else {
-        return;
-    };
+    // the company pump: connection points at the middle of the left and right edge
+    let (_, def) = kxsdk::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").expect("the company pump");
+    assert!(def.ports.len() >= 2, "{:?}", def.ports);
+    let two = kxewf::symdef::symbol_file_of(&def).unwrap();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
-    doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
-    s.add_page_doc(74, doc, "Prinzip Modell").unwrap();
+    principle_sheet(&mut s, 102, 74, "Prinzip Modell");
     s.place_symbol(74, &two, [300.0, 500.0], None).unwrap();
     let ports: Vec<([f64; 2], Option<kxmodel::PlacementId>)> = s.port_points(74);
     let table = MediaTable::default();
@@ -250,7 +238,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let sym = ports[0].1.unwrap();
     let mut plant = PlantModel::default();
     plant.add_numbered("L01", "PU", "001", "Pumpe", "", 0, Default::default()).unwrap();
-    plant.princ_labels.push(crate::principle::label::PrincipleLabel { page: 74, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
+    plant.princ_labels.push(PrincipleLabel { page: 74, sym, aks: "L01.PU01".into(), ken: None, native: false, template: "x".into(), at: [0, 0], lines: vec![] });
     let none = |_: &str| None;
 
     // no pipe at all: the aggregate has no connection
@@ -260,17 +248,15 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     // heating flow on one side, cold water on the other: a pump moves one medium
     let (a, b) = (ports[0].0, ports[1].0);
     s.add_line(74, a, [a[0] - 80.0, a[1]], &style(hv)).unwrap();
-    s.add_line(74, b, [b[0] + 80.0, b[1]], &style(kw)).unwrap();
+    let cold = s.add_line(74, b, [b[0] + 80.0, b[1]], &style(kw)).unwrap();
     let g = build(&s, 74, &table, &PortTable::default(), &none);
     let f = check_model(&g, &plant);
     assert!(f.iter().any(|x| x.rule == RuleId::PipePumpMedia && x.text.contains("verschiedene Medien") && x.text.contains("Kaltwasser")), "{f:?}");
     assert!(!f.iter().any(|x| x.text.contains("keinen Rohranschluss")));
     // flow and return of one circuit are fine
     let rl = MEDIA.iter().find(|m| m.name == "Heizung Rücklauf").unwrap();
-    let mut s2 = s;
-    let idx = s2.doc(74).unwrap().objects.iter().rposition(|o| o.raw_kind() == "Line").unwrap();
-    s2.delete_objects_slots(74, &[idx]);
-    s2.add_line(74, b, [b[0] + 80.0, b[1]], &style(rl)).unwrap();
-    let g = build(&s2, 74, &table, &PortTable::default(), &none);
+    s.delete_objects(74, &[cold]);
+    s.add_line(74, b, [b[0] + 80.0, b[1]], &style(rl)).unwrap();
+    let g = build(&s, 74, &table, &PortTable::default(), &none);
     assert!(check_model(&g, &plant).is_empty(), "{:?}", check_model(&g, &plant));
 }

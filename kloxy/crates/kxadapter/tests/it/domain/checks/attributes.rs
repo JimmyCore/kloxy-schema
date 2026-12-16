@@ -1,7 +1,7 @@
-//! The attribute checks on the sample project: each rule finds a seeded fault, and the estimates the EWF import makes
-//! never make a finding.
+//! The attribute checks on the twin of the sample project: each rule finds a seeded fault, and the estimates the EWF
+//! import makes never make a finding.
 
-use kxewf::session::Session;
+use kxmodel::edit::{Book, Store};
 use kxmodel::{ChannelAttrs, Class, Devices, ElementId, IoClass, Known, Placement, PlacementId, PlacementInfo, Potential, PotentialKind, Role, Sheet, SheetId, Signal, TerminalKind};
 use kxsdk::checks::attributes::*;
 
@@ -15,13 +15,14 @@ pub(super) struct Sample {
 impl Sample {
     pub(super) fn open(tag: &str) -> Sample {
         let p = kxtest::Projekt::mehrzweckhalle(&format!("kxsdk-attr-{tag}"));
-        let mut session = Session::open(p.path()).expect("open the sample project");
+        let mut twin = kxadapter::ewf::open_twin(p.path(), None).expect("the twin of the sample project");
+        let k = &mut twin.project;
         let mut sheets = Vec::new();
-        for page in session.page_nums() {
-            session.ensure_loaded(page).unwrap();
-            sheets.push((session.sheet_id(page).expect("sheet id"), page, (*session.model(page).expect("model")).clone()));
+        for page in k.sheets().into_iter().map(|i| i.number) {
+            let id = k.open_sheet(page).expect("sheet id");
+            sheets.push((id, page, (*k.sheet(id).expect("model")).clone()));
         }
-        let reg = (*session.devices()).clone();
+        let reg = (*k.devices()).clone();
         Sample { _p: p, sheets, reg }
     }
 

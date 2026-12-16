@@ -124,7 +124,7 @@ impl Workspace {
         let gate = (open && !register::reads(name) && self.doc.proposal.current.is_none()).then(|| self.doc.gate(standard.as_ref()));
         let checked = (open && name == "check_consistency").then(|| self.doc.consistency());
         let rails = crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc);
-        let sheet_forms = if name == "add_page" { self.doc.assigned_forms() } else { Vec::new() };
+        let sheet_forms = if name == "add_page" { self.doc.assigned_form_defs() } else { Vec::new() };
         let mut ctx = ToolCtx {
             kloxy: &mut self.doc.kloxy,
             gate,

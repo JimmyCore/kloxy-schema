@@ -358,10 +358,6 @@ impl LabelBaseline {
 }
 
 #[cfg(test)]
-#[path = "labels_tests.rs"]
-mod sheet_tests;
-
-#[cfg(test)]
 mod tests {
     use super::*;
 

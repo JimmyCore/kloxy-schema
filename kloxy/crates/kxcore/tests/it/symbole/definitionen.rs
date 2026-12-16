@@ -56,7 +56,7 @@ fn a_definition_is_placed_before_the_symbol_file_of_the_same_id() {
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let (w, _p) = open("wins", &lib);
     let before = w.doc.book.lookup()("FHB002").expect("in the library");
-    let mut def = kxewf::symdef::definition_of(&before).unwrap();
+    let mut def = kxadapter::ewf::definition_of(&before).unwrap();
     def.name = "Nur als Definition".into();
     def.stamp = 0;
     Definitions::twin_of(&lib).put(&def).unwrap();

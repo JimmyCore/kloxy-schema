@@ -1,22 +1,21 @@
 //! The extras kept beside the drawing follow the symbols when they are renumbered on save.
 
-use kxewf::session::Session;
+use kxcore::Workspace;
 use kxmodel::{CardRec, PlacementId, PlcRecord, StationRec, UseRec};
 use kxplant::plc::follow::renumber;
 use std::collections::HashMap;
 
-fn open(tag: &str) -> (kxtest::Projekt, Session) {
+/// The sample project opened on its twin.
+fn open(tag: &str) -> (kxtest::Projekt, Workspace) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
-    let mut s = Session::open(p.path()).unwrap();
-    for n in s.page_nums() {
-        s.ensure_loaded(n).unwrap();
-    }
-    (p, s)
+    let w = Workspace::open(p.path());
+    assert!(w.doc.kloxy.is_some(), "the sample opens: {:?}", w.info().error);
+    (p, w)
 }
 
 /// Two symbols of the sample.
-fn other_symbols(s: &Session) -> (PlacementId, PlacementId) {
-    let devices = s.devices();
+fn other_symbols(w: &Workspace) -> (PlacementId, PlacementId) {
+    let devices = w.doc.devices();
     let mut it = devices.placements().iter().map(|p| p.id);
     (it.next().unwrap(), it.next().unwrap())
 }
@@ -32,8 +31,8 @@ fn record(cpu: Option<PlacementId>, card: Option<PlacementId>) -> PlcRecord {
 
 #[test]
 fn renumbering_points_stations_and_cards_to_their_new_symbol() {
-    let (_p, s) = open("plc-follow-renumber");
-    let (a, b) = other_symbols(&s);
+    let (_p, w) = open("plc-follow-renumber");
+    let (a, b) = other_symbols(&w);
     let mut rec = record(Some(a), Some(b));
     assert!(!renumber(&mut rec, &HashMap::from([(a, a), (b, b)])), "the same numbers change nothing");
     assert!(renumber(&mut rec, &HashMap::from([(a, b), (b, a)])));

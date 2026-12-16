@@ -35,6 +35,3 @@ pub mod symbols;
 pub mod sync;
 pub mod tools;
 pub mod wiring;
-
-#[cfg(test)]
-mod testutil;

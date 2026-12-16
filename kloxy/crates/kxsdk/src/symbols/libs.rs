@@ -241,26 +241,4 @@ mod tests {
         // ist die eigene Bibliothek nicht angeboten, bleibt das fremde Symbol
         assert!(own_versions(&idx, &[false; 8]).iter().all(Option::is_none));
     }
-
-    /// On the base symbols: what the own electrical library replaces, and what stays.
-    #[test]
-    fn the_company_library_replaces_its_counterparts_among_the_shipped_symbols() {
-        let lib = crate::testutil::library();
-        let dir = std::env::temp_dir().join(format!("kloxy-symlibs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let fe = crate::library::electrical::create_electro_library(&dir, kxewf::symwrite::write_library).unwrap();
-        let idx = crate::tools::build_sym_index(&[kxmodel::library::Library::open(&fe), lib], crate::testutil::read_symbol);
-        let mine: Vec<bool> = idx.iter().map(|s| s.path.starts_with(&fe)).collect();
-        let v = own_versions(&idx, &mine);
-        let by = |id: &str| idx.iter().position(|s| s.id == id).and_then(|i| v[i]).map(|j| idx[j].id.clone());
-        for (base, own) in [("ETM005", "FEM001"), ("ETM019", "FEM001"), ("ETK001", "FEK001"), ("ETK003", "FEK002"), ("ETX001", "FEX001"), ("ETF007", "FEF002"), ("ET1001", "FE1001")] {
-            assert_eq!(by(base).as_deref(), Some(own), "{base}");
-        }
-        for keep in ["ETK002", "ETF006", "ETK009", "ETK005", "ETM006", "ETM001"] {
-            assert_eq!(by(keep), None, "{keep} hat keine eigene Fassung");
-        }
-        let n = v.iter().flatten().count();
-        assert!((20..=60).contains(&n), "{n} doppelt");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

@@ -143,30 +143,4 @@ mod tests {
         // overall y 0..50 -> middle 25; box centres 5 and 45
         assert_eq!(align_plan(&b, Align::CenterV), vec![(0.0, 20.0), (0.0, -20.0)]);
     }
-
-    #[test]
-    fn units_follow_device_groups_and_skip_loose_wires() {
-        let (_b, s) = crate::testutil::open_a3("arrange_units");
-        let doc = s.doc(11).unwrap();
-        let m = s.model(11).unwrap();
-        let items = kxewf::draw::doc_items(doc, &s.logos());
-        let Some(dev) = m.devices.first() else { return };
-        let lines: Vec<ElementId> = m.wires.iter().map(|l| l.id).take(2).collect();
-        // device selected: one unit with the whole group, loose wires are not units
-        let mut sel: BTreeSet<ElementId> = dev.members.iter().copied().collect();
-        sel.extend(lines.iter().copied());
-        let units = arrange_units(&m, &items, &sel);
-        assert_eq!(units.len(), 1, "only the device");
-        assert_eq!(units[0].ids, dev.members);
-        assert!(units[0].b[0] <= units[0].b[2] && units[0].b[1] <= units[0].b[3]);
-        // only wires selected: each wire is its own unit
-        if lines.len() == 2 {
-            let sel: BTreeSet<ElementId> = lines.iter().copied().collect();
-            let units = arrange_units(&m, &items, &sel);
-            assert_eq!(units.len(), 2);
-            assert!(units.iter().all(|u| u.ids.len() == 1));
-        }
-        // nothing selected, nothing to arrange
-        assert!(arrange_units(&m, &items, &BTreeSet::new()).is_empty());
-    }
 }

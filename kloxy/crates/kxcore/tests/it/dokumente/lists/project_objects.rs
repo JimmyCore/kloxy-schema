@@ -3,7 +3,6 @@
 
 use kxdocs::articles::ArtPaths;
 use kxdocs::lists::{self as li, Sources};
-use kxewf::session::Session;
 use kxproject::{ArticlePurpose, DataPoint, Edit, IoKind, Object, ObjectId, Plant, PointFunction, Project, ProjectArticle};
 use std::collections::BTreeMap;
 
@@ -21,7 +20,7 @@ fn plant(p: &mut Project, code: &str) -> kxproject::Id<Plant> {
 #[test]
 fn a_project_article_counts_in_the_bill_of_materials_by_its_quantity() {
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-project-articles");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = super::twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-project-articles");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let def = li::shipped_def("stueck").unwrap();
@@ -92,7 +91,7 @@ fn a_data_point_of_the_project_joins_the_drawn_one_or_is_a_row_with_its_channel(
 fn the_lists_of_a_schematic_show_its_own_plants_objects_and_those_of_the_whole_project() {
     use kxproject::Schematic;
     let pr = kxtest::Projekt::mehrzweckhalle("kxdocs-project-objects-own");
-    let mut s = Session::open(pr.path()).unwrap();
+    let mut s = super::twin_store(pr.path());
     let t = kxtest::Temp::new("kxdocs-project-objects-own");
     let paths = ArtPaths { articles: None, catalog: t.join("Katalog"), company: t.path().to_path_buf() };
     let mut p = Project::new();
@@ -113,7 +112,7 @@ fn the_lists_of_a_schematic_show_its_own_plants_objects_and_those_of_the_whole_p
         add(&mut p, Object::DataPoint(DataPoint { plant, aggregate: aggregate.into(), function: PointFunction::Switch, number: 1, io: IoKind::Do, ..Default::default() }));
     }
     let src = Sources { plant: None, articles: &paths, project: Some(&p), channels: None, schematic: Some(a) };
-    let column = |s: &mut Session, id: &str, h: &str| {
+    let column = |s: &mut kxkxp::store::Project, id: &str, h: &str| {
         let def = li::shipped_def(id).unwrap();
         let d = li::run(def, &super::records(s, src, def).unwrap());
         let c = d.headers.iter().position(|x| x == h).unwrap();
