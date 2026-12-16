@@ -83,6 +83,11 @@ pub fn run(args: &mut Args) -> Result<(), String> {
             None => vec!["-q"],
         };
         steps.run("tests", || run_tests(&root, &scope, jobs, &test_args, filter.is_some()));
+        // the budgets of the core commands run alone, after the tests: timings taken beside a test pool mean nothing
+        let core_selected = everything || sel.crates.as_ref().is_some_and(|c| c.contains("kxcore"));
+        if core_selected && filter.is_none() {
+            steps.run("tempo budget", || run_budget(&root));
+        }
         // ratchets read the sources of every crate; run them when their crate is not selected anyway
         if !everything && crates.is_empty() {
             for (krate, test, only) in affected::SCANS_ALL {
@@ -341,6 +346,32 @@ fn run_tests(root: &Path, scope: &[String], jobs: usize, test_args: &[&str], par
     } else {
         Err(format!("{} test process(es) failed", bad.len()))
     }
+}
+
+/// Name prefix of the budget tests of the core: they are `#[ignore]`d so the test pool leaves them out, and run here.
+const BUDGET_TESTS: &str = "budget_";
+
+/// Runs the budget tests of the core (`kxcore/tests/it/tempo/`) on their own with an empty profile: the commands of the
+/// core on a generated project must stay within their budgets.
+fn run_budget(root: &Path) -> Result<(), String> {
+    let tmp = std::env::temp_dir().join(format!("kloxy-budget-{}", std::process::id()));
+    let (profile, temp) = (tmp.join("profile"), tmp.join("temp"));
+    for d in [&profile, &temp] {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let result = util::status(
+        util::cmd("cargo")
+            .current_dir(root)
+            .args(["test", "-p", "kxcore", "--test", "it", "--quiet", "--", "--ignored", BUDGET_TESTS, "--test-threads=1", "--nocapture"])
+            .env("APPDATA", &profile)
+            .env("KLOXY_KEYRING", "off")
+            .env_remove("ANTHROPIC_API_KEY")
+            .env_remove("OPENAI_API_KEY")
+            .env("TEMP", &temp)
+            .env("TMP", &temp),
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
 }
 
 fn list_tests(exe: &Path, dir: &Path) -> Vec<String> {
