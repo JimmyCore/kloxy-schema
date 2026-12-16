@@ -276,23 +276,18 @@ impl Workspace {
                     sheet_forms,
                 };
                 ctx.ensure_proposal()?;
-                self.doc.proposal.started_unsaved = unsaved;
-                self.doc.proposal.started_at = self.doc.kloxy_mark();
+                self.doc.proposal_began(unsaved);
                 true
             }
         };
         let mark = self.doc.step_mark();
-        let from = self.doc.tool_mark();
         self.doc.proposal.ai_command = true;
         let r = {
             let _ki = crate::docs::projdata::AiOrigin::enter();
             f(self)
         };
         self.doc.proposal.ai_command = false;
-        let folded = match from {
-            Some(from) => self.fold_kloxy_steps_since(mark, &from),
-            None => true,
-        };
+        let folded = self.fold_kloxy_steps_since(mark);
         // fetch all sheets again: numbering, updating and lists act on the whole project
         let pages: Vec<i64> = self.doc.loaded_pages();
         self.ai.changed_pages.extend(pages);
@@ -313,7 +308,6 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use crate::workspace::Workspace;
-    use kxmodel::edit::History;
 
     /// A step that changes project data beside the schematic does not merge into the proposal: everything since the mark is taken back.
     #[test]
@@ -324,13 +318,14 @@ mod tests {
         let mut w = Workspace::open(p.path());
         assert!(w.project_create().ok);
         w.save().unwrap();
-        let (mark, from) = (w.doc.step_mark(), w.doc.kloxy.as_ref().expect("a kloxy project").mark());
+        assert!(w.doc.kloxy.is_some(), "a kloxy project");
+        let mark = w.doc.step_mark();
         let inserted = |w: &Workspace| w.doc.project.as_ref().and_then(|l| l.project.head().terminal_insert);
         let was = inserted(&w);
         // only the schematic: merges, no undo step remains
         let page = w.doc.page_nums()[0];
         w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [120.0, 60.0], text: "Neu".into(), size: 9.0 })).unwrap();
-        assert!(w.fold_kloxy_steps_since(mark, &from));
+        assert!(w.fold_kloxy_steps_since(mark));
         assert_eq!(w.doc.step_mark(), mark);
         // with project data (the head of the project file): taken back
         let r = w.project_change(|project| {
@@ -341,7 +336,7 @@ mod tests {
         });
         assert!(r.ok, "{}", r.message);
         assert_ne!(inserted(&w), was);
-        assert!(!w.fold_kloxy_steps_since(mark, &from));
+        assert!(!w.fold_kloxy_steps_since(mark));
         assert_eq!(inserted(&w), was);
         assert_eq!(w.doc.step_mark(), mark);
     }

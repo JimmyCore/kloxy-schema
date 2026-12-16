@@ -45,10 +45,25 @@ impl Gate {
     }
 }
 
+/// Who made one change of a proposal. The proposal belongs to one task (its owner); a subtask writing into it stays
+/// the author of its own changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Author {
+    /// the task whose tool ran: the owner itself or one of its subtasks
+    pub task: u64,
+    /// the agent of that task
+    pub agent: String,
+    /// the tool the model called; a script or a command with everything it ran inside is one change
+    pub tool: String,
+}
+
 /// Open AI proposal: the record since its first drawing tool.
 pub struct Proposal {
+    /// the task that owns the proposal (a subtask writes into the proposal of its lead)
     pub session_id: u64,
     pub agent: String,
+    /// the person signed in when the proposal began, who accepts or discards it
+    pub person: String,
     /// sheet the agent works on (follows new and copied pages)
     pub page: i64,
     /// the findings at the start
@@ -58,18 +73,32 @@ pub struct Proposal {
     /// the rail sets of the company: a break at one of their potentials on a new sheet has no counterpart yet
     pub rails: Vec<crate::wiring::kits::RailSet>,
     keep: Ledger<Project>,
+    /// the author of every step of `keep`, in the same order
+    authors: Vec<Author>,
 }
 
 impl Proposal {
     /// A proposal from the state of `s`; `base` holds the findings of the gate at the start.
     pub fn new(session_id: u64, agent: String, page: i64, s: &Project, base: Gate) -> Proposal {
-        Proposal { session_id, agent, page, base, copied: Vec::new(), rails: crate::wiring::kits::default_rail_sets(), keep: Ledger::new(s) }
+        Proposal { session_id, agent, person: String::new(), page, base, copied: Vec::new(), rails: crate::wiring::kits::default_rail_sets(), keep: Ledger::new(s), authors: Vec::new() }
     }
 
-    /// An AI tool ran (`from` is the state at its start): what it did belongs to the proposal. If the state at its start
-    /// was no longer the one after the AI's last tool, the user worked in between.
-    pub fn record(&mut self, from: &<Project as History>::Mark, s: &Project) {
-        self.keep.record(from, s);
+    /// An AI tool of `by` ran (`from` is the state at its start): what it did belongs to the proposal, under its author.
+    /// If the state at its start was no longer the one after the AI's last tool, the user worked in between.
+    pub fn record(&mut self, from: &<Project as History>::Mark, s: &Project, by: Author) {
+        if self.keep.record(from, s) {
+            self.authors.push(by);
+        }
+    }
+
+    /// The author of every change, oldest first (one per [`steps`](Self::steps)).
+    pub fn authors(&self) -> &[Author] {
+        &self.authors
+    }
+
+    /// Who last changed the element `id` on `page`; `None` when no AI tool touched it.
+    pub fn author_of(&self, page: i64, id: ElementId) -> Option<&Author> {
+        self.keep.steps().iter().zip(&self.authors).rev().find(|(step, _)| kxmodel::edit::Undo::touched(*step).contains(&(page, id))).map(|(_, a)| a)
     }
 
     /// Did the user work next to the proposal (between the AI tools or since the last one)?

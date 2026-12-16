@@ -26,16 +26,19 @@ impl<S: History + Schematic> Ledger<S> {
     }
 
     /// An AI tool ran, `from` is the state it started in: what it did belongs to the proposal. If the state at its start
-    /// was no longer the one after the AI's last tool, the user worked in between.
-    pub fn record(&mut self, from: &S::Mark, s: &S) {
+    /// was no longer the one after the AI's last tool, the user worked in between. `true` when the tool changed something
+    /// (it is a step of the record).
+    pub fn record(&mut self, from: &S::Mark, s: &S) -> bool {
         if self.last.as_ref().is_some_and(|l| !S::same_state(l, from)) {
             self.user_worked = true;
         }
         let step = s.since(from);
-        if !step.is_empty() {
+        let changed = !step.is_empty();
+        if changed {
             self.ai.push(step);
         }
         self.last = Some(s.mark());
+        changed
     }
 
     /// Did the user work next to the proposal (between the AI tools or since the last one)?

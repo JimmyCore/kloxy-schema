@@ -10,10 +10,10 @@ impl Workspace {
         self.view.age_nudge(age);
     }
 
-    /// AI command: the steps it created since `mark` leave the undo list (the proposal records what changed since
-    /// `from`, taken before the command). A step that changed the project file next to the schematic is taken back
-    /// whole and `false` returned.
-    pub(crate) fn fold_kloxy_steps_since(&mut self, mark: u64, from: &kxkxp::history::Mark) -> bool {
+    /// AI command: the steps it created since `mark` leave the undo list; the tool around the command records its
+    /// change in the proposal. A step that changed the project file next to the schematic is taken back whole and
+    /// `false` returned.
+    pub(crate) fn fold_kloxy_steps_since(&mut self, mark: u64) -> bool {
         let steps = &mut self.doc.kloxy_steps;
         let at = steps.undo.iter().position(|(id, _)| *id > mark).unwrap_or(steps.undo.len());
         let popped: Vec<(u64, kxkxp::history::Chain)> = steps.undo.split_off(at);
@@ -22,10 +22,6 @@ impl Workspace {
         if !with_project {
             for (id, _) in &popped {
                 steps.project.remove(id);
-            }
-            let sid = self.doc.proposal.current.as_ref().map(|p| p.session_id);
-            if let (Some(k), Some(p)) = (self.doc.kloxy.as_ref(), self.doc.proposal.current.as_mut().filter(|p| Some(p.session_id) == sid)) {
-                p.record(from, k);
             }
             return true;
         }

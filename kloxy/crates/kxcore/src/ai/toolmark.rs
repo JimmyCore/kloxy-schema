@@ -7,7 +7,7 @@ use kxmodel::edit::{Book, History, Undo};
 use kxmodel::op::{Change, Count};
 use kxmodel::ElementId;
 use kxsdk::rules::Refusal;
-use kxsdk::tools::{Gate, Proposal};
+use kxsdk::tools::{Author, Gate, Proposal};
 
 /// The state of the open project before a tool ran.
 pub(crate) type ToolMark = Box<Mark>;
@@ -41,17 +41,27 @@ impl Document {
         self.touch_all();
     }
 
-    /// The tool of the task `owner` stayed: what it did belongs to the task's proposal (discarding takes back exactly
-    /// that). A change also counts as unsaved and may reach any sheet.
-    pub(crate) fn tool_record(&mut self, mark: &ToolMark, owner: Option<u64>) {
-        let proposal = self.proposal.current.as_mut().filter(|p| Some(p.session_id) == owner);
+    /// A tool of `by` stayed: what it did belongs to the proposal of the task `owner` (discarding takes back exactly that),
+    /// and `by` stays its author. A change also counts as unsaved and may reach any sheet.
+    pub(crate) fn tool_record(&mut self, mark: &ToolMark, owner: u64, by: Author) {
+        let proposal = self.proposal.current.as_mut().filter(|p| p.session_id == owner);
         let Some(k) = self.kloxy.as_ref() else { return };
         if let Some(p) = proposal {
-            p.record(mark, k);
+            p.record(mark, k, by);
         }
         if !k.since(mark).is_empty() {
             self.kloxy_changed();
             self.touch_all();
+        }
+    }
+
+    /// A tool just opened the proposal: remember whether the document was unsaved, its last undo step and the person
+    /// signed in.
+    pub(crate) fn proposal_began(&mut self, unsaved: bool) {
+        self.proposal.started_unsaved = unsaved;
+        self.proposal.started_at = self.kloxy_mark();
+        if let Some(p) = self.proposal.current.as_mut() {
+            p.person = crate::base::users::author();
         }
     }
 

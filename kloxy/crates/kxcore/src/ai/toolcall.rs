@@ -6,7 +6,7 @@ use crate::workspace::Workspace;
 use kxagents::agents::Item;
 use kxagents::flow::Mode;
 use kxai::Part;
-use kxsdk::tools::{self as tools, ToolCtx};
+use kxsdk::tools::{self as tools, Author, ToolCtx};
 
 /// Grid for the coordinates of the tools
 const GRID: f64 = 10.0;
@@ -41,12 +41,16 @@ impl Workspace {
     /// happened on the side (wires that move along, tags that follow), and has the
     /// handles of new wires and junctions without reading the page again. The log of a task (`conversation`)
     /// is thus the list of its operations.
+    ///
+    /// The only place a change enters the proposal: once per call of the model, with what the tool ran inside (commands,
+    /// script calls). A subtask's change goes into its lead's proposal and keeps the subtask as its author.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         let (r, mark) = self.run_ruled(si, name, input);
-        // what the tool did belongs to this task's proposal (discarding takes back exactly that)
-        if let Some(mark) = &mark {
-            let sid = self.ai.sessions.get(si).map(|s| s.id);
-            self.doc.tool_record(mark, sid);
+        if let (Some(mark), Some(s)) = (&mark, self.ai.sessions.get(si)) {
+            let agent = self.ai.agents.get(s.agent).map(|a| a.name.clone()).unwrap_or_default();
+            let by = Author { task: s.id, agent, tool: name.to_string() };
+            let owner = self.owner_of(si);
+            self.doc.tool_record(mark, owner, by);
         }
         r
     }
@@ -71,8 +75,7 @@ impl Workspace {
             return (Err(refusal.text), None);
         }
         if !had_proposal && self.doc.proposal.current.is_some() {
-            self.doc.proposal.started_unsaved = unsaved;
-            self.doc.proposal.started_at = self.doc.kloxy_mark();
+            self.doc.proposal_began(unsaved);
         }
         if let (Ok((serde_json::Value::Object(o), _)), Some(mark)) = (&mut r, &mark) {
             let changes = self.doc.tool_changes(mark);
