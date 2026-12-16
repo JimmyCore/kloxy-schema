@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { execKernel } from "../../commands/registry";
-import { store } from "../../state";
-import { closePanel } from "../../shell/panels/index";
+import { closePanel, openPanel } from "../../shell/panels/open";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Note, Section, useAction, Win } from "../../project/projectUi";
 import { settingsIpc, type TypicalList } from "../ipc";
@@ -15,7 +14,7 @@ let typicalAt: { page: number; x: number; y: number } | null = null;
 /** Open the "insert typical" window with the place of the right click (the middle of the typical). */
 export function openTypical(at?: { page: number; x: number; y: number }) {
   typicalAt = typicalPlace(at);
-  store.set({ panel: "pr.typical" });
+  openPanel("pr.typical");
 }
 
 export function TypicalPanel() {

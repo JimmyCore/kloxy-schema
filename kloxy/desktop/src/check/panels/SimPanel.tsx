@@ -5,6 +5,7 @@ import { useCheckUi } from "../../sheet";
 import { simDeviceTitle, simHint, simKindLabel } from "../checkLogic";
 import { useUi } from "../../state";
 import { closePanel } from "../../shell/panels/index";
+import { useEscape } from "../../shell/panels/layer";
 import { Btn } from "../../project/projectUi";
 
 export function SimPanel() {
@@ -16,13 +17,7 @@ export function SimPanel() {
   const [devs, setDevs] = useState<SimDevice[]>([]);
   const [timers, setTimers] = useState<SimTimer[]>([]);
   const showPage = area?.page ?? page;
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closePanel();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, []);
+  useEscape(closePanel);
   useEffect(() => {
     if (!on || !showPage) {
       setDevs([]);

@@ -15,6 +15,7 @@ import { CaretRight, CheckCircle, Circle, Warning } from "@phosphor-icons/react"
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NavInfo } from "../ipc";
 import { structure, type DevTree } from "../plant/ipc_structure";
+import { openPanel } from "../shell/panels/open";
 import { store, useUi, view } from "../state";
 import { showSymbol } from "../plant/DeviceTree";
 import { focusObject, panelOf } from "./focus";
@@ -99,7 +100,7 @@ const openObject = (id: string) => {
   const panel = panelOf(id);
   if (!panel) return;
   focusObject(id);
-  store.set({ panel });
+  openPanel(panel);
 };
 
 /** Alle sichtbaren Zeilen. `needle`: Suche (klein geschrieben), klappt Treffer auf. */
