@@ -61,6 +61,7 @@ mod parties;
 mod plants;
 mod project;
 mod structure;
+pub mod table;
 mod values;
 
 pub use attributes::{parse_value, value_text, AttributeDef, AttributeOf, CompanyAttributes, Followed};
