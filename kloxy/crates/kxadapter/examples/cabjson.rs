@@ -1,6 +1,6 @@
 //! Gibt die Schrank-Ansichten eines Projekts als JSON aus: Gehäuse, Schienen, Geräte (Lage im Bild) und
 //! die Masse ihrer Artikeltypen (TYPES wid/hig/dep in mm). Grundlage für eine 3D-Vorschau.
-//! `cargo run -p kxsdk --example cabjson -- <Schema.ewf> <Symbols.ewl> > schrank.json`
+//! `cargo run -p kxadapter --example cabjson -- <Schema.ewf> <Symbols.ewl> > schrank.json`
 use kxewf::library::SymbolFile;
 use kxmodel::library::Library;
 

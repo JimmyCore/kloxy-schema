@@ -1,5 +1,5 @@
 //! Overview of the sheet layout of a schematic: at which heights lie which kinds of devices?
-//! `cargo run -p kxsdk --example layoutprobe -- <Schema.ewf> [Blatt]`
+//! `cargo run -p kxadapter --example layoutprobe -- <Schema.ewf> [Blatt]`
 use std::collections::BTreeMap;
 
 fn main() {

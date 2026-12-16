@@ -2,7 +2,7 @@
 //! library into `<company>`, adds sheet 51 to a project copy with an active sensor, an actuator,
 //! a switch and two I/O boxes, wires them, and lets channel texts and labels follow like the editor.
 //!
-//! `cargo run -p kxsdk --example fielddemo -- <project.ewf (a copy!)> <company folder (scratch)>`
+//! `cargo run -p kxadapter --example fielddemo -- <project.ewf (a copy!)> <company folder (scratch)>`
 
 use kxewf::library::SymbolFile;
 

@@ -1,5 +1,5 @@
 //! Demo sheet for the principle symbols: all of them in a row with pipes and their port names.
-//! `cargo run -p kxsdk --example princdemo -- <project.ewf (a copy!)> <company folder (scratch)>`
+//! `cargo run -p kxadapter --example princdemo -- <project.ewf (a copy!)> <company folder (scratch)>`
 
 use kxewf::library::SymbolFile;
 

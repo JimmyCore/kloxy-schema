@@ -1,5 +1,5 @@
 //! Listet Bibliothekssymbole mit Namen, Art, Rahmen und Anschlüssen.
-//! `cargo run -p kxsdk --example symprobe -- <Symbols.ewl> [Suchwort ...]`
+//! `cargo run -p kxadapter --example symprobe -- <Symbols.ewl> [Suchwort ...]`
 //! Ohne Suchwörter: Zusammenfassung je Sektor/Gruppe. Mit Suchwörtern: Symbole, deren Name eines enthält.
 use kxewf::library::SymbolFile;
 use kxmodel::library::Library;

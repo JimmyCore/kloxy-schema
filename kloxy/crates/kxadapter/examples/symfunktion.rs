@@ -1,6 +1,6 @@
 //! Funktionale Angaben von Bibliothekssymbolen (ohne Zeichnung): Art, Rahmen, Anschlüsse, Textfelder, übrige Objekte.
 //! Grundlage, um eigene Zeichnungen mit gleicher Anschlusslage zu bauen.
-//! `cargo run -p kxsdk --example symfunktion -- <Bibliothek.ewl> <Id> [<Id> ...]`
+//! `cargo run -p kxadapter --example symfunktion -- <Bibliothek.ewl> <Id> [<Id> ...]`
 use kxewf::library::SymbolFile;
 use kxewf::symwrite::spec_from_file;
 use kxmodel::library::Library;

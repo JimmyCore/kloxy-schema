@@ -1,5 +1,5 @@
 //! Listet die Geräte einer Seite (Art, Kennzeichen, Einfügepunkt, Symbol-Id) von oben nach unten.
-//! `cargo run -p kxsdk --example pageprobe -- <Schema.ewf> <Blatt>`
+//! `cargo run -p kxadapter --example pageprobe -- <Schema.ewf> <Blatt>`
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let mut s = kxewf::session::Session::open(std::path::Path::new(&a[1])).unwrap();
