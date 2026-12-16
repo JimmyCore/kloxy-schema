@@ -2,7 +2,7 @@
 
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { runCommand } from "../../commands/registry";
-import { store, view } from "../../state";
+import { store, symbolSet, view } from "../../state";
 import type { SymEntry } from "../explorerRows";
 import { addToBar, dropIndexAt, overBar } from "../parts";
 import { arm } from "./arm";
@@ -52,7 +52,7 @@ export function downOnSym(ev: ReactPointerEvent, r: SymRowData, ctx: DragCtx) {
       const at = dropIndexAt(u.clientX);
       void armed.then(() => {
         if (store.get().tool === "place") runCommand("tool.select");
-        void addToBar(store.get().workspace, r.e.sym.id, at);
+        void addToBar(symbolSet(store.get()), r.e.sym.id, at);
       });
       return;
     }

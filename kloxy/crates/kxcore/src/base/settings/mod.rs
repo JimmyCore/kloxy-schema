@@ -71,13 +71,15 @@ pub struct UiSettings {
     pub paper: u8,
     /// Mouse wheel: `fliessend` (pages one below the other) or `seite` (one whole page per notch)
     pub scroll: String,
-    /// Colour scheme of the UI: `standard`, `feldbus` or `dracula` (Dracula is always dark)
+    /// Colour scheme of the UI. Material Light and Dracula have fixed brightness.
     pub scheme: String,
+    /// Override the primary action colour without changing technical colours on the drawing.
+    pub accent: String,
 }
 
 impl Default for UiSettings {
     fn default() -> Self {
-        UiSettings { theme_mode: 2, paper: 2, scroll: "fliessend".into(), scheme: "standard".into() }
+        UiSettings { theme_mode: 2, paper: 2, scroll: "fliessend".into(), scheme: "standard".into(), accent: "scheme".into() }
     }
 }
 

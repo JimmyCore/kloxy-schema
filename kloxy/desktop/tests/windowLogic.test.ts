@@ -9,7 +9,7 @@ import type { Extra, Who } from "../src/settings/windowLogic.ts";
 import type { SettingDef, SettingKind, SettingScope } from "../src/settings/ipc.ts";
 
 register("./tsResolve.mjs", import.meta.url);
-const { canLock, choiceValue, editable, firstPage, listLines, marks, normalize, numberChoices, numberText, pageDefs, pageId, pageLayout, parseJson, parseLines, parseNumber, patternProblem, patternSample, readOnlyNote, resetValue, resolveTarget, sameValue, searchHits, shown, stepIndex, treeOf, usefulHelp, userPatch, valueSummary, valueText } = await import("../src/settings/windowLogic.ts");
+const { canLock, choiceValue, editable, firstPage, listLines, marks, normalize, numberChoices, numberText, pageDefs, pageId, pageLayout, parseJson, parseLines, parseNumber, patternProblem, patternSample, readOnlyNote, resetValue, resolveTarget, sameValue, searchHits, shown, splitGroup, stepIndex, treeOf, usefulHelp, userPatch, valueSummary, valueText } = await import("../src/settings/windowLogic.ts");
 const { COVERED } = await import("../src/settings/covered.ts");
 const { onTarget, setTarget, takeTarget } = await import("../src/settings/target.ts");
 
@@ -284,4 +284,17 @@ test("help that only repeats the label is not shown", () => {
   assert.equal(usefulHelp("Revisionswolken", "Revisionswolken."), "");
   assert.equal(usefulHelp("Stellen des Zahlenindex", ""), "");
   assert.equal(usefulHelp("Revisionsindex", "Zahlen oder Buchstaben für den Index."), "Zahlen oder Buchstaben für den Index.");
+});
+
+test("advanced settings collapse only when a group has everyday controls and no search or link", () => {
+  const basic = { kind: "def" as const, def: registry.find((d) => d.level !== "experte")! };
+  const expert = { kind: "def" as const, def: registry.find((d) => d.level === "experte" && d.preview !== "grid")! };
+  const plugin = { kind: "extra" as const, extra: keys };
+  const grid = { kind: "def" as const, def: registry.find((d) => d.key === "sheet.grid_style")! };
+  assert.deepEqual(splitGroup([basic, grid, expert], false), { main: [grid, basic], advanced: [expert] });
+  const items = [basic, plugin, expert];
+  assert.deepEqual(splitGroup(items, false), { main: [basic, plugin], advanced: [expert] });
+  assert.deepEqual(splitGroup(items, true), { main: items, advanced: [] });
+  assert.deepEqual(splitGroup([expert], false, true), { main: [], advanced: [expert] });
+  assert.deepEqual(splitGroup([expert], false), { main: [expert], advanced: [] });
 });

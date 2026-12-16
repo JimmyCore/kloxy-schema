@@ -69,7 +69,7 @@ function Choose({ account, users }: { account: string; users: User[] }) {
   );
 }
 
-function FirstRun({ account }: { account: string }) {
+function FirstRun() {
   const [name, setName] = useState("");
   const [short, setShort] = useState("");
   const [typed, setTyped] = useState(false);
@@ -85,22 +85,36 @@ function FirstRun({ account }: { account: string }) {
   };
   return (
     <Frame
-      title="Willkommen"
+      title="Willkommen bei Kloxy"
       foot={
         <button type="button" className="sg-btn sg-btn--primary" disabled={!ready} onClick={go}>
           Weiter
         </button>
       }
     >
-      <div className="us-muted">Wer zeichnet hier? Name und Kürzel stehen in Revisionen und Schriftfeldern.</div>
-      <label className="us-field">
-        <span>Name</span>
-        <input className="sg-input" value={name} autoFocus placeholder={account} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
-      </label>
-      <label className="us-field">
-        <span>Kürzel</span>
-        <input className="sg-input us-short" value={short} maxLength={4} onChange={(e) => (setShort(e.target.value), setTyped(true))} onKeyDown={(e) => e.key === "Enter" && go()} />
-      </label>
+      <div className="us-preview">
+        <span className="us-badge" aria-hidden>{short.trim() || "–"}</span>
+        <div>
+          <strong>{name.trim() || "Dein Profil"}</strong>
+          <div className="us-muted">So erscheinst du in Revisionen und Schriftfeldern.</div>
+        </div>
+      </div>
+      <div className="us-fields">
+        <label className="us-field">
+          <span>Name</span>
+          <input className="sg-input" value={name} autoFocus placeholder="Vor- und Nachname" autoComplete="name"
+            onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} />
+        </label>
+        <label className="us-field">
+          <span>Kürzel</span>
+          <input className="sg-input us-short" value={short} maxLength={4} placeholder="Auto"
+            onChange={(e) => {
+              setShort(e.target.value);
+              setTyped(e.target.value !== "");
+            }}
+            onKeyDown={(e) => e.key === "Enter" && go()} />
+        </label>
+      </div>
       {err && <div className="us-err">{err}</div>}
     </Frame>
   );
@@ -110,5 +124,5 @@ function FirstRun({ account }: { account: string }) {
 export function SignInDialog() {
   const s = useUi((u) => u.signIn);
   if (!s || s.kind === "ready") return null;
-  return s.kind === "choose" ? <Choose account={s.account} users={s.users} /> : <FirstRun account={s.account} />;
+  return s.kind === "choose" ? <Choose account={s.account} users={s.users} /> : <FirstRun />;
 }

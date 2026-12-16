@@ -2,8 +2,10 @@
 
 import type { SheetController } from "./controller";
 import { SHARP_MS } from "./motion";
+import { drawColumns, drawGrid, drawLocks, drawLoose, drawPins, drawSim, makePaint } from "./overlayLayers";
 import { LABEL_H } from "./pageLayout";
-import { renderPage } from "./render";
+import { renderPage, drawItems } from "./render";
+import { fitsPageBitmap } from "./pageCache";
 import { pushCapped } from "./types";
 
 /** Hatching of the ground beside the page: a fine slant every 8 px, in the template's colour; once per template and pixel density. */
@@ -57,7 +59,8 @@ export function drawBaseLayer(c: SheetController): boolean {
   }
   let budget = c.rendersPerFrame;
   let missing = false;
-  for (const s of c.layout()) {
+  const slots = c.layout();
+  for (const s of slots) {
     const top = s.top - c.scrollY;
     if (top + s.h < -LABEL_H || top - LABEL_H > c.vh) continue;
     const p = c.pages.find((q) => q.info.num === s.num)!;
@@ -81,6 +84,19 @@ export function drawBaseLayer(c: SheetController): boolean {
       continue;
     }
     const hidden = c.dragPage === s.num ? c.hiddenKey : "";
+    // At high magnification, paint vectors into the viewport instead of allocating a huge page texture.
+    if (!fitsPageBitmap(s.w * c.dpr, s.h * c.dpr)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(s.left, top, s.w, s.h);
+      ctx.clip();
+      ctx.fillStyle = c.look.paper;
+      ctx.fillRect(s.left, top, s.w, s.h);
+      const hid = hidden ? new Set(c.drag?.hidden ?? []) : undefined;
+      drawItems(ctx, p.data.items, { zoom: c.zoom, ox: s.left, oy: top, paperH: p.info.paper[3], dpr: c.dpr }, { hidden: hid, map: c.look.map });
+      ctx.restore();
+      continue;
+    }
     const gen = p.info.gen;
     let img = c.cache.lookup(s.num, gen, hidden);
     const exact = !!img && Math.abs(img.zoom - c.zoom) < 1e-6;
@@ -100,7 +116,7 @@ export function drawBaseLayer(c: SheetController): boolean {
     if (img && sharp) {
       c.perf.hit++;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img.canvas, Math.round(s.left * c.dpr), Math.round(top * c.dpr), Math.round(s.w * c.dpr), Math.round(s.h * c.dpr));
+      ctx.drawImage(img.canvas, Math.round(s.left * c.dpr), Math.round(top * c.dpr));
     } else {
       // stretched (zoom runs, revision not rendered yet): existing image without rounding the edges, otherwise they jitter; without an image white
       const any = img ?? c.cache.any(s.num);
@@ -115,5 +131,16 @@ export function drawBaseLayer(c: SheetController): boolean {
       }
     }
   }
+  // Sheet decorations stay on the viewport canvas until the camera, data or appearance changes.
+  // Keep the original stacking order and leave the per-page bitmap cache untouched.
+  ctx.save();
+  const paint = makePaint(c, slots);
+  drawGrid(c, slots);
+  drawColumns(c, slots);
+  drawLocks(c, slots, paint);
+  drawLoose(c, slots, paint);
+  drawPins(c, slots, paint);
+  drawSim(c, slots, paint, hold);
+  ctx.restore();
   return missing;
 }

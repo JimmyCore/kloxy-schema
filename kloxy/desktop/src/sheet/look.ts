@@ -34,17 +34,21 @@ export function setLookView(c: SheetController, l: LookSettings) {
 
 /**
  * Sets the page template (colours, grid, guide lines, selection …); redraws at once. If only the major grid or the glow
- * changes, the page images stay in the cache: they show only the page, grid and glow are in the overlay.
+ * changes, the page images stay in the cache: they show only the page, the viewport grid and pointer effects are separate.
  */
 export function setSheetThemeView(c: SheetController, def: SheetTheme, o: { major?: boolean; every?: number | null; glow?: boolean | null }) {
   const next = { major: o.major ?? true, every: o.every ?? null, glow: o.glow ?? null };
-  const same = def.id === c.sheetDef.id;
+  const previous = c.sheetDef;
+  const same = def === previous;
+  const inkChanged = def.paper !== previous.paper || def.ink !== previous.ink || def.id !== previous.id;
   if (same && next.major === c.themeOpts.major && next.every === c.themeOpts.every && next.glow === c.themeOpts.glow) return;
   c.themeOpts = next;
   c.sheetDef = def;
   c.theme = resolveSheetTheme(def, { ...next, font: readUiFont() });
-  c.look = lookOf(def);
-  if (!same) c.clearCache();
+  if (inkChanged) {
+    c.look = lookOf(def);
+    c.clearCache();
+  }
   c.dirty = true;
   c.overDirty = true;
   c.kick();

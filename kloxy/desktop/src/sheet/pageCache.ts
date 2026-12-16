@@ -2,6 +2,11 @@
 
 /** Pixelbudget aller zwischengespeicherten Blattbilder */
 const CACHE_PX = 48_000_000;
+export const SIM_CACHE_PX = CACHE_PX / 4;
+
+/** Oversized sheets bypass the full-page bitmap. Keep the canvas within the texture and cache budgets. */
+export const fitsPageBitmap = (width: number, height: number, budget = CACHE_PX) =>
+  width <= 8192 && height <= 8192 && Math.ceil(width) * Math.ceil(height) <= budget;
 
 export interface Cached {
   key: string;
@@ -12,6 +17,12 @@ export interface Cached {
 }
 
 export class PageCache {
+  private readonly budget: number;
+
+  constructor(budget = CACHE_PX) {
+    this.budget = budget;
+  }
+
   private map = new Map<number, Cached>();
   /** Summe der Pixel aller Bilder */
   px = 0;
@@ -37,7 +48,7 @@ export class PageCache {
     const px = canvas.width * canvas.height;
     this.map.set(num, { key, canvas, zoom, px, used: ++this.useCounter });
     this.px += px;
-    while (this.px > CACHE_PX && this.map.size > 1) {
+    while (this.px > this.budget && this.map.size > 1) {
       let lru: [number, Cached] | null = null;
       for (const e of this.map) if (!lru || e[1].used < lru[1].used) lru = e;
       if (!lru) break;

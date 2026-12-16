@@ -1,5 +1,5 @@
 // Layers of the overlay that are bound to the sheet: path columns, locks, connection points, revision marks and the check
-// area. They draw on `c.octx`; the order is set by `overlay.ts`. This file is also the entry for the other overlay layers
+// area. Static marks draw on the base, revision marks and the check area on the overlay. This file is also the entry for the other overlay layers
 // (grid, marks at the pointer, simulation, paint helpers).
 
 import { REV_COLORS } from "./checkState";
@@ -17,7 +17,7 @@ export { drawSim } from "./overlaySim";
 
 /** Path division (setting): the columns of the form as dashed guide lines in the frame. */
 export function drawColumns(c: SheetController, slots: Slot[]) {
-  const ctx = c.octx;
+  const ctx = c.bctx;
   if (c.showPaths) {
     for (const s of slots) {
       const p = c.pages.find((q) => q.info.num === s.num);
@@ -46,7 +46,7 @@ export function drawColumns(c: SheetController, slots: Slot[]) {
 
 /** Locked objects: dashed frame and a small lock at the upper right corner. */
 export function drawLocks(c: SheetController, slots: Slot[], paint: Paint) {
-  const ctx = c.octx;
+  const ctx = c.bctx;
   for (const s of slots) {
     const p = c.pages.find((q) => q.info.num === s.num);
     if (!p?.locks.length || !pageVisible(s.top - c.scrollY, s.h, c.vh)) continue;
@@ -74,7 +74,7 @@ export function drawLocks(c: SheetController, slots: Slot[], paint: Paint) {
 
 /** Symbols that belong to no device: a "?" at the upper right corner. */
 export function drawLoose(c: SheetController, slots: Slot[], paint: Paint) {
-  const ctx = c.octx;
+  const ctx = c.bctx;
   for (const s of slots) {
     const p = c.pages.find((q) => q.info.num === s.num);
     if (!p?.loose.length || !pageVisible(s.top - c.scrollY, s.h, c.vh)) continue;
@@ -91,7 +91,7 @@ export function drawLoose(c: SheetController, slots: Slot[], paint: Paint) {
 
 /** Always show connection points: free orange, occupied green. */
 export function drawPins(c: SheetController, slots: Slot[], paint: Paint) {
-  const ctx = c.octx;
+  const ctx = c.bctx;
   if (c.pinsAlways) {
     for (const s of slots) {
       const p = c.pages.find((q) => q.info.num === s.num);

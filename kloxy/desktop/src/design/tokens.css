@@ -2,6 +2,7 @@
      standard  Graphit, Akzent Orange, KI grün, Auswahl blau (Vorgabe)
      feldbus   wie die Webseite: Tannenschwarz, Grün, Lindgrün für die KI, Blau; Schrift Geist.
                Grundwerte (--fb-*) in feldbus.css, generiert aus design/feldbus.css im Projektordner (node design/sync.mjs)
+     material  helle Arbeitsflächen und Petrol, immer hell
      dracula   die Farben des Dracula-Themas, immer dunkel
    Rollen: --accent Hauptaktion (Primärknopf), --ai alles, was die KI vorschlägt, --select Auswahl und Verweise,
    --warn Achtung (nur als Zustand), --danger Fehler, --on-bg/--on-line eingeschaltet, gedrückt, aktives Werkzeug (Fläche
@@ -158,12 +159,15 @@
   --menu-filter: none;
   --menu-border: color-mix(in srgb, var(--menu-tint) 84%, var(--line-strong));
   --menu-radius: var(--radius-1);
-  --selection-wash: color-mix(in srgb, var(--select) 18%, color-mix(in srgb, var(--ink) 10%, transparent));
-  --selection-wash-hover: color-mix(in srgb, var(--select) 26%, color-mix(in srgb, var(--ink) 14%, transparent));
+  --selection-wash: var(--selected-surface);
+  --selection-wash-hover: color-mix(in srgb, var(--selected-surface) 94%, var(--ink));
   --menu-shadow: 0 6px 20px rgb(0 0 0 / 16%);
   --tool-active-bg: color-mix(in srgb, var(--on-bg) 88%, var(--ink));
   --control-hover: color-mix(in srgb, var(--surface-2) 80%, var(--ink));
-  --tool-active-edge: inset 0 0 0 1px var(--on-line);
+  --selected-surface: color-mix(in srgb, var(--on-bg) 95%, var(--ink));
+  --selected-ink: var(--ink);
+  --selected-weight: 600;
+  --tool-active-edge: none;
   --tool-active-radius: 0;
 }
 @supports (backdrop-filter: blur(1px)) {
@@ -229,3 +233,50 @@
 :root[data-theme="light"] {
   --field-bg: #ffffff;
 }
+
+/* Colour choices affect UI roles only. Sheet inks, simulation potentials and diagnostics keep their meaning. */
+:root[data-scheme="material"][data-theme="light"] {
+  --surface-0: #e9eeef;
+  --surface-1: #f7f9fa;
+  --surface-2: #edf2f3;
+  --surface-raised: #fff;
+  --line: #dce4e6;
+  --line-strong: #829397;
+  --ink: #182427;
+  --ink-muted: #4e6267;
+  --ink-disabled: #829297;
+  --accent: #006b60;
+  --on-accent: #fff;
+  --select: #176962;
+  --select-soft: #d6ece7;
+  --on-select: #fff;
+  --ai: #006859;
+  --ai-soft: #d7f2e8;
+  --on-ai: #fff;
+  --on-bg: #deebe9;
+  --on-line: #a1beb9;
+  --field-bg: #fff;
+  --field-line: #bccacc;
+  --field-line-hover: #819894;
+  --radius-1: 5px;
+  --shadow-pop: 0 8px 28px rgb(26 48 52 / 16%);
+  --font-ui: "Geist Variable", "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] {
+  --tone-teal: #006b60;
+  --tone-blue: #205caa;
+  --tone-orange: #ad450b;
+  --tone-violet: #6844ae;
+}
+:root[data-theme="dark"] {
+  --tone-teal: #65d4bf;
+  --tone-blue: #89baff;
+  --tone-orange: #ff985b;
+  --tone-violet: #c1a6ff;
+}
+:root[data-theme][data-accent="teal"] { --accent: var(--tone-teal); }
+:root[data-theme][data-accent="blue"] { --accent: var(--tone-blue); }
+:root[data-theme][data-accent="orange"] { --accent: var(--tone-orange); }
+:root[data-theme][data-accent="violet"] { --accent: var(--tone-violet); }
+:root[data-theme="light"][data-accent]:not([data-accent="scheme"]) { --on-accent: #fff; }
+:root[data-theme="dark"][data-accent]:not([data-accent="scheme"]) { --on-accent: #101618; }

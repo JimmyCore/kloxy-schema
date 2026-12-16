@@ -32,7 +32,7 @@ import { SimLayer } from "./simLayer";
 import { readUiFont } from "./theme";
 import { pushCapped, type Anchor, type Loaded, type Metrics, type Slot } from "./types";
 import { anchorAtOf, clampScrollOf, contentHeightOf, contentWidthOf, currentPageOf, layoutOf, maxScrollOf, pageAtOf } from "./viewLayout";
-import { clampZoom, fitPageView, fitWidthView, flyToView, pinchZoomView, resizeView, scrollByView, scrollToView, setZoomView, zoomByView, zoomFlyView, zoomLiveView } from "./viewport";
+import { clampZoom, fitPageView, fitWidthView, flyToView, pinchZoomView, pixelRatio, resizeView, scrollByView, scrollToView, setZoomView, zoomByView, zoomFlyView, zoomLiveView } from "./viewport";
 
 export { cloudPath } from "./cloud";
 export type { Metrics, Slot } from "./types";
@@ -48,7 +48,7 @@ export class SheetController {
   scrollY = 0;
   vw = 0;
   vh = 0;
-  dpr = window.devicePixelRatio || 1;
+  dpr = pixelRatio();
   /** image cache per page */
   cache = new PageCache();
   get cachePx() {
@@ -168,6 +168,7 @@ export class SheetController {
   setShowGrid(on: boolean) {
     if (on === this.showGrid) return;
     this.showGrid = on;
+    this.dirty = true;
     this.overDirty = true;
     this.kick();
   }
@@ -184,6 +185,7 @@ export class SheetController {
   /** Sets the colouring of the pages (`null` or off: none). */
   setSim(v: SimView | null) {
     this.sim.set(v);
+    this.dirty = true;
     this.overDirty = true;
     this.kick();
   }
@@ -459,6 +461,7 @@ export class SheetController {
   }
 
   clearCache() {
+    this.sim.cache.clear();
     clearCacheView(this);
   }
 
@@ -479,6 +482,7 @@ export class SheetController {
   }
 
   frame(t: number) {
+    if (this.dpr !== pixelRatio()) this.resize(this.vw, this.vh);
     this.raf = 0;
     const w0 = performance.now();
     if (this.lastFrame) {

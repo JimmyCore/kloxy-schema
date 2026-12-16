@@ -1,0 +1,80 @@
+import { Books, CaretDown, CaretRight, Cpu, FolderSimple, IdentificationCard, List, Table, Warning } from "@phosphor-icons/react";
+import { useState, type ReactNode } from "react";
+import { runCommand } from "../../commands/registry";
+import { showTab } from "../../dock/actions";
+import { activeTab } from "../../dock/model";
+import { useDock } from "../../dock/store";
+import { useUi } from "../../state";
+import type { PagesView } from "./pagesStorage";
+import "./projectNavigator.css";
+
+function Branch({ title, children, tools }: { title: string; children: ReactNode; tools?: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section className="pn-branch">
+      <div className="pn-head">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} title={title}>
+          {open ? <CaretDown size={12} /> : <CaretRight size={12} />}
+          <span>{title}</span>
+        </button>
+        {tools}
+      </div>
+      <div hidden={!open}>{children}</div>
+    </section>
+  );
+}
+
+function ProjectLinks() {
+  const count = useUi(s => s.problems.length);
+  const bottom = useUi(s => s.bottomOpen);
+  const panel = useDock(s => activeTab(s, "bottom"));
+  const inspector = useDock(s => s.zones.left2?.includes("inspektor"));
+  const library = useDock(s => activeTab(s, "left2") === "symbole");
+  return (
+    <>
+      <Branch title="Auswertungen">
+        <button type="button" className="pn-link" onClick={() => runCommand("list.open.datenpunkte")}>
+          <Table size={15} />Datenpunkte
+        </button>
+        <button type="button" className="pn-link" aria-current={bottom && panel === "sps-belegung"} onClick={() => showTab("sps-belegung")}>
+          <Cpu size={15} />E/A-Belegung
+        </button>
+        <button type="button" className="pn-link" aria-current={bottom && panel === "pruefen"} onClick={() => showTab("pruefen")}>
+          <Warning size={15} />Befunde{count > 0 && <span className="pn-count">{count}</span>}
+        </button>
+      </Branch>
+      <div className="pn-library">
+        <button type="button" className="pn-link" aria-current={library} onClick={() => showTab(library && inspector ? "inspektor" : "symbole", { focus: true })}>
+          <Books size={15} />Bibliothek
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The normal sheet list stays in the tree, including context menus and drag-to-reorder. */
+export function ProjectNavigator({ single, mode, pick, children }: {
+  single: boolean; mode: PagesView; pick: (mode: PagesView) => void; children: ReactNode;
+}) {
+  const name = useUi(s => s.docName);
+  const picker = !single && (
+    <label className="dk-view-picker" title={mode === "ordner" ? "Ordneransicht" : "Blattliste"}>
+      {mode === "ordner" ? <FolderSimple size={14} /> : <List size={14} />}
+      <select aria-label="Ansicht der Blätter" value={mode} onChange={e => pick(e.currentTarget.value === "ordner" ? "ordner" : "liste")}>
+        <option value="liste">Blattliste</option>
+        <option value="ordner">Ordner</option>
+      </select>
+    </label>
+  );
+  return (
+    <nav className="pn" aria-label="Projektnavigation">
+      <button type="button" className="pn-link" onClick={() => runCommand("proj.data")}>
+        <IdentificationCard size={15} />Projektinformationen
+      </button>
+      <Branch title={name || "Blätter"} tools={picker}>
+        <div className="pn-sheets">{children}</div>
+      </Branch>
+      <ProjectLinks />
+    </nav>
+  );
+}

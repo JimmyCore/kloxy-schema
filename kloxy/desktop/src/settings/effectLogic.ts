@@ -73,9 +73,11 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 /** A value of the sample as a number; anything else is the fallback. */
 const num = (v: unknown, fallback: number): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : fallback);
 
+export const gridStep = (spacing: unknown) => clamp(num(spacing, 10), 3, 48);
+
 /** The grid of a sheet: one point of the sample is one point of the sheet; "like the sheet" (0) shows 10. */
 export function gridDrawing(spacing: unknown, style: unknown, w = SAMPLE.width, h = SAMPLE.height): Drawing {
-  const step = clamp(num(spacing, 10), 3, 48);
+  const step = gridStep(spacing);
   const d = empty();
   const form: GridStyle = style === "kreuze" || style === "linien" ? style : "punkte";
   const xs: number[] = [];

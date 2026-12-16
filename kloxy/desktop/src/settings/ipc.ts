@@ -12,8 +12,8 @@ export interface UiSettings {
   /** Sheet colour on screen: 0 = light, 1 = dark, 2 = follow UI */
   paper: number;
   scroll: "fliessend" | "seite";
-  /** UI colour scheme (Dracula is always dark) */
-  scheme: "standard" | "feldbus" | "dracula";
+  scheme: "standard" | "material" | "feldbus" | "dracula";
+  accent: "scheme" | "teal" | "orange" | "blue" | "violet";
 }
 
 export type GridStyle = "punkte" | "kreuze" | "linien";

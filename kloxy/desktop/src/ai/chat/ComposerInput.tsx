@@ -60,8 +60,8 @@ export function ComposerInput({
       id="ai-input"
       rows={2}
       value={text}
-      disabled={!!problem || isChild}
-      placeholder={problem ? "Nicht bereit" : isChild ? "Unterauftrag: schreibe dem Auftrag, der ihn vergeben hat (↑ oben)" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Auftrag an die KI …")}
+      disabled={isChild}
+      placeholder={isChild ? "Unterauftrag: schreibe dem Auftrag, der ihn vergeben hat (↑ oben)" : problem ? "Auftrag entwerfen …" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Was soll ins Schema?")}
       aria-label="Auftrag an die KI"
       onChange={(e) => {
         onText(e.target.value);
@@ -112,7 +112,7 @@ export function ComposerInput({
           } else e.currentTarget.blur();
         }
       }}
-      style={{ resize: "none", background: "transparent", border: 0, outline: 0, color: "var(--ink)", font: "inherit", width: "100%" }}
+      style={{ resize: "none", background: "transparent", border: 0, outline: 0, color: "var(--ink)", width: "100%" }}
     />
   );
 }

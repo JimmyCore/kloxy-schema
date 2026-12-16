@@ -218,7 +218,20 @@ fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
     assert_eq!(o.effective, o.agent_model);
     assert!(o.models.iter().any(|m| m.model == "test-schnell" && m.tier == "Schnell"));
     assert!(o.models.iter().any(|m| m.model == "test-modell" && m.tier == "Stark"));
+    // The local adapter does not send a thinking level. Switching providers in this session changes the choices.
+    assert!(o.efforts.is_empty());
+    let mut other = ProviderConfig::new(ProviderKind::OpenAi, "other");
+    other.enabled = true;
+    w.ai.config.providers.push(other);
+    w.ai_chat_set(sid, ChatChoice { provider: "other".into(), model: "test-reasoning".into(), effort: "low".into(), web: None }).unwrap();
+    let o = w.ai_chat_options(sid).unwrap();
     assert!(o.efforts.contains(&"high"));
+    assert_eq!(o.efforts, ["low", "medium", "high"]);
+    assert_eq!(o.choice.effort, "low");
+    w.ai_chat_set(sid, ChatChoice::default()).unwrap();
+    let reset = w.ai_chat_options(sid).unwrap();
+    assert!(reset.efforts.is_empty());
+    assert!(reset.choice.effort.is_empty());
     // error: unknown provider, unknown thinking level
     assert!(w.ai_chat_set(sid, ChatChoice { provider: "weg".into(), model: "x".into(), ..Default::default() }).unwrap_err().contains("gibt es nicht"));
     assert!(w.ai_chat_set(sid, ChatChoice { effort: "wild".into(), ..Default::default() }).unwrap_err().contains("Denkstufe"));
@@ -235,7 +248,9 @@ fn the_session_choice_overrides_model_and_effort_and_can_be_reset() {
     assert!(w.ai_chat_set(sid, ChatChoice::default()).unwrap_err().contains("arbeitet"));
     wait_done(&mut w);
     let (_, body) = server.join().unwrap();
-    assert_eq!(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["model"], "test-schnell");
+    let request = serde_json::from_slice::<serde_json::Value>(&body).unwrap();
+    assert_eq!(request["model"], "test-schnell");
+    assert!(request.get("reasoning").is_none() && request.get("reasoning_effort").is_none());
     // back to the agent
     w.ai_chat_set(sid, ChatChoice::default()).unwrap();
     assert!(w.ai_chat_options(sid).unwrap().effective.ends_with("test-modell"));

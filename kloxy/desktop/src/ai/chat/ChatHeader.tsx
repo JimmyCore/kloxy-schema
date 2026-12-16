@@ -1,6 +1,6 @@
 // Head of one task: list button, agent choice, title (double click renames) and "new task"; below it the link to the parent task.
 
-import { CaretLeft, Plus } from "@phosphor-icons/react";
+import { SidebarSimple, Plus } from "@phosphor-icons/react";
 import { useState } from "react";
 import { core, type AiAgent, type AiSnapshot } from "../../ipc";
 import { store } from "../../state";
@@ -23,8 +23,8 @@ export function ChatHeader({ agents, agent, session, onNew, onError }: { agents:
   };
   return (
     <div className="ch-head">
-      <button type="button" className="sg-btn sg-btn--icon" aria-label="Liste der Aufträge" title="Liste der Aufträge (Strg+Umschalt+A)" onClick={() => store.set({ aiList: true })}>
-        <CaretLeft size={14} weight="bold" />
+      <button type="button" className="sg-btn ch-overview" aria-label="Chats und Agenten" title="Chats und Agenten (Strg+Umschalt+A)" onClick={() => store.set({ aiList: true })}>
+        <SidebarSimple size={16} /> Chats
       </button>
       {agents && <AgentMenu agents={agents} cur={agent} onPick={(id) => store.set({ agent: id, aiTask: null })} />}
       {renaming !== null && session ? (
@@ -32,7 +32,7 @@ export function ChatHeader({ agents, agent, session, onNew, onError }: { agents:
           className="sg-input ttl-in"
           value={renaming}
           autoFocus
-          aria-label="Titel des Auftrags"
+          aria-label="Titel des Chats"
           onChange={(e) => setRenaming(e.target.value)}
           onBlur={() => void renameTo(session.id)}
           onKeyDown={(e) => {
@@ -42,10 +42,10 @@ export function ChatHeader({ agents, agent, session, onNew, onError }: { agents:
         />
       ) : (
         <span className="ttl" title={session && session.msgs.length > 0 ? `${session.title}\nDoppelklick: umbenennen` : undefined} onDoubleClick={() => session && session.msgs.length > 0 && setRenaming(session.title)}>
-          {session && session.msgs.length > 0 ? session.title : <span className="sg-muted">Neuer Auftrag</span>}
+          {session && session.msgs.length > 0 ? session.title : <span className="sg-muted">Neuer Chat</span>}
         </span>
       )}
-      <button type="button" className="sg-btn sg-btn--icon" aria-label="Neuer Auftrag" title="Neuer Auftrag" disabled={!session || session.msgs.length === 0} onClick={onNew}>
+      <button type="button" className="sg-btn sg-btn--icon" aria-label="Neuer Chat" title="Neuer Chat" disabled={!session || session.msgs.length === 0} onClick={onNew}>
         <Plus size={16} />
       </button>
     </div>

@@ -18,26 +18,23 @@
 .sg-rtab.is-active { color: var(--ink); background: var(--rb-bg); font-weight: 600; }
 .sg-ctx { display: flex; align-items: stretch; gap: 1px; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); }
 .sg-ctx .cap { display: flex; align-items: center; padding-right: 4px; color: var(--ink-muted); font-size: 11px; white-space: nowrap; }
-.sg-ctx .sg-rtab { color: var(--ink); box-shadow: inset 0 2px 0 var(--select); }
+.sg-ctx .sg-rtab { color: var(--ink); font-weight: var(--selected-weight); }
 .sg-rcollapse { margin-left: auto; align-self: center; margin-right: 4px; }
 
-/* Arbeitskontext bleibt rechts neben den horizontal scrollbaren Werkzeugreitern erreichbar. */
-.sg-workspace-picker { position: relative; display: flex; flex: none; margin: 0 var(--space-2); }
-.sg-ws {
-  display: flex; align-items: center; gap: var(--space-3); width: 9em; height: var(--h-rtabs);
-  padding: 0 var(--space-4); border: 0; border-radius: 0;
-  font: 600 14px/18px var(--font-ui); white-space: nowrap; color: var(--ink); background: transparent; cursor: pointer;
+/* The PLC shortcut stays pinned when the tab list overflows. */
+.sg-sps-link, button.sg-rtab {
+  flex: none; border: none; border-radius: 0; font: inherit; background: transparent; cursor: pointer;
 }
-.sg-ws:hover, .sg-ws[aria-expanded="true"] { background: var(--selection-wash-hover); }
-.sg-ws:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
-.sg-ws svg { flex: none; }
-.sg-ws svg:last-child { margin-left: auto; }
-.sg-workspace-picker > .sg-menu { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 50; width: max-content; max-width: min(30em, 85vw); padding: var(--space-2); }
-.sg-workspace-options { display: grid; grid-auto-rows: 1fr; }
-.sg-workspace-picker .sg-mi { cursor: pointer; }
-.sg-workspace-picker .sg-mi small { font-weight: 400; }
+button.sg-rtab { padding: 0 10px; }
+.sg-sps-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-left: 1px solid var(--line);
+  color: var(--ink); font-weight: 600; white-space: nowrap;
+}
+.sg-sps-link:hover, .sg-sps-link[aria-pressed=true] { background: var(--surface-2); }
+.sg-sps-link[aria-pressed=true], .sg-rtab.is-active { background: var(--selected-surface); font-weight: var(--selected-weight); }
+.sg-rtabs button:focus-visible { outline: 2px solid var(--ink-muted); outline-offset: -2px; }
 
-/* Band (h-ribbon) */
+/* Full ribbon */
 .sg-ribbon { height: var(--h-ribbon); background: var(--rb-bg); border-bottom: 1px solid var(--line); overflow: hidden; }
 .sg-ribbon-track { padding: 0; align-items: stretch; height: 100%; }
 .sg-rgroup { display: flex; flex-direction: column; }
@@ -58,18 +55,18 @@
 .sg-rbig.is-disabled { color: var(--ink-disabled); }
 
 /* grosser Knopf: Bild oben, Name unten (eine Zeile) */
-.sg-rbig { min-width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 0; text-align: center; white-space: nowrap; }
+.sg-rbig { min-width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 0; justify-content: center; text-align: center; white-space: nowrap; }
 .sg-rbig.is-split { padding: 0; gap: 0; }
 .sg-rbig.is-split > button { border: 0; background: transparent; color: inherit; display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 4px; cursor: pointer; border-radius: var(--radius-1); }
-.sg-rbig.is-split > button:first-child { flex: 1; justify-content: center; padding-top: 4px; }
-.sg-rbig.is-split > button[aria-haspopup] { height: 26px; flex-direction: row; justify-content: center; gap: 2px; border-top: 1px solid var(--on-line); }
+.sg-rbig.is-split > button:first-child { flex: 1; justify-content: flex-end; padding-bottom: 1px; }
+.sg-rbig.is-split > button[aria-haspopup] { height: 27px; flex-direction: row; justify-content: center; gap: 2px; border: none; padding-bottom: 7px; }
 
 /* Dreierstapel: kleine Knöpfe mit Namen */
 .sg-rstack { display: flex; flex-direction: column; gap: 1px; }
 .sg-rsmall { height: 21px; display: flex; align-items: center; gap: 5px; padding: 0 5px; white-space: nowrap; }
 .sg-rsplit { display: flex; }
 .sg-rsplit > .sg-rsmall:first-child { flex: 1; }
-.sg-rsplit > .sg-rsmall:last-child { padding: 0 3px; }
+.sg-rsplit > .sg-rarrow { justify-content: center; width: 21px; padding: 0; }
 
 /* Symbolraster: kleine Knöpfe ohne Namen, drei Zeilen (Ändern, Ausrichten) */
 .sg-rgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 21px); gap: 1px; }
@@ -82,7 +79,7 @@
 .sg-rpart > .pic { flex: 1; padding-top: 4px; position: relative; }
 .sg-rpart > .pic svg { display: block; }
 .sg-rpart > .pic .tag { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font-family: var(--font-mono); font-size: 9.5px; line-height: 11px; color: var(--ink); background: var(--rb-bg); border-radius: 2px; }
-.sg-rpart > .name { height: 24px; gap: 4px; border-top: 1px solid var(--on-line); white-space: nowrap; }
+.sg-rpart > .name { height: 24px; gap: 4px; border: none; white-space: nowrap; }
 .sg-ribbon :is(button.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rbig.is-split > button, .sg-rpart > button):not([aria-disabled="true"]):not(:disabled):hover {
   background: var(--rb-hover);
   cursor: pointer;
@@ -90,6 +87,27 @@
 .sg-ribbon :is(button.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rbig.is-split > button, .sg-rpart > button):not([aria-disabled="true"]):not(:disabled):active {
   background: var(--rb-press);
 }
+
+/* The entire command shares one background. Each hit area still responds independently. */
+.sg-ribbon :is(.sg-rbig.is-split, .sg-rsplit, .sg-rpart) {
+  border-radius: var(--radius-1);
+}
+.sg-ribbon :is(.sg-rbig.is-split, .sg-rsplit, .sg-rpart):is(:hover, :focus-within) {
+  background: var(--rb-hover);
+}
+.sg-ribbon :is(.sg-rbig.is-split, .sg-rsplit, .sg-rpart):is(.is-active, :has(> [aria-expanded=true])) {
+  background: var(--tool-active-bg);
+}
+.sg-ribbon [data-ribbon-split]:is(.sg-rbig, .sg-rsplit, .sg-rpart) > button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.sg-ribbon .sg-rbig.is-split > button:first-child, .sg-rpart > button:first-child { border-radius: var(--radius-1) var(--radius-1) 0 0; }
+.sg-ribbon .sg-rbig.is-split > button[aria-haspopup], .sg-rpart > .name { border-radius: 0 0 var(--radius-1) var(--radius-1); }
+.sg-rsplit > button:first-child { border-radius: var(--radius-1) 0 0 var(--radius-1); }
+.sg-rsplit > .sg-rarrow { border-radius: 0 var(--radius-1) var(--radius-1) 0; }
+.sg-ribbon .sg-rgroup-label { flex: none; }
+.sg-ribbon .sg-rgroup { flex: none; }
+.sg-ribbon [data-ribbon-menu] { max-height: calc(100vh - var(--h-title) - var(--h-rtabs) - var(--h-ribbon) - 12px); overflow-y: auto; }
 
 /* Menü der Varianten: Schaltzeichen links */
 .sg-pmenu .sg-mi { grid-template-columns: 28px 1fr auto; }

@@ -1,0 +1,88 @@
+/* Shared controls for the composer, overview and agent editor. */
+.sg-btn.ac-trigger { gap: 5px; min-width: 0; cursor: pointer; border-radius: 5px; }
+.sg-btn.ac-trigger > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sg-btn.ac-trigger svg { flex: none; }
+.sg-btn.ac-trigger[aria-expanded=true], .ch-head .ch-overview:hover { background: var(--selected-surface); color: var(--selected-ink); }
+.ch-head .ch-overview { flex: none; font-size: 12px; padding-inline: 6px; gap: 5px; color: var(--ink-muted); }
+.ch-head .ch-agent { max-width: 40%; font-weight: 600; font-size: 12px; }
+.ch-thread .ch-head .ttl { font-size: 12px; }
+.ch-thread .ch-footer .ch-effort { color: var(--ink-muted); flex: none; }
+.ch-thread .ch-footer .ch-model { flex: 0 1 auto; min-width: 58px; margin-left: auto; }
+.ch-thread .ch-footer .sg-btn { cursor: pointer; }
+@container chat (max-width: 335px) {
+  .ch-head .ch-overview { font-size: 0; gap: 0; }
+  .ch-thread .ch-head .ttl { flex: 1; }
+  .ch-head > :last-child { margin-left: auto; }
+  .ch-thread .ch-entry .ch-footer { flex-wrap: wrap; }
+  .ch-thread .ch-footer .ch-mode { flex: 1 0 100%; justify-content: flex-start; }
+  .ch-thread .ch-footer .ch-model { justify-content: flex-start; margin-left: 0; margin-right: auto; }
+}
+.ac-popup.sg-menu {
+  background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
+  position: fixed; z-index: 110; display: flex; flex-direction: column; padding: 5px; border-radius: 10px;
+  font: 400 13px/18px var(--font-ui); color: var(--ink); text-align: left;
+}
+.ac-search { display: flex; align-items: center; gap: 8px; min-height: 35px; padding: 0 10px; color: var(--ink-muted); }
+.ac-search input { font: inherit; color: var(--ink); padding: 0; background: transparent; border: none; outline: none; min-width: 0; flex: 1; }
+.ac-search:focus-within { color: var(--ink); background: var(--control-hover); border-radius: 6px; }
+.ac-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ac-caption { padding: 9px 10px 5px; font-size: 11px; font-weight: 600; color: var(--ink-muted); }
+.ac-popup button, .ap button {
+  border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer;
+  text-align: left; border-radius: 5px; padding: 7px 10px; min-width: 0;
+}
+.ac-options button { display: flex; width: 100%; gap: 10px; justify-content: space-between; align-items: center; }
+.ac-options button span, .ap-list button span { min-width: 0; overflow-wrap: anywhere; }
+.ac-options button svg { flex: none; }
+.ac-options small, .ap-list small { display: block; color: var(--ink-muted); font-size: 11px; line-height: 16px; font-weight: 400; }
+.ac-popup button:hover, .ap button:hover:not(:disabled) { background: var(--control-hover); }
+.ac-popup button[aria-checked=true], .ap button[aria-pressed=true] {
+  background: var(--selected-surface); color: var(--selected-ink); font-weight: var(--selected-weight);
+}
+.ac-popup button:focus-visible, .ap button:focus-visible { outline: 2px solid var(--ink-muted); outline-offset: -2px; }
+.ac-foot, .ap-actions { display: flex; gap: 5px; margin-top: 4px; border-top: 1px solid var(--line); padding-top: 4px; }
+.ac-foot button, .ap-actions button { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-muted); }
+.ap-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap {
+  display: grid; grid-template-columns: minmax(210px, 27%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  min-height: 0; background: var(--surface-raised); color: var(--ink); font-size: 13px;
+}
+.ap > aside, .ap > section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.ap > aside { background: var(--surface-1); border-right: 1px solid var(--line); padding: 12px 10px 8px; }
+.ap .ac-search { border: 1px solid var(--line); background: var(--field-bg); border-radius: 6px; }
+.ap-list { flex: 1; min-height: 0; margin: 10px 0; overflow-y: auto; }
+.ap-list button { width: 100%; display: grid; gap: 3px; padding: 9px 10px; margin-bottom: 2px; }
+.ap-list button > span { font-weight: 550; }
+.ap .ap-restore { color: var(--ink-muted); font-size: 11px; }
+.ap-actions button:first-child { margin-right: auto; color: var(--ink); }
+.ap button:disabled { color: var(--ink-disabled); cursor: default; }
+.ap > section > header { padding: 24px 28px 13px; border-bottom: 1px solid var(--line); }
+.ap header div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ap h2 { font-size: 20px; font-weight: 600; line-height: 1.3; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap header span, .ap-note { color: var(--ink-muted); font-size: 12px; }
+.ap header nav { display: flex; gap: 5px; margin-top: 18px; }
+.ap header button { padding: 6px 14px; }
+.ap-detail { padding: 22px 28px; overflow-y: auto; flex: 1; }
+.ap-form { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 18px; }
+.ap-form label { display: grid; gap: 7px; min-width: 0; font-size: 12px; color: var(--ink-muted); }
+.ap-form .sg-input, .ap-form .ac-trigger {
+  height: 36px; width: 100%; padding: 0 10px; justify-content: space-between;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--field-bg); font-size: 13px; color: var(--ink);
+}
+.ap-form textarea.sg-input { min-height: 128px; padding: 10px; font-family: inherit; line-height: 1.5; resize: vertical; }
+.ap-form .sg-input:focus, .ap-form .ac-trigger[aria-expanded=true] { outline: none; border-color: var(--ink-muted); }
+.ap-wide, .ap-resolved { grid-column: 1 / -1; }
+.ap-resolved { display: grid; gap: 6px; margin-top: 6px; padding: 16px 0; border-top: 1px solid var(--line); }
+.ap-resolved span { color: var(--ink-muted); font-size: 12px; }
+.ap-note { margin: 16px 0 0; line-height: 1.5; }
+.ap-rights .sg-cb { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 770px) {
+  .ap-form { grid-template-columns: minmax(0,1fr); }
+  .ap-detail { padding: 14px; }
+}
+.ac-limit { padding: 6px 8px 2px; width: 100%; font-size: 12px; }
+.ac-limit label, .ac-limit > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.ac-limit > div { color: var(--ink-muted); margin-top: 5px; }
+.ac-limit .sg-input { width: 84px; padding: 4px; font: inherit; }
+.ac-limit button { padding: 4px; }
+.ch-thread .ch-examples button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -11,7 +11,7 @@
 // The parts live in `explorer/`; this file holds the state of the view and wires them together.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useUi } from "../state";
+import { symbolSet, useUi } from "../state";
 import { SymEntry, sections, fitsWorkspace, searchRows, words, buildRows } from "./explorerRows";
 import { articleTip, clampIndex, collapseOpen, collapseSearch, countHits, firstPick, flip, infoText, nodeDefault, scrollFor, openTo, toggleTo, visibleRange } from "./explorerState";
 import { arm, armArticle } from "./explorer/arm";
@@ -39,7 +39,7 @@ export { Marked } from "./explorer/Marked";
 // ------------------------------------------------------------------ Explorer view
 
 export function SymbolExplorer() {
-  const workspace = useUi((s) => s.workspace);
+  const workspace = useUi(symbolSet);
   const [fitOn, setFitOn] = useState(() => localStorage.getItem(FIT_KEY) !== "0");
   const [q, setQ] = useState(mem.query);
   const [open, setOpen] = useState<Set<string>>(() => mem.open ?? new Set());
