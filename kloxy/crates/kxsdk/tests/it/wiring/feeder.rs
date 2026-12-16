@@ -10,7 +10,7 @@ const PAGE: i64 = 102;
 #[test]
 fn the_cores_of_a_new_cable_are_numbered_from_left_to_right() {
     let p = kxtest::Projekt::mehrzweckhalle("feeder-cable");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxewf::symwrite::write_library).unwrap());
     let sym = |name: &str| kxsdk::ops::symbol(&crate::read_symbol(&lib.find(name).expect(name)).unwrap());
     let mut s = Session::open(p.path()).expect("sample project");
     let sheet = kxsdk::ops::sheet_id(&mut s, PAGE).unwrap();

@@ -141,7 +141,7 @@ fn a_new_and_a_moved_card_carry_their_type_in_the_project_record_as_ewf_does() {
     assert!(!ewf.is_empty() && ewf.iter().all(|(_, record, sheet)| !record.is_empty() && record == sheet), "{ewf:?}");
 
     let dir = p.dir().join("plc-library");
-    let (root, _) = kxsdk::library::plc::ensure_library(&dir, kxplc::Catalog::bundled()).unwrap();
+    let (root, _) = kxsdk::library::plc::ensure_library(&dir, kxplc::Catalog::bundled(), kxadapter::ewf::write_library).unwrap();
     // EWF finds the symbols of the PLC library, with the type they carry, as it does with the company library
     let lib_root = root.clone();
     let lookup: kxewf::session::SymbolLookupFn = std::sync::Arc::new(move |id: &str| kxewf::library::Library::open(&lib_root).find(id).and_then(|f| kxewf::library::SymbolFile::load(&f).ok()));

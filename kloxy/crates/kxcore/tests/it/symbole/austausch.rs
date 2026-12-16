@@ -17,7 +17,7 @@ fn temp(tag: &str) -> PathBuf {
 }
 
 fn elektro(dir: &Path) -> PathBuf {
-    kxsdk::library::electrical::create_electro_library(dir).unwrap()
+    kxsdk::library::electrical::create_electro_library(dir, kxadapter::ewf::write_library).unwrap()
 }
 
 fn file(path: &Path) -> ImportSource {

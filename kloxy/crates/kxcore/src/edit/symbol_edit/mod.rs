@@ -109,7 +109,7 @@ fn ensure_library(root: &Path) -> Result<(), String> {
         return Ok(());
     }
     if same_path(root, &company_library()) {
-        create_company_library(&company_dir()).map(|_| ()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))
+        create_company_library(&company_dir(), kxadapter::ewf::write_library).map(|_| ()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))
     } else {
         Err(format!("Die Bibliothek {} gibt es nicht.", root.display()))
     }

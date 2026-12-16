@@ -190,7 +190,7 @@ fn old_up_boxes_become_the_mirrored_io_box() {
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
     let row = native(&w).cards[0].channels[0].row;
-    let old = kxadapter::ewf::definition_of_spec(&kxsdk::library::plc::native_box("SPB003", "SPS oben", 1)).unwrap();
+    let old = kxsdk::library::plc::native_box("SPB003", "SPS oben", 1);
     let placed = w.doc.edit(page, |s| kxsdk::ops::place(s, page, &old, [800.0, 500.0], None)).expect("the old box is placed").value;
     let bx = w.doc.model(page).unwrap().placement_of(placed.iter().copied()).expect("the old box is a placement");
     // the old box had its outline below the terminal
@@ -310,7 +310,7 @@ pub(super) fn shared_firm() -> kxcore::projdata::CompanyDirHere {
         let dir = std::env::temp_dir().join("kxtest").join(format!("plc-firma-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _here = kxcore::projdata::CompanyDirHere::enter(&dir);
-        kxsdk::library::plc::ensure_library(&dir, &plc::plc_catalog()).expect("SPS-Bibliothek");
+        kxsdk::library::plc::ensure_library(&dir, &plc::plc_catalog(), kxadapter::ewf::write_library).expect("SPS-Bibliothek");
         dir
     });
     kxcore::projdata::CompanyDirHere::enter(dir)

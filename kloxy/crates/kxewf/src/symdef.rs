@@ -346,8 +346,13 @@ fn object(kind: &str, l: &Lettering, text: &str, pt: Option<P>, key_kind: Option
 
 /// The bytes of the symbol file of `def`: the same definition always gives the same bytes.
 pub fn definition_bytes(def: &SymbolDefinition) -> Vec<u8> {
+    dated_bytes(def, HEADER_DATE)
+}
+
+/// The bytes of the symbol file of `def` with `date` (`dd.mm.yyyy hh:mm:ss`) in its header.
+pub(crate) fn dated_bytes(def: &SymbolDefinition, date: &str) -> Vec<u8> {
     let kind = kind_of(def.role, &def.family);
-    let mut out = header(HEADER_DATE);
+    let mut out = header(date);
     fn line(out: &mut Vec<u8>, s: &str) {
         out.extend_from_slice(s.as_bytes());
         out.push(b'\n');

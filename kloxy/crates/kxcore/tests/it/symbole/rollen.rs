@@ -15,11 +15,10 @@ fn probe_library(company: &Path) -> PathBuf {
     let mut groups: Vec<_> = kxsdk::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
     for g in &mut groups {
         for (_, s) in &mut g.symbols {
-            s.id = s.id.replacen("FE", "PR", 1);
             s.frame = [-5.0, -5.0, 10.0, 10.0];
         }
     }
-    kxewf::symwrite::write_library(&company.join("Symbole"), "Firma Probe", ("PR", "Firma Probe"), &groups).unwrap()
+    kxadapter::ewf::write_library(&company.join("Symbole"), &kxmodel::library::LibraryContent::new("Firma Probe", ("PR", "Firma Probe"), groups)).unwrap()
 }
 
 /// Mehrzweckhalle Nord with the libraries Firma Elektro and Firma Probe in the project's own company folder (hold the
@@ -28,7 +27,7 @@ fn open(tag: &str) -> (Workspace, kxcore::projdata::CompanyDirHere, kxtest::Proj
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let company = p.firma();
     let firma = kxcore::projdata::CompanyDirHere::enter(&company);
-    let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
+    let elektro = kxsdk::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
     let probe = probe_library(&company);
     let w = open_with(p.path(), SymbolBook::load(&[elektro, probe]));
     (w, firma, p)

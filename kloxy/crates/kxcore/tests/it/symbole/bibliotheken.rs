@@ -24,7 +24,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let dir = p.dir().to_path_buf();
     let firma = dir.join("Firma");
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(&dir.join("Mehrzweckhalle_Nord.ewf"));
     w.ai.agents = Store::default();
     w.ai.store_path = None;
@@ -98,7 +98,7 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     // einen Bibliotheksordner hinzufügen und wieder entfernen
     let mut spec = kxsdk::library::electrical::groups().remove(0);
     spec.symbols.truncate(1);
-    let extra = kxewf::symwrite::write_library(&dir.join("Kunde"), "Kunde Spezial", ("KS", "Kunde Spezial"), &[spec]).unwrap();
+    let extra = kxadapter::ewf::write_library(&dir.join("Kunde"), &kxmodel::library::LibraryContent::new("Kunde Spezial", ("KS", "Kunde Spezial"), vec![spec])).unwrap();
     assert!(symlibs::add(&mut w, &dir.join("gibt-es-nicht.ewl")).is_err());
     let l = symlibs::add(&mut w, &extra).unwrap();
     let row = l.libs.iter().find(|r| r.name == "Kunde Spezial").unwrap();
@@ -130,10 +130,10 @@ fn libraries_are_ordered_renamed_switched_off_and_duplicates_hidden() {
     let mut spec = kxsdk::library::electrical::groups().remove(0);
     spec.symbols.truncate(1);
     let sym = &mut spec.symbols[0].1;
-    (sym.name, sym.kind) = ("Lüftungsklappe".into(), String::new());
+    (sym.name, sym.role, sym.family) = ("Lüftungsklappe".into(), kxmodel::Role::Other, kxmodel::Family::new(""));
     sym.pins.clear();
     sym.fields.clear();
-    let luft = kxewf::symwrite::write_library(&dir.join("Kunde"), "Kunde Lüftung", ("KL", "Kunde Lüftung"), &[spec]).unwrap();
+    let luft = kxadapter::ewf::write_library(&dir.join("Kunde"), &kxmodel::library::LibraryContent::new("Kunde Lüftung", ("KL", "Kunde Lüftung"), vec![spec])).unwrap();
     let l = symlibs::add(&mut w, &luft).unwrap();
     let row = l.libs.iter().find(|r| r.name == "Kunde Lüftung").unwrap().clone();
     assert_eq!((row.field, row.principle), (Field::Auto, 0), "am Namen nicht als Prinzip erkannt");

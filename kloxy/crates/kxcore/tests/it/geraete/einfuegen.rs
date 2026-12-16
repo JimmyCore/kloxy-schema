@@ -51,7 +51,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     let company = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
     let terminals: Vec<_> = kxsdk::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
-    let elektro = kxewf::symwrite::write_library(&company.join("Symbole"), "Firma Elektro", ("FE", "Firma Elektro"), &terminals).unwrap();
+    let elektro = kxadapter::ewf::write_library(&company.join("Symbole"), &kxmodel::library::LibraryContent::new("Firma Elektro", ("FE", "Firma Elektro"), terminals)).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     w.doc.book = kxcore::symbols::SymbolBook::load(&[elektro]);

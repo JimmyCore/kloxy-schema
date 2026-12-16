@@ -18,7 +18,7 @@ fn groups_and_search_put_own_symbols_first_and_learn_words() {
     let firma = p.firma();
     // über die Einstellungen wie in der App: Setzen schreibt die Zählung dorthin und gilt dann weiter
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     w.ai.agents = Store::default();
     w.ai.store_path = None;

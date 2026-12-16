@@ -139,8 +139,8 @@ fn free_spot(w: &mut Workspace) -> [f64; 2] {
 /// Library with the principle symbols (pump FHP001 …) and a workspace that knows it; the folder stays while `_lib` lives.
 fn with_symbols(w: &mut Workspace, tag: &str) -> kxtest::Temp {
     let temp = kxtest::Temp::new(&format!("pr-lib-{tag}"));
-    let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
-    let root = kxewf::symwrite::write_library(temp.path(), "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
+    let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::library::principle::symbols());
+    let root = kxadapter::ewf::write_library(temp.path(), &kxmodel::library::LibraryContent::new("Firma HLK", ("FH", "HLK"), vec![group])).unwrap();
     w.doc.book = SymbolBook::load(&[root]);
     temp
 }

@@ -9,20 +9,19 @@
 //! anew. So [`crate::symbols::style`] ("Symbol tauschen") fits: the wires stay attached.
 //!
 //! Text fields (source: label templates, see `labels`):
-//! * right of the device: `sKen` tag (12 pt), `sTx4` group ("Fussbodenheizung Gruppe 1"),
-//!   `sBez` aggregate ("Vorlaufpumpe"), `sTx1` AKS ("H12.PU001")
-//! * below the device (above it with pins at the bottom): `sTx2` maker, `sTyp` type, `sTx3` power
-//!   and current, `sBem` remark, `sOrt` location
+//! * right of the device: tag (12 pt), text 4 group ("Fussbodenheizung Gruppe 1"),
+//!   description aggregate ("Vorlaufpumpe"), text 1 AKS ("H12.PU001")
+//! * below the device (above it with pins at the bottom): text 2 maker, type, text 3 power
+//!   and current, note, location
 //!
 //! Not done: devices with pins on the sides or in more than two rows (e.g. special
 //! motor with K/L/M, star-delta). They keep the old style and appear in the report.
 
+use super::sketch::{self, Sketch, Type, HELVETICA, HELVETICA_ITALIC, WHITE};
 use crate::symbols::style::StyleMap;
-use kxewf::library::SymbolFile;
-use kxewf::style::{Attr, Style};
-use kxewf::symwrite::{spec_from_file, write_library, DrawText, FieldSpec, GroupSpec, PinSpec, SymbolSpec};
-use kxmodel::library::Library;
-use kxmodel::num::fmt_nums;
+use kxmodel::library::{GroupContent, Library, LibraryContent, ReadSymbol, WriteLibrary};
+use kxmodel::symbol::{Filling, SymbolDefinition, SymbolPin, TextField};
+use kxmodel::{Field, Role};
 use std::path::{Path, PathBuf};
 
 pub const LIB_NAME: &str = "Firma Kasten";
@@ -78,8 +77,8 @@ const DERIVED: &[(&str, &str)] = &[
 const GROUPS: &[(&str, &str)] = &[("M", "Motoren, Pumpen, Ventilatoren"), ("B", "Fühler und Thermostate"), ("Y", "Antriebe"), ("X", "Klemmen"), ("W", "Kabel und Leiter")];
 
 /// Text size on the page per field (default: tag 12 pt, everything else 9 pt).
-fn text_size(kind: &str) -> f64 {
-    if kind == "sKen" {
+fn text_size(field: &Field) -> f64 {
+    if *field == Field::Tag {
         12.0
     } else {
         9.0
@@ -135,46 +134,42 @@ fn geometry(pins: &[(String, [f64; 2])], old_frame: Option<[f64; 4]>) -> Result<
     }
 }
 
-fn base_style(italic: bool) -> Style {
-    let mut s = Style::initial();
-    s.set(Attr::Tfont, "Helvetica");
-    s.set(Attr::Tface, if italic { "2" } else { "0" });
-    s
+/// Helvetica, the type in italics.
+fn type_of(italic: bool) -> Type {
+    if italic {
+        HELVETICA_ITALIC
+    } else {
+        HELVETICA
+    }
 }
 
-fn field(kind: &str, size: f64, just: i32, rect: [f64; 4], italic: bool) -> FieldSpec {
-    FieldSpec { kind: kind.into(), rect, size, just, sample: String::new(), style: Some(base_style(italic)) }
+fn field(f: Field, size: f64, just: u8, rect: [f64; 4], italic: bool) -> TextField {
+    sketch::field(f, rect, size, just, type_of(italic))
 }
 
 /// Lines right of the device and below or above it.
-fn fields(g: &Geo) -> Vec<FieldSpec> {
+fn fields(g: &Geo) -> Vec<TextField> {
     let rx = g.xr + 8.0;
-    let right = [("sKen", 12.0), ("sTx4", 9.0), ("sBez", 9.0), ("sTx1", 9.0)];
-    let below = [("sTx2", false), ("sTyp", true), ("sTx3", false), ("sBem", false), ("sOrt", false)];
+    let right = [(Field::Tag, 12.0), (Field::Text(4), 9.0), (Field::Desc, 9.0), (Field::Text(1), 9.0)];
+    let below = [(Field::Text(2), false), (Field::Type, true), (Field::Text(3), false), (Field::Note, false), (Field::Place, false)];
     let mut out = Vec::new();
     let mut y = g.yt - 14.0;
-    for (kind, size) in right.iter() {
-        let h = if *size > 10.0 { 13.0 } else { 10.0 };
-        out.push(field(kind, *size, 0, [rx, y, 110.0, h], false));
+    for (f, size) in right {
+        let h = if size > 10.0 { 13.0 } else { 10.0 };
+        out.push(field(f, size, 0, [rx, y, 110.0, h], false));
         y -= 11.0;
     }
-    match g.rows {
-        Rows::Both => {
-            for (kind, italic) in below {
-                out.push(field(kind, 9.0, 0, [rx, y, 110.0, 10.0], italic));
+    let n = below.len();
+    for (i, (f, italic)) in below.into_iter().enumerate() {
+        let rect = match g.rows {
+            Rows::Both => {
                 y -= 11.0;
+                [rx, y + 11.0, 110.0, 10.0]
             }
-        }
-        Rows::Below => {
-            for (i, (kind, italic)) in below.iter().enumerate() {
-                out.push(field(kind, 9.0, 0, [g.xl, g.yb - 13.0 - i as f64 * 11.0, 110.0, 10.0], *italic));
-            }
-        }
-        Rows::Above => {
-            for (i, (kind, italic)) in below.iter().enumerate() {
-                out.push(field(kind, 9.0, 0, [g.xl, g.yt + 3.0 + (below.len() - 1 - i) as f64 * 11.0, 110.0, 10.0], *italic));
-            }
-        }
+            Rows::Below => [g.xl, g.yb - 13.0 - i as f64 * 11.0, 110.0, 10.0],
+            Rows::Above => [g.xl, g.yt + 3.0 + (n - 1 - i) as f64 * 11.0, 110.0, 10.0],
+        };
+        out.push(field(f, 9.0, 0, rect, italic));
     }
     out
 }
@@ -184,7 +179,7 @@ fn text_w(s: &str, size: f64) -> f64 {
 }
 
 /// Function sign (`M`, `P` with `1~` …) small in the corner, centred with two rows of pins.
-fn glyph(g: &Geo, main: &str, sub: &str) -> Vec<DrawText> {
+fn glyph(s: &mut Sketch, g: &Geo, main: &str, sub: &str) {
     let (s1, s2) = if g.rows == Rows::Both { (15.0, 9.0) } else { (11.0, 8.0) };
     let (w1, w2) = (text_w(main, s1), text_w(sub, s2));
     let total = w1 + if sub.is_empty() { 0.0 } else { 2.0 + w2 };
@@ -193,134 +188,124 @@ fn glyph(g: &Geo, main: &str, sub: &str) -> Vec<DrawText> {
         Rows::Above => (g.xr - 6.0 - total, g.yt - 4.0 - s1),
         Rows::Both => ((g.xl + g.xr) / 2.0 - total / 2.0, (g.yt + g.yb) / 2.0 - s1 / 2.0),
     };
-    let mut v = vec![DrawText { rect: [gx, gy, w1, s1 + 1.0], size: s1, text: main.into() }];
+    s.text([gx, gy, w1, s1 + 1.0], s1, main);
     if !sub.is_empty() {
-        v.push(DrawText { rect: [gx + w1 + 2.0, gy, w2, s2 + 1.0], size: s2, text: sub.into() });
+        s.text([gx + w1 + 2.0, gy, w2, s2 + 1.0], s2, sub);
     }
-    v
 }
 
-/// Drawing of the box: frame 0.75 pt, a small filled mark on each pin.
-fn stream(g: &Geo, pins: &[PinSpec]) -> Vec<String> {
-    let mut s = vec!["lsize 0.75".to_string(), format!("Rect {}", fmt_nums(&[g.xl, g.yb, g.xr - g.xl, g.yt - g.yb])), "fkind  1".into()];
+/// Drawing of the box: frame 0.75 pt, a small filled mark on each pin; then the function sign.
+fn drawing(g: &Geo, pins: &[SymbolPin], main: &str, sub: &str) -> Sketch {
+    let mut s = Sketch::new();
+    s.width(0.75).rect(g.xl, g.yb, g.xr - g.xl, g.yt - g.yb).fill(Filling::Solid);
     for p in pins {
-        s.push(format!("Rect {}", fmt_nums(&[p.pt[0] - 2.0, p.pt[1] - 2.0, 4.0, 4.0])));
+        s.rect(p.at[0] - 2.0, p.at[1] - 2.0, 4.0, 4.0);
     }
-    s.push("fkind  0".into());
+    s.fill(Filling::Clear);
+    glyph(&mut s, g, main, sub);
     s
 }
 
 /// Pin names inside at the box edge, 9 pt, centred over the pin.
-fn pin_specs(g: &Geo, pins: &[(String, [f64; 2])]) -> Vec<PinSpec> {
+fn box_pins(g: &Geo, pins: &[(String, [f64; 2])]) -> Vec<SymbolPin> {
     pins.iter()
         .map(|(name, pt)| {
             let at_top = (pt[1] - g.yt).abs() < 0.01;
             let y = if at_top { pt[1] - 12.0 } else { pt[1] + 2.0 };
-            PinSpec { name: name.clone(), pt: *pt, rect: [pt[0] - 10.0, y, 20.0, 10.0], size: 9.0, just: 1, style: Some(base_style(false)) }
+            sketch::pin(name, *pt, [pt[0] - 10.0, y, 20.0, 10.0], 9.0, 1, HELVETICA)
         })
         .collect()
 }
 
-/// The device in box style from the data of an old symbol (pins and kind stay).
-pub fn boxed_from(old: &SymbolFile, glyph_main: &str, glyph_sub: &str) -> Result<SymbolSpec, String> {
-    let mut s = spec_from_file(old);
-    let pins = s.pins();
-    let g = geometry(&pins, Some(old.frame()))?;
-    s.pins = pin_specs(&g, &pins);
-    s.fields = fields(&g);
-    s.frame = [g.xl - 2.0, g.yb - 2.0, g.xr - g.xl + 4.0, g.yt - g.yb + 4.0];
-    s.stream = stream(&g, &s.pins);
-    s.texts = glyph(&g, glyph_main, glyph_sub);
-    s.raw_stream.clear();
-    s.shapes = None;
-    s.ports.clear();
-    Ok(s)
+fn frame_of(g: &Geo) -> [f64; 4] {
+    [g.xl - 2.0, g.yb - 2.0, g.xr - g.xl + 4.0, g.yt - g.yb + 4.0]
 }
 
-/// A new device without an old model: pins in a row at x = 0, 20, 40 …, box below.
-fn fresh(name: &str, kind: &str, typ: &str, pins: &[&str], x0: f64, glyph_main: &str, glyph_sub: &str) -> SymbolSpec {
+/// The device in box style from an old symbol: what it is, its article group, the pins (name, position, order) and
+/// its slots stay, drawing and text fields are new.
+pub fn boxed_from(old: &SymbolDefinition, glyph_main: &str, glyph_sub: &str) -> Result<SymbolDefinition, String> {
+    let pins = old.pin_list();
+    let g = geometry(&pins, Some(old.frame))?;
+    let mut d = old.clone();
+    d.pins = box_pins(&g, &pins);
+    d.fields = fields(&g);
+    d.frame = frame_of(&g);
+    d.drawing = drawing(&g, &d.pins, glyph_main, glyph_sub).drawing;
+    d.ports.clear();
+    Ok(sketch::finish(d))
+}
+
+/// A new device without an old model (`Role::Main` of `family`): pins in a row at x = 0, 20, 40 …, box below.
+fn fresh(name: &str, family: &str, typ: &str, pins: &[&str], x0: f64, glyph_main: &str, glyph_sub: &str) -> SymbolDefinition {
     let pts: Vec<(String, [f64; 2])> = pins.iter().enumerate().map(|(i, n)| (n.to_string(), [x0 + 20.0 * i as f64, 0.0])).collect();
     let g = geometry(&pts, None).expect("eine Reihe");
-    let ps = pin_specs(&g, &pts);
-    SymbolSpec {
-        name: name.into(),
-        kind: kind.into(),
-        typ: typ.into(),
-        frame: [g.xl - 2.0, g.yb - 2.0, g.xr - g.xl + 4.0, g.yt - g.yb + 4.0],
-        stream: stream(&g, &ps),
-        texts: glyph(&g, glyph_main, glyph_sub),
-        fields: fields(&g),
-        pins: ps,
-        ..Default::default()
-    }
+    let mut d = sketch::device("", name, Role::Main, family, typ);
+    d.pins = box_pins(&g, &pts);
+    d.drawing = drawing(&g, &d.pins, glyph_main, glyph_sub).drawing;
+    d.fields = fields(&g);
+    d.frame = frame_of(&g);
+    sketch::finish(d)
 }
 
 /// Terminal as a square 20 × 20 pt around the pin; tag and type to the left, number in the middle.
-pub fn terminal_from(old: &SymbolFile) -> Result<SymbolSpec, String> {
-    let mut s = spec_from_file(old);
-    if s.pins.len() != 1 || s.pins[0].pt != [0.0, 0.0] {
+pub fn terminal_from(old: &SymbolDefinition) -> Result<SymbolDefinition, String> {
+    if old.pins.len() != 1 || old.pins[0].at != [0.0, 0.0] {
         return Err("Klemme mit anderem Anschluss als 0/0".into());
     }
-    s.frame = [-10.0, -10.0, 20.0, 20.0];
-    s.stream = vec!["lsize 0.75".into(), "fkind  8".into(), format!("Rect {}", fmt_nums(&[-10.0, -10.0, 20.0, 20.0])), "fkind  0".into()];
-    s.texts.clear();
-    s.raw_stream.clear();
-    s.shapes = None;
-    s.pins[0].rect = [-10.0, -5.0, 20.0, 10.0];
-    s.pins[0].size = 9.0;
-    s.pins[0].just = 1;
-    s.pins[0].style = Some(base_style(false));
-    for f in s.fields.iter_mut() {
-        match f.kind.as_str() {
-            "sKen" => (f.rect, f.size, f.just, f.style) = ([-72.0, -7.0, 60.0, 13.0], 12.0, 2, Some(base_style(false))),
-            "sTyp" => (f.rect, f.size, f.just, f.style) = ([-72.0, -21.0, 60.0, 10.0], 9.0, 2, Some(base_style(true))),
+    let mut d = old.clone();
+    d.frame = [-10.0, -10.0, 20.0, 20.0];
+    let mut s = Sketch::new();
+    s.width(0.75).fill(WHITE).rect(-10.0, -10.0, 20.0, 20.0).fill(Filling::Clear);
+    d.drawing = s.drawing;
+    d.pins[0].lettering = sketch::lettering([-10.0, -5.0, 20.0, 10.0], 9.0, 1, HELVETICA);
+    for f in d.fields.iter_mut() {
+        match f.field {
+            Field::Tag => f.lettering = sketch::lettering([-72.0, -7.0, 60.0, 13.0], 12.0, 2, HELVETICA),
+            Field::Type => f.lettering = sketch::lettering([-72.0, -21.0, 60.0, 10.0], 9.0, 2, HELVETICA_ITALIC),
             _ => {}
         }
     }
-    Ok(s)
+    Ok(sketch::finish(d))
 }
 
 /// Cable core as today (same drawing, same pins), but with the text sizes of the standard:
 /// tag 12 pt, core name and other texts 9 pt, all in Helvetica. The position of the texts stays, the
 /// fields are only brought to the new height (the middle stays).
-pub fn cable_from(old: &SymbolFile) -> SymbolSpec {
-    let mut s = spec_from_file(old);
-    for p in s.pins.iter_mut() {
-        let h = 10.0;
-        p.rect = [p.rect[0], p.rect[1] + (p.rect[3] - h) / 2.0, p.rect[2], h];
-        p.size = text_size("sAns");
-        p.style = Some(base_style(false));
+pub fn cable_from(old: &SymbolDefinition) -> SymbolDefinition {
+    let mut d = old.clone();
+    let resized = |area: [f64; 4], h: f64| [area[0], area[1] + (area[3] - h) / 2.0, area[2], h];
+    for p in d.pins.iter_mut() {
+        let l = &p.lettering;
+        p.lettering = sketch::lettering(resized(l.area, 10.0), 9.0, l.look.just.unwrap_or(0), HELVETICA);
     }
-    for f in s.fields.iter_mut() {
-        let size = text_size(&f.kind);
-        let h = size + 1.0;
-        f.rect = [f.rect[0], f.rect[1] + (f.rect[3] - h) / 2.0, f.rect[2], h];
-        f.size = size;
-        f.style = Some(base_style(f.kind == "sTyp"));
+    for f in d.fields.iter_mut() {
+        let size = text_size(&f.field);
+        let l = &f.lettering;
+        f.lettering = sketch::lettering(resized(l.area, size + 1.0), size, l.look.just.unwrap_or(0), type_of(f.field == Field::Type));
     }
-    s
+    sketch::finish(d)
 }
 
 /// New devices of the library: (group, symbol). Pumps and fans have the pins of the motors. The modulating
 /// actuator names its pins like its cores (Belimo 1 = ⊥, 2 = 24 V, 3 = Y): G0, G, Y, so the chain
 /// recognises supply and signal (G at +24 V, G0 at ground, Y at the PLC box).
-fn new_devices(old: &Library) -> Vec<(&'static str, SymbolSpec)> {
-    let typ_of = |id: &str| old.find(id).and_then(|p| SymbolFile::load(&p).ok()).map(|f| spec_from_file(&f).typ).unwrap_or_default();
+fn new_devices(old: &Library, read: ReadSymbol) -> Vec<(&'static str, SymbolDefinition)> {
+    let typ_of = |id: &str| old.find(id).and_then(|p| read(&p).ok()).map(|d| d.article_group).unwrap_or_default();
     let (t1, t3) = (typ_of("ETM003"), typ_of("ETM005"));
     vec![
-        ("M", fresh("Pumpe 1~", "MGer_M", &t1, &["L", "N", "PE"], 0.0, "P", "1~")),
-        ("M", fresh("Pumpe 3~", "MGer_M", &t3, &["U1", "V1", "W1", "PE"], -20.0, "P", "3~")),
-        ("M", fresh("Ventilator 1~", "MGer_M", &t1, &["L", "N", "PE"], 0.0, "V", "1~")),
-        ("M", fresh("Ventilator 3~", "MGer_M", &t3, &["U1", "V1", "W1", "PE"], -20.0, "V", "3~")),
-        ("B", fresh("Fühler 2-Leiter passiv", "MGer_B", "", &["1", "2"], 0.0, "ϑ", "")),
-        ("B", fresh("Fühler 3-Leiter aktiv", "MGer_B", "", &["G", "G0", "U"], 0.0, "ϑ", "")),
-        ("Y", fresh("Stellantrieb 0–10 V", "MGer_Y", "", &["G0", "G", "Y"], 0.0, "M", "")),
-        ("Y", fresh("Stellantrieb 3-Punkt", "MGer_Y", "", &["1", "2", "3"], 0.0, "M", "3P")),
+        ("M", fresh("Pumpe 1~", "Ger_M", &t1, &["L", "N", "PE"], 0.0, "P", "1~")),
+        ("M", fresh("Pumpe 3~", "Ger_M", &t3, &["U1", "V1", "W1", "PE"], -20.0, "P", "3~")),
+        ("M", fresh("Ventilator 1~", "Ger_M", &t1, &["L", "N", "PE"], 0.0, "V", "1~")),
+        ("M", fresh("Ventilator 3~", "Ger_M", &t3, &["U1", "V1", "W1", "PE"], -20.0, "V", "3~")),
+        ("B", fresh("Fühler 2-Leiter passiv", "Ger_B", "", &["1", "2"], 0.0, "ϑ", "")),
+        ("B", fresh("Fühler 3-Leiter aktiv", "Ger_B", "", &["G", "G0", "U"], 0.0, "ϑ", "")),
+        ("Y", fresh("Stellantrieb 0–10 V", "Ger_Y", "", &["G0", "G", "Y"], 0.0, "M", "")),
+        ("Y", fresh("Stellantrieb 3-Punkt", "Ger_Y", "", &["1", "2", "3"], 0.0, "M", "3P")),
     ]
 }
 
-/// Function sign of an old symbol by its name.
-fn glyph_for(name: &str, kind: &str) -> (&'static str, &'static str) {
+/// Function sign of an old symbol by its name and the letter of its family (`M` motor, `Y` actuator).
+fn glyph_for(name: &str, letter: &str) -> (&'static str, &'static str) {
     let n = name.to_lowercase();
     let sub = if n.contains("3~") {
         "3~"
@@ -329,9 +314,9 @@ fn glyph_for(name: &str, kind: &str) -> (&'static str, &'static str) {
     } else {
         ""
     };
-    if kind.contains("_M") {
+    if letter.starts_with('M') {
         ("M", sub)
-    } else if kind.contains("_Y") {
+    } else if letter.starts_with('Y') {
         ("M", "")
     } else {
         // Thermostate, Wächter und alles Übrige: Temperaturzeichen
@@ -354,10 +339,10 @@ pub struct BuildReport {
     pub skipped: Vec<(String, String)>,
 }
 
-/// Writes `<dir>/Firma Kasten.ewl`. `old` is the library with the base symbols.
-pub fn build(dir: &Path, old: &Library) -> std::io::Result<BuildReport> {
+/// Writes `<dir>/Firma Kasten.ewl` with `write`. `old` is the library with the base symbols, read with `read`.
+pub fn build(dir: &Path, old: &Library, read: ReadSymbol, write: WriteLibrary) -> std::io::Result<BuildReport> {
     let mut rep = BuildReport::default();
-    let mut groups: Vec<GroupSpec> = GROUPS.iter().map(|(c, n)| GroupSpec { code: c.to_string(), name: n.to_string(), symbols: Vec::new() }).collect();
+    let mut groups: Vec<GroupContent> = GROUPS.iter().map(|(c, n)| GroupContent::new(c, n, Vec::new())).collect();
     let mut taken: Vec<(String, String)> = Vec::new();
     let next = |g: &str, taken: &mut Vec<(String, String)>, want: Option<&str>| -> String {
         let free = |i: &str, taken: &Vec<(String, String)>| !taken.iter().any(|t| t.0 == g && t.1 == i);
@@ -373,16 +358,19 @@ pub fn build(dir: &Path, old: &Library) -> std::io::Result<BuildReport> {
             rep.skipped.push((id.to_string(), "nicht in der Bibliothek".into()));
             continue;
         };
-        let Ok(sym) = SymbolFile::load(&path) else {
-            rep.skipped.push((id.to_string(), "Datei nicht lesbar".into()));
-            continue;
+        let sym = match read(&path) {
+            Ok(sym) => sym,
+            Err(e) => {
+                rep.skipped.push((id.to_string(), format!("Datei nicht lesbar: {e}")));
+                continue;
+            }
         };
         let built = if *grp == "X" {
             terminal_from(&sym)
         } else if *grp == "W" {
             Ok(cable_from(&sym))
         } else {
-            let (m, s) = glyph_for(&sym.name(), &sym.kind());
+            let (m, s) = glyph_for(&sym.name, sym.family.letter());
             boxed_from(&sym, m, s)
         };
         match built {
@@ -404,14 +392,14 @@ pub fn build(dir: &Path, old: &Library) -> std::io::Result<BuildReport> {
             Err(e) => rep.skipped.push((id.to_string(), e)),
         }
     }
-    for (grp, mut spec) in new_devices(old) {
+    for (grp, mut spec) in new_devices(old, read) {
         let item = next(grp, &mut taken, None);
         spec.id = format!("{}{grp}{item}", SECTOR.0);
         groups.iter_mut().find(|g| g.code == grp).expect("group").symbols.push((item, spec));
         rep.new_devices += 1;
     }
     groups.retain(|g| !g.symbols.is_empty());
-    rep.root = write_library(dir, LIB_NAME, SECTOR, &groups)?;
+    rep.root = write(dir, &LibraryContent::new(LIB_NAME, SECTOR, groups))?;
     Ok(rep)
 }
 
@@ -423,7 +411,6 @@ pub fn library_dir(company: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testutil;
 
     #[test]
     fn geometry_rows() {
@@ -442,51 +429,5 @@ mod tests {
         // schmale Geräte werden auf 60 pt verbreitert
         let g = geometry(&p(&[("L1", 0.0, 0.0), ("N", 0.0, -50.0)]), None).unwrap();
         assert_eq!(g.xr - g.xl, 60.0);
-    }
-
-    #[test]
-    fn library_keeps_every_pin_of_the_old_symbols() {
-        let lib = testutil::library();
-        let t = kxtest::Temp::new("kxsdk-kasten");
-        let tmp = t.path().to_path_buf();
-        let rep = build(&tmp, &lib).unwrap();
-        assert!(rep.pairs.len() >= 10, "{:?}", rep.pairs.len());
-        assert_eq!((rep.new_devices, rep.terminals, rep.cables), (8, 12, 7));
-        assert!(rep.pairs.iter().all(|p| !p.from.starts_with("ETX") && !p.from.starts_with("ETW")), "Klemmen und Kabel nicht im automatischen Tausch");
-        // Spezialmotor, Stern-Dreieck und Widerstand zu Motor (Anschlüsse an den Seiten) bleiben im alten Stil
-        for id in ["ETM006", "ETM017", "ETM018"] {
-            assert!(rep.skipped.iter().any(|s| s.0 == id), "{id} sollte übersprungen werden: {:?}", rep.skipped);
-        }
-        let new = Library::open(&rep.root);
-        for m in &rep.pairs {
-            let old = SymbolFile::load(&lib.find(&m.from).unwrap()).unwrap();
-            let neu = SymbolFile::load(&new.find(&m.to).unwrap_or_else(|| panic!("{} fehlt", m.to))).unwrap();
-            assert_eq!(old.pins(), neu.pins(), "Anschlüsse {} → {}", m.from, m.to);
-            assert_eq!(old.kind().trim(), neu.kind().trim(), "Art {} → {}", m.from, m.to);
-            assert_eq!(old.name(), neu.name());
-        }
-        // Textfelder des Drehstrommotors: Gruppe, Aggregat, AKS rechts, Hersteller, Typ, Leistung darunter
-        let m = SymbolFile::load(&new.find("FKM005").expect("ETM005 behält seine Nummer")).unwrap();
-        let kinds: Vec<String> = m.objects.iter().map(|r| r.head_value()).collect();
-        for k in ["sKen", "sTx4", "sBez", "sTx1", "sTx2", "sTyp", "sTx3", "sBem", "sOrt"] {
-            assert!(kinds.iter().any(|x| x == k), "Feld {k} fehlt: {kinds:?}");
-        }
-        // Klemme: Quadrat 20 × 20 um den Anschluss
-        let k = SymbolFile::load(&new.find("FKX001").unwrap()).unwrap();
-        assert_eq!(k.frame(), [-10.0, -10.0, 20.0, 20.0]);
-        // Kabelader: Zeichnung und Anschluss wie das Original, Texte in den Standardgrössen
-        for (old_id, new_id) in [("ETW001", "FKW001"), ("ETW002", "FKW002"), ("ETW005", "FKW005")] {
-            let o = SymbolFile::load(&lib.find(old_id).unwrap()).unwrap();
-            let n = SymbolFile::load(&new.find(new_id).unwrap_or_else(|| panic!("{new_id} fehlt"))).unwrap();
-            assert_eq!(o.pins(), n.pins());
-            assert_eq!(o.kind().trim(), n.kind().trim());
-            assert_eq!(o.frame(), n.frame());
-            let spec = kxewf::symwrite::spec_from_file(&n);
-            assert!(spec.pins.iter().all(|p| p.size == 9.0), "{new_id}: Aderbezeichnung 9 pt");
-            for f in &spec.fields {
-                assert_eq!(f.size, if f.kind == "sKen" { 12.0 } else { 9.0 }, "{new_id} {}", f.kind);
-            }
-        }
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

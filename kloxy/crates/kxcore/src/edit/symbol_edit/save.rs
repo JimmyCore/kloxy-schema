@@ -289,7 +289,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
         None => crate::base::symbols::own_electro_library(&company_dir()),
     };
     if !root.join("_index.txt").is_file() && same_path(&root, &crate::base::symbols::own_electro_library(&company_dir())) {
-        kxsdk::library::electrical::create_electro_library(&company_dir()).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
+        kxsdk::library::electrical::create_electro_library(&company_dir(), kxadapter::ewf::write_library).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
     }
     ensure_library(&root)?;
     let mut spec = spec_of_source(w, id)?;

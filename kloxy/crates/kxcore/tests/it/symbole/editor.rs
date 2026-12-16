@@ -23,7 +23,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn library(tag: &str) -> PathBuf {
     let company = std::env::temp_dir().join(format!("kxcore-se-lib-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    kxsdk::library::field::create_company_library(&company).unwrap()
+    kxsdk::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap()
 }
 
 /// Projekt, dessen Symbolbuch die Temp-Bibliothek kennt (und die echten, soweit vorhanden).
@@ -434,8 +434,8 @@ fn the_ai_may_not_use_libraries_outside_the_allowed_folders() {
 fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     let company = std::env::temp_dir().join(format!("kxcore-se-firma-kopie-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    let elektro = kxsdk::library::electrical::create_electro_library(&company).unwrap();
-    let hlk = kxsdk::library::field::create_company_library(&company).unwrap();
+    let elektro = kxsdk::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
+    let hlk = kxsdk::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
     let (mut w, _p) = open("kopie", &hlk);
     let mut paths = library_paths();
     paths.extend([elektro.clone(), hlk.clone()]);
@@ -453,7 +453,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     assert!(w.doc.book.find("FEK101").is_some());
 
     // der Programmstart erneuert die mitgelieferten Symbole, die Kopie bleibt
-    kxsdk::library::electrical::create_electro_library(&company).unwrap();
+    kxsdk::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
     assert!(Library::open(&elektro).find("FEK101").is_some(), "Kopie überlebt das Erneuern");
 
     // über den Befehl, in die HLK-Bibliothek
@@ -555,7 +555,7 @@ fn polygons_and_arcs_are_drawn_and_read_back() {
 #[test]
 fn replace_in_project_switches_every_device_in_one_step() {
     let p = kxtest::Projekt::mehrzweckhalle("se-ersetzen");
-    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
+    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();

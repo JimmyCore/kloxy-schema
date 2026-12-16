@@ -32,7 +32,7 @@ pub fn on_open(w: &mut Workspace) {
 /// Creates or renews the library "Firma SPS" and reloads the symbols if needed.
 pub(crate) fn ensure_symbols(w: &mut Workspace) -> Result<(), String> {
     let cat = plc_catalog();
-    let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
+    let (_, written) = ps::ensure_library(&crate::base::settings::company_dir(), &cat, kxadapter::ewf::write_library).map_err(|e| format!("SPS-Symbole konnten nicht angelegt werden: {e}"))?;
     if written || w.doc.book.find(ps::BOX_ONE).is_none() {
         w.doc.reload_libraries(&crate::base::symbols::library_paths());
     }

@@ -92,7 +92,7 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
     let drawn = crate::plant::plc::run(w, num, &plan, &[], |s, plan| {
         s.apply_sheet(&kxmodel::edit::SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
-        let page = draw::card_page(s, num, &file, &m, (station, slot), breaks.as_ref().map(|(a, b)| (&**a, &**b)), &|n| kxadapter::ewf::definition_of_spec(&ps::row_symbol(n)).ok())?;
+        let page = draw::card_page(s, num, &file, &m, (station, slot), breaks.as_ref().map(|(a, b)| (&**a, &**b)), &|n| Some(ps::row_symbol(n)))?;
         let now = plan.derive(s);
         ew::sync_slot_refs(s, &plan.cat, &now, slot_ref.as_deref());
         Ok(page)
