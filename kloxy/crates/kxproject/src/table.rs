@@ -56,8 +56,53 @@ pub struct Added {
     pub deltas: Vec<Delta>,
 }
 
+/// A row to take over: the id it had when it was exported, if it has one, and its cells.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Input {
+    pub id: Option<ObjectId>,
+    pub cells: Vec<(String, String)>,
+}
+
+/// What taking rows over did.
+#[derive(Debug, Default)]
+pub struct Upserted {
+    pub added: Vec<ObjectId>,
+    pub changed: usize,
+    pub same: usize,
+    pub deltas: Vec<Delta>,
+}
+
+/// The cells of a row in the order they are written: the plant first, the hardware class last, so the other cells of a
+/// row may need the one and set the other.
+fn ordered(row: &[(String, String)]) -> Vec<(&str, &str)> {
+    let rank = |k: &str| match k {
+        "plant" => 0,
+        "io" => 2,
+        _ => 1,
+    };
+    let mut cells: Vec<(&str, &str)> = row.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    cells.sort_by_key(|(k, _)| rank(k));
+    cells
+}
+
 /// Fields no table writes: the schematic of a plant follows the schematic the table belongs to.
 const SKIPPED: [&str; 1] = ["schematic"];
+
+/// Does a table write the column `key` of `kind`? (The parties of a plant's scopes and the networks of bus devices are
+/// shown, not written.)
+fn writes(kind: ObjectKind, key: &str) -> bool {
+    match kind {
+        ObjectKind::Plant => matches!(key, "code" | "name" | "function" | "plant_type" | "progress" | "cabinet" | "station" | "trade"),
+        ObjectKind::Aggregate => matches!(key, "code" | "number" | "name" | "aggregate_type" | "article" | "params" | "connection" | "plant" | "location"),
+        ObjectKind::DataPoint => matches!(key, "aggregate" | "function" | "number" | "io" | "signal" | "text" | "alarm_class" | "bacnet" | "bacnet_instance" | "address" | "device" | "plant"),
+        ObjectKind::BusSegment => {
+            matches!(key, "name" | "kind" | "port" | "terminated_first" | "terminated_last" | "supply_on_cable" | "cable_type" | "length_m" | "master_station" | "master_gateway")
+        }
+        ObjectKind::BusDevice => matches!(key, "name" | "position" | "address" | "article" | "profile" | "segment" | "aggregate"),
+        ObjectKind::Station => matches!(key, "tag" | "name" | "family" | "head" | "ports" | "bacnet_device" | "cabinet"),
+        _ => false,
+    }
+}
 
 /// The columns of the table of `kind`, in the order of the catalog: fields, then the relations that point at one object.
 pub fn columns(kind: ObjectKind) -> Vec<Column> {
@@ -75,12 +120,12 @@ pub fn columns(kind: ObjectKind) -> Vec<Column> {
                 FieldType::Number { .. } => ColumnType::Number,
                 _ => ColumnType::Text,
             },
-            writable: f.access.writable(),
+            writable: f.access.writable() && writes(kind, f.key),
         })
         .collect();
     for r in c.relations_of(subject).filter(|r| !r.many && !SKIPPED.contains(&r.key)) {
         if let Subject::Object(to) = r.to {
-            out.push(Column { key: r.key, label: r.label, ty: ColumnType::Link(to), writable: r.access.writable() });
+            out.push(Column { key: r.key, label: r.label, ty: ColumnType::Link(to), writable: r.access.writable() && writes(kind, r.key) });
         }
     }
     out
@@ -165,8 +210,28 @@ impl Project {
         result
     }
 
-    /// Adds one object per row, each row a list of (column key, text); the rows take what a table cell takes. A plant
-    /// belongs to the home schematic of `schematic`; an aggregate or data point needs its plant in its cells.
+    /// The new object a row of (column key, text) describes. A plant belongs to the home schematic of `schematic`; an
+    /// aggregate or data point needs its plant in its cells.
+    fn build(&self, schematic: Option<Id<Schematic>>, kind: ObjectKind, row: &[(String, String)]) -> Result<Object, String> {
+        let mut object = match kind {
+            ObjectKind::Plant => Object::Plant(Plant { schematic: self.plant_home(schematic), ..Plant::default() }),
+            ObjectKind::Aggregate => Object::Aggregate(Aggregate::default()),
+            ObjectKind::DataPoint => Object::DataPoint(DataPoint::default()),
+            ObjectKind::BusSegment => Object::BusSegment(BusSegment::default()),
+            ObjectKind::BusDevice => Object::BusDevice(BusDevice::default()),
+            _ => Object::Station(Station::default()),
+        };
+        for (key, text) in ordered(row) {
+            write_cell(self, schematic, &mut object, key, text)?;
+        }
+        match &object {
+            Object::Aggregate(a) if !self.objects().plants.contains(a.plant) => Err("Die Anlage fehlt.".to_string()),
+            Object::DataPoint(d) if !self.objects().plants.contains(d.plant) => Err("Die Anlage fehlt.".to_string()),
+            _ => Ok(object),
+        }
+    }
+
+    /// Adds one object per row, each row a list of (column key, text); the rows take what a table cell takes.
     pub fn add_rows(&mut self, schematic: Option<Id<Schematic>>, kind: ObjectKind, rows: &[Vec<(String, String)>]) -> Result<Added, String> {
         if !TABLE_KINDS.contains(&kind) {
             return Err(format!("Für {} gibt es keine Tabelle.", kind.label()));
@@ -176,36 +241,11 @@ impl Project {
             let mut out = Added::default();
             for (n, row) in rows.iter().enumerate() {
                 let line = |e: String| format!("Zeile {}: {e}", n + 1);
-                let mut object = match kind {
-                    ObjectKind::Plant => Object::Plant(Plant { schematic: self.plant_home(schematic), ..Plant::default() }),
-                    ObjectKind::Aggregate => Object::Aggregate(Aggregate::default()),
-                    ObjectKind::DataPoint => Object::DataPoint(DataPoint::default()),
-                    ObjectKind::BusSegment => Object::BusSegment(BusSegment::default()),
-                    ObjectKind::BusDevice => Object::BusDevice(BusDevice::default()),
-                    _ => Object::Station(Station::default()),
-                };
-                // the plant first, the hardware class last: the other cells of the row may need the one and set the other
-                let rank = |k: &str| match k {
-                    "plant" => 0,
-                    "io" => 2,
-                    _ => 1,
-                };
-                let mut cells: Vec<&(String, String)> = row.iter().collect();
-                cells.sort_by_key(|(k, _)| rank(k));
-                for (key, text) in cells {
-                    write_cell(self, schematic, &mut object, key, text).map_err(line)?;
-                }
-                match &mut object {
-                    Object::Aggregate(a) if !self.objects().plants.contains(a.plant) => return Err(line("Die Anlage fehlt.".into())),
-                    Object::DataPoint(d) => {
-                        if !self.objects().plants.contains(d.plant) {
-                            return Err(line("Die Anlage fehlt.".into()));
-                        }
-                        if d.number == 0 {
-                            d.number = self.next_point_number(d);
-                        }
+                let mut object = self.build(schematic, kind, row).map_err(line)?;
+                if let Object::DataPoint(d) = &mut object {
+                    if d.number == 0 {
+                        d.number = self.next_point_number(d);
                     }
-                    _ => {}
                 }
                 let applied = self.apply(&Edit::Add(object)).map_err(|e| line(e.to_string()))?;
                 out.ids.extend(applied.new);
@@ -217,6 +257,75 @@ impl Project {
             *self = backup;
         }
         result
+    }
+
+    /// Takes rows of a table over: a row with the id of an object, or naming the same object by its key (plant code,
+    /// aggregate tag in its plant, data point address, bus segment and device name, station tag), sets its cells; any
+    /// other row is added. Nothing is removed. All or none.
+    pub fn upsert_rows(&mut self, schematic: Option<Id<Schematic>>, kind: ObjectKind, rows: &[Input]) -> Result<Upserted, String> {
+        if !TABLE_KINDS.contains(&kind) {
+            return Err(format!("Für {} gibt es keine Tabelle.", kind.label()));
+        }
+        let backup = self.clone();
+        let result = (|| {
+            let mut out = Upserted::default();
+            for (n, row) in rows.iter().enumerate() {
+                let line = |e: String| format!("Zeile {}: {e}", n + 1);
+                let by_id = row.id.filter(|id| id.kind() == kind && self.objects().contains(*id));
+                // a row that names its object needs no more than the cells to change
+                let wanted = if by_id.is_some() { None } else { Some(self.build(schematic, kind, &row.cells).map_err(line)?) };
+                let known = by_id.or_else(|| wanted.as_ref().and_then(|w| self.twin_of(w)));
+                match known {
+                    Some(id) => {
+                        let mut object = self.objects().get(id).and_then(own).ok_or_else(|| line(format!("{} gibt es nicht (mehr).", id.code())))?;
+                        for (key, text) in ordered(&row.cells) {
+                            write_cell(self, schematic, &mut object, key, text).map_err(line)?;
+                        }
+                        if self.objects().get(id).is_some_and(|now| now == object.as_ref()) {
+                            out.same += 1;
+                        } else {
+                            out.deltas.push(self.apply(&Edit::Set(id, object)).map_err(|e| line(e.to_string()))?.delta);
+                            out.changed += 1;
+                        }
+                    }
+                    None => {
+                        let mut object = wanted.ok_or_else(|| line("Das Objekt gibt es nicht (mehr).".into()))?;
+                        if let Object::DataPoint(d) = &mut object {
+                            if d.number == 0 {
+                                d.number = self.next_point_number(d);
+                            }
+                        }
+                        let applied = self.apply(&Edit::Add(object)).map_err(|e| line(e.to_string()))?;
+                        out.added.extend(applied.new);
+                        out.deltas.push(applied.delta);
+                    }
+                }
+            }
+            Ok(out)
+        })();
+        if result.is_err() {
+            *self = backup;
+        }
+        result
+    }
+
+    /// The object that has the key `wanted` has.
+    fn twin_of(&self, wanted: &Object) -> Option<ObjectId> {
+        let t = self.objects();
+        let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+        match wanted {
+            Object::Plant(w) => t.plants.iter().find(|(_, x)| !w.code.is_empty() && same(&x.code, &w.code) && x.schematic == w.schematic).map(|(i, _)| ObjectId::from(i)),
+            Object::Aggregate(w) => t.aggregates.iter().find(|(_, x)| x.plant == w.plant && same(&x.tag(), &w.tag()) && !w.code.is_empty()).map(|(i, _)| ObjectId::from(i)),
+            Object::DataPoint(w) => t
+                .data_points
+                .iter()
+                .find(|(_, x)| w.number > 0 && x.plant == w.plant && same(&x.aggregate, &w.aggregate) && x.function == w.function && x.number == w.number)
+                .map(|(i, _)| ObjectId::from(i)),
+            Object::BusSegment(w) => t.bus_segments.iter().find(|(_, x)| !w.name.trim().is_empty() && same(&x.name, &w.name)).map(|(i, _)| ObjectId::from(i)),
+            Object::BusDevice(w) => t.bus_devices.iter().find(|(_, x)| !w.name.trim().is_empty() && same(&x.name, &w.name)).map(|(i, _)| ObjectId::from(i)),
+            Object::Station(w) => t.stations.iter().find(|(_, x)| !w.tag.trim().is_empty() && same(&x.tag, &w.tag)).map(|(i, _)| ObjectId::from(i)),
+            _ => None,
+        }
     }
 
     /// The next free number of the aggregate and function of `d` in its plant.

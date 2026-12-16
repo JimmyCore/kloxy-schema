@@ -2,7 +2,7 @@
 //! that a refused cell leaves the project as it was.
 
 use super::fixture::*;
-use kxproject::table::{columns, Cell, ColumnType};
+use kxproject::table::{self, columns, Cell, ColumnType};
 use kxproject::*;
 
 fn row(cells: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -155,4 +155,40 @@ fn what_a_table_shows_belongs_to_the_schematic_it_is_for() {
     assert_eq!(codes(Some(other)), ["H12", "L01"]);
     assert_eq!(codes(Some(third)), ["H12"]);
     assert_eq!((s.p.table(ObjectKind::Aggregate, Some(other)).len(), s.p.table(ObjectKind::Aggregate, Some(third)).len()), (1, 0));
+}
+
+#[test]
+fn rows_are_taken_over_by_id_or_by_key_and_the_rest_is_added() {
+    let mut s = sample();
+    let input = |id: Option<ObjectId>, cells: &[(&str, &str)]| table::Input { id, cells: row(cells) };
+    let first = s.p.upsert_rows(None, ObjectKind::Aggregate, &[input(None, &[("plant", "H12"), ("code", "PU"), ("number", "001"), ("name", "Pumpe")])]).unwrap();
+    assert_eq!((first.added.len(), first.changed, first.same), (1, 0, 0));
+    let pump = first.added[0];
+
+    // by key (plant and tag): the name changes; an unchanged row counts as the same; a new tag is added
+    let second =
+        s.p.upsert_rows(
+            None,
+            ObjectKind::Aggregate,
+            &[
+                input(None, &[("plant", "H12"), ("code", "PU"), ("number", "001"), ("name", "Umwälzpumpe")]),
+                input(None, &[("plant", "H12"), ("code", "PU"), ("number", "001"), ("name", "Umwälzpumpe")]),
+                input(None, &[("plant", "H12"), ("code", "PU"), ("number", "002"), ("name", "Ladepumpe")]),
+            ],
+        )
+        .unwrap();
+    assert_eq!((second.added.len(), second.changed, second.same), (1, 1, 1));
+    assert_eq!(cell(&s.p, ObjectKind::Aggregate, pump, "name"), "Umwälzpumpe");
+
+    // by id: a row that names its object needs no plant, and a changed key moves the object
+    let third = s.p.upsert_rows(None, ObjectKind::Aggregate, &[input(Some(pump), &[("number", "009")])]).unwrap();
+    assert_eq!((third.added.len(), third.changed), (0, 1));
+    assert_eq!(cell(&s.p, ObjectKind::Aggregate, pump, "tag"), "PU009");
+    invariants::check(&s.p).unwrap();
+
+    // all or none: the second row has no plant
+    let before = s.p.clone();
+    let e = s.p.upsert_rows(None, ObjectKind::Aggregate, &[input(None, &[("plant", "H12"), ("code", "VE"), ("number", "001")]), input(None, &[("code", "VE"), ("number", "002")])]).unwrap_err();
+    assert!(e.starts_with("Zeile 2:"), "{e}");
+    assert_eq!(s.p, before);
 }
