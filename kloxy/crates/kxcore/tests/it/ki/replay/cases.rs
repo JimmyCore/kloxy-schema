@@ -19,6 +19,13 @@ pub fn all() -> Vec<Fixture> {
         Fixture { id: "sensor-generic", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, run: sensor_generic },
         Fixture { id: "valve-on-off", prompt: "Heizgruppe H01: Pumpe und stetiges Mischventil 0–10 V.", page: 102, run: valve_on_off },
         Fixture { id: "pt1000-confirmed", prompt: "Heizgruppe H01: PT1000-Fühler für Vorlauf und Rücklauf, Artikel aus dem Katalog.", page: 102, run: pt1000_confirmed },
+        Fixture { id: "failed-dropped", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE. (Nutzer: Die Steckdose lassen wir weg.)", page: 102, run: failed_dropped },
+        Fixture {
+            id: "failed-dropped-by-agent",
+            prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE. (Nutzer: Streich die Pumpe mit Steckdose.)",
+            page: 102,
+            run: failed_dropped_by_agent,
+        },
         Fixture { id: "assembly-complete", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + N + PE.", page: 102, run: assembly_complete },
     ]
 }
@@ -97,6 +104,23 @@ fn pumps_on_rails(rails: &str) -> Vec<Step> {
 /// the failed item blocks the proposal.
 fn assembly_failed(_: &Sheet) -> (Vec<Step>, Expect) {
     (pumps_on_rails("3L + PE"), Expect { devices: vec![(MOTOR, 2)], pages: 1, requests: Some((2, 1)), verdict: Verdict::Blocks("nicht gesetzt".into()), ..Default::default() })
+}
+
+/// The user drops the failed item: nothing open is left, so the proposal passes the gate.
+fn failed_dropped(_: &Sheet) -> (Vec<Step>, Expect) {
+    let mut steps = pumps_on_rails("3L + PE");
+    steps.push(Step::UserDrops(vec![]));
+    (steps, Expect { devices: vec![(MOTOR, 2)], pages: 1, requests: Some((2, 0)), dropped: 1, ..Default::default() })
+}
+
+/// The agent drops it by its key when the user asks; restoring and dropping again leaves it dropped.
+fn failed_dropped_by_agent(_: &Sheet) -> (Vec<Step>, Expect) {
+    let mut steps = pumps_on_rails("3L + PE");
+    let key = json!({ "keys": ["pumpe mit steckdose#1"] });
+    steps.push(Step::Call { by: Actor::Lead, tool: "drop_requests", input: key.clone() });
+    steps.push(Step::Call { by: Actor::Lead, tool: "drop_requests", input: json!({ "keys": ["pumpe mit steckdose#1"], "restore": true }) });
+    steps.push(Step::Call { by: Actor::Lead, tool: "drop_requests", input: key });
+    (steps, Expect { devices: vec![(MOTOR, 2)], pages: 1, requests: Some((2, 0)), dropped: 1, ..Default::default() })
 }
 
 /// The valid counterpart: with N all three are set.

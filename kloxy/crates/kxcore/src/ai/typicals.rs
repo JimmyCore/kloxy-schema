@@ -60,6 +60,17 @@ pub(crate) struct BuildTypicals {
     pub page: Option<i64>,
 }
 
+/// Input of `drop_requests`.
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct DropRequests {
+    /// Schlüssel der Teile (aus dem Ergebnis von build_typicals); leer = alle offenen
+    #[serde(default)]
+    pub keys: Vec<String>,
+    /// true nimmt das Streichen zurück
+    #[serde(default)]
+    pub restore: bool,
+}
+
 /// A typical of the list: just the name or with a purpose (models write both).
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -307,11 +318,20 @@ impl Workspace {
         for it in &plan {
             asked.ask(&it.key, &it.what, &it.label);
         }
-        let (todo, already): (Vec<Item>, Vec<Item>) = plan.into_iter().partition(|it| !asked.get(&it.key).is_some_and(|r| r.is_placed()));
+        // what is placed is not drawn again, what the user dropped not at all
+        let (todo, done): (Vec<Item>, Vec<Item>) = plan.into_iter().partition(|it| asked.get(&it.key).is_none_or(|r| r.is_open()));
+        let (dropped, already): (Vec<Item>, Vec<Item>) = done.into_iter().partition(|it| asked.get(&it.key).is_some_and(|r| r.is_dropped()));
         let already: Vec<String> = already.into_iter().map(|it| it.name).collect();
+        let dropped: Vec<String> = dropped.into_iter().map(|it| it.name).collect();
         if todo.is_empty() {
-            let line = format!("Alle {} Typicals stehen schon, nichts gesetzt", already.len());
-            return Ok((json!({ "ok": true, "placed": [], "already": already, "errors": [], "no_room": [], "next": "Nichts mehr zu setzen. Prüfe mit check_consistency und berichte kurz." }), line));
+            let line = match dropped.len() {
+                0 => format!("Alle {} Typicals stehen schon, nichts gesetzt", already.len()),
+                n => format!("Nichts gesetzt: {} stehen schon, {n} gestrichen", already.len()),
+            };
+            return Ok((
+                json!({ "ok": true, "placed": [], "already": already, "dropped": dropped, "errors": [], "no_room": [], "next": "Nichts mehr zu setzen. Prüfe mit check_consistency und berichte kurz." }),
+                line,
+            ));
         }
         // new sheet (form like the sheet of the task)
         let mut lines: Vec<String> = Vec::new();
@@ -406,7 +426,7 @@ impl Workspace {
             }
         }
         let mut line = format!("{} Typicals gesetzt auf Blatt {page}{styled}", placed.len());
-        for (n, what) in [(already.len(), "standen schon"), (left_over.len(), "passen nicht mehr"), (errors.len(), "fehlgeschlagen")] {
+        for (n, what) in [(already.len(), "standen schon"), (dropped.len(), "gestrichen"), (left_over.len(), "passen nicht mehr"), (errors.len(), "fehlgeschlagen")] {
             if n > 0 {
                 line.push_str(&format!(", {n} {what}"));
             }
@@ -417,7 +437,38 @@ impl Workspace {
             (false, true) => "Was nicht passt: build_typicals noch einmal mit derselben Liste und new_page; was schon steht, wird übersprungen.",
             _ => "Fehlgeschlagenes ist ganz zurückgenommen. Ursache beheben und build_typicals mit derselben Liste noch einmal; was schon steht, wird übersprungen.",
         };
-        Ok((json!({ "ok": errors.is_empty(), "page": page, "placed": placed, "already": already, "errors": errors, "no_room": left_over, "next": next }), lines.join("; ")))
+        Ok((json!({ "ok": errors.is_empty(), "page": page, "placed": placed, "already": already, "dropped": dropped, "errors": errors, "no_room": left_over, "next": next }), lines.join("; ")))
+    }
+
+    /// Drops open requested items of task `id` (all open ones without keys) or, with `restore`, takes dropping back: for
+    /// the user. A dropped item is not drawn and does not block accepting; the task notes what was dropped.
+    pub fn ai_task_drop_items(&mut self, id: u64, keys: &[String], restore: bool) -> Result<String, String> {
+        self.ai_open_task(id)?;
+        let i = self.session_index(id).ok_or("Den Auftrag gibt es nicht mehr.")?;
+        self.drop_items(i, keys, restore, "Nutzer")
+    }
+
+    /// `drop_requests`: the same for the agent, on the items of the task that owns its proposal.
+    pub(crate) fn ai_drop_requests(&mut self, si: usize, a: DropRequests) -> Result<(Value, String), String> {
+        let owner = self.session_index(self.owner_of(si)).ok_or("Sitzung gibt es nicht.")?;
+        let by = self.ai.agents.get(self.ai.sessions[si].agent).map(|a| a.name.clone()).unwrap_or_else(|| "KI".into());
+        let line = self.drop_items(owner, &a.keys, a.restore, &by)?;
+        let r = &self.ai.sessions[owner].requests;
+        let open: Vec<String> = r.open().map(|i| i.key.clone()).collect();
+        Ok((json!({ "ok": true, "message": line, "open": open, "next": "Sag dem Nutzer kurz, was gestrichen ist." }), line))
+    }
+
+    fn drop_items(&mut self, i: usize, keys: &[String], restore: bool, by: &str) -> Result<String, String> {
+        self.refresh_requests(i);
+        let s = &mut self.ai.sessions[i];
+        let names = if restore { s.requests.restore(keys)? } else { s.requests.drop_open(keys, by)? };
+        if names.is_empty() {
+            return Err(if restore { "Nichts ist gestrichen." } else { "Nichts ist offen." }.into());
+        }
+        let line = format!("{} ({by}): {}", if restore { "Wieder angefragt" } else { "Gestrichen" }, names.join(", "));
+        s.push(kxagents::agents::Who::System, line.clone(), vec![]);
+        self.ai.bump();
+        Ok(line)
     }
 
     /// Draws the parts of one item from `x` as a whole under the rules: the lines of what each part did and the handles of

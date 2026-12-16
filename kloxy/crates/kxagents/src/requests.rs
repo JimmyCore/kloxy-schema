@@ -3,7 +3,8 @@
 //! An item has a key that comes from the request (an explicit key, else what and for what, counted when the same is
 //! asked more than once), never from where it landed. So a batch that ran out of room can be sent again as it was: what
 //! is placed is skipped, only the rest is drawn, and a replay adds nothing. An item counts as placed only when everything
-//! it consists of stands; an item that is pending or failed blocks automatic acceptance.
+//! it consists of stands; an item that is pending or failed blocks automatic acceptance, unless it was dropped. A
+//! dropped item keeps what it was, so dropping can be taken back.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +18,8 @@ pub enum ItemState {
     Placed { page: i64, ids: Vec<u64> },
     /// tried and taken back whole
     Failed { reason: String },
+    /// no longer wanted: not drawn, does not block; `was` is the state it is restored to
+    Dropped { by: String, was: Box<ItemState> },
 }
 
 /// One requested item.
@@ -36,6 +39,15 @@ impl Requested {
         matches!(self.state, ItemState::Placed { .. })
     }
 
+    pub fn is_dropped(&self) -> bool {
+        matches!(self.state, ItemState::Dropped { .. })
+    }
+
+    /// Pending or failed: still to be placed.
+    pub fn is_open(&self) -> bool {
+        matches!(self.state, ItemState::Pending { .. } | ItemState::Failed { .. })
+    }
+
     /// How a person names the item: what, for what and, for one of several alike, its number.
     pub fn name(&self) -> String {
         let n = self.key.rsplit_once('#').map(|(_, n)| n).filter(|n| *n != "1" && n.chars().all(|c| c.is_ascii_digit()));
@@ -52,7 +64,7 @@ impl Requested {
     /// One line for the check gate while the item is not placed.
     pub fn open_line(&self) -> Option<String> {
         let reason = match &self.state {
-            ItemState::Placed { .. } => return None,
+            ItemState::Placed { .. } | ItemState::Dropped { .. } => return None,
             ItemState::Pending { reason } if reason.is_empty() => "noch nicht versucht".to_string(),
             ItemState::Pending { reason } | ItemState::Failed { reason } => reason.clone(),
         };
@@ -88,9 +100,60 @@ impl Requests {
         }
     }
 
-    /// Items not placed (pending or failed).
+    /// Items still to be placed (pending or failed).
     pub fn open(&self) -> impl Iterator<Item = &Requested> {
-        self.items.iter().filter(|i| !i.is_placed())
+        self.items.iter().filter(|i| i.is_open())
+    }
+
+    /// Drops the open items with these keys, all open ones without keys; `by` says who. A placed item is in the schematic
+    /// and is deleted there, not dropped. Gives the names of what was dropped.
+    pub fn drop_open(&mut self, keys: &[String], by: &str) -> Result<Vec<String>, String> {
+        let picked = self.pick(keys, Requested::is_open, "ist nicht offen")?;
+        Ok(picked
+            .into_iter()
+            .map(|n| {
+                let i = &mut self.items[n];
+                let was = std::mem::replace(&mut i.state, ItemState::Pending { reason: String::new() });
+                i.state = ItemState::Dropped { by: by.into(), was: Box::new(was) };
+                i.name()
+            })
+            .collect())
+    }
+
+    /// Takes dropping back for the items with these keys, all dropped ones without keys: each is as it was before.
+    pub fn restore(&mut self, keys: &[String]) -> Result<Vec<String>, String> {
+        let picked = self.pick(keys, Requested::is_dropped, "ist nicht gestrichen")?;
+        Ok(picked
+            .into_iter()
+            .map(|n| {
+                let i = &mut self.items[n];
+                if let ItemState::Dropped { was, .. } = std::mem::replace(&mut i.state, ItemState::Pending { reason: String::new() }) {
+                    i.state = *was;
+                }
+                i.name()
+            })
+            .collect())
+    }
+
+    /// The places of the items with these keys (each must pass `fits`), or of all that pass without keys.
+    fn pick(&self, keys: &[String], fits: fn(&Requested) -> bool, not: &str) -> Result<Vec<usize>, String> {
+        if keys.is_empty() {
+            return Ok((0..self.items.len()).filter(|n| fits(&self.items[*n])).collect());
+        }
+        let mut at = keys
+            .iter()
+            .map(|k| {
+                let n = self.items.iter().position(|i| i.key == *k).ok_or_else(|| format!("Den Schlüssel „{k}“ gibt es in diesem Auftrag nicht."))?;
+                if fits(&self.items[n]) {
+                    Ok(n)
+                } else {
+                    Err(format!("{} {not}.", self.items[n].name()))
+                }
+            })
+            .collect::<Result<Vec<usize>, String>>()?;
+        at.sort_unstable();
+        at.dedup();
+        Ok(at)
     }
 
     pub fn placed(&self) -> usize {
@@ -167,5 +230,27 @@ mod tests {
         assert_eq!(r.placed(), 1, "one element left: still placed");
         r.forget_gone(|_, _| false);
         assert_eq!(r.placed(), 0);
+    }
+
+    #[test]
+    fn dropped_items_do_not_block_and_come_back_as_they_were() {
+        let mut r = Requests::default();
+        for k in ["p#1", "p#2", "p#3"] {
+            r.ask(k, "Pumpe 3~", "");
+        }
+        r.set("p#1", ItemState::Placed { page: 106, ids: vec![5] });
+        r.set("p#2", ItemState::Pending { reason: "kein Platz mehr auf Blatt 106".into() });
+        assert!(r.drop_open(&["p#1".into()], "Nutzer").unwrap_err().contains("nicht offen"), "a placed item is not dropped");
+        assert!(r.drop_open(&["x".into()], "Nutzer").unwrap_err().contains("gibt es"));
+        assert_eq!(r.drop_open(&[], "Nutzer").unwrap(), ["Pumpe 3~ #2", "Pumpe 3~ #3"]);
+        assert_eq!((r.placed(), r.open().count()), (1, 0));
+        assert!(r.items.iter().all(|i| i.open_line().is_none()));
+        // the ledger is kept in the task file
+        let back: Requests = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+        assert_eq!(back, r);
+        assert_eq!(r.restore(&["p#2".into()]).unwrap(), ["Pumpe 3~ #2"]);
+        assert_eq!(r.get("p#2").unwrap().state, ItemState::Pending { reason: "kein Platz mehr auf Blatt 106".into() });
+        assert!(r.restore(&["p#2".into()]).unwrap_err().contains("nicht gestrichen"));
+        assert_eq!(r.open().count(), 1);
     }
 }

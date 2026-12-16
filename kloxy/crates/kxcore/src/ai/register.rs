@@ -14,7 +14,7 @@ use super::lists::{AddCables, AddDataPoints, AddListSheets, AddProjectArticles, 
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
-use super::typicals::BuildTypicals;
+use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
 use kxagents::plan::{MakePlan, PlanStep, StepStatus};
@@ -65,6 +65,14 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: BuildTypicals| c.w.ai_build_typicals(c.si, a),
         )
         .word("Typicals"),
+        Spec::new(
+            "drop_requests",
+            "Streicht offene Teile der Anfrage dieses Auftrags (aus build_typicals, mit ihren Schlüsseln; ohne Schlüssel alle offenen), NUR wenn der Nutzer es verlangt. Gestrichenes wird nicht mehr gesetzt und sperrt das Übernehmen nicht. 'restore' nimmt das Streichen zurück. Ändert nichts am Blatt.",
+            Need::Any,
+            |c: &mut Call, a: DropRequests| c.w.ai_drop_requests(c.si, a),
+        )
+        .reach(Reach::Talk)
+        .word("Anfrage streichen"),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
         Spec::new(
             "search_symbols",
@@ -377,6 +385,7 @@ mod tests {
             "make_plan",
             "plan_step",
             "ask_user",
+            "drop_requests",
             "list_typicals",
             "list_plants",
             "list_symbol_libraries",

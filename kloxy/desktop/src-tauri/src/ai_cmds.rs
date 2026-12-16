@@ -94,6 +94,12 @@ pub async fn ai_task_pin(core: State<'_, CoreHandle>, id: u64, pinned: bool) -> 
     core.call_r(move |c| c.ai_task_pin(id, pinned)).await
 }
 
+/// Drops open requested items of a task (all open ones without keys), or takes dropping back.
+#[tauri::command]
+pub async fn ai_task_drop_items(core: State<'_, CoreHandle>, id: u64, keys: Vec<String>, restore: bool) -> Result<String, String> {
+    core.call_r(move |c| c.ai_task_drop_items(id, &keys, restore)).await
+}
+
 #[tauri::command]
 pub async fn ai_task_delete(core: State<'_, CoreHandle>, id: u64) -> Result<(), String> {
     core.call_r(move |c| c.ai_task_delete(id)).await

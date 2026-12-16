@@ -43,7 +43,11 @@ impl Workspace {
     }
 
     /// The requested items of task `i` whose elements are all gone (discarded, undone, deleted) count as pending again.
+    /// Without an open schematic nothing is compared.
     pub(crate) fn refresh_requests(&mut self, i: usize) {
+        if !self.doc.is_open() {
+            return;
+        }
         let pages: Vec<i64> = self.ai.sessions[i].requests.items.iter().filter_map(|r| if let ItemState::Placed { page, .. } = r.state { Some(page) } else { None }).collect();
         // a sheet not read yet is read first, so its elements count
         let there_pages: Vec<i64> = pages.into_iter().filter(|p| self.doc.have_page(*p)).collect();

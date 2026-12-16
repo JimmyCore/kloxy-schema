@@ -419,6 +419,7 @@ fn main() {
             ai_cmds::ai_open_task,
             ai_cmds::ai_task_rename,
             ai_cmds::ai_task_pin,
+            ai_cmds::ai_task_drop_items,
             ai_cmds::ai_task_delete,
             ai_cmds::ai_set_mode,
             ai_cmds::ai_set_limit,

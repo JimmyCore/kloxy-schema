@@ -35,6 +35,8 @@ pub enum Step {
     UserNote(&'static str),
     /// the company keeps this beside the project from now on
     Company(Box<Company>),
+    /// the user drops these open items of the lead's task, all open ones when empty
+    UserDrops(Vec<&'static str>),
 }
 
 /// What a company keeps beside its projects.
@@ -72,6 +74,8 @@ pub struct Expect {
     pub articles: Vec<(&'static str, usize)>,
     /// requested items the lead's task holds: placed and open
     pub requests: Option<(usize, usize)>,
+    /// requested items of the lead's task that are dropped
+    pub dropped: usize,
     pub verdict: Verdict,
 }
 
@@ -133,6 +137,8 @@ fixtures!(
     delegated_short_circuit,
     delegated_script,
     pumps_partial,
+    failed_dropped,
+    failed_dropped_by_agent,
     pumps_retried,
     assembly_failed,
     assembly_complete,
@@ -205,6 +211,9 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
             }
             Step::UserNote(text) => notes.push(user_note(w, page, text)?),
             Step::Company(c) => keep(*c)?,
+            Step::UserDrops(keys) => {
+                w.ai_task_drop_items(lead, &keys.iter().map(|k| k.to_string()).collect::<Vec<_>>(), false)?;
+            }
         }
     }
 
@@ -229,6 +238,8 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
         let r = task(w, lead).requests.clone();
         let has = (r.placed(), r.open().count());
         ensure(has == (placed, open), || format!("requests placed/open {has:?}, expected {:?}", (placed, open)))?;
+        let dropped = r.items.iter().filter(|i| i.is_dropped()).count();
+        ensure(dropped == expect.dropped, || format!("{dropped} requested items dropped, expected {}", expect.dropped))?;
         // a placed item names only what is new and there
         for i in r.items.iter() {
             if let kxagents::requests::ItemState::Placed { page, ids } = &i.state {

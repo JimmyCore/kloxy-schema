@@ -148,11 +148,21 @@ fn requested_items_survive_a_restart() {
     w.ai.sessions[0].requests.set("pumpe 3~#1", ItemState::Placed { page: 106, ids: vec![112, 118] });
     w.ai.sessions[0].requests.set("pumpe 3~#2", ItemState::Pending { reason: "kein Platz mehr auf Blatt 106".into() });
     assert!(w.ai_persist().is_empty());
+    // the user drops the open one: the task notes it, and it stays dropped after a restart
+    let line = w.ai_task_drop_items(sid, &[], false).unwrap();
+    assert_eq!(line, "Gestrichen (Nutzer): Pumpe 3~ #2");
+    assert!(w.ai.sessions[0].msgs.last().is_some_and(|m| m.text == line));
+    assert!(w.ai_task_drop_items(sid, &[], false).unwrap_err().contains("Nichts ist offen"));
+    assert!(w.ai_persist().is_empty());
     let asked = w.ai.sessions[0].requests.clone();
+    assert_eq!((asked.placed(), asked.open().count()), (1, 0));
     drop(w);
     let (mut w, _) = kern(&dir, "http://127.0.0.1:9/v1");
     w.ai_open_task(sid).unwrap();
     assert_eq!(w.ai.sessions[0].requests, asked);
+    // dropping is taken back: the item is open again with what it was
+    w.ai_task_drop_items(sid, &["pumpe 3~#2".into()], true).unwrap();
+    assert_eq!(w.ai.sessions[0].requests.get("pumpe 3~#2").unwrap().state, ItemState::Pending { reason: "kein Platz mehr auf Blatt 106".into() });
 }
 
 #[test]
