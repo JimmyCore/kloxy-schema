@@ -6,7 +6,9 @@ use kxcore::{exec, exec_arg, Workspace};
 
 /// Aggregates the project file next to the EWF project keeps.
 fn aggregates_in_ewf(project: &std::path::Path) -> usize {
-    kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(project)).unwrap_or_default().plant.aggregates.len()
+    let side = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(project)).unwrap_or_default();
+    assert!(side.plant.aggregates.is_empty(), "the project holds the aggregates, not the plant record");
+    kxproject::Project::from_text(&side.objects).map(|p| p.objects().aggregates.iter().count()).unwrap_or(0)
 }
 
 fn plant_count(w: &Workspace) -> usize {

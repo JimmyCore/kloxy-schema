@@ -318,7 +318,7 @@ impl Document {
         for page in &pages {
             let Some(sheet) = self.model(*page) else { continue };
             let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            let model = plant.map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
+            let model = plant.as_deref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
             findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
@@ -442,7 +442,7 @@ impl Document {
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     /// The same on either store.
     fn xref_findings(&mut self, chan: &kxmodel::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let plant = self.plant_model().cloned().unwrap_or_default();
+        let plant = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         if plant.princ_labels.is_empty() && self.principle_pages().is_empty() {
             return vec![];
         }

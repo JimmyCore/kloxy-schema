@@ -266,32 +266,60 @@ fn the_whole_engineering_model_is_saved_and_read_again_unchanged() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-#[test]
-fn aggregates_of_a_schematic_are_taken_by_plant_code_and_the_projects_own_stay() {
-    let mut s = sample();
-    let known = kxmodel::Aggregate {
-        id: 1,
-        anl: "H12".into(),
-        code: "PU".into(),
-        num: "001".into(),
-        name: "Umwälzpumpe".into(),
-        type_id: "pump".into(),
-        type_seen: 2,
-        product_id: Some("A1".into()),
-        params: [("drive".to_string(), "fu".to_string())].into(),
-    };
-    let new_plant = kxmodel::Aggregate { id: 2, anl: "L01".into(), code: "KL".into(), num: "001".into(), name: "Klappe".into(), ..known.clone() };
-    let taken = s.p.take_aggregates(None, &[known.clone(), new_plant.clone()]).unwrap();
-    assert_eq!((taken.added, taken.same, taken.differ.len()), (2, 0, 0));
-    invariants::check(&s.p).unwrap();
-    // H12 is the plant of the sample, L01 came with its aggregate
-    let a = s.p.objects().aggregates.iter().find(|(_, a)| a.tag() == "PU001").map(|(_, a)| a.clone()).unwrap();
-    assert_eq!((a.plant, a.article.as_str(), a.type_seen), (s.plant, "A1", 2));
-    assert!(s.p.objects().plants.iter().any(|(_, p)| p.code == "L01"));
+fn model_aggregate(id: u32, anl: &str, code: &str, num: &str, name: &str) -> kxmodel::Aggregate {
+    kxmodel::Aggregate { id, anl: anl.into(), code: code.into(), num: num.into(), name: name.into(), type_id: String::new(), type_seen: 0, product_id: None, params: Default::default() }
+}
 
-    // again: the same; changed in the schematic: the project's stay and the difference is named
-    let again = s.p.take_aggregates(None, &[known.clone(), kxmodel::Aggregate { name: "Pumpe neu".into(), ..new_plant }]).unwrap();
-    assert_eq!((again.added, again.same, again.differ.clone()), (0, 1, vec!["=L01 KL001 Pumpe neu".to_string()]));
-    assert!(again.deltas.is_empty());
-    assert_eq!(s.p.objects().aggregates.iter().filter(|(_, a)| a.name == "Klappe").count(), 1);
+#[test]
+fn what_a_schematic_changes_in_its_plant_model_is_written_to_the_project_and_read_back() {
+    let mut s = sample();
+    // two aggregates the schematic kept itself (older file): ids that are not the project's
+    let legacy = vec![model_aggregate(900, "H12", "PU", "001", "Pumpe"), model_aggregate(901, "L01", "KL", "001", "Klappe")];
+    assert!(s.p.aggregates_of(None).is_empty());
+    let deltas = s.p.put_aggregates(None, &[], &legacy).unwrap();
+    assert!(!deltas.is_empty());
+    invariants::check(&s.p).unwrap();
+    let before = s.p.aggregates_of(None);
+    assert_eq!(before.iter().map(|a| (a.anl.as_str(), a.tag())).collect::<Vec<_>>(), [("H12", "PU001".to_string()), ("L01", "KL001".to_string())]);
+    assert!(before.iter().all(|a| a.id < 900), "the ids are the project's: {before:?}");
+
+    // changed, removed and new, in one go
+    let mut after = before.clone();
+    after[0].name = "Umwälzpumpe".into();
+    after[0].params.insert("drive".into(), "fu".into());
+    after.remove(1);
+    after.push(model_aggregate(77, "H12", "TF", "001", "Fühler"));
+    let deltas = s.p.put_aggregates(None, &before, &after).unwrap();
+    assert_eq!(deltas.len(), 3);
+    let now = s.p.aggregates_of(None);
+    assert_eq!(now.iter().map(|a| a.tag()).collect::<Vec<_>>(), ["PU001", "TF001"]);
+    assert_eq!((now[0].name.as_str(), now[0].params.get("drive").map(String::as_str)), ("Umwälzpumpe", Some("fu")));
+    assert_eq!(now[0].id, before[0].id, "a changed aggregate keeps its id");
+
+    // what only the project knows stays when the schematic changes the aggregate
+    let id = Id::from_u32(now[0].id);
+    let mut o = s.p.objects().aggregates.get(id).unwrap().clone();
+    o.connection = Connection::Bus;
+    ok(&mut s.p, Edit::Set(id.into(), Object::Aggregate(o)));
+    let mut again = now.clone();
+    again[0].name = "Pumpe neu".into();
+    s.p.put_aggregates(None, &now, &again).unwrap();
+    assert_eq!(s.p.objects().aggregates.get(id).unwrap().connection, Connection::Bus);
+    assert_eq!(s.p.objects().aggregates.get(id).unwrap().name, "Pumpe neu");
+
+    // the same state writes nothing
+    let state = s.p.aggregates_of(None);
+    assert!(s.p.put_aggregates(None, &state, &state).unwrap().is_empty());
+}
+
+#[test]
+fn a_refused_write_leaves_the_project_as_it_was() {
+    let mut m = model();
+    let before_project = m.s.p.clone();
+    let seen = m.s.p.aggregates_of(None);
+    // the pump has a bus device and a consumer: it cannot be deleted from the plant model
+    let after: Vec<kxmodel::Aggregate> = seen.iter().filter(|a| a.id != m.pump.as_u32()).cloned().chain([model_aggregate(50, "H12", "TF", "001", "Fühler")]).collect();
+    let e = m.s.p.put_aggregates(None, &seen, &after).expect_err("the pump is in use");
+    assert!(matches!(e, EditError::InUse { .. }), "{e}");
+    assert_eq!(m.s.p, before_project, "the new aggregate that went in before the refusal is gone again");
 }

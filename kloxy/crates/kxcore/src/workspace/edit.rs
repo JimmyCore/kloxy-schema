@@ -31,6 +31,8 @@ impl KloxySteps {
 pub struct Edited<T> {
     pub value: T,
     pub changed: usize,
+    /// the edit left an undo step (of the schematic, or the joined one it was added to)
+    pub stepped: bool,
 }
 
 impl Document {
@@ -116,18 +118,57 @@ impl Document {
 
     /// [`Document::edit`] for what reads looks as well (the principle domain): the closure gets the store with them.
     pub fn edit_sync<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        self.edit_plant(page, false, |s, _| f(s))
+        self.edit_kloxy(page, false, |k| f(k))
     }
 
     /// [`Document::edit_sync`] with the plant model too, and `join` as in [`Document::edit_joined`]. The model stays
-    /// changed only if the edit is not refused; it is part of the undo step.
+    /// changed only if the edit is not refused; it is part of the undo step. The aggregates of the model belong to the
+    /// project: what the edit does to them is written there, with the step (the plant model of the schematic keeps
+    /// the rest).
     pub fn edit_plant<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        let mut plant = self.plant_model().cloned().unwrap_or_default();
-        self.edit_kloxy(page, join, |k| {
-            let value = f(k, &mut plant)?;
-            k.set_plant(plant);
+        self.edit_plant_moving(page, join, false, f)
+    }
+
+    /// [`Document::edit_plant`]; with `move_kept` the aggregates the schematic itself still keeps move to the project
+    /// even if the edit does not change any aggregate (else they move with the first change of one).
+    pub(crate) fn edit_plant_moving<T>(
+        &mut self,
+        page: i64,
+        join: bool,
+        move_kept: bool,
+        f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>,
+    ) -> Result<Edited<T>, EditError> {
+        let mut view = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
+        let before = view.aggregates.clone();
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let mut objects = match &self.project {
+            Some(l) => l.project.clone(),
+            None => self.own_objects().map_err(EditError::Refused)?,
+        };
+        let waits = schematic.is_some() && self.proposal.project_work_waits();
+        let mut deltas = Vec::new();
+        let done = self.edit_kloxy(page, join, |k| {
+            let value = f(k, &mut view)?;
+            let after = std::mem::take(&mut view.aggregates);
+            if after != before || (move_kept && !k.plant().aggregates.is_empty()) {
+                if waits {
+                    return Err(EditError::Refused(super::proposal_slot::PROPOSAL_OPEN.into()));
+                }
+                deltas = objects.put_aggregates(schematic, &before, &after).map_err(|e| EditError::Refused(e.to_string()))?;
+                if schematic.is_none() {
+                    k.set_own_objects(crate::docs::engineering::own_text(&objects));
+                }
+            } else {
+                // nothing changed them: what the schematic keeps stays with it
+                view.aggregates = k.plant().aggregates.clone();
+            }
+            k.set_plant(view);
             Ok(value)
-        })
+        })?;
+        if schematic.is_some() && !deltas.is_empty() {
+            self.install_project(objects, deltas, done.stepped).map_err(EditError::Refused)?;
+        }
+        Ok(done)
     }
 
     /// [`Document::edit`] for the sheets a list was written to: the closure gets the sheets of the last run (`key`) and
@@ -183,7 +224,8 @@ impl Document {
         let changed = if does_nothing { 0 } else { step.changes().len() };
         match done {
             Ok(value) => {
-                if !step.is_empty() && !does_nothing {
+                let stepped = !step.is_empty() && !does_nothing;
+                if stepped {
                     let id = match &joined {
                         Some((id, _)) => *id,
                         None => {
@@ -200,7 +242,7 @@ impl Document {
                 } else if let Some(prev) = joined {
                     self.kloxy_steps.undo.push(prev);
                 }
-                Ok(Edited { value, changed })
+                Ok(Edited { value, changed, stepped })
             }
             Err(e) => {
                 step.revert(k);
