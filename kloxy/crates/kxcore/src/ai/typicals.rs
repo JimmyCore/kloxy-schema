@@ -9,8 +9,13 @@
 //! - **`build_typicals`** places a list of typicals from left to right on free paths (on request a new
 //!   sheet first), creates missing rails, puts field feeders on the terminal row of the packages and returns everything as one
 //!   proposal. What no longer fits on the sheet is in the result (the agent takes a further sheet).
+//! - Every item of the list is tracked in the task ([`kxagents::requests`]) by a key from the request: the same list again
+//!   draws only what is not placed yet, and a replay draws nothing. An item is drawn as a whole under the rules: if a part
+//!   fails, the whole item is taken back and the others stay.
 
 use crate::workspace::Workspace;
+use kxagents::requests::{self, ItemState};
+use kxmodel::op::{Act, Change};
 use kxsdk::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
 use kxsdk::wiring::kits::{rails_of, KITS};
 use serde::{Deserialize, Serialize};
@@ -58,6 +63,8 @@ pub(crate) enum ItemIn {
         typical: String,
         #[serde(default)]
         label: String,
+        #[serde(default)]
+        key: String,
     },
 }
 
@@ -69,6 +76,8 @@ struct ItemSchema {
     typical: String,
     /// wofür, z. B. 'Vorlaufpumpe'
     label: Option<String>,
+    /// eigener Schlüssel des Teils, wenn gleiche Teile sonst nicht zu unterscheiden sind; ohne Angabe aus Typical, Zweck und Reihenfolge
+    key: Option<String>,
 }
 
 fn t(name: &str, desc: &str, alias: &[&str], kit: &str) -> Typical {
@@ -187,18 +196,19 @@ impl Workspace {
 
     /// `build_typicals`: see module header.
     pub(crate) fn ai_build_typicals(&mut self, si: usize, a: BuildTypicals) -> Result<(Value, String), String> {
-        let items: Vec<(String, String)> = a
+        let items: Vec<(String, String, String)> = a
             .items
             .iter()
             .map(|it| match it {
-                ItemIn::Name(s) => (s.trim().to_string(), String::new()),
-                ItemIn::Full { typical, label } => (typical.trim().to_string(), label.trim().to_string()),
+                ItemIn::Name(s) => (s.trim().to_string(), String::new(), String::new()),
+                ItemIn::Full { typical, label, key } => (typical.trim().to_string(), label.trim().to_string(), key.trim().to_string()),
             })
-            .filter(|(t, _)| !t.is_empty())
+            .filter(|(t, _, _)| !t.is_empty())
             .collect();
         if items.is_empty() || items.len() > 16 {
             return Err("1 bis 16 Typicals angeben.".into());
         }
+        let keys = requests::keys(&items.iter().map(|(t, l, k)| (t.as_str(), l.as_str(), k.as_str())).collect::<Vec<_>>())?;
         // resolve everything before anything is drawn
         let list = all_in(&company_typicals_dir());
         let kinds = self.field_devices_kinds(si);
@@ -206,9 +216,9 @@ impl Workspace {
         let pairs: Vec<(&str, &str)> = kinds.iter().map(|(n, k)| (n.as_str(), k.as_str())).collect();
         // a field device by name, else by the role the word means ("Stellventil" → the valve of the library)
         let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::wiring::feeder::by_role(&pairs, want).map(str::to_string));
-        let mut plan: Vec<(String, Vec<Step>)> = Vec::new();
+        let mut plan: Vec<Item> = Vec::new();
         let mut unknown = Vec::new();
-        for (want, label) in &items {
+        for ((want, label, _), key) in items.iter().zip(keys) {
             let steps: Option<Vec<Step>> = match find(&list, want) {
                 Some(t) => t
                     .teile
@@ -223,7 +233,9 @@ impl Workspace {
                 _ => String::new(),
             };
             match steps {
-                Some(s) => plan.push((if label.is_empty() { format!("{want}{chosen}") } else { format!("{want} ({label}){chosen}") }, s)),
+                Some(steps) => {
+                    plan.push(Item { key, what: want.clone(), label: label.clone(), name: if label.is_empty() { format!("{want}{chosen}") } else { format!("{want} ({label}){chosen}") }, steps })
+                }
                 None => unknown.push(want.clone()),
             }
         }
@@ -234,6 +246,19 @@ impl Workspace {
                 list.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", "),
                 devices.join(", ")
             ));
+        }
+        // the items in the task that owns the proposal: what is placed already is not drawn again
+        let owner = self.session_index(self.owner_of(si)).ok_or("Sitzung gibt es nicht.")?;
+        self.refresh_requests(owner);
+        let asked = &mut self.ai.sessions[owner].requests;
+        for it in &plan {
+            asked.ask(&it.key, &it.what, &it.label);
+        }
+        let (todo, already): (Vec<Item>, Vec<Item>) = plan.into_iter().partition(|it| !asked.get(&it.key).is_some_and(|r| r.is_placed()));
+        let already: Vec<String> = already.into_iter().map(|it| it.name).collect();
+        if todo.is_empty() {
+            let line = format!("Alle {} Typicals stehen schon, nichts gesetzt", already.len());
+            return Ok((json!({ "ok": true, "placed": [], "already": already, "errors": [], "no_room": [], "next": "Nichts mehr zu setzen. Prüfe mit check_consistency und berichte kurz." }), line));
         }
         // new sheet (form like the sheet of the task)
         let mut lines: Vec<String> = Vec::new();
@@ -282,8 +307,9 @@ impl Workspace {
         let mut placed: Vec<Value> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
         let mut left_over: Vec<String> = Vec::new();
-        for (name, steps) in plan {
-            let need: f64 = steps
+        for it in todo {
+            let need: f64 = it
+                .steps
                 .iter()
                 .map(|s| match s {
                     Step::Kit(k) => kit_width(*k),
@@ -291,35 +317,21 @@ impl Workspace {
                 })
                 .sum();
             if x + need > right {
-                left_over.push(name);
+                self.ai.sessions[owner].requests.set(&it.key, ItemState::Pending { reason: format!("kein Platz mehr auf Blatt {page}") });
+                left_over.push(it.name);
                 continue;
             }
-            let mut done = Vec::new();
-            for st in steps {
-                match st {
-                    Step::Kit(k) => {
-                        match self.ai_run_command(si, super::commands::RunCommand { id: "insert.kit".into(), target: Some(KITS[k].name.to_string()), x: Some(x), ..Default::default() }) {
-                            Ok((_, l)) => done.push(l),
-                            Err(e) => errors.push(format!("{name}: {e}")),
-                        }
-                        x += kit_width(k);
-                    }
-                    Step::Feeder(dev) => {
-                        // onto the terminal line of the sheet layout (low in the sheet, field devices below): the tool knows it
-                        match self.run_tool(si, "place_field_feeder", &json!({ "device": dev, "x": x + FEEDER_LEFT, "stub": false })) {
-                            Ok((v, l)) => {
-                                done.push(l);
-                                if let Some(t) = v["device_tag"].as_str() {
-                                    done.push(format!("Gerät {t}"));
-                                }
-                            }
-                            Err(e) => errors.push(format!("{name}: {e}")),
-                        }
-                        x += FEEDER_WIDTH;
-                    }
+            match self.build_item(si, page, x, &it.steps) {
+                Ok((done, ids)) => {
+                    self.ai.sessions[owner].requests.set(&it.key, ItemState::Placed { page, ids });
+                    placed.push(json!({ "key": it.key, "typical": it.name, "done": done }));
+                    x += need;
+                }
+                Err(e) => {
+                    self.ai.sessions[owner].requests.set(&it.key, ItemState::Failed { reason: e.clone() });
+                    errors.push(format!("{}: {e}", it.name));
                 }
             }
-            placed.push(json!({ "typical": name, "done": done }));
         }
         // font like in the project: new symbols bring the font of the library (often larger and in another typeface
         // than the sheets of the project). So the new things get the style of the nearest existing circuit sheet at once.
@@ -334,21 +346,75 @@ impl Workspace {
                 }
             }
         }
-        let n = placed.len();
-        let line = format!("{n} Typicals gesetzt auf Blatt {page}{styled}{}", if left_over.is_empty() { String::new() } else { format!(", {} passen nicht mehr", left_over.len()) });
-        lines.push(line.clone());
-        Ok((
-            json!({
-                "ok": errors.is_empty(),
-                "page": page,
-                "placed": placed,
-                "errors": errors,
-                "no_room": left_over,
-                "next": if left_over.is_empty() { "Prüfe mit check_consistency und berichte kurz." } else { "Was nicht passt: build_typicals noch einmal mit new_page für den Rest." }
-            }),
-            lines.join("; "),
-        ))
+        let mut line = format!("{} Typicals gesetzt auf Blatt {page}{styled}", placed.len());
+        for (n, what) in [(already.len(), "standen schon"), (left_over.len(), "passen nicht mehr"), (errors.len(), "fehlgeschlagen")] {
+            if n > 0 {
+                line.push_str(&format!(", {n} {what}"));
+            }
+        }
+        lines.push(line);
+        let next = match (left_over.is_empty(), errors.is_empty()) {
+            (true, true) => "Prüfe mit check_consistency und berichte kurz.",
+            (false, true) => "Was nicht passt: build_typicals noch einmal mit derselben Liste und new_page; was schon steht, wird übersprungen.",
+            _ => "Fehlgeschlagenes ist ganz zurückgenommen. Ursache beheben und build_typicals mit derselben Liste noch einmal; was schon steht, wird übersprungen.",
+        };
+        Ok((json!({ "ok": errors.is_empty(), "page": page, "placed": placed, "already": already, "errors": errors, "no_room": left_over, "next": next }), lines.join("; ")))
     }
+
+    /// Draws the parts of one item from `x` as a whole under the rules: the lines of what each part did and the handles of
+    /// what is new on `page`. If a part fails or the item breaks a rule, everything of the item is taken back.
+    fn build_item(&mut self, si: usize, page: i64, mut x: f64, steps: &[Step]) -> Result<(Vec<String>, Vec<u64>), String> {
+        let mark = self.doc.tool_mark().ok_or("Kein Schema geöffnet.")?;
+        let mut done = Vec::new();
+        let mut drawn: Result<(), String> = Ok(());
+        for st in steps {
+            let r = match st {
+                Step::Kit(k) => {
+                    let r = self.ai_run_command(si, super::commands::RunCommand { id: "insert.kit".into(), target: Some(KITS[*k].name.to_string()), x: Some(x), ..Default::default() });
+                    x += kit_width(*k);
+                    r.map(|(_, l)| vec![l])
+                }
+                Step::Feeder(dev) => {
+                    // onto the terminal line of the sheet layout (low in the sheet, field devices below): the tool knows it
+                    let r = self.run_tool(si, "place_field_feeder", &json!({ "device": dev, "x": x + FEEDER_LEFT, "stub": false }));
+                    x += FEEDER_WIDTH;
+                    r.map(|(v, l)| std::iter::once(l).chain(v["device_tag"].as_str().map(|t| format!("Gerät {t}"))).collect())
+                }
+            };
+            match r {
+                Ok(lines) => done.extend(lines),
+                Err(e) => {
+                    drawn = Err(e);
+                    break;
+                }
+            }
+        }
+        let checked = drawn.and_then(|()| self.doc.tool_rules(&mark).map_err(|r| r.text));
+        if let Err(e) = checked {
+            self.doc.tool_rollback(mark);
+            return Err(e);
+        }
+        let ids = self
+            .doc
+            .tool_changes(&mark)
+            .into_iter()
+            .filter_map(|c| if let Change::Page { page: p, ops } = c { (p == page).then_some(ops) } else { None })
+            .flatten()
+            .filter(|o| o.act == Act::Add)
+            .map(|o| kxmodel::handle(o.id))
+            .collect();
+        Ok((done, ids))
+    }
+}
+
+/// One item of a `build_typicals` list, resolved.
+struct Item {
+    key: String,
+    what: String,
+    label: String,
+    /// as the result names it
+    name: String,
+    steps: Vec<Step>,
 }
 
 #[cfg(test)]

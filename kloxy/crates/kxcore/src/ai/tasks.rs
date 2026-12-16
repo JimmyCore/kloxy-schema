@@ -103,6 +103,7 @@ impl Workspace {
         s.card = f.card;
         s.parent = f.parent;
         s.area = f.area;
+        s.requests = f.requests;
         // it waited for something running (subtasks, write right): that does not exist after the restart
         if Workspace::settle_after_restart(&mut s) {
             f_interrupted = true;

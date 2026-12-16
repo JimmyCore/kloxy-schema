@@ -175,6 +175,8 @@ pub struct ChatSession {
     pub area: Option<[f64; 4]>,
     /// started by the dispatcher (its conversation task); it gets reports (`dispatch.rs`, not saved)
     pub origin: Option<u64>,
+    /// what the task was asked to place and what became of each item
+    pub requests: crate::requests::Requests,
     /// state last reported to the dispatcher ("fertig", "braucht den Nutzer: …")
     pub told: String,
 }
@@ -248,6 +250,7 @@ impl ChatSession {
             parent: None,
             area: None,
             origin: None,
+            requests: Default::default(),
             told: String::new(),
         }
     }

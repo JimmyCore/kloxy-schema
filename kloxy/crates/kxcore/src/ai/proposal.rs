@@ -2,8 +2,10 @@
 
 use crate::workspace::Workspace;
 use kxagents::agents::{Status, Who};
+use kxagents::requests::ItemState;
 use kxai::Message;
 use kxdocs::versions::{Note, VerKind};
+use kxsdk::tools::Proposal;
 use std::time::Instant;
 
 impl Workspace {
@@ -16,7 +18,7 @@ impl Workspace {
     pub fn gate_state(&mut self) -> Result<(), Vec<String>> {
         let new = match self.doc.proposal.current.take() {
             Some(p) => {
-                let new = self.doc.proposal_findings(&p);
+                let new = self.gate_findings(&p);
                 self.doc.proposal.current = Some(p);
                 new
             }
@@ -27,6 +29,27 @@ impl Workspace {
         } else {
             Err(new)
         }
+    }
+
+    /// What blocks accepting `p`: the new findings of the checks and every item its task was asked to place and has not
+    /// placed.
+    fn gate_findings(&mut self, p: &Proposal) -> Vec<String> {
+        let mut new = self.doc.proposal_findings(p);
+        if let Some(i) = self.session_index(p.session_id) {
+            self.refresh_requests(i);
+            new.extend(self.ai.sessions[i].requests.open().filter_map(|r| r.open_line()));
+        }
+        new
+    }
+
+    /// The requested items of task `i` whose elements are all gone (discarded, undone, deleted) count as pending again.
+    pub(crate) fn refresh_requests(&mut self, i: usize) {
+        let pages: Vec<i64> = self.ai.sessions[i].requests.items.iter().filter_map(|r| if let ItemState::Placed { page, .. } = r.state { Some(page) } else { None }).collect();
+        // a sheet not read yet is read first, so its elements count
+        let there_pages: Vec<i64> = pages.into_iter().filter(|p| self.doc.have_page(*p)).collect();
+        let doc = &self.doc;
+        let there = |page: i64, h: u64| there_pages.contains(&page) && doc.model(page).zip(kxmodel::from_handle(h)).is_some_and(|(m, id)| m.has(id));
+        self.ai.sessions[i].requests.forget_gone(there);
     }
 
     pub(crate) fn gate_note(&mut self, session: usize) -> String {
@@ -56,7 +79,7 @@ impl Workspace {
     /// then stand in the history and in the check).
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        let new = self.doc.proposal_findings(&p);
+        let new = self.gate_findings(&p);
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
         if !new.is_empty() && !force {
             let msg = format!("Übernehmen gesperrt: die Prüfung meldet {} neue Befunde, z. B. {}", new.len(), new[0]);

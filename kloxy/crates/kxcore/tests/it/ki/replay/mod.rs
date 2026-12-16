@@ -11,9 +11,9 @@ mod cases;
 use super::both::on_sample;
 use kxagents::agents::ChatSession;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
-use kxmodel::{ElementId, Sheet};
+use kxmodel::{Class, ElementId, Field, Sheet};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// The agent with the right to give subtasks.
 const LEAD_AGENT: u64 = 7;
@@ -33,22 +33,41 @@ pub enum Step {
     Call { by: Actor, tool: &'static str, input: Value },
     /// the user places this text with the mouse beside the proposal
     UserNote(&'static str),
+    /// the company keeps this beside the project from now on
+    Company(Box<Company>),
+}
+
+/// What a company keeps beside its projects.
+pub enum Company {
+    /// an own typical in the company folder
+    Typical(kxcore::ai::typicals::Typical),
 }
 
 /// What the check gate must say about the finished proposal.
+#[derive(Default)]
 pub enum Verdict {
     /// no new findings: automatic acceptance takes it
+    #[default]
     Passes,
     /// a new finding containing this text blocks acceptance
     Blocks(String),
 }
 
 /// The expected outcome of a fixture.
+#[derive(Default)]
 pub struct Expect {
     /// free texts the AI adds: the preview shows each as new, exactly once
     pub texts: Vec<&'static str>,
-    /// new objects the preview counts
-    pub new_objects: usize,
+    /// new objects the preview counts on the fixture's sheet, when the run says
+    pub new_objects: Option<usize>,
+    /// new devices of a class over all sheets
+    pub devices: Vec<(Class, usize)>,
+    /// sheets the run adds
+    pub pages: usize,
+    /// descriptions of new devices: each once, also after saving and reopening
+    pub labels: Vec<&'static str>,
+    /// requested items the lead's task holds: placed and open
+    pub requests: Option<(usize, usize)>,
     pub verdict: Verdict,
 }
 
@@ -69,22 +88,56 @@ enum End {
     AcceptUndoRedo,
 }
 
-/// Runs every fixture with both ends; returns what did not hold, one line each.
-fn replay_all() -> Vec<String> {
-    let mut failed = Vec::new();
-    for f in cases::all() {
-        for end in [End::Discard, End::AcceptUndoRedo] {
-            let tag = format!("replay-{}-{end:?}", f.id);
-            if let Err(e) = on_sample(&tag, |mut w| replay(&mut w, &f, end)) {
-                failed.push(format!("{} „{}“ ({end:?}): {e}", f.id, f.prompt));
-            }
-        }
+/// Runs fixture `id` with the end `end`; fails with what did not hold.
+fn check(id: &str, end: End) {
+    let f = cases::all().into_iter().find(|f| f.id == id).unwrap_or_else(|| panic!("no fixture {id}"));
+    let tag = format!("replay-{}-{end:?}", f.id);
+    if let Err(e) = on_sample(&tag, |mut w| replay(&mut w, &f, end)) {
+        panic!("{} „{}“ ({end:?}): {e}", f.id, f.prompt);
     }
-    failed
+}
+
+/// Two tests per fixture (a module named by its id with underscores, one test per end), so they run side by side and
+/// a failure names its fixture and end.
+macro_rules! fixtures {
+    ($($test:ident),* $(,)?) => {
+        const TESTED: &[&str] = &[$(stringify!($test)),*];
+        $(
+            mod $test {
+                use super::{check, End};
+
+                fn id() -> String {
+                    stringify!($test).replace('_', "-")
+                }
+
+                #[test]
+                fn discard() {
+                    check(&id(), End::Discard);
+                }
+
+                #[test]
+                fn accept_undo_redo() {
+                    check(&id(), End::AcceptUndoRedo);
+                }
+            }
+        )*
+    };
+}
+
+fixtures!(delegated_texts, delegated_short_circuit, delegated_script, pumps_partial, pumps_retried, assembly_failed, assembly_complete);
+
+#[test]
+fn every_fixture_has_a_test() {
+    let missing: Vec<&str> = cases::all().iter().map(|f| f.id).filter(|id| !TESTED.contains(&id.replace('-', "_").as_str())).collect();
+    assert!(missing.is_empty(), "fixtures without a test: {missing:?}");
 }
 
 /// The state the run checks against: ids on the sheet and the texts of the AI.
 fn ids(w: &Workspace, page: i64) -> BTreeSet<ElementId> {
+    ids_of(w, page)
+}
+
+fn ids_of(w: &Workspace, page: i64) -> BTreeSet<ElementId> {
     w.doc.model(page).map(|m| m.order.iter().copied().collect()).unwrap_or_default()
 }
 
@@ -105,6 +158,9 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
     let sheet = w.doc.model(page).ok_or(format!("sheet {page} missing"))?;
     let (steps, expect) = (f.run)(&sheet);
     let start = ids(w, page);
+    let start_pages = w.doc.page_nums();
+    let start_devices = devices(w);
+    let start_all = all_ids(w);
     let lead = w.ai_new_task(LEAD_AGENT).ok_or("no lead agent")?;
     task(w, lead).ctx_page = page;
     let mut children: Vec<(u8, u64)> = Vec::new();
@@ -118,9 +174,11 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
                         Some(c) => c.1,
                         None => {
                             let c = w.ai_new_task(CHILD_AGENT).ok_or("no drafter")?;
+                            // a subtask starts on the sheet its lead is on
+                            let at = task(w, lead).ctx_page;
                             let s = task(w, c);
                             s.parent = Some(lead);
-                            s.ctx_page = page;
+                            s.ctx_page = at;
                             children.push((n, c));
                             c
                         }
@@ -129,13 +187,36 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
                 w.ai_tool(id, tool, &input).map_err(|e| format!("{by:?} {tool}: {e}"))?;
             }
             Step::UserNote(text) => notes.push(user_note(w, page, text)?),
+            Step::Company(c) => keep(*c)?,
         }
     }
 
     // the preview: one proposal of the lead, each text of the AI green once, the user's notes not
     let p = w.ai_snapshot().proposal.ok_or("no proposal open")?;
     ensure(p.session == lead, || format!("the proposal belongs to task {}, not to the lead {lead}", p.session))?;
-    ensure(p.new_objects == expect.new_objects, || format!("preview counts {} new objects, expected {}", p.new_objects, expect.new_objects))?;
+    if let Some(n) = expect.new_objects {
+        ensure(p.new_objects == n, || format!("preview counts {} new objects, expected {n}", p.new_objects))?;
+    }
+    let added = |w: &Workspace| w.doc.page_nums().len().saturating_sub(start_pages.len());
+    ensure(added(w) == expect.pages, || format!("{} new sheets, expected {}", added(w), expect.pages))?;
+    let new_of = |w: &Workspace, c: Class| devices(w).into_iter().filter(|d| d.2 == c && !start_devices.contains(d)).count();
+    for (c, n) in &expect.devices {
+        ensure(new_of(w, *c) == *n, || format!("{} new devices {c:?}, expected {n}", new_of(w, *c)))?;
+    }
+    labels_once(w, &expect.labels)?;
+    if let Some((placed, open)) = expect.requests {
+        let r = task(w, lead).requests.clone();
+        let has = (r.placed(), r.open().count());
+        ensure(has == (placed, open), || format!("requests placed/open {has:?}, expected {:?}", (placed, open)))?;
+        // a placed item names only what is new and there
+        for i in r.items.iter() {
+            if let kxagents::requests::ItemState::Placed { page, ids } = &i.state {
+                let now = ids_of(w, *page);
+                let fresh = |h: &u64| kxmodel::from_handle(*h).is_some_and(|id| now.contains(&id) && !start_all.contains(&(*page, id)));
+                ensure(!ids.is_empty() && ids.iter().all(fresh), || format!("{} is placed, but not all of it is new", i.name()))?;
+            }
+        }
+    }
     let m = w.doc.model(page).ok_or("sheet gone")?;
     for text in &expect.texts {
         let found: Vec<ElementId> = m.texts.iter().filter(|t| t.text == *text).map(|t| t.id).collect();
@@ -164,7 +245,9 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
         for text in &expect.texts {
             ensure(count_text(w, page, text) == 0, || format!("„{text}“ is still there"))?;
         }
-        ensure(ids(w, page) == with_notes, || "the sheet is not as before with the user's notes".into())
+        ensure(ids(w, page) == with_notes, || "the sheet is not as before with the user's notes".into())?;
+        ensure(w.doc.page_nums() == start_pages, || format!("sheets {:?}, expected {start_pages:?}", w.doc.page_nums()))?;
+        ensure(devices(w).iter().all(|d| start_devices.contains(d)), || "devices of the AI are still there".into())
     };
     match end {
         End::Discard => {
@@ -180,7 +263,52 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
             for text in &expect.texts {
                 ensure(count_text(w, page, text) == 1, || format!("„{text}“ {} times after redo", count_text(w, page, text)))?;
             }
-            ensure(ids(w, page) == accepted, || "redo does not give the accepted sheet".into())
+            ensure(ids(w, page) == accepted, || "redo does not give the accepted sheet".into())?;
+            // what was accepted is in the project: saved and opened again, texts and descriptions are there once
+            w.save()?;
+            let path = w.doc.path.clone().ok_or("no project path")?;
+            let again = Workspace::open(&path);
+            for text in &expect.texts {
+                ensure(count_text(&again, page, text) == 1, || format!("„{text}“ {} times after reopening", count_text(&again, page, text)))?;
+            }
+            labels_once(&again, &expect.labels).map_err(|e| format!("after reopening: {e}"))
+        }
+    }
+}
+
+/// Every element of every sheet with its sheet.
+fn all_ids(w: &Workspace) -> HashSet<(i64, ElementId)> {
+    w.doc.page_nums().into_iter().flat_map(|n| ids_of(w, n).into_iter().map(move |id| (n, id))).collect()
+}
+
+/// Every device of every sheet: sheet, id and class.
+fn devices(w: &Workspace) -> HashSet<(i64, ElementId, Class)> {
+    let mut out = HashSet::new();
+    for n in w.doc.page_nums() {
+        if let Some(m) = w.doc.model(n) {
+            out.extend(m.devices.iter().map(|d| (n, d.id, d.class)));
+        }
+    }
+    out
+}
+
+/// Each description is shown by exactly one device over all sheets.
+fn labels_once(w: &Workspace, labels: &[&str]) -> Result<(), String> {
+    for label in labels {
+        let n: usize = w.doc.page_nums().into_iter().filter_map(|p| w.doc.model(p)).map(|m| m.devices.iter().filter(|d| d.text(&Field::Desc).is_some_and(|t| t.text == *label)).count()).sum();
+        ensure(n == 1, || format!("description „{label}“ on {n} devices"))?;
+    }
+    Ok(())
+}
+
+/// The company keeps a typical: written where the program reads it.
+fn keep(c: Company) -> Result<(), String> {
+    match c {
+        Company::Typical(t) => {
+            let dir = kxcore::ai::typicals::company_typicals_dir();
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let text = serde_json::to_string(&t).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join(format!("{}.json", t.name.replace(|c: char| !c.is_alphanumeric(), "_"))), text).map_err(|e| e.to_string())
         }
     }
 }
@@ -199,10 +327,4 @@ fn user_note(w: &mut Workspace, page: i64, text: &str) -> Result<ElementId, Stri
     ensure(exec(w, "tool.select").ok, || "select tool".into())?;
     let m = w.doc.model(page).ok_or("sheet gone")?;
     m.texts.iter().find(|t| t.text == text).map(|t| t.id).ok_or_else(|| format!("note „{text}“ not placed"))
-}
-
-#[test]
-fn every_fixture_ends_as_expected() {
-    let failed = replay_all();
-    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

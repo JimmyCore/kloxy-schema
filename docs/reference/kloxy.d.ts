@@ -364,6 +364,10 @@ declare const kx: {
   build_typicals(args: {
     items: {
       /**
+       * eigener Schlüssel des Teils, wenn gleiche Teile sonst nicht zu unterscheiden sind; ohne Angabe aus Typical, Zweck und Reihenfolge
+       */
+      key?: string;
+      /**
        * wofür, z. B. 'Vorlaufpumpe'
        */
       label?: string;

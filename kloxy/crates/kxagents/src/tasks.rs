@@ -120,6 +120,8 @@ pub struct TaskFile {
     pub area: Option<[f64; 4]>,
     /// Auftragsmappe im Systemprompt (fest je Gespräch, sonst greift der Zwischenspeicher des Anbieters nicht)
     pub brief: String,
+    /// requested items and what became of them
+    pub requests: crate::requests::Requests,
 }
 
 /// Wurzel der Ablage im Benutzerprofil; `None` ohne APPDATA.
@@ -208,6 +210,7 @@ pub fn fingerprint(s: &ChatSession) -> u64 {
     format!("{:?}", s.card).hash(&mut h);
     s.queue.hash(&mut h);
     s.limit.to_bits().hash(&mut h);
+    serde_json::to_string(&s.requests).unwrap_or_default().hash(&mut h);
     h.finish()
 }
 
@@ -290,6 +293,7 @@ pub fn to_file(s: &ChatSession) -> TaskFile {
         queue: s.queue.clone(),
         limit: s.limit,
         plan_pages: s.plan_pages.clone(),
+        requests: s.requests.clone(),
         parent: s.parent,
         area: s.area,
     }

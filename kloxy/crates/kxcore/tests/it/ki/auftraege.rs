@@ -133,6 +133,28 @@ fn tasks_survive_a_restart_and_continue_the_conversation() {
     assert_eq!(roles(&req), ["user", "assistant", "user"]);
 }
 
+/// What a task was asked to place survives a restart with what became of each item; a change of an item alone is saved.
+#[test]
+fn requested_items_survive_a_restart() {
+    use kxagents::requests::ItemState;
+    let dir = temp_dir("requests");
+    let (mut w, agent) = kern(&dir, "http://127.0.0.1:9/v1");
+    let sid = w.ai_session_for(agent).unwrap();
+    ask(&mut w, sid, "Setz zwei Pumpen.", "Gemacht.");
+    let s = &mut w.ai.sessions[0];
+    s.requests.ask("pumpe 3~#1", "Pumpe 3~", "");
+    s.requests.ask("pumpe 3~#2", "Pumpe 3~", "");
+    assert!(w.ai_persist().is_empty());
+    w.ai.sessions[0].requests.set("pumpe 3~#1", ItemState::Placed { page: 106, ids: vec![112, 118] });
+    w.ai.sessions[0].requests.set("pumpe 3~#2", ItemState::Pending { reason: "kein Platz mehr auf Blatt 106".into() });
+    assert!(w.ai_persist().is_empty());
+    let asked = w.ai.sessions[0].requests.clone();
+    drop(w);
+    let (mut w, _) = kern(&dir, "http://127.0.0.1:9/v1");
+    w.ai_open_task(sid).unwrap();
+    assert_eq!(w.ai.sessions[0].requests, asked);
+}
+
 #[test]
 fn an_interrupted_task_resumes_with_a_hint() {
     let dir = temp_dir("interrupt");
