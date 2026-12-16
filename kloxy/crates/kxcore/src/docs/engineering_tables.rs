@@ -2,7 +2,9 @@
 //! stations): shown, edited by cell and by row, taken to Excel or CSV and back. Every change is one undo step; the
 //! tables write the project file, or the own objects of a schematic without a project.
 
-use crate::workspace::Document;
+use crate::commands::CommandOut;
+use crate::out::out;
+use crate::workspace::{Document, Workspace};
 use kxcatalog::import::{read_sheets, MappingMemory};
 use kxproject::table::{columns, Cell, ColumnType, Input, TABLE_KINDS};
 use kxproject::{Delta, Edit, ObjectId, ObjectKind};
@@ -383,5 +385,40 @@ impl Document {
             let _ = remember(headers, Chosen { kind: kind.code().into(), mapping: spec.mapping.clone() });
         }
         Ok(message)
+    }
+}
+
+/// The commands of the tables as the UI calls them: the answer carries the state after the change.
+impl Workspace {
+    fn engineering_answer(&self, done: Result<String, String>) -> CommandOut {
+        match done {
+            Ok(message) => out(self, true, message, vec![]),
+            Err(e) => out(self, false, e, vec![]),
+        }
+    }
+
+    pub fn engineering_cells(&mut self, cells: Vec<CellIn>) -> CommandOut {
+        let done = self.doc.engineering_cells_set(cells);
+        self.engineering_answer(done)
+    }
+
+    pub fn engineering_rows(&mut self, kind: &str, rows: Vec<Vec<(String, String)>>) -> CommandOut {
+        let done = self.doc.engineering_rows_add(kind, rows).map(|(_, message)| message);
+        self.engineering_answer(done)
+    }
+
+    pub fn engineering_remove(&mut self, ids: Vec<ObjectId>) -> CommandOut {
+        let done = self.doc.engineering_rows_remove(&ids);
+        self.engineering_answer(done)
+    }
+
+    pub fn engineering_copy(&mut self, plant: ObjectId, code: &str, name: &str) -> CommandOut {
+        let done = self.doc.engineering_plant_copy(plant, code, name).map(|(_, message)| message);
+        self.engineering_answer(done)
+    }
+
+    pub fn engineering_import(&mut self, file: &Path, specs: &[SheetSpec]) -> CommandOut {
+        let done = self.doc.engineering_import_apply(file, specs);
+        self.engineering_answer(done)
     }
 }

@@ -762,3 +762,59 @@ pub async fn list_write(core: State<'_, CoreHandle>, kind: String) -> Result<Out
     })
     .await
 }
+
+// ---------------------------------------------------------------- Tables of the engineering objects
+
+/// The tables of the engineering objects (plants, aggregates, data points, bus segments, bus devices, stations).
+#[tauri::command]
+pub async fn engineering_tables(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::engineering_tables::TableKind>, String> {
+    core.call(|c| c.doc.engineering_tables()).await
+}
+
+/// One table with its columns and rows for the open schematic.
+#[tauri::command]
+pub async fn engineering_table(core: State<'_, CoreHandle>, kind: String) -> Result<kxcore::engineering_tables::TableOut, String> {
+    core.call_r(move |c| c.doc.engineering_table(&kind)).await
+}
+
+/// Sets cells in one undo step.
+#[tauri::command]
+pub async fn engineering_cells(core: State<'_, CoreHandle>, cells: Vec<kxcore::engineering_tables::CellIn>) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_cells(cells)).await
+}
+
+/// Adds one object per row (cells as key and text) in one undo step.
+#[tauri::command]
+pub async fn engineering_rows(core: State<'_, CoreHandle>, kind: String, rows: Vec<Vec<(String, String)>>) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_rows(&kind, rows)).await
+}
+
+/// Removes rows in one undo step.
+#[tauri::command]
+pub async fn engineering_remove(core: State<'_, CoreHandle>, ids: Vec<ObjectId>) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_remove(ids)).await
+}
+
+/// Copies a plant with what hangs on it.
+#[tauri::command]
+pub async fn engineering_copy(core: State<'_, CoreHandle>, plant: ObjectId, code: String, name: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_copy(plant, &code, &name)).await
+}
+
+/// Writes the tables to an Excel workbook, or one table (`kind`) to CSV.
+#[tauri::command]
+pub async fn engineering_export(core: State<'_, CoreHandle>, path: String, kind: Option<String>) -> Result<String, String> {
+    core.call_r(move |c| c.doc.engineering_export(Path::new(&path), kind.as_deref())).await
+}
+
+/// Reads the sheets of a file and guesses what each one holds.
+#[tauri::command]
+pub async fn engineering_import_read(core: State<'_, CoreHandle>, path: String) -> Result<kxcore::engineering_tables::ImportRead, String> {
+    core.call_r(move |c| c.doc.engineering_import_read(Path::new(&path))).await
+}
+
+/// Takes the chosen sheets of a file over in one undo step.
+#[tauri::command]
+pub async fn engineering_import(core: State<'_, CoreHandle>, path: String, specs: Vec<kxcore::engineering_tables::SheetSpec>) -> Result<CommandOut, String> {
+    core.call(move |c| c.engineering_import(Path::new(&path), &specs)).await
+}
