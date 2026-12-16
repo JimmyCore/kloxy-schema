@@ -70,6 +70,49 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
             if d.io != crate::IoKind::Bus && d.io != d.function.io() {
                 return broken(format!("{}: {} braucht {} oder einen Buswert, nicht {}.", p.label(id), d.function.label(), d.function.io().code(), d.io.code()));
             }
+            if d.device.is_some() && d.io != crate::IoKind::Bus {
+                return broken(format!("{}: ein Wert am Busgerät ist ein Buswert, kein {}.", p.label(id), d.io.code()));
+            }
+        }
+        ObjectRef::Aggregate(a) => {
+            if a.code.trim().is_empty() || a.number.trim().is_empty() {
+                return broken(format!("{}: ein Aggregat braucht einen Code und eine Nummer (PU001).", p.label(id)));
+            }
+        }
+        ObjectRef::Station(s) => {
+            for (i, port) in s.ports.iter().enumerate() {
+                if port.name.trim().is_empty() || s.ports[..i].iter().any(|q| q.name == port.name) {
+                    return broken(format!("{}: jede Schnittstelle braucht einen eigenen Namen.", p.label(id)));
+                }
+            }
+        }
+        ObjectRef::BusSegment(s) => {
+            if s.master_station.is_some() && s.master_gateway.is_some() {
+                return broken(format!("{}: ein Segment hat entweder eine Station oder ein Gateway als Master.", p.label(id)));
+            }
+            if s.length_m.is_some_and(|l| l.is_nan() || l < 0.0) {
+                return broken(format!("{}: die Länge darf nicht negativ sein.", p.label(id)));
+            }
+        }
+        ObjectRef::BusDevice(d) => {
+            if d.position > 0 && d.segment.is_none() {
+                return broken(format!("{}: eine Stelle in der Linie braucht ein Segment.", p.label(id)));
+            }
+        }
+        ObjectRef::Network(n) => {
+            if n.vlan.is_some_and(|v| v == 0 || v > 4094) {
+                return broken(format!("{}: ein VLAN liegt zwischen 1 und 4094.", p.label(id)));
+            }
+        }
+        ObjectRef::Consumer(c) => {
+            if c.power_kw.is_some_and(|w| w.is_nan() || w <= 0.0) {
+                return broken(format!("{}: die Leistung muss grösser als 0 sein.", p.label(id)));
+            }
+        }
+        ObjectRef::FieldCable(c) => {
+            if c.from.object.is_some() && c.from.object == c.to.object && c.from.terminal == c.to.terminal {
+                return broken(format!("{}: Anfang und Ende sind dasselbe.", p.label(id)));
+            }
         }
         ObjectRef::Space(s) => {
             let parent = s.parent.and_then(|x| t.spaces.get(x)).map(|x| x.kind);
