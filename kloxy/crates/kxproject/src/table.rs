@@ -92,7 +92,7 @@ const SKIPPED: [&str; 1] = ["schematic"];
 /// shown, not written.)
 fn writes(kind: ObjectKind, key: &str) -> bool {
     match kind {
-        ObjectKind::Plant => matches!(key, "code" | "name" | "function" | "plant_type" | "progress" | "cabinet" | "station" | "trade"),
+        ObjectKind::Plant => matches!(key, "code" | "name" | "function" | "plant_type" | "options" | "progress" | "cabinet" | "station" | "trade"),
         ObjectKind::Aggregate => matches!(key, "code" | "number" | "name" | "aggregate_type" | "article" | "params" | "connection" | "plant" | "location"),
         ObjectKind::DataPoint => matches!(key, "aggregate" | "function" | "number" | "io" | "signal" | "text" | "alarm_class" | "bacnet" | "bacnet_instance" | "address" | "device" | "plant"),
         ObjectKind::BusSegment => {
@@ -459,6 +459,7 @@ fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object
             "name" => x.name = text.trim().into(),
             "function" => x.function = text.trim().trim_start_matches('=').into(),
             "plant_type" => x.plant_type = text.trim().into(),
+            "options" => x.options = parse_params(text)?,
             "progress" => x.progress = parse_choice(text, Progress::ALL, Progress::label, Progress::code)?.unwrap_or_default(),
             "cabinet" => x.cabinet = link!(Cabinet),
             "station" => x.station = link!(Station),

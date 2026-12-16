@@ -13,8 +13,10 @@
 //! It never replaces a non-empty copy with an empty catalog (a mounted but empty folder is more
 //! likely a wrong mount than a deleted catalog).
 
+use crate::device_profile::DeviceProfile;
 use crate::device_type::DeviceType;
 use crate::model::{AggregateType, Product};
+use crate::plant_type::PlantType;
 use crate::store::{now_iso, Catalog};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -27,6 +29,10 @@ struct Snapshot {
     products: Vec<Product>,
     #[serde(default)]
     device_types: Vec<DeviceType>,
+    #[serde(default)]
+    plant_types: Vec<PlantType>,
+    #[serde(default)]
+    profiles: Vec<DeviceProfile>,
 }
 
 /// FNV-1a over the folder path: stable name without a hash crate.
@@ -62,6 +68,8 @@ impl Catalog {
             c.types = s.types;
             c.products = s.products;
             c.device_types = s.device_types;
+            c.plant_types = s.plant_types;
+            c.profiles = s.profiles;
             c.offline = Some(s.saved_at);
         }
         c
@@ -70,14 +78,26 @@ impl Catalog {
 
 fn refresh_copy(c: &Catalog, file: &Path) {
     let old = read_snapshot(file);
-    if c.types.is_empty() && c.products.is_empty() && c.device_types.is_empty() && old.as_ref().is_some_and(|o| !o.types.is_empty() || !o.products.is_empty() || !o.device_types.is_empty()) {
+    let nothing = c.types.is_empty() && c.products.is_empty() && c.device_types.is_empty() && c.plant_types.is_empty() && c.profiles.is_empty();
+    if nothing && old.as_ref().is_some_and(|o| !o.types.is_empty() || !o.products.is_empty() || !o.device_types.is_empty() || !o.plant_types.is_empty() || !o.profiles.is_empty()) {
         return;
     }
-    let same = |a: &Snapshot| serde_json::to_value((&a.types, &a.products, &a.device_types)).ok() == serde_json::to_value((&c.types, &c.products, &c.device_types)).ok();
+    let same = |a: &Snapshot| {
+        serde_json::to_value((&a.types, &a.products, &a.device_types, &a.plant_types, &a.profiles)).ok()
+            == serde_json::to_value((&c.types, &c.products, &c.device_types, &c.plant_types, &c.profiles)).ok()
+    };
     if old.as_ref().is_some_and(same) {
         return;
     }
-    let snap = Snapshot { root: c.root().to_string_lossy().to_string(), saved_at: now_iso(), types: c.types.clone(), products: c.products.clone(), device_types: c.device_types.clone() };
+    let snap = Snapshot {
+        root: c.root().to_string_lossy().to_string(),
+        saved_at: now_iso(),
+        types: c.types.clone(),
+        products: c.products.clone(),
+        device_types: c.device_types.clone(),
+        plant_types: c.plant_types.clone(),
+        profiles: c.profiles.clone(),
+    };
     let Ok(text) = serde_json::to_string(&snap) else { return };
     // a copy that cannot be written is not worth an error: it only means no offline reading later
     if let Some(dir) = file.parent() {

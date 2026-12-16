@@ -12,13 +12,15 @@ fn check_finds_what_cannot_work() {
     ty.meta.id = "aggr.bad".into();
     ty.code = "pu1".into();
     ty.params.push(ParamDef { key: "drive".into(), label: "doppelt".into(), unit: String::new(), default: None, choices: vec![] });
-    ty.datapoints.push(DatapointTemplate { function: Function::Y, channel: Channel::Di, text: "falscher Kanal".into(), required: false, when: None });
+    ty.datapoints.push(DatapointTemplate { function: Function::Y, channel: Channel::Di, text: "falscher Kanal".into(), required: false, when: None, key: String::new(), signal: String::new() });
     ty.datapoints.push(DatapointTemplate {
         function: Function::X,
         channel: Channel::Ai,
         text: "ohne Parameter".into(),
         required: false,
         when: Some(Condition { param: "gibtsnicht".into(), equals: vec!["x".into()] }),
+        key: String::new(),
+        signal: String::new(),
     });
     ty.datapoints.push(DatapointTemplate {
         function: Function::X,
@@ -26,6 +28,8 @@ fn check_finds_what_cannot_work() {
         text: "falsche Auswahl".into(),
         required: false,
         when: Some(Condition { param: "drive".into(), equals: vec!["turbo".into()] }),
+        key: String::new(),
+        signal: String::new(),
     });
     ty.meta.successor = Some("gibts.nicht".into());
     c.save_type(ty, None, &who(), "").unwrap();
