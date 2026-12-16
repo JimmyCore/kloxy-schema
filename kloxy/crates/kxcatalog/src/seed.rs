@@ -8,7 +8,7 @@
 use crate::model::*;
 
 fn dp(function: Function, channel: Channel, text: &str, required: bool) -> DatapointTemplate {
-    DatapointTemplate { function, channel, text: text.into(), required, when: None }
+    DatapointTemplate { function, channel, text: text.into(), required, when: None, key: String::new(), signal: String::new() }
 }
 
 fn when(mut d: DatapointTemplate, param: &str, equals: &[&str]) -> DatapointTemplate {

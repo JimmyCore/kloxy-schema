@@ -10,6 +10,7 @@ pub mod cores;
 pub(crate) mod devicescopes;
 pub mod documents;
 pub mod engineering;
+pub mod engineering_plants;
 pub mod engineering_tables;
 pub mod evaluations;
 pub mod formedit;

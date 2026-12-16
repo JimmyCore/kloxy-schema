@@ -1,0 +1,248 @@
+//! A plant is made from a plant type, and its data points follow from the aggregate types and the connection.
+
+use kxcatalog::{AggregateType, Catalog, Channel, Condition, DatapointTemplate, DeviceProfile, Function, Meta, ParamDef, PlantType, Product, ProfileValue, TypeAggregate};
+use kxproject::derive::{DeriveRules, MissingKind, NewPlant};
+use kxproject::*;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+fn param(key: &str, label: &str, default: Option<&str>, choices: &[&str]) -> ParamDef {
+    ParamDef { key: key.into(), label: label.into(), unit: String::new(), default: default.map(String::from), choices: choices.iter().map(|c| c.to_string()).collect() }
+}
+
+fn point(function: Function, channel: Channel, text: &str, key: &str) -> DatapointTemplate {
+    DatapointTemplate { function, channel, text: text.into(), required: true, when: None, key: key.into(), signal: String::new() }
+}
+
+fn aggregate_type(code: &str, name: &str, params: Vec<ParamDef>, datapoints: Vec<DatapointTemplate>) -> AggregateType {
+    AggregateType {
+        meta: Meta::new(&format!("aggr.{}", code.to_lowercase())),
+        code: code.into(),
+        name: name.into(),
+        trades: vec![],
+        category: String::new(),
+        symbol: None,
+        electrical: None,
+        params,
+        datapoints,
+        note: String::new(),
+    }
+}
+
+/// A catalog with a mixed heating circuit: a pump that is wired or a Modbus drive, a mixing valve, two sensors.
+fn catalog() -> Catalog {
+    let mut c = Catalog::open(Path::new("no such catalog folder"));
+    let mut speed = point(Function::Y, Channel::Ao, "Drehzahl", "speed");
+    speed.when = Some(Condition { param: "drive".into(), equals: vec!["fu".into()] });
+    c.types = vec![
+        aggregate_type(
+            "PU",
+            "Umwälzpumpe",
+            vec![param("drive", "Antrieb", Some("direkt"), &["direkt", "fu"]), param("power_kw", "Leistung", None, &[]), param("voltage_v", "Spannung", Some("400"), &["230", "400"])],
+            vec![point(Function::S, Channel::Do, "Pumpe ein", "start"), point(Function::R, Channel::Di, "Pumpe läuft", "run"), point(Function::A, Channel::Di, "Pumpe Störung", "fault"), speed],
+        ),
+        aggregate_type("MV", "Mischventil", vec![], vec![point(Function::Y, Channel::Ao, "Ventil Stellsignal", ""), point(Function::X, Channel::Ai, "Ventil Stellung", "")]),
+        aggregate_type("TF", "Vorlauffühler", vec![], vec![DatapointTemplate { signal: "Pt1000".into(), ..point(Function::X, Channel::Ai, "Vorlauftemperatur", "") }]),
+    ];
+    c.products = vec![
+        Product {
+            meta: Meta::new("prod.pump-modbus"),
+            maker: "Wilo".into(),
+            typ: "Stratos Modbus".into(),
+            aggregate_type: "aggr.pu".into(),
+            article_no: "PU-MB".into(),
+            profile: "prof.pump".into(),
+            ..Default::default()
+        },
+        Product { meta: Meta::new("prod.pump"), maker: "Wilo".into(), typ: "Stratos".into(), aggregate_type: "aggr.pu".into(), article_no: "PU-STD".into(), ..Default::default() },
+    ];
+    c.profiles = vec![DeviceProfile {
+        meta: Meta::new("prof.pump"),
+        name: "Pumpe Modbus".into(),
+        bus: "modbus-rtu".into(),
+        values: vec![
+            ProfileValue { key: "start".into(), function: Function::S, text: "Ein/Aus".into(), address: "40001".into(), data_type: "uint16".into(), scale: String::new() },
+            ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: "uint16".into(), scale: String::new() },
+            ProfileValue { key: "fault".into(), function: Function::A, text: "Störung".into(), address: "30002".into(), data_type: "uint16".into(), scale: String::new() },
+        ],
+        note: String::new(),
+    }];
+    c.plant_types = vec![PlantType {
+        meta: Meta::new("plant.heating-mixed"),
+        name: "Heizgruppe gemischt".into(),
+        trades: vec!["H".into()],
+        options: vec![param("pump", "Pumpenanbindung", Some("wired"), &["wired", "bus"]), param("drive", "Antrieb der Pumpe", Some("direkt"), &["direkt", "fu"])],
+        aggregates: vec![
+            TypeAggregate {
+                code: "PU".into(),
+                name: "Umwälzpumpe".into(),
+                aggregate_type: "aggr.pu".into(),
+                count: 1,
+                params: BTreeMap::new(),
+                from_options: [("drive".to_string(), "drive".to_string())].into(),
+                article: "PU-STD".into(),
+                bus_article: "PU-MB".into(),
+                connection_option: Some("pump".into()),
+                when: None,
+            },
+            TypeAggregate {
+                code: "MV".into(),
+                name: String::new(),
+                aggregate_type: "aggr.mv".into(),
+                count: 1,
+                params: BTreeMap::new(),
+                from_options: BTreeMap::new(),
+                article: String::new(),
+                bus_article: String::new(),
+                connection_option: None,
+                when: None,
+            },
+            TypeAggregate {
+                code: "TF".into(),
+                name: String::new(),
+                aggregate_type: "aggr.tf".into(),
+                count: 1,
+                params: BTreeMap::new(),
+                from_options: BTreeMap::new(),
+                article: String::new(),
+                bus_article: String::new(),
+                connection_option: None,
+                when: None,
+            },
+        ],
+        note: String::new(),
+    }];
+    c
+}
+
+fn options(kv: &[(&str, &str)]) -> BTreeMap<String, String> {
+    kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+fn points_of(p: &Project, code: &str) -> Vec<DataPoint> {
+    let plant = p.plant_of(code, None).unwrap();
+    let mut v: Vec<DataPoint> = p.objects().data_points.iter().filter(|(_, d)| d.plant == plant).map(|(_, d)| d.clone()).collect();
+    v.sort_by(|a, b| (a.aggregate.as_str(), a.code()).cmp(&(b.aggregate.as_str(), b.code())));
+    v
+}
+
+#[test]
+fn a_plant_with_a_wired_pump_gets_every_point_on_its_own_channel() {
+    let mut p = Project::new();
+    let (made, deltas) = p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H20", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();
+    assert_eq!(made.aggregates, 3);
+    assert!(!deltas.is_empty());
+    invariants::check(&p).unwrap();
+    let plant = p.objects().plants.get(made.plant).unwrap();
+    assert_eq!((plant.name.as_str(), plant.plant_type.as_str()), ("Heizgruppe gemischt", "plant.heating-mixed"));
+    assert_eq!(plant.options.get("pump").map(String::as_str), Some("wired"));
+
+    let points = points_of(&p, "H20");
+    let names: Vec<String> = points.iter().map(|d| format!("{}.{} {}", d.aggregate, d.code(), d.io.code())).collect();
+    assert_eq!(names, ["MV001.X01 AI", "MV001.Y01 AO", "PU001.A01 DI", "PU001.R01 DI", "PU001.S01 DO", "TF001.X01 AI"]);
+    assert!(points.iter().all(|d| d.device.is_none()), "nothing is on a bus");
+    assert_eq!(points.iter().find(|d| d.aggregate == "TF001").unwrap().signal, "Pt1000");
+    assert!(p.objects().bus_devices.iter().next().is_none());
+}
+
+#[test]
+fn a_plant_with_a_modbus_pump_takes_the_pump_points_from_the_device_profile() {
+    let mut p = Project::new();
+    let (made, _) = p
+        .make_plant(
+            &catalog(),
+            &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H21", name: "", options: &options(&[("pump", "bus"), ("drive", "fu")]) },
+            &DeriveRules::default(),
+        )
+        .unwrap();
+    invariants::check(&p).unwrap();
+
+    let points = points_of(&p, "H21");
+    let pump: Vec<String> = points.iter().filter(|d| d.aggregate == "PU001").map(|d| format!("{} {} {}", d.code(), d.io.code(), d.address)).collect();
+    // the speed has no value in the profile, so it stays on its analog output
+    assert_eq!(pump, ["A01 BUS 30002", "R01 BUS 30001", "S01 BUS 40001", "Y01 AO "]);
+    let device = p.objects().bus_devices.iter().next().unwrap().1.clone();
+    assert_eq!((device.profile.as_str(), device.article.as_str()), ("prof.pump", "PU-MB"));
+    assert!(points.iter().filter(|d| d.io == IoKind::Bus).all(|d| d.device.is_some()));
+    // the valve and the sensor are wired as before
+    assert!(points.iter().filter(|d| d.aggregate != "PU001").all(|d| d.io != IoKind::Bus));
+    assert_eq!(p.objects().aggregates.iter().find(|(_, a)| a.plant == made.plant && a.code == "PU").unwrap().1.connection, Connection::Bus);
+}
+
+#[test]
+fn every_missing_value_is_listed_and_nothing_is_guessed() {
+    let mut p = Project::new();
+    let (made, _) =
+        p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H21", name: "", options: &options(&[("pump", "bus")]) }, &DeriveRules::default()).unwrap();
+    let missing = p.missing(&catalog(), made.plant);
+    let kinds = |k: MissingKind| missing.iter().filter(|m| m.kind == k).count();
+    // no station; the pump has no power; the valve and the sensor have no article; the device has no segment and no address
+    assert_eq!(kinds(MissingKind::Station), 1, "{missing:#?}");
+    assert!(missing.iter().any(|m| m.kind == MissingKind::Parameter && m.text.contains("PU001") && m.text.contains("Leistung")));
+    assert_eq!(kinds(MissingKind::Article), 2, "the valve and the sensor: {missing:#?}");
+    assert!(missing.iter().any(|m| m.kind == MissingKind::Bus && m.text.contains("Bussegment")));
+    assert!(missing.iter().any(|m| m.kind == MissingKind::Address && m.text.contains("Busadresse")));
+    assert_eq!(kinds(MissingKind::Point), 0, "every expected point is derived");
+    assert_eq!(kinds(MissingKind::Profile), 0, "the article names its profile");
+
+    // a point the project lost is listed, deriving brings it back
+    let lost = p.objects().data_points.iter().find(|(_, d)| d.aggregate == "TF001").map(|(i, _)| i).unwrap();
+    p.apply(&Edit::Remove(ObjectId::DataPoint(lost))).unwrap();
+    assert!(p.missing(&catalog(), made.plant).iter().any(|m| m.kind == MissingKind::Point && m.text.contains("TF001") && m.text.contains("Vorlauftemperatur")));
+    let again = p.derive_plant(&catalog(), made.plant, &DeriveRules::default()).unwrap();
+    assert_eq!(again.points, 1);
+    assert_eq!(p.derive_plant(&catalog(), made.plant, &DeriveRules::default()).unwrap().message(), "Nichts abzuleiten: alles ist schon da.");
+}
+
+#[test]
+fn the_consumer_follows_from_power_voltage_and_drive() {
+    let mut p = Project::new();
+    let (made, _) =
+        p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H22", name: "", options: &options(&[("drive", "fu")]) }, &DeriveRules::default()).unwrap();
+    assert!(p.objects().consumers.iter().next().is_none(), "no power, no consumer");
+    let (id, mut a) = p.objects().aggregates.iter().find(|(_, a)| a.plant == made.plant && a.code == "PU").map(|(i, a)| (i, a.clone())).unwrap();
+    a.params.insert("power_kw".into(), "0,75".into());
+    p.apply(&Edit::Set(ObjectId::Aggregate(id), Object::Aggregate(a))).unwrap();
+    let derived = p.derive_plant(&catalog(), made.plant, &DeriveRules::default()).unwrap();
+    assert_eq!(derived.consumers, 1);
+    let c = p.objects().consumers.iter().next().unwrap().1.clone();
+    assert_eq!((c.power_kw, c.start, c.voltage.map(|v| v.volts)), (Some(0.75), StartKind::Converter, Some(400.0)));
+    assert!(p.missing(&catalog(), made.plant).iter().any(|m| m.kind == MissingKind::Consumer && m.text.contains("Schutz")));
+}
+
+#[test]
+fn bacnet_instances_count_up_per_object_type_when_the_company_wants_them() {
+    let mut p = Project::new();
+    let rules = DeriveRules { bacnet_first: Some(100) };
+    p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H23", name: "", options: &BTreeMap::new() }, &rules).unwrap();
+    p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H24", name: "", options: &BTreeMap::new() }, &rules).unwrap();
+    let mut seen: Vec<(String, u32)> = p.objects().data_points.iter().map(|(_, d)| (d.bacnet.code().to_string(), d.bacnet_instance)).collect();
+    seen.sort();
+    let bi: Vec<u32> = seen.iter().filter(|(o, _)| o == "BI").map(|(_, n)| *n).collect();
+    assert_eq!(bi, (100..104).collect::<Vec<_>>(), "two plants with two binary inputs each: {seen:?}");
+    assert!(seen.iter().all(|(_, n)| *n >= 100));
+    // without the rule nothing is given
+    let mut q = Project::new();
+    q.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H25", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();
+    assert!(q.objects().data_points.iter().all(|(_, d)| d.bacnet == BacnetObject::None && d.bacnet_instance == 0));
+}
+
+#[test]
+fn a_plant_that_cannot_be_made_leaves_the_project_as_it_was() {
+    let mut p = Project::new();
+    p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H20", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();
+    let before = p.clone();
+    assert!(
+        p.make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H20", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).is_err(),
+        "the code is taken"
+    );
+    assert!(p
+        .make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.nothing", code: "H30", name: "", options: &BTreeMap::new() }, &DeriveRules::default())
+        .unwrap_err()
+        .contains("gibt es im Katalog nicht"));
+    assert!(p
+        .make_plant(&catalog(), &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H31", name: "", options: &options(&[("pump", "mp-bus")]) }, &DeriveRules::default())
+        .unwrap_err()
+        .contains("nicht möglich"));
+    assert_eq!(p, before);
+}

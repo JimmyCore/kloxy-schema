@@ -51,6 +51,24 @@ pub static PLANTS_CODE_SCOPE: Setting<String> = Setting {
     project: Some(ProjectField::Doc { get: |d| d.project.as_ref().map(|l| l.project.head().plant_scope.code().to_string()), set: |w, v| w.set_plant_scope(v.as_deref()) }),
 };
 
+pub static GENERATION_BACNET_FIRST: Setting<usize> = Setting {
+    meta: Meta::firm(
+        "generation.bacnet_first",
+        Area::Automation,
+        Level::Experte,
+        "Erste BACnet-Instanz",
+        "Beim Ableiten bekommt jeder Datenpunkt ein BACnet-Objekt; die Instanzen zählen je Objektart ab dieser Zahl. 0: keine BACnet-Objekte ableiten",
+    )
+    .section("Ableiten")
+    .unlockable()
+    .synonyms(&["BACnet", "Instanz", "Objekt", "Gebäudeleittechnik"]),
+    kind: Kind::Number { min: 0.0, max: 4194302.0, presets: &[0.0, 1.0, 1000.0], automatic: None },
+    default: || 0,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};
+
 pub static TAGS_PATTERN: Setting<String> = Setting {
     meta: Meta::firm("tags.pattern", Area::Tagging, Level::Basis, "Muster der Kennzeichen", "Aufbau eines Kennzeichens nach Pfad, mit {blatt}, {bk} und {pfad}")
         .scopes(PROJECT_ONLY)

@@ -6,7 +6,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
-import { guessMapping, parsePaste, pasteInto, type ImportRead, type SheetRead, type TableColumn, type TableKind, type ModelTable } from "../engineering";
+import { guessMapping, parsePaste, pasteInto, type ImportRead, type MissingOut, type ModelTable, type NewPlantIn, type PlantTypeOut, type SheetRead, type TableColumn, type TableKind } from "../engineering";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../engineering.css";
@@ -58,6 +58,8 @@ export function EngineeringPanel() {
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [copy, setCopy] = useState<{ code: string; name: string } | null>(null);
+  const [maker, setMaker] = useState<{ types: PlantTypeOut[]; input: NewPlantIn } | null>(null);
+  const [missing, setMissing] = useState<{ plant: string; list: MissingOut[] } | null>(null);
   const [imp, setImp] = useState<{ file: string; read: ImportRead; use: boolean[]; kinds: string[]; mapping: string[][]; cols: Record<string, TableColumn[]> } | null>(null);
   const [note, setNote] = useState("");
   const { err, setErr, busy, run } = useAction();
@@ -80,6 +82,8 @@ export function EngineeringPanel() {
     setMarked(new Set());
     setDraft(null);
     setCopy(null);
+    setMaker(null);
+    setMissing(null);
     setNote("");
     setErr("");
   };
@@ -92,6 +96,23 @@ export function EngineeringPanel() {
       setNote(r.ok ? r.message : "");
       if (!r.ok) setErr(r.message);
       await load();
+      // the list of gaps follows the change
+      if (missing) setMissing({ plant: missing.plant, list: await proj.engineeringMissing(missing.plant).catch(() => []) });
+    });
+
+  const startMaker = () =>
+    run(async () => {
+      const types = await proj.engineeringPlantTypes();
+      if (!types.length) {
+        setErr("Im Katalog gibt es noch keine Anlagentypen.");
+        return;
+      }
+      setMaker({ types, input: { plant_type: types[0].id, code: "", name: "", options: {} } });
+    });
+  const makerType = maker?.types.find((x) => x.id === maker.input.plant_type);
+  const showMissing = (plant: string) =>
+    run(async () => {
+      setMissing({ plant, list: await proj.engineeringMissing(plant) });
     });
 
   const setCell = (id: string, key: string, text: string) => change(() => proj.engineeringCells([{ object: id, key, text }]));
@@ -290,6 +311,9 @@ export function EngineeringPanel() {
           </Btn>
           {kind === "plant" && (
             <>
+              <Btn disabled={busy || !!maker} title="Anlage aus einem Anlagentyp des Katalogs mit seinen Optionen anlegen" onClick={() => void startMaker()}>Neu aus Typ …</Btn>
+              <Btn disabled={busy || marks.length !== 1} title="Datenpunkte, Busgeräte und Verbraucher ableiten, die der Anlage fehlen" onClick={() => void change(() => proj.engineeringPlantDerive(marks[0]))}>Ableiten</Btn>
+              <Btn disabled={busy || marks.length !== 1} title="Was der Anlage noch fehlt" onClick={() => void showMissing(marks[0])}>Was fehlt</Btn>
               <Btn disabled={busy || marks.length !== 1} title="Anlage mit Aggregaten, Busgeräten und Datenpunkten kopieren" onClick={startCopy}>Kopieren …</Btn>
               {copy && (
                 <>
@@ -312,6 +336,40 @@ export function EngineeringPanel() {
           )}
           <span className="sg-muted" style={{ marginLeft: "auto" }}>Mehrere Zeilen aus Excel in eine Zelle einfügen</span>
         </div>
+        {maker && makerType && (
+          <div className="sg-eng-bar">
+            <select className="sg-input" aria-label="Anlagentyp" value={maker.input.plant_type} onChange={(e) => setMaker({ ...maker, input: { ...maker.input, plant_type: e.target.value, options: {} } })}>
+              {maker.types.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </select>
+            <input className="sg-input sg-mono" aria-label="Code der Anlage" placeholder="Code (H12)" value={maker.input.code} onChange={(e) => setMaker({ ...maker, input: { ...maker.input, code: e.target.value } })} />
+            <input className="sg-input" aria-label="Name der Anlage" placeholder={makerType.name} value={maker.input.name} onChange={(e) => setMaker({ ...maker, input: { ...maker.input, name: e.target.value } })} />
+            {makerType.options.map((o) => (
+              <label key={o.key} className="sg-muted">
+                {o.label}{" "}
+                {o.choices.length ? (
+                  <select className="sg-input" aria-label={o.label} value={maker.input.options[o.key] ?? o.default} onChange={(e) => setMaker({ ...maker, input: { ...maker.input, options: { ...maker.input.options, [o.key]: e.target.value } } })}>
+                    {o.choices.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input className="sg-input" aria-label={o.label} value={maker.input.options[o.key] ?? o.default} onChange={(e) => setMaker({ ...maker, input: { ...maker.input, options: { ...maker.input.options, [o.key]: e.target.value } } })} />
+                )}
+              </label>
+            ))}
+            <span className="sg-muted">{makerType.aggregates.join(", ")}</span>
+            <Btn primary disabled={busy || !maker.input.code.trim()} onClick={() => void change(async () => {
+              const r = await proj.engineeringPlantMake(maker.input);
+              if (r.ok) setMaker(null);
+              return r;
+            })}>
+              Anlegen
+            </Btn>
+            <Btn onClick={() => setMaker(null)}>Abbrechen</Btn>
+          </div>
+        )}
         <div className="sg-eng-grid">
           {t && (
             <table>
@@ -361,6 +419,14 @@ export function EngineeringPanel() {
           )}
           {t && !t.rows.length && !draft && <div className="sg-eng-empty">Noch keine Zeilen. «Zeile hinzufügen» oder Zeilen aus Excel einfügen.</div>}
         </div>
+        {missing && (
+          <div className="sg-eng-missing">
+            <Section>{missing.list.length ? `Was fehlt (${missing.list.length})` : "Nichts fehlt"}</Section>
+            {missing.list.map((m, i) => (
+              <div key={i} className="sg-eng-missing-row">{m.text}</div>
+            ))}
+          </div>
+        )}
         <Section>{t ? `${t.rows.length} Zeilen` : ""}</Section>
       </div>
     </Win>

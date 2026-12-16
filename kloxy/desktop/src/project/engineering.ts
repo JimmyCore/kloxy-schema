@@ -105,3 +105,30 @@ export function guessMapping(columns: TableColumn[], headers: string[]): string[
     return k;
   });
 }
+
+export interface PlantOption {
+  key: string;
+  label: string;
+  choices: string[];
+  default: string;
+}
+
+export interface PlantTypeOut {
+  id: string;
+  name: string;
+  options: PlantOption[];
+  aggregates: string[];
+}
+
+export interface NewPlantIn {
+  plant_type: string;
+  code: string;
+  name: string;
+  options: Record<string, string>;
+}
+
+export interface MissingOut {
+  object: string;
+  kind: string;
+  text: string;
+}

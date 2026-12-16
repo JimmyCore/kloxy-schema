@@ -160,6 +160,12 @@ pub struct DatapointTemplate {
     pub required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<Condition>,
+    /// what the point is (`run`, `fault`): a device profile gives the value of the same key when the aggregate is on a bus
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    /// signal of the field device (`Pt1000`, `0-10V`); empty: the article says it
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub signal: String,
 }
 
 /// How the aggregate looks in the electrical schema.
@@ -240,6 +246,9 @@ pub struct Product {
     /// how the article is connected (signal, supply, terminals, electrical symbol)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection: Option<Connection>,
+    /// id of the device profile of a device that sits on a bus; empty: none
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub profile: String,
     /// the ETIM features of the manufacturer data (BMEcat), as they came
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<EtimFeature>,
