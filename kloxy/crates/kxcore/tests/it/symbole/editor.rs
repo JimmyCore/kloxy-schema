@@ -2,15 +2,14 @@
 //! Symbol löschen, Liste. Die Bibliothek liegt immer in einem Temp-Ordner und wird mit `bibliothek=` genannt (nie die
 //! echte Firmenbibliothek); die Befehle laufen auf einer Kopie des Beispielprojekts.
 
-use kxcore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput};
+use kxcore::symbol_edit::{self as se, DrawShape, EditInput, PinInput, SaveInput, SymbolKind};
 use kxcore::symbols::{library_paths, SymbolBook};
 use kxcore::{exec_arg, InputEv, Workspace};
-use kxewf::library::SymbolFile;
-use kxewf::symdraw::parse_shapes;
-use kxewf::symwrite::{read_groups, spec_from_file};
 use kxmodel::draw::Prim;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke};
-use kxmodel::library::Library;
+use kxmodel::library::{groups_of, Library};
+use kxmodel::symbol::{Filling, Form, Graphic, SymbolDefinition};
+use kxmodel::{Family, Field, Role};
 use std::path::{Path, PathBuf};
 
 /// Arbeitskopie der Mehrzweckhalle Nord; als `proj` halten, beim Drop wird sie gelöscht.
@@ -60,9 +59,33 @@ fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
     ids
 }
 
-fn load(lib: &Path, id: &str) -> SymbolFile {
+/// The symbol `id` of the library as its file reads (the adapter reads the bytes into a definition).
+fn load(lib: &Path, id: &str) -> SymbolDefinition {
     let p = Library::open(lib).find(id).unwrap_or_else(|| panic!("{id} nicht in der Bibliothek"));
-    SymbolFile::load(&p).unwrap()
+    kxadapter::ewf::read_symbol(&std::fs::read(&p).unwrap()).unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+
+fn kind(role: Role, family: &str) -> SymbolKind {
+    SymbolKind { role, family: Family::new(family) }
+}
+
+/// The box around all graphics of a drawing.
+fn bounds(drawing: &[Graphic]) -> [f64; 4] {
+    drawing.iter().map(|g| g.bounds()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])])
+}
+
+/// The first point of a line or an area.
+fn corner(g: &Graphic) -> [f64; 2] {
+    match &g.form {
+        Form::Line { from, .. } => *from,
+        Form::Rect { area } | Form::Oval { area } => [area[0], area[1]],
+        f => panic!("no line or area: {f:?}"),
+    }
+}
+
+/// The definition with what saving sets anew (id, name, time) taken from `like`.
+fn same_but_name(def: &SymbolDefinition, like: &SymbolDefinition) -> SymbolDefinition {
+    SymbolDefinition { id: like.id.clone(), name: like.name.clone(), stamp: like.stamp, ..def.clone() }
 }
 
 fn input(name: &str) -> SaveInput {
@@ -80,7 +103,8 @@ fn the_overview_lists_the_library_and_the_selection() {
     assert!(o.groups.iter().any(|g| g.code == "B" && g.name.contains("Fühler")));
     assert!(o.libraries.iter().any(|l| l.editable && l.path == lib.display().to_string()));
     assert!(o.libraries.iter().filter(|l| l.editable).count() <= 2, "die Grundbibliotheken sind nur lesbar");
-    assert!(o.kinds.iter().any(|k| k.kind == "MGer_*" && k.letter == "B"));
+    assert!(o.kinds.iter().any(|k| k.role == Role::Main && k.family == "Ger_*" && k.letter == "B"));
+    assert!(o.field_kinds.iter().any(|(f, name)| *f == Field::Tag && name == "Kennzeichen"));
     assert_eq!(o.selection.kind, "nichts");
     // das Fenster nennt die Bibliothek nur zum Anzeigen: bearbeitbar ist dort allein die Firmenbibliothek
     let shown = se::overview(&w, Some(lib.to_str().unwrap()), "", false);
@@ -111,22 +135,22 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
             .unwrap();
     assert_eq!(saved.id, "FHE101");
     let sym = load(&lib, "FHE101");
-    assert_eq!((sym.name().as_str(), sym.kind().as_str()), ("Mein Fühler", "MGer_B"), "mit Anschlüssen ein Gerät");
-    assert_eq!(sym.pins(), vec![("1".to_string(), [0.0, 0.0]), ("2".to_string(), [20.0, 0.0])]);
+    assert_eq!((sym.name.as_str(), sym.role, sym.family.as_str()), ("Mein Fühler", Role::Main, "Ger_B"), "mit Anschlüssen ein Gerät");
+    assert!(sym.device);
+    assert_eq!(sym.pin_list(), vec![("1".to_string(), [0.0, 0.0]), ("2".to_string(), [20.0, 0.0])]);
     // Zeichnung: Rechteck, Linie, Vieleck (der Bogen wird übersprungen); der Ankerpunkt liegt oben in der Mitte
-    let spec = spec_from_file(&sym);
-    let shapes = parse_shapes(&spec.raw_stream);
-    assert_eq!(shapes.len(), 3, "{:?}", shapes.iter().map(|s| s.describe()).collect::<Vec<_>>());
-    let bb = shapes.iter().map(|s| s.bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
+    assert_eq!(sym.drawing.len(), 3, "{:?}", sym.drawing);
+    let bb = bounds(&sym.drawing);
     assert_eq!(bb[3], 0.0, "oben liegt bei y = 0");
     assert!(((bb[0] + bb[2]) / 2.0).abs() <= 0.5, "Mitte bei x = 0: {bb:?}");
     assert_eq!(bb[3] - bb[1], 60.0, "Höhe von Rechteck (40) und Linie bis 20 darunter");
-    assert!(spec.frame[0] < -100.0 && spec.fields.iter().any(|f| f.kind == "sKen"), "die Textfelder stehen links, der Rahmen schliesst sie ein: {:?}", spec.frame);
-    assert!(spec.frame[0] <= bb[0] && spec.frame[0] + spec.frame[2] >= bb[2]);
-    // die Gruppe ist angelegt, das Symbolbuch kennt das Symbol sofort
-    assert!(read_groups(&lib, "FH").iter().any(|g| g.0 == "E"));
-    assert!(w.doc.book.find("FHE101").is_some());
-    assert!(kxewf::draw::symbol_prims(&sym, [0.0, 0.0]).iter().any(|p| matches!(p, Prim::Path { .. })), "das Symbol lässt sich zeichnen");
+    assert!(sym.frame[0] < -100.0 && sym.fields.iter().any(|f| f.field == Field::Tag), "die Textfelder stehen links, der Rahmen schliesst sie ein: {:?}", sym.frame);
+    assert!(sym.frame[0] <= bb[0] && sym.frame[0] + sym.frame[2] >= bb[2]);
+    // die Gruppe ist angelegt, das Symbolbuch kennt das Symbol sofort, so wie es gespeichert ist
+    assert!(groups_of(&lib, "FH").iter().any(|g| g.0 == "E"));
+    let info = w.doc.book.find("FHE101").expect("im Symbolbuch");
+    assert_eq!(w.doc.book.symbol(&info.path).as_deref().map(|d| same_but_name(d, &sym)), Some(sym.clone()), "die Definition neben der Bibliothek folgt der Datei");
+    assert!(kxadapter::ewf::symbol_prims(&sym, [0.0, 0.0], &[]).iter().any(|p| matches!(p, Prim::Path { .. })), "das Symbol lässt sich zeichnen");
     // das Schema bleibt unberührt
     assert_eq!(std::fs::read_dir(lib.join("FH")).unwrap().count(), before + 1);
 
@@ -135,10 +159,9 @@ fn saves_the_selected_shapes_as_a_company_symbol() {
     let second = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), group: "E".into(), anchor: "mitte".into(), ..input("Nur Grafik") }).unwrap();
     assert_eq!(second.id, "FHE102");
     let g = load(&lib, "FHE102");
-    assert_eq!(g.kind(), "");
-    assert!(g.pins().is_empty());
-    let b2 =
-        parse_shapes(&spec_from_file(&g).raw_stream).iter().map(|s| s.bbox()).fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, c| [b[0].min(c[0]), b[1].min(c[1]), b[2].max(c[2]), b[3].max(c[3])]);
+    assert_eq!((g.role, g.family.as_str()), (Role::Other, ""));
+    assert!(g.pins.is_empty());
+    let b2 = bounds(&g.drawing);
     assert!(((b2[1] + b2[3]) / 2.0).abs() <= 0.5, "Mitte bei y = 0: {b2:?}");
     // schlechte Gruppe
     select_shapes(&mut w, 102);
@@ -152,10 +175,9 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
     // Vorlage per Kennung: Kopie des mitgelieferten Fühlers mit eigenem Namen und Gruppe
     let s = se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), source: "FHB002".into(), group: "B".into(), ..input("Fühler 0-10 V mit Bemerkung") }).unwrap();
     assert_eq!(s.id, "FHB101");
-    let (orig, copy) = (spec_from_file(&load(&lib, "FHB002")), spec_from_file(&load(&lib, "FHB101")));
+    let (orig, copy) = (load(&lib, "FHB002"), load(&lib, "FHB101"));
     assert_eq!(copy.name, "Fühler 0-10 V mit Bemerkung");
-    assert_eq!((copy.pins.len(), copy.fields.len(), copy.kind.as_str(), copy.typ.as_str()), (orig.pins.len(), orig.fields.len(), orig.kind.as_str(), orig.typ.as_str()));
-    assert_eq!(parse_shapes(&copy.raw_stream).len(), parse_shapes(&orig.raw_stream).len());
+    assert_eq!(same_but_name(&orig, &copy), copy, "die Kopie ist das Symbol unter neuem Namen");
     assert!(se::save_selection(&mut w, &SaveInput { library: lib.display().to_string(), source: "ZZZ999".into(), ..input("X") }).unwrap_err().contains("in keiner Bibliothek"));
 
     // ein Gerät im Blatt wählen: die Auswahl nennt dessen Symbol; ist es in einer Bibliothek, wird es kopiert
@@ -178,7 +200,7 @@ fn a_selected_device_or_a_template_becomes_a_copy() {
         match w.doc.book.find(&id) {
             Some(_) => {
                 let r = r.unwrap_or_else(|e| panic!("{e}"));
-                assert!(spec_from_file(&load(&lib, &r.id)).name.ends_with("(Kopie)"), "ohne Namen: Name der Vorlage mit „(Kopie)“");
+                assert!(load(&lib, &r.id).name.ends_with("(Kopie)"), "ohne Namen: Name der Vorlage mit „(Kopie)“");
             }
             None => assert!(r.unwrap_err().contains("in keiner Bibliothek")),
         }
@@ -196,31 +218,30 @@ fn edits_name_kind_pins_and_group_and_deletes() {
     let base = EditInput { library: lib_s.clone(), ..Default::default() };
 
     // Name, Art und Anschlüsse eines Firmensymbols; die Zeichnung bleibt
-    let drawing = parse_shapes(&spec_from_file(&load(&lib, "FHB002")).raw_stream).len();
+    let drawing = load(&lib, "FHB002").drawing;
     let pins = vec![
         PinInput { name: "+".into(), x: 0.0, y: 0.0, src: None },
         PinInput { name: "-".into(), x: 20.0, y: 0.0, src: None },
         PinInput { name: "Y".into(), x: 40.0, y: 0.0, src: None },
         PinInput { name: "X".into(), x: 60.0, y: 0.0, src: None },
     ];
-    let r = se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), name: Some("Fühler neu".into()), kind: Some("MGer_M".into()), pins: Some(pins), ..base.clone() }).unwrap();
+    let r = se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), name: Some("Fühler neu".into()), kind: Some(kind(Role::Main, "Ger_M")), pins: Some(pins), ..base.clone() }).unwrap();
     assert_eq!(r.id, "FHB002");
     let s = load(&lib, "FHB002");
-    assert_eq!((s.name().as_str(), s.kind().as_str()), ("Fühler neu", "MGer_M"));
-    assert_eq!(s.pins().iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["+", "-", "Y", "X"]);
-    assert_eq!(s.pins()[3].1, [60.0, 0.0]);
-    let spec = spec_from_file(&s);
-    assert_eq!(parse_shapes(&spec.raw_stream).len(), drawing, "die Zeichnung bleibt");
-    assert!(spec.frame[0] + spec.frame[2] >= 62.0, "der Rahmen schliesst den neuen Anschluss ein: {:?}", spec.frame);
-    assert_eq!(spec.fields.len(), 7, "die Felder bleiben");
+    assert_eq!((s.name.as_str(), s.role, s.family.as_str()), ("Fühler neu", Role::Main, "Ger_M"));
+    assert_eq!(s.pins.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["+", "-", "Y", "X"]);
+    assert_eq!(s.pins[3].at, [60.0, 0.0]);
+    assert_eq!(s.drawing, drawing, "die Zeichnung bleibt");
+    assert!(s.frame[0] + s.frame[2] >= 62.0, "der Rahmen schliesst den neuen Anschluss ein: {:?}", s.frame);
+    assert_eq!(s.fields.len(), 7, "die Felder bleiben");
     assert!(se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), name: Some("  ".into()), ..base.clone() }).unwrap_err().contains("Name"));
 
     // andere Gruppe: neue Kennung, die alte entfällt
     let m = se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), group: Some("Z".into()), group_name: "Meine Gruppe".into(), ..base.clone() }).unwrap();
     assert_eq!(m.id, "FHZ101", "{}", m.message);
     assert!(Library::open(&lib).find("FHB002").is_none());
-    assert_eq!(load(&lib, "FHZ101").name(), "Fühler neu");
-    assert!(read_groups(&lib, "FH").iter().any(|g| g.0 == "Z" && g.1 == "Meine Gruppe"));
+    assert_eq!(load(&lib, "FHZ101").name, "Fühler neu");
+    assert!(groups_of(&lib, "FH").iter().any(|g| g.0 == "Z" && g.1 == "Meine Gruppe"));
     assert!(w.doc.book.find("FHB002").is_none() && w.doc.book.find("FHZ101").is_some());
 
     // nicht der Firma: abgelehnt
@@ -257,15 +278,17 @@ fn the_command_saves_edits_and_deletes_by_text() {
     select_shapes(&mut w, 102);
     let r = run(&mut w, "aktion=speichern;name=Ventil;gruppe=E;anschluesse=A:0:0,B:20:0;felder=ja");
     assert!(r.ok && r.message.contains("FHE101"), "{}", r.message);
-    assert_eq!(load(&lib, "FHE101").pins().len(), 2);
+    assert_eq!(load(&lib, "FHE101").pins.len(), 2);
     let r = run(&mut w, "aktion=speichern;name=Kopie;quelle=FHB001;gruppe=E");
     assert!(r.ok && r.message.contains("FHE102"), "{}", r.message);
     assert!(!run(&mut w, "aktion=speichern;name=Kaputt;quelle=FHB001;anschluesse=A:x:0").ok, "Zahl erwartet");
 
-    let r = run(&mut w, "aktion=aendern;id=FHE101;name=Ventil gross;art=MGer_M;anschluesse=A:0:0,B:20:0,C:40:0");
+    let r = run(&mut w, "aktion=aendern;id=FHE101;name=Ventil gross;art=geraet;buchstabe=M;anschluesse=A:0:0,B:20:0,C:40:0");
     assert!(r.ok, "{}", r.message);
     let s = load(&lib, "FHE101");
-    assert_eq!((s.name().as_str(), s.kind().as_str(), s.pins().len()), ("Ventil gross", "MGer_M", 3));
+    assert_eq!((s.name.as_str(), s.family.as_str(), s.pins.len()), ("Ventil gross", "Ger_M", 3));
+    let r = run(&mut w, "aktion=aendern;id=FHE101;art=MGer_K");
+    assert!(!r.ok && r.message.contains("geraet"), "kinds are named by the editor's table: {}", r.message);
 
     let r = run(&mut w, "aktion=loeschen;id=FHE102");
     assert!(r.ok, "{}", r.message);
@@ -288,24 +311,20 @@ fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
     assert!(!d.shapes.is_empty() && d.shapes.iter().all(|s| s.src.is_some()));
     assert_eq!(d.pins.len(), 3);
     assert!(se::symbol_draw(&mut w, "ZZZ999", Some(&lib_s)).unwrap_err().contains("in keiner Bibliothek"));
-    let before = spec_from_file(&load(&lib, "FHB002"));
-    let n_before = parse_shapes(&before.raw_stream).len();
+    let before = load(&lib, "FHB002");
+    let n_before = before.drawing.len();
     assert_eq!(d.shapes.len(), n_before);
 
-    // unverändert zurückgeben: gleiche Zeichnung (Formen, Zahlen)
+    // unverändert zurückgeben: dieselbe Definition
     let same = se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), library: lib_s.clone(), draw: Some(d.shapes.clone()), ..Default::default() }).unwrap();
     assert_eq!(same.id, "FHB002");
-    let after = spec_from_file(&load(&lib, "FHB002"));
-    let (a, b) = (parse_shapes(&before.raw_stream), parse_shapes(&after.raw_stream));
-    assert_eq!(a.len(), b.len());
-    for (x, y) in a.iter().zip(&b) {
-        assert_eq!((x.kind.clone(), x.nums()), (y.kind.clone(), y.nums()), "Form unverändert");
-    }
+    let after = load(&lib, "FHB002");
+    assert_eq!(same_but_name(&before, &after), after, "die Zeichnung, die Felder und die Anschlüsse bleiben");
 
     // erste Linie/Rechteck verschieben, eine Form löschen, eine Linie und einen Text ergänzen, Anschluss versetzen
     let mut shapes = d.shapes.clone();
     let k = shapes.iter().position(|s| s.kind == "line" || s.kind == "rect").expect("eine Linie oder ein Rechteck");
-    let moved_from = shapes[k].nums.clone();
+    let moved_from = corner(&before.drawing[k]);
     shapes[k].nums[0] += 5.0;
     shapes[k].nums[1] -= 2.5;
     shapes.remove(shapes.len() - 1);
@@ -316,18 +335,21 @@ fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
     pins.push(PinInput { name: "4".into(), x: 80.0, y: 5.0, src: None });
     se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), library: lib_s.clone(), draw: Some(shapes), pins: Some(pins), ..Default::default() }).unwrap();
     let s = load(&lib, "FHB002");
-    let spec = spec_from_file(&s);
-    let now = parse_shapes(&spec.raw_stream);
+    let now = &s.drawing;
     assert_eq!(now.len(), n_before - 1 + 2);
-    assert_eq!(now[k].nums()[0], moved_from[0] + 5.0);
-    assert_eq!(now[k].nums()[1], moved_from[1] - 2.5);
+    assert_eq!(corner(&now[k]), [moved_from[0] + 5.0, moved_from[1] - 2.5]);
+    assert_eq!(now[k].look, before.drawing[k].look, "the moved shape keeps its look");
     let line = &now[now.len() - 2];
-    assert_eq!((line.nums(), line.pen().dashed, line.pen().width), (vec![0.0, 0.0, 30.0, 10.0], true, 2.0));
+    assert_eq!(line.form, Form::Line { from: [0.0, 0.0], to: [30.0, 10.0] });
+    assert!(line.look.dash.as_ref().is_some_and(|d| !d.is_empty()) && line.look.width == Some(2.0), "{:?}", line.look);
     assert_eq!(se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap().shapes.last().unwrap().text, "ϑ");
-    assert_eq!(s.pins().len(), 4);
-    assert_eq!(s.pins()[0].1[0], before.pins[0].pt[0] + 7.5);
-    assert_eq!(spec.fields.len(), before.fields.len(), "Felder bleiben");
-    assert!(spec.frame[0] + spec.frame[2] >= 82.0, "der Rahmen schliesst den neuen Anschluss ein: {:?}", spec.frame);
+    assert_eq!(s.pins.len(), 4);
+    assert_eq!(s.pins[0].at[0], before.pins[0].at[0] + 7.5);
+    let mut moved = before.pins[0].lettering.clone();
+    moved.area[0] += 7.5;
+    assert_eq!(s.pins[0].lettering, moved, "the name moves with the pin");
+    assert_eq!(s.fields, before.fields, "Felder bleiben");
+    assert!(s.frame[0] + s.frame[2] >= 82.0, "der Rahmen schliesst den neuen Anschluss ein: {:?}", s.frame);
 
     // falsche Eingaben
     let bad = vec![DrawShape { src: Some(999), kind: "line".into(), nums: vec![0.0; 4], ..Default::default() }];
@@ -344,19 +366,20 @@ fn the_drawing_is_read_edited_and_saved_from_the_canvas() {
     let pins = vec![PinInput { name: "1".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "2".into(), x: 0.0, y: -20.0, src: None }];
     let r = se::save_selection(&mut w, &SaveInput { library: lib_s.clone(), draw: Some(blank), pins: Some(pins), group: "E".into(), group_name: "Eigene Symbole".into(), ..input("Neu gezeichnet") })
         .unwrap();
-    let spec = spec_from_file(&load(&lib, &r.id));
-    assert_eq!((spec.name.as_str(), spec.pins.len(), spec.kind.as_str()), ("Neu gezeichnet", 2, "MGer_B"));
-    let sh = parse_shapes(&spec.raw_stream);
-    assert_eq!((sh.len(), sh[0].nums(), sh[1].pen().filled), (2, vec![-10.0, -20.0, 20.0, 20.0], true));
-    assert!(spec.frame[2] >= 20.0 && spec.frame[3] >= 20.0);
+    let new = load(&lib, &r.id);
+    assert_eq!((new.name.as_str(), new.pins.len(), new.role, new.family.as_str()), ("Neu gezeichnet", 2, Role::Main, "Ger_B"));
+    assert_eq!(new.drawing.len(), 2);
+    assert_eq!(new.drawing[0].form, Form::Rect { area: [-10.0, -20.0, 20.0, 20.0] });
+    assert_eq!(new.drawing[1].look.fill, Some(Filling::Solid));
+    assert!(new.frame[2] >= 20.0 && new.frame[3] >= 20.0);
 
     // Kopie einer Vorlage mit geänderter Zeichnung
     let d = se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap();
     let mut sh = d.shapes.clone();
     sh.truncate(1);
     let r = se::save_selection(&mut w, &SaveInput { library: lib_s.clone(), source: "FHB002".into(), draw: Some(sh), group: "E".into(), ..input("Nur eine Form") }).unwrap();
-    let c = spec_from_file(&load(&lib, &r.id));
-    assert_eq!((parse_shapes(&c.raw_stream).len(), c.pins.len(), c.fields.len()), (1, 4, before.fields.len()));
+    let c = load(&lib, &r.id);
+    assert_eq!((c.drawing.len(), c.pins.len(), c.fields.len()), (1, 4, before.fields.len()));
 }
 
 /// Haarlinie (`lsize 0`) bleibt beim Speichern 0; ein unverändertes Symbol bleibt byte-gleich.
@@ -371,15 +394,18 @@ fn a_hairline_stays_zero_and_an_unchanged_symbol_stays_byte_equal() {
     let pos = bytes.windows(8).position(|b| b == b"lsize 1\n").or_else(|| bytes.windows(9).position(|b| b == b"lsize 1\r\n")).expect("lsize 1 im Symbol");
     bytes[pos + 6] = b'0';
     std::fs::write(&path, &bytes).unwrap();
-    let shapes = parse_shapes(&spec_from_file(&load(&lib, "FHB002")).raw_stream);
-    assert!(shapes.iter().any(|s| s.pen().width == 0.0), "Haarlinie vorhanden");
+    let before = load(&lib, "FHB002");
+    assert!(before.drawing.iter().any(|g| g.look.width == Some(0.0)), "Haarlinie vorhanden");
 
     let d = se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap();
     assert!(d.shapes.iter().any(|s| s.width == 0.0));
     se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), library: lib_s.clone(), draw: Some(d.shapes.clone()), ..Default::default() }).unwrap();
-    let after = parse_shapes(&spec_from_file(&load(&lib, "FHB002")).raw_stream);
-    assert_eq!(shapes.iter().map(|s| s.pen().width).collect::<Vec<_>>(), after.iter().map(|s| s.pen().width).collect::<Vec<_>>(), "Breiten (auch 0) bleiben");
-    assert_eq!(shapes.iter().map(|s| s.lines.clone()).collect::<Vec<_>>(), after.iter().map(|s| s.lines.clone()).collect::<Vec<_>>(), "Formen byte-gleich");
+    let after = load(&lib, "FHB002");
+    assert_eq!(after.drawing, before.drawing, "Breiten (auch 0) und Formen bleiben");
+    assert_eq!(after, SymbolDefinition { stamp: after.stamp, ..before.clone() }, "an unchanged symbol reads back as it was");
+    // the file is what the adapter writes for the definition: only the time it was written differs
+    let written = std::fs::read(Library::open(&lib).find("FHB002").unwrap()).unwrap();
+    assert!(kxadapter::ewf::same_symbol(&written, &kxadapter::ewf::write_symbol(&after)));
 }
 
 /// Anschlüsse behalten ihre Daten über die Identität (`src`), nicht über die Position.
@@ -390,24 +416,26 @@ fn pins_keep_their_data_by_identity_after_a_middle_one_is_deleted() {
     let lib_s = lib.display().to_string();
     let d = se::symbol_draw(&mut w, "FHB002", Some(&lib_s)).unwrap();
     assert_eq!(d.pins.len(), 3);
-    let old = spec_from_file(&load(&lib, "FHB002")).pins;
+    let old = load(&lib, "FHB002").pins;
+    let offset = |p: &kxmodel::symbol::SymbolPin| (p.lettering.area[0] - p.at[0], p.lettering.area[1] - p.at[1]);
     // mittleren löschen: der dritte behält sein Etikett-Rechteck (relativ zum Punkt)
     let mut pins = d.pins.clone();
     pins.remove(1);
     se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), library: lib_s.clone(), pins: Some(pins.clone()), ..Default::default() }).unwrap();
-    let now = spec_from_file(&load(&lib, "FHB002")).pins;
+    let now = load(&lib, "FHB002").pins;
     assert_eq!(now.len(), 2);
     for (n, o) in now.iter().zip([&old[0], &old[2]]) {
         assert_eq!(n.name, o.name);
-        assert_eq!((n.rect[0] - n.pt[0], n.rect[1] - n.pt[1]), (o.rect[0] - o.pt[0], o.rect[1] - o.pt[1]), "Etikett-Offset von {}", o.name);
+        assert_eq!(offset(n), offset(o), "Etikett-Offset von {}", o.name);
+        assert_eq!(n.lettering.look, o.lettering.look, "Schrift von {}", o.name);
     }
     // ohne `src`: Zuordnung über den Namen, nicht über die Position
     let by_name: Vec<PinInput> = pins.iter().rev().map(|p| PinInput { src: None, ..p.clone() }).collect();
     se::edit_symbol(&mut w, &EditInput { id: "FHB002".into(), library: lib_s.clone(), pins: Some(by_name), ..Default::default() }).unwrap();
-    let now = spec_from_file(&load(&lib, "FHB002")).pins;
+    let now = load(&lib, "FHB002").pins;
     let o = &old[2];
     assert_eq!(now[0].name, o.name);
-    assert_eq!((now[0].rect[0] - now[0].pt[0], now[0].rect[1] - now[0].pt[1]), (o.rect[0] - o.pt[0], o.rect[1] - o.pt[1]));
+    assert_eq!(offset(&now[0]), offset(o));
 }
 
 /// Pfadprüfung: bei einem Aufruf der KI sind Bibliotheken ausserhalb der erlaubten Ordner gesperrt.
@@ -444,10 +472,10 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     // Schütz der Firma Elektro: Kopie in derselben Gruppe, Nummer ab 101, Name mit „(Kopie)“
     let s = se::copy_symbol(&mut w, "FEK001", Some(elektro.to_str().unwrap())).unwrap();
     assert_eq!(s.id, "FEK101");
-    let (orig, copy) = (spec_from_file(&load(&elektro, "FEK001")), spec_from_file(&load(&elektro, "FEK101")));
+    let (orig, copy) = (load(&elektro, "FEK001"), load(&elektro, "FEK101"));
     assert!(copy.name.ends_with("(Kopie)"), "{}", copy.name);
-    assert_eq!((copy.kind.as_str(), copy.pins.len()), (orig.kind.as_str(), orig.pins.len()));
-    let groups = read_groups(&elektro, "FE");
+    assert_eq!(same_but_name(&orig, &copy), copy, "the copy keeps kind, pins, slots and drawing");
+    let groups = groups_of(&elektro, "FE");
     assert_eq!(groups.iter().filter(|g| g.0 == "K").count(), 1, "{groups:?}");
     // das Symbolbuch kennt die Kopie sofort
     assert!(w.doc.book.find("FEK101").is_some());
@@ -472,13 +500,13 @@ fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror()
     let l = lib.display().to_string();
     let s = se::save_selection(
         &mut w,
-        &SaveInput { library: l.clone(), template: "hauptelement".into(), kind: Some("MKon_K".into()), group: "K".into(), typ: Some("K-PROBE".into()), ..input("Schütz Probe") },
+        &SaveInput { library: l.clone(), template: "hauptelement".into(), kind: Some(kind(Role::Main, "Kon_K")), group: "K".into(), typ: Some("K-PROBE".into()), ..input("Schütz Probe") },
     )
     .unwrap();
-    let spec = spec_from_file(&load(&lib, &s.id));
-    assert_eq!((spec.kind.as_str(), spec.typ.as_str()), ("MKon_K", "<K-PROBE>"));
+    let spec = load(&lib, &s.id);
+    assert_eq!((spec.role, spec.family.as_str(), spec.article_group.as_str()), (Role::Main, "Kon_K", "<K-PROBE>"));
     assert_eq!(spec.pins.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["A1", "A2"]);
-    assert!(!spec.extra.is_empty(), "Kontaktspiegel der Vorlage");
+    assert!(!spec.slots.is_empty(), "Kontaktspiegel der Vorlage");
     assert!(s.findings.iter().all(|f| !f.error), "{:?}", s.findings);
 
     // Felder verschieben, eines dazu, Artikelgruppe leeren; Zeichnung bleibt
@@ -486,25 +514,27 @@ fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror()
     assert_eq!(d.typ, "<K-PROBE>");
     let mut boxes = d.fields.clone();
     boxes[0].rect[0] -= 10.0;
-    boxes.push(se::DrawField { kind: "sBez".into(), rect: [-80.0, -70.0, 60.0, 12.0], size: 12.0, just: 2, ..Default::default() });
+    boxes.push(se::DrawField { field: Field::Desc, rect: [-80.0, -70.0, 60.0, 12.0], size: 12.0, just: 2, ..Default::default() });
     let e = se::edit_symbol(&mut w, &EditInput { id: s.id.clone(), library: l.clone(), typ: Some(String::new()), field_boxes: Some(boxes.clone()), ..Default::default() }).unwrap();
-    let spec2 = spec_from_file(&load(&lib, &e.id));
+    let spec2 = load(&lib, &e.id);
     assert_eq!(spec2.fields.len(), spec.fields.len() + 1);
-    assert_eq!(spec2.fields[0].rect[0], spec.fields[0].rect[0] - 10.0);
-    assert_eq!(spec2.fields[0].style.is_some(), spec.fields[0].style.is_some(), "Stil des alten Felds bleibt");
-    assert!(spec2.typ.is_empty());
-    assert_eq!(spec2.extra.len(), spec.extra.len());
+    assert_eq!(spec2.fields[0].lettering.area[0], spec.fields[0].lettering.area[0] - 10.0);
+    assert_eq!(spec2.fields[0].lettering.look, spec.fields[0].lettering.look, "Schrift des alten Felds bleibt");
+    assert_eq!((spec2.fields.last().map(|f| &f.field), spec2.fields.last().and_then(|f| f.lettering.look.just)), (Some(&Field::Desc), Some(2)));
+    assert!(spec2.article_group.is_empty());
+    assert_eq!(spec2.slots, spec.slots);
+    assert_eq!(spec2.members().len(), spec.members().len() + 1, "the new field joins the stated order");
     // unbekanntes Feld wird abgelehnt
-    boxes.push(se::DrawField { kind: "sXyz".into(), rect: [0.0, 0.0, 10.0, 10.0], size: 12.0, ..Default::default() });
+    boxes.push(se::DrawField { field: Field::Other("sXyz".into()), rect: [0.0, 0.0, 10.0, 10.0], size: 12.0, ..Default::default() });
     assert!(se::edit_symbol(&mut w, &EditInput { id: s.id.clone(), library: l.clone(), field_boxes: Some(boxes), ..Default::default() }).is_err());
 
     // Prüfung ohne Speichern: Kontakt mit einem Anschluss neben dem Raster, doppeltem Namen und ohne Lage-Feld
     let draft = SaveInput {
         library: l.clone(),
         template: "schliesser".into(),
-        kind: Some("LKon_NC".into()),
+        kind: Some(kind(Role::Linked, "Kon_NC")),
         pins: Some(vec![PinInput { name: "13".into(), x: 0.0, y: 0.0, src: None }, PinInput { name: "13".into(), x: 1.0, y: -40.0, src: None }]),
-        field_boxes: Some(vec![se::DrawField { kind: "sKen".into(), rect: [-57.0, -32.0, 50.0, 18.0], size: 18.0, just: 2, ..Default::default() }]),
+        field_boxes: Some(vec![se::DrawField { field: Field::Tag, rect: [-57.0, -32.0, 50.0, 18.0], size: 18.0, just: 2, ..Default::default() }]),
         ..input("Kontakt Probe")
     };
     let before = Library::open(&lib).sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum::<usize>();
@@ -515,7 +545,7 @@ fn a_new_symbol_from_a_kind_template_brings_pins_fields_and_the_contact_mirror()
     assert!(errs.iter().any(|t| t.contains("Lage")), "{errs:?}");
     assert_eq!(Library::open(&lib).sectors.iter().flat_map(|s| &s.groups).map(|g| g.items.len()).sum::<usize>(), before, "Prüfen schreibt nichts");
     // Vorlage per Befehl (KI)
-    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=speichern;vorlage=klemme.folgende;art=mKle_X;gruppe=X;name=Klemme Probe;bibliothek={l}")));
+    let r = exec_arg(&mut w, "sym.edit", Some(&format!("aktion=speichern;vorlage=klemme.folgende;art=klemme.folgende;gruppe=X;name=Klemme Probe;bibliothek={l}")));
     assert!(r.ok, "{}", r.message);
 }
 
@@ -546,7 +576,7 @@ fn polygons_and_arcs_are_drawn_and_read_back() {
     assert!(d2.frame[1] + d2.frame[3] >= 20.0, "Rahmen wächst mit");
     // die Vorlage einer Art liest sich als Zeichnung
     let t = se::template_draw("geraet", "M").unwrap();
-    assert_eq!((t.kind.as_str(), t.pins.len()), ("MGer_M", 2));
+    assert_eq!((t.kind.clone(), t.pins.len()), (kind(Role::Main, "Ger_M"), 2));
     assert!(se::template_draw("nichts", "").is_err());
 }
 

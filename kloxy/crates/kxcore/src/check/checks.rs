@@ -1,5 +1,5 @@
 //! Checks: designation letters by profile, channel texts of the I/O boxes and the pipe network of the principle sheets.
-//! The domain logic is in `kxewf::session::{designation, chantext}` and `kxsdk::principle::graph`. Checking changes
+//! The domain logic is in the model (designation, channel texts) and `kxsdk::principle::graph`. Checking changes
 //! nothing; only switching and correcting are one undo step each. Corrections go by the number of the check (`gen` must still match: when the
 //! schema changed meanwhile, nothing changes and the UI checks again).
 

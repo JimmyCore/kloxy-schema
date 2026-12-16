@@ -8,7 +8,7 @@
 //!   company folder (ids stay, so projects find their symbols again) or a group of a company library.
 //! * **Drawing** (`drawing`): DXF and SVG as shapes for the drawing area of the symbol editor.
 //!
-//! `kxewf::symio` and `kxprint::drawimport` read and write the files; selection, target and rules live here.
+//! `kxadapter` and `kxprint::drawimport` read and write the files; selection, target and rules live here.
 
 mod drawing;
 mod export;

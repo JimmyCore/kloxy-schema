@@ -20,7 +20,7 @@ export const toNum = (s: string): number | null => {
 };
 
 const KIND_LABEL: Record<string, string> = { line: "Linie", rect: "Rechteck", oval: "Oval", text: "Text", poly: "Vieleck", arc: "Bogen", other: "Form" };
-const OTHER_LABEL: Record<string, string> = { Arc: "Bogen", Poly: "Vieleck", CPath: "Kurve", RRect: "Abgerundetes Rechteck", Point: "Punkt" };
+const OTHER_LABEL: Record<string, string> = { round_rect: "Abgerundetes Rechteck", bezier: "Kurve", spline: "Kurve", dot: "Punkt", component: "Bauteil" };
 export const shapeLabel = (s: DrawShape) => (s.kind === "other" ? OTHER_LABEL[s.other] ?? "Form" : s.kind === "oval" && Math.abs(s.nums[2] - s.nums[3]) < 1e-6 ? "Kreis" : KIND_LABEL[s.kind] ?? s.kind);
 
 /** Punkte eines Bogens wie der Kern (`x y b h Anfang Winkel`, Grad, 0 = oben, im Uhrzeigersinn). */

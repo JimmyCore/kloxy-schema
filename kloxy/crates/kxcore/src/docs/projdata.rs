@@ -1,5 +1,5 @@
 //! Project commands in the workspace; the dialogs read and plan through `kxdocs::project`, the domain logic is in
-//! `kxsdk::project::sidecar`, `kxsdk::standard::company` and `kxewf::session`:
+//! `kxsdk::project::sidecar`, `kxsdk::standard::company` and the document store:
 //!
 //! * `proj.data` (project data): read and set the attributes of the project (number, customer, author …) and write
 //!   them into the title block of the schema. A kloxy schematic keeps the three project texts and the other attributes in

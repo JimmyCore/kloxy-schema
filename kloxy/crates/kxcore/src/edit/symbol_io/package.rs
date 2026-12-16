@@ -1,5 +1,6 @@
 //! The package format: file extension, manifest name and the table of contents stored in `_kloxy.json`.
 
+use kxmodel::{Family, Role};
 use serde::{Deserialize, Serialize};
 
 /// File extension of symbol packages.
@@ -11,7 +12,11 @@ pub(super) const MANIFEST: &str = "_kloxy.json";
 pub struct PackedSymbol {
     pub id: String,
     pub name: String,
-    pub kind: String,
+    /// what the symbol is: role in its device and family (older packages do not say)
+    #[serde(default)]
+    pub role: Role,
+    #[serde(default)]
+    pub family: Family,
     /// Path in the package (`Firma Elektro.ewl/FE/K/001.ews`)
     pub file: String,
     /// CRC-32 of the file (hex)

@@ -21,6 +21,7 @@ import { SelectionTab } from "./edit/SelectionTab";
 import { takeEditWanted } from "./edit/request";
 import { useDevType } from "./edit/useDevType";
 import { SH, SW, type EditTab } from "./edit/types";
+import { GRAPHIC } from "./symbolKinds";
 import { canSaveSelection, copyState, drawDirty, drawSaveAsNewInput, drawSaveInput, editInput, editState, libArgOf, replaceArg, saveInput, type DrawFor, type EditState, type SaveState } from "./symbolEditLogic";
 
 export { editSymbolInEditor, saveSelectionAsSymbol } from "./edit/request";
@@ -185,7 +186,7 @@ export function SymbolEditPanel() {
       setDiscard(false);
       if (!x) {
         model.load(null);
-        setDrawFor({ id: "", name: "", own: false, lib: "", template: "", kind: "", typ: "", kind0: "", typ0: "" });
+        setDrawFor({ id: "", name: "", own: false, lib: "", template: "", kind: GRAPHIC, typ: "", kind0: GRAPHIC, typ0: "" });
         setCopyName("");
       } else {
         const d = await sym.draw(x.id, ov?.library ?? null);

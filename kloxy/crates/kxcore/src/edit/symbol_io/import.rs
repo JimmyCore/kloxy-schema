@@ -3,9 +3,8 @@
 use super::export::lib_name;
 use super::source::{read_source, ImportSource, Source};
 use super::target::{target_of, ImportTarget};
-use crate::edit::symbol_edit::{refresh_library, valid_group};
+use crate::edit::symbol_edit::{refresh_library, valid_group, SymbolKind};
 use crate::workspace::Workspace;
-use kxewf::symio;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -27,7 +26,7 @@ pub struct ImportRow {
     /// Id in the source
     pub id: String,
     pub name: String,
-    pub kind: String,
+    pub kind: SymbolKind,
     /// Id in the target for the chosen action (empty: skipped)
     pub target_id: String,
     /// The id already exists in the target
@@ -91,7 +90,8 @@ fn plan_rows(w: &mut Workspace, src: &Source, root: &Path, new: bool, target: &I
         };
         let path_of = |item: &str| root.join(&sec).join(&grp).join(format!("{item}.ews"));
         let conflict = !s.item.is_empty() && path_of(&s.item).is_file();
-        let same = conflict && std::fs::read(path_of(&s.item)).ok().zip(symio::renumber(&s.bytes, &format!("{sec}{grp}{}", s.item)).ok()).is_some_and(|(a, b)| symio::same_symbol(&a, &b));
+        let same =
+            conflict && std::fs::read(path_of(&s.item)).ok().zip(kxadapter::ewf::renumbered(&s.bytes, &format!("{sec}{grp}{}", s.item)).ok()).is_some_and(|(a, b)| kxadapter::ewf::same_symbol(&a, &b));
         let known = w.doc.book.find(&s.id).is_some();
         let default = if same { ImportAction::Ueberspringen } else { ImportAction::Neu };
         let action = choices.iter().find(|c| c.id == s.id).map(|c| c.action).unwrap_or(default);
@@ -100,7 +100,7 @@ fn plan_rows(w: &mut Workspace, src: &Source, root: &Path, new: bool, target: &I
             ImportAction::Ueberspringen => None,
             ImportAction::Ersetzen if conflict => Some(s.item.clone()),
             _ if !s.item.is_empty() && !conflict && !taken.get(&key).is_some_and(|t| t.contains(&s.item)) => Some(s.item.clone()),
-            _ => Some(symio::free_item(root, &sec, &grp, taken.get(&key).map(|v| v.as_slice()).unwrap_or(&[]))),
+            _ => Some(kxadapter::ewf::library::free_item(root, &sec, &grp, taken.get(&key).map(|v| v.as_slice()).unwrap_or(&[]))),
         };
         if let Some(i) = &item {
             taken.entry(key).or_default().push(i.clone());
@@ -150,7 +150,7 @@ pub fn import_apply(w: &mut Workspace, source: &ImportSource, target: &ImportTar
         } else {
             target.group_name.trim().to_string()
         };
-        let id = symio::add_symbol_file(&root, (&sec, &sec_name), (&grp, &grp_name), &item, &s.bytes).map_err(|e| format!("{} nicht schreibbar: {e}", row.id))?;
+        let id = kxadapter::ewf::library::put_symbol_file(&root, (&sec, &sec_name), (&grp, &grp_name), &item, &s.bytes).map_err(|e| format!("{} nicht schreibbar: {e}", row.id))?;
         written.push((row.id, id));
     }
     if !written.is_empty() {

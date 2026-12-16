@@ -2,7 +2,7 @@
 //! the library symbols, the completeness check, and saving with the version the editor started from.
 
 use crate::edit::catalog_edit::author;
-use crate::edit::symbol_draw::load_spec;
+use crate::edit::symbol_draw::load_definition;
 use crate::edit::symbol_edit::guard_library;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Workspace;
@@ -106,7 +106,7 @@ pub struct RoleRow {
 
 /// Name and pin names of a library symbol, `None` when no library has it.
 fn symbol_pins(w: &mut Workspace, id: &str, library: Option<&str>) -> Option<(String, Vec<String>)> {
-    load_spec(w, id.trim(), library).ok().map(|s| (s.name, s.pins.into_iter().map(|p| p.name).collect()))
+    load_definition(w, id.trim(), library).ok().map(|s| (s.name, s.pins.into_iter().map(|p| p.name).collect()))
 }
 
 /// The view of a type being edited (saved or not): its part symbols read from the libraries and the check.

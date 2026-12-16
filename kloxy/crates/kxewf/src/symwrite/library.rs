@@ -210,12 +210,6 @@ fn drop_items(root: &Path, sector: &str, code: &str, items: &[&str]) -> std::io:
     Ok(gone)
 }
 
-fn write_symbol(gd: &Path, item: &str, spec: &SymbolSpec) -> std::io::Result<()> {
-    let tmp = gd.join(format!("{item}.ews.tmp"));
-    std::fs::write(&tmp, symbol_bytes(spec))?;
-    std::fs::rename(&tmp, gd.join(format!("{item}.ews")))
-}
-
 /// Item numbers listed in a group's `_index.txt`.
 pub fn read_items(gd: &Path) -> Vec<String> {
     read_text(&gd.join("_index.txt")).map(|t| t.lines().filter_map(|l| l.trim().strip_prefix("item ").map(|s| s.trim().to_string())).collect()).unwrap_or_default()
@@ -241,6 +235,16 @@ pub fn read_groups(root: &Path, sector: &str) -> Vec<(String, String)> {
 /// number from 101 on (the built-in symbols use the low numbers); a missing group is created.
 /// The symbol id becomes sector + group + item. Returns the id.
 pub fn save_symbol(root: &Path, sector: &str, group: (&str, &str), item: Option<&str>, spec: &SymbolSpec) -> std::io::Result<String> {
+    save_with(root, sector, group, item, |id| symbol_bytes(&SymbolSpec { id: id.to_string(), ..spec.clone() }))
+}
+
+/// Saves the definition `def` into a library like [`save_symbol`]: its id is its place in the library, its time stamp
+/// is now. Returns the id.
+pub fn save_definition(root: &Path, sector: &str, group: (&str, &str), item: Option<&str>, def: &SymbolDefinition) -> std::io::Result<String> {
+    save_with(root, sector, group, item, |id| library_bytes(def, id.to_string()))
+}
+
+fn save_with(root: &Path, sector: &str, group: (&str, &str), item: Option<&str>, bytes: impl FnOnce(&str) -> Vec<u8>) -> std::io::Result<String> {
     let sec = root.join(sector);
     let mut groups = read_groups(root, sector);
     if !groups.iter().any(|g| g.0 == group.0) {
@@ -255,15 +259,28 @@ pub fn save_symbol(root: &Path, sector: &str, group: (&str, &str), item: Option<
         Some(i) => i.to_string(),
         None => (101..).map(|n| format!("{n:03}")).find(|i| !items.contains(i) && !gd.join(format!("{i}.ews")).exists()).unwrap(),
     };
-    let mut spec = spec.clone();
-    spec.id = format!("{sector}{}{item}", group.0);
-    write_symbol(&gd, &item, &spec)?;
+    let id = format!("{sector}{}{item}", group.0);
+    let tmp = gd.join(format!("{item}.ews.tmp"));
+    std::fs::write(&tmp, bytes(&id))?;
+    std::fs::rename(&tmp, gd.join(format!("{item}.ews")))?;
     if !items.contains(&item) {
         items.push(item.clone());
         items.sort();
     }
-    std::fs::write(gd.join("_index.txt"), format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))?;
-    Ok(spec.id)
+    write_items(&gd, &items)?;
+    Ok(id)
+}
+
+fn write_items(gd: &Path, items: &[String]) -> std::io::Result<()> {
+    std::fs::write(gd.join("_index.txt"), format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))
+}
+
+/// Takes the symbol `item` of a group out of the library: its file and its line in the group's index.
+pub fn remove_symbol(root: &Path, sector: &str, group: &str, item: &str) -> std::io::Result<()> {
+    let gd = root.join(sector).join(group);
+    std::fs::remove_file(gd.join(format!("{item}.ews")))?;
+    let items: Vec<String> = read_items(&gd).into_iter().filter(|i| i != item).collect();
+    write_items(&gd, &items)
 }
 
 #[cfg(test)]

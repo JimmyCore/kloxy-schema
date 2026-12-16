@@ -317,6 +317,47 @@ fn is_zero(n: &u64) -> bool {
     *n == 0
 }
 
+impl Graphic {
+    /// The box `[x0, y0, x1, y1]` the graphic covers: an area by its box (an arc by its ellipse), lines and paths by
+    /// their points, a dot as a small square around it. `[0; 4]` for a path without points.
+    pub fn bounds(&self) -> [f64; 4] {
+        let of_area = |a: &Area| [a[0], a[1], a[0] + a[2], a[1] + a[3]];
+        let of_points = |pts: &[P]| {
+            if pts.is_empty() {
+                return [0.0; 4];
+            }
+            pts.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])
+        };
+        match &self.form {
+            Form::Line { from, to } => of_points(&[*from, *to]),
+            Form::Rect { area } | Form::RoundRect { area } | Form::Oval { area } | Form::Arc { area, .. } | Form::Text { area, .. } | Form::Component { area, .. } => of_area(area),
+            Form::Poly { points } | Form::Bezier { points } | Form::Spline { points } => of_points(points),
+            Form::Dot { at } => [at[0] - 1.5, at[1] - 1.5, at[0] + 1.5, at[1] + 1.5],
+        }
+    }
+
+    /// Moves the graphic by `dx`, `dy`.
+    pub fn translate(&mut self, dx: f64, dy: f64) {
+        let mv = |p: &mut P| {
+            p[0] += dx;
+            p[1] += dy;
+        };
+        let mv_area = |a: &mut Area| {
+            a[0] += dx;
+            a[1] += dy;
+        };
+        match &mut self.form {
+            Form::Line { from, to } => {
+                mv(from);
+                mv(to);
+            }
+            Form::Rect { area } | Form::RoundRect { area } | Form::Oval { area } | Form::Arc { area, .. } | Form::Text { area, .. } | Form::Component { area, .. } => mv_area(area),
+            Form::Poly { points } | Form::Bezier { points } | Form::Spline { points } => points.iter_mut().for_each(mv),
+            Form::Dot { at } => mv(at),
+        }
+    }
+}
+
 impl SymbolDefinition {
     /// The parts in the order the symbol states them: `order` when it names every part once, else ports, fields, pins,
     /// slots.
@@ -372,6 +413,22 @@ mod tests {
         assert_eq!(def.members(), vec![Member::Port(0), Member::Pin(0), Member::Pin(1)]);
         def.order = vec![Member::Pin(1), Member::Pin(1), Member::Port(0)];
         assert_eq!(def.members(), vec![Member::Port(0), Member::Pin(0), Member::Pin(1)]);
+    }
+
+    #[test]
+    fn a_graphic_tells_its_box_and_moves() {
+        let g = |form: Form| Graphic { form, radius: None, look: Look::default() };
+        let mut line = g(Form::Line { from: [10.0, 0.0], to: [0.0, -5.0] });
+        assert_eq!(line.bounds(), [0.0, -5.0, 10.0, 0.0]);
+        line.translate(1.0, 2.0);
+        assert_eq!(line.form, Form::Line { from: [11.0, 2.0], to: [1.0, -3.0] });
+        let mut arc = g(Form::Arc { area: [-5.0, -5.0, 10.0, 10.0], start: 90.0, sweep: 180.0 });
+        assert_eq!(arc.bounds(), [-5.0, -5.0, 5.0, 5.0]);
+        arc.translate(5.0, 0.0);
+        assert_eq!(arc.form, Form::Arc { area: [0.0, -5.0, 10.0, 10.0], start: 90.0, sweep: 180.0 });
+        assert_eq!(g(Form::Dot { at: [0.0, 0.0] }).bounds(), [-1.5, -1.5, 1.5, 1.5]);
+        assert_eq!(g(Form::Poly { points: vec![] }).bounds(), [0.0; 4]);
+        assert_eq!(g(Form::Spline { points: vec![[1.0, 2.0], [3.0, -1.0]] }).bounds(), [1.0, -1.0, 3.0, 2.0]);
     }
 
     #[test]

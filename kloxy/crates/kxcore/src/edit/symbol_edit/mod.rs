@@ -1,8 +1,8 @@
 //! Symbol editor (`sym.edit`): save the selection of a page as a symbol into the company library, change the data of a
-//! symbol (name, group, kind, pins), delete a symbol from the library; built on `kxewf::symwrite` and
-//! `kxewf::library`. The window's canvas (shapes, pin points with the pointer) reads the drawing with
-//! [`symbol_draw`] and writes it back as `draw` (list of [`DrawShape`]) in `SaveInput` and `EditInput`; the command
-//! `sym.edit` itself does not draw.
+//! symbol (name, group, kind, pins), delete a symbol from the library. It works on symbol definitions
+//! (`kxmodel::symbol`); the library files are read and written by `kxadapter`. The window's canvas (shapes, pin points
+//! with the pointer) reads the drawing with [`symbol_draw`] and writes it back as `draw` (list of [`DrawShape`]) in
+//! `SaveInput` and `EditInput`; the command `sym.edit` itself does not draw.
 //!
 //! * It writes only into the company library `<Firma>/Symbole/Firma HLK.ewl` (created on the first save) or into the
 //!   one named explicitly (`bibliothek=<Ordner.ewl>`, as the tests do). The base libraries are read only; a symbol
@@ -21,10 +21,9 @@ use crate::commands::CommandOut;
 use crate::docs::projdata::company_dir;
 use crate::out::out_plain as out;
 use crate::workspace::Workspace;
-use kxewf::library::SymbolFile;
-use kxewf::symdraw::Shape;
-use kxewf::symwrite::{read_groups, save_symbol, spec_from_file, FieldSpec, PinSpec, SymbolSpec};
-use kxmodel::library::Library;
+use kxmodel::library::{groups_of, Library};
+use kxmodel::symbol::{Graphic, Lettering, Look, SymbolDefinition, SymbolPin, TextField};
+use kxmodel::{Family, Field, Role};
 use kxsdk::library::field::{create_company_library, LIB_NAME, SECTOR};
 use kxsdk::principle::ports::PortTable;
 use kxsdk::symbols::kinds::{self, KINDS};
@@ -46,16 +45,46 @@ pub use convert::*;
 pub use overview::*;
 pub use save::*;
 
+/// What a symbol is: its role in its device and its family.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SymbolKind {
+    pub role: Role,
+    pub family: Family,
+}
+
+impl SymbolKind {
+    pub fn of(def: &SymbolDefinition) -> SymbolKind {
+        SymbolKind { role: def.role, family: def.family.clone() }
+    }
+
+    /// A kind of the editor's table by its key (`geraet`, `klemme.erste` …), with the code letter for a device.
+    pub fn named(key: &str, letter: &str) -> Result<SymbolKind, String> {
+        let d = kinds::def_of(key.trim()).ok_or_else(|| format!("Art „{key}“ gibt es nicht: {}.", KINDS.iter().map(|k| k.key).collect::<Vec<_>>().join(", ")))?;
+        Ok(SymbolKind { role: d.role, family: d.family_with(letter) })
+    }
+
+    /// The device symbol without a choice of the user: main symbol of the family `Ger_B`.
+    pub fn device() -> SymbolKind {
+        SymbolKind { role: Role::Main, family: Family::new("Ger_B") }
+    }
+
+    fn set(&self, def: &mut SymbolDefinition) {
+        def.role = self.role;
+        def.family = Family::new(self.family.as_str().trim());
+    }
+}
+
 /// A kind for the window (table `kxsdk::symbols::kinds`).
 #[derive(Serialize, Clone, Debug)]
 pub struct KindRow {
     pub key: String,
     pub label: String,
-    /// object kind, `*` = code letter
-    pub kind: String,
+    pub role: Role,
+    /// family, `*` = code letter
+    pub family: String,
     pub letter: String,
     pub letter_free: bool,
-    pub fields: Vec<String>,
+    pub fields: Vec<Field>,
     pub pins_min: usize,
     pub pins_max: Option<usize>,
 }
@@ -67,10 +96,11 @@ pub fn kind_rows() -> Vec<KindRow> {
         .map(|d| KindRow {
             key: d.key.into(),
             label: d.label.into(),
-            kind: d.kind.into(),
+            role: d.role,
+            family: d.family.into(),
             letter: d.letter.into(),
             letter_free: d.letter_free(),
-            fields: d.fields.iter().map(|f| f.to_string()).collect(),
+            fields: d.fields.to_vec(),
             pins_min: d.pins.0,
             pins_max: d.pins.1,
         })
@@ -126,6 +156,11 @@ fn sector_of(root: &Path) -> Result<(String, String), String> {
         return Ok((SECTOR.0.into(), SECTOR.1.into()));
     }
     lib.sectors.first().map(|s| (s.code.clone(), s.name.clone())).ok_or_else(|| format!("Die Bibliothek {} hat keinen Sektor.", root.display()))
+}
+
+/// The pins of a symbol for the window, each with its number in the symbol.
+pub(crate) fn pin_inputs(def: &SymbolDefinition) -> Vec<PinInput> {
+    def.pins.iter().enumerate().map(|(k, p)| PinInput { name: p.name.clone(), x: p.at[0], y: p.at[1], src: Some(k) }).collect()
 }
 
 /// `FHB101` → (group `B`, number `101`) when the id belongs to the sector.

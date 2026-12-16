@@ -4,6 +4,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { symbolsIpc } from "./ipc";
+import type { SymField, SymKindOf, SymRole } from "./symbolKinds";
 
 export interface Pin {
   name: string;
@@ -16,7 +17,7 @@ export interface Pin {
 export interface SymRow {
   id: string;
   name: string;
-  kind: string;
+  kind: SymKindOf;
   group: string;
   group_name: string;
   device: boolean;
@@ -60,20 +61,21 @@ export interface SymOverview {
   selection: SymSelection;
   /** Kinds of the editor */
   kinds: SymKind[];
-  /** Text fields: object kind and name (`sKen`, "Kennzeichen") */
-  field_kinds: [string, string][];
+  /** Text fields the editor offers, with their names (`tag`, "Kennzeichen") */
+  field_kinds: [SymField, string][];
   /** Article groups from article data and libraries */
   article_groups: string[];
 }
 
-/** One kind of the symbol editor: object kind (`*` = letter code), required fields, number of pins. */
+/** One kind of the symbol editor: role and family (`*` in the family = letter code), required fields, number of pins. */
 export interface SymKind {
   key: string;
   label: string;
-  kind: string;
+  role: SymRole;
+  family: string;
   letter: string;
   letter_free: boolean;
-  fields: string[];
+  fields: SymField[];
   pins_min: number;
   pins_max: number | null;
 }
@@ -89,7 +91,7 @@ export interface SymSaveInput {
   group: string;
   group_name: string;
   /** null: kind of the template (a device with pins, otherwise graphic) */
-  kind: string | null;
+  kind: SymKindOf | null;
   /** null: pins of the template */
   pins: Pin[] | null;
   /** instead of the selection: id of a symbol as template */
@@ -112,7 +114,7 @@ export interface SymEditInput {
   name: string | null;
   group: string | null;
   group_name: string;
-  kind: string | null;
+  kind: SymKindOf | null;
   pins: Pin[] | null;
   library: string;
   /** new drawing; null/missing: the drawing stays */
@@ -125,7 +127,7 @@ export interface SymEditInput {
 
 /** One shape of the drawing (unit pt, y up). `line`: x1 y1 x2 y2; `rect`, `oval`, `text`: x y w h (lower left corner);
  *  `poly`: points `pts`, `closed`; `arc`: x y w h of the circle, start and angle in degrees (0 = top, clockwise);
- *  `other` (curve, rounded rectangle …): only the polyline `pts` for display, movable via `dx`, `dy`. `src`: number in the loaded drawing, null = new. */
+ *  `other` (`round_rect`, `bezier`, `spline`, `dot`, `component`): only the polyline `pts` for display, movable via `dx`, `dy`. `src`: number in the loaded drawing, null = new. */
 export interface DrawShape {
   src: number | null;
   kind: "line" | "rect" | "oval" | "text" | "poly" | "arc" | "other";
@@ -143,7 +145,7 @@ export interface DrawShape {
 }
 
 export interface DrawField {
-  kind: string;
+  field: SymField;
   rect: [number, number, number, number];
   size: number;
   just: number;
@@ -155,7 +157,7 @@ export interface DrawField {
 export interface SymDraw {
   id: string;
   name: string;
-  kind: string;
+  kind: SymKindOf;
   /** Article group (`<K3L-10>`) */
   typ: string;
   frame: [number, number, number, number];
@@ -246,7 +248,7 @@ export type SymImportAction = "neu" | "ersetzen" | "ueberspringen";
 export interface SymImportRow {
   id: string;
   name: string;
-  kind: string;
+  kind: SymKindOf;
   /** Id in the target, empty: skipped */
   target_id: string;
   conflict: boolean;

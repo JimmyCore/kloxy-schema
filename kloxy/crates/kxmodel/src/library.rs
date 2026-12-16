@@ -107,6 +107,19 @@ fn read_index(p: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The sectors (code, name) the index of the library `root` lists, also those without symbols.
+pub fn sectors_of(root: &Path) -> Vec<(String, String)> {
+    read_index(&root.join("_index.txt")).into_iter().map(|(c, n)| (c, n.trim().to_string())).collect()
+}
+
+/// The groups (code, name) the index of a sector lists, also those without symbols.
+pub fn groups_of(root: &Path, sector: &str) -> Vec<(String, String)> {
+    if !is_part(sector) {
+        return vec![];
+    }
+    read_index(&root.join(sector).join("_index.txt")).into_iter().map(|(c, n)| (c, n.trim().to_string())).collect()
+}
+
 impl Library {
     pub fn open(root: &Path) -> Library {
         let mut sectors = Vec::new();
@@ -188,5 +201,19 @@ mod tests {
         let ids: Vec<String> = lib.symbols().map(|(g, i, _)| lib.id_of(g, i)).collect();
         assert_eq!(ids, ["FEK001", "FEK002", "FEX001"]);
         assert!(lib.retired_groups.is_empty() && lib.retired_items.is_empty());
+    }
+
+    #[test]
+    fn the_index_lists_sectors_and_groups_also_without_symbols() {
+        let root = std::env::temp_dir().join(format!("kxmodel-library-index-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("FE")).unwrap();
+        std::fs::write(root.join("_index.txt"), "SECTORS 1\nname FE Firma Elektro\nEND\nEOF\n").unwrap();
+        std::fs::write(root.join("FE/_index.txt"), "GROUPS 2\nname K Schütze \nname X Klemmen\nEND\nEOF\n").unwrap();
+        assert_eq!(sectors_of(&root), [("FE".to_string(), "Firma Elektro".to_string())]);
+        assert_eq!(groups_of(&root, "FE"), [("K".to_string(), "Schütze".to_string()), ("X".to_string(), "Klemmen".to_string())]);
+        assert!(groups_of(&root, "..").is_empty() && groups_of(&root, "XY").is_empty());
+        assert!(Library::open(&root).sectors[0].groups.is_empty(), "the folder index lists only groups with symbols");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

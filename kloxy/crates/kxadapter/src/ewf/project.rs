@@ -44,3 +44,12 @@ pub fn devices_of(path: &Path) -> Result<Arc<Devices>, String> {
     }
     Ok(kxmodel::edit::Book::devices(&s))
 }
+
+/// Sets the paper (`x y width height` in pt) of sheet `page` of the EWF project folder `project` in its file.
+pub fn set_sheet_paper(project: &Path, page: i64, paper: &str) -> Result<(), String> {
+    let file = project.join(kxewf::project::page_file_name(page));
+    let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut doc = kxewf::doc::Doc::parse(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    doc.set_header("paper", paper);
+    std::fs::write(&file, doc.to_bytes()).map_err(|e| format!("{}: {e}", file.display()))
+}

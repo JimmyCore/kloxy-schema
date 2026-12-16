@@ -3,7 +3,6 @@
 use super::source::Source;
 use crate::docs::projdata::company_dir;
 use crate::edit::symbol_edit::same_path;
-use kxewf::symio;
 use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -65,7 +64,7 @@ pub(super) fn target_of(target: &ImportTarget, src: &Source) -> Result<(PathBuf,
     let sector = if new {
         (first.0.clone(), if first.1.is_empty() { src.name.clone() } else { first.1.clone() })
     } else {
-        let have = symio::read_sectors(&root);
+        let have = kxmodel::library::sectors_of(&root);
         let lib = Library::open(&root);
         have.iter()
             .find(|s| s.0 == first.0)

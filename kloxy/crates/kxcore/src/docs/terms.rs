@@ -1,4 +1,4 @@
-//! Terminals, cables and project numbering as commands (the domain logic is in `kxewf::session`). Every change is one
+//! Terminals, cables and project numbering as commands (the domain logic is in the document store). Every change is one
 //! undo step; a command that changes nothing takes its step away again. Parameters come as text in `arg`:
 //! `key=value` separated by `;` (keys per function), defaults as in the old dialog.
 

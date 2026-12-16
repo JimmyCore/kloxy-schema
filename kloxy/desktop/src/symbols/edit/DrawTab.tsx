@@ -3,6 +3,7 @@ import type { SymFinding, SymOverview } from "../ipcLibrary";
 import { Btn } from "../../project/projectUi";
 import { SymbolCanvas, type SymbolDocModel } from "../SymbolCanvas";
 import { devicesLabel, type DrawFor } from "../symbolEditLogic";
+import { GRAPHIC } from "../symbolKinds";
 import { Findings } from "./Findings";
 import { KindPick, TypPick } from "./Pickers";
 import { SH } from "./types";
@@ -28,7 +29,7 @@ export function DrawTab({ ov, model, drawFor, setDrawFor, findings, uses, busy, 
       fieldKinds={ov.field_kinds}
       aside={
         <>
-          <KindPick ov={ov} value={drawFor.kind} onChange={(k) => setDrawFor({ ...drawFor, kind: k ?? "" })} />
+          <KindPick ov={ov} value={drawFor.kind} onChange={(k) => setDrawFor({ ...drawFor, kind: k ?? GRAPHIC })} />
           <TypPick ov={ov} value={drawFor.typ} onChange={(t) => setDrawFor({ ...drawFor, typ: t })} />
           {conns}
           <Findings list={findings} />

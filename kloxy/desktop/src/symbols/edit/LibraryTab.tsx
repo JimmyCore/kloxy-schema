@@ -1,6 +1,6 @@
 import type { SymRow } from "../ipcLibrary";
 import { cell } from "../../shell/form";
-import { emptyListText, type EditState } from "../symbolEditLogic";
+import { emptyListText, kindLabel, type EditState } from "../symbolEditLogic";
 import { SymbolDetail } from "./SymbolDetail";
 
 type DetailProps = Parameters<typeof SymbolDetail>[0];
@@ -19,7 +19,7 @@ export function LibraryTab({ ov, q, sel, ed, choose, openDraw, ...detail }: Libr
               <td className="mono" style={{ paddingLeft: "var(--form-pad)" }}>{x.id}</td>
               <td style={cell} title={x.name}>{x.name}</td>
               <td className="sg-muted" style={cell} title={x.group_name}>{x.group_name}</td>
-              <td className="mono sg-muted" style={cell}>{x.kind}</td>
+              <td className="sg-muted" style={cell} title={`${x.kind.family} ${x.kind.role}`}>{kindLabel(ov.kinds, x.kind)}</td>
               <td className="mono sg-muted">{x.pins.length}</td>
             </tr>
           ))}

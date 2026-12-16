@@ -2,6 +2,7 @@
 // sends to the core when it saves.
 
 import type { DrawField, DrawShape, Pin, SymEditInput, SymKind, SymOverview, SymSaveInput, SymRow, SymSelection } from "./ipcLibrary";
+import { GRAPHIC, kindText, sameKind, type SymKindOf } from "./symbolKinds";
 import type { SymPlace } from "./ipc";
 
 // ------------------------------------------------------------------ Pins
@@ -25,29 +26,41 @@ export const patchPin = (pins: Pin[], i: number, patch: Partial<Pin>): Pin[] => 
 
 // ------------------------------------------------------------------ Kinds
 
-/** Row of the kinds table for an object kind (`MGer_M` matches `MGer_*`). */
-export function kindRow(kinds: SymKind[], kind: string): SymKind | undefined {
-  const k = kind.trim();
-  return kinds.find((r) => r.kind === k) ?? kinds.find((r) => r.kind.endsWith("*") && k.startsWith(r.kind.slice(0, -1)) && k.length === r.kind.length);
+/** Row of the kinds table for a kind: same role, and the same family (`Ger_M` matches `Ger_*`). */
+export function kindRow(kinds: SymKind[], kind: SymKindOf): SymKind | undefined {
+  const f = kind.family.trim();
+  const mine = kinds.filter((r) => r.role === kind.role);
+  return mine.find((r) => r.family === f) ?? mine.find((r) => r.family.endsWith("*") && f.startsWith(r.family.slice(0, -1)) && f.length === r.family.length);
 }
 
-/** The object kind of a table row, with the letter filled in for kinds with a designation letter. */
-export const concreteKind = (r: SymKind, letter: string) => r.kind.replace("*", letter || r.letter);
+/** The kind of a table row, with the letter filled in for kinds with a designation letter. */
+export const concreteKind = (r: SymKind, letter: string): SymKindOf => ({ role: r.role, family: r.family.replace("*", letter || r.letter) });
 
-/** Designation letter typed after the kind of a kind with a free letter, empty otherwise. */
-export function kindLetter(row: SymKind | undefined, value: string | null): string {
-  return row?.letter_free ? (value ?? "").slice(row.kind.length - 1) : "";
+/** Designation letter of a kind with a free letter, empty otherwise. */
+export function kindLetter(row: SymKind | undefined, value: SymKindOf | null): string {
+  return row?.letter_free && value ? value.family.slice(row.family.length - 1) : "";
 }
 
-/** The `<select>` value for a kind: automatic, the table row, or the raw kind when it is in no row. */
-export function kindSelectValue(value: string | null, row: SymKind | undefined, auto: string): string {
-  return value === null ? auto : row ? row.key : value;
+/** Name of a kind for lists: the table row (with the letter of a device), or role and family when no row has it. */
+export function kindLabel(kinds: SymKind[], kind: SymKindOf): string {
+  const row = kindRow(kinds, kind);
+  if (!row) return kindText(kind);
+  const letter = kindLetter(row, kind);
+  return letter ? `${row.label} ${letter}` : row.label;
 }
 
-/** The kind a `<select>` choice stands for: `null` for automatic, the row's kind, or the raw value. */
-export function kindFromSelect(kinds: SymKind[], chosen: string, auto: string): string | null {
+/** `<select>` value of a kind that is in no row of the table. */
+export const RAW_KIND = "__raw";
+
+/** The `<select>` value for a kind: automatic, the table row, or `RAW_KIND` when it is in no row. */
+export function kindSelectValue(value: SymKindOf | null, row: SymKind | undefined, auto: string): string {
+  return value === null ? auto : row ? row.key : RAW_KIND;
+}
+
+/** The kind a `<select>` choice stands for: `null` for automatic, the row's kind, or the current kind for `RAW_KIND`. */
+export function kindFromSelect(kinds: SymKind[], chosen: string, auto: string, current: SymKindOf | null): SymKindOf | null {
   const r = kinds.find((k) => k.key === chosen);
-  return chosen === auto ? null : r ? concreteKind(r, "") : chosen;
+  return chosen === auto ? null : r ? concreteKind(r, "") : current;
 }
 
 /** The letter field only takes letters, upper case. */
@@ -95,7 +108,7 @@ export interface EditState {
   name: string;
   group: string;
   groupName: string;
-  kind: string;
+  kind: SymKindOf;
   typ: string;
   pins: Pin[];
 }
@@ -119,7 +132,7 @@ export interface SaveState {
   name: string;
   group: string;
   groupName: string;
-  kind: string | null;
+  kind: SymKindOf | null;
   pins: Pin[];
   source: string;
   anchor: "oben" | "mitte";
@@ -170,15 +183,15 @@ export interface DrawFor {
   own: boolean;
   lib: string;
   template: string;
-  kind: string;
+  kind: SymKindOf;
   typ: string;
-  kind0: string;
+  kind0: SymKindOf;
   typ0: string;
 }
 
 /** The drawing has unsaved changes: shapes, pins, fields, or a changed kind or article group. */
 export function drawDirty(flags: { shapes: boolean; pins: boolean; fields: boolean }, d: Pick<DrawFor, "kind" | "kind0" | "typ" | "typ0"> | null): boolean {
-  return flags.shapes || flags.pins || flags.fields || (!!d && (d.kind !== d.kind0 || d.typ !== d.typ0));
+  return flags.shapes || flags.pins || flags.fields || (!!d && (!sameKind(d.kind, d.kind0) || d.typ !== d.typ0));
 }
 
 /** The line above the drawing surface. */
@@ -201,7 +214,7 @@ export function drawSaveInput(d: DrawFor, doc: DrawDoc, dirty: { shapes: boolean
     name: null,
     group: null,
     group_name: "",
-    kind: d.kind !== d.kind0 ? d.kind : null,
+    kind: sameKind(d.kind, d.kind0) ? null : d.kind,
     pins: doc.pins,
     draw: dirty.shapes ? doc.shapes : null,
     field_boxes: dirty.fields ? doc.fields : null,
@@ -217,7 +230,7 @@ export function drawSaveAsNewInput(d: DrawFor | null, doc: DrawDoc, name: string
     name,
     group: ownGroup(ov),
     group_name: "Eigene Symbole",
-    kind: d?.kind || (d?.template ? d.kind : null),
+    kind: d && (d.template || !sameKind(d.kind, GRAPHIC)) ? d.kind : null,
     pins: doc.pins,
     source: d?.id ?? "",
     template: d?.template ?? "",

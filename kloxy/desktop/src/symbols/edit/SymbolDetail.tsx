@@ -1,7 +1,8 @@
 import type { SymFinding, SymOverview, SymRow } from "../ipcLibrary";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Note, Section } from "../../project/projectUi";
-import { devicesLabel, type EditState } from "../symbolEditLogic";
+import { devicesLabel, kindLabel, type EditState } from "../symbolEditLogic";
+import { GRAPHIC } from "../symbolKinds";
 import { Findings } from "./Findings";
 import { GroupPick, KindPick, TypPick } from "./Pickers";
 import { PinEditor } from "./PinEditor";
@@ -35,7 +36,7 @@ export function SymbolDetail({ ov, sel, ed, setEd, busy, confirm, setConfirm, fi
           <div style={{ display: "grid", gap: 8 }}>
             <Row label="Name"><input className="sg-input" value={ed.name} aria-label="Name" onChange={(e) => setEd({ ...ed, name: e.target.value })} /></Row>
             <Row label="Gruppe"><GroupPick ov={ov} group={ed.group} groupName={ed.groupName} onChange={(g, n) => setEd({ ...ed, group: g, groupName: n })} /></Row>
-            <Row label="Art"><KindPick ov={ov} value={ed.kind} onChange={(k) => setEd({ ...ed, kind: k ?? "" })} /></Row>
+            <Row label="Art"><KindPick ov={ov} value={ed.kind} onChange={(k) => setEd({ ...ed, kind: k ?? GRAPHIC })} /></Row>
             <Row label="Artikelgruppe"><TypPick ov={ov} value={ed.typ} onChange={(t) => setEd({ ...ed, typ: t })} /></Row>
           </div>
           <Section>Anschlüsse</Section>
@@ -53,7 +54,7 @@ export function SymbolDetail({ ov, sel, ed, setEd, busy, confirm, setConfirm, fi
       ) : (
         <>
           <Note>{sel.name}</Note>
-          <Note>Art {sel.kind || "–"}, {sel.pins.length} Anschlüsse{sel.pins.length ? ` (${sel.pins.map((p) => p.name || "·").join(", ")})` : ""}, {sel.fields} Felder</Note>
+          <Note>Art {kindLabel(ov.kinds, sel.kind)}, {sel.pins.length} Anschlüsse{sel.pins.length ? ` (${sel.pins.map((p) => p.name || "·").join(", ")})` : ""}, {sel.fields} Felder</Note>
           <div style={{ padding: "0 var(--form-pad)", display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Btn primary onClick={() => copyOf(sel)} title="Das Symbol bleibt unverändert; die Kopie lässt sich in der Firmenbibliothek ändern">Kopie in Firmenbibliothek …</Btn>
             <Btn disabled={busy} onClick={() => void openDraw(sel)} title="Zeichnung ansehen; geändert wird als neues Symbol gespeichert">Zeichnung ansehen</Btn>

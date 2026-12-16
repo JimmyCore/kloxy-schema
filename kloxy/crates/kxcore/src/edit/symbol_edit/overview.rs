@@ -17,7 +17,7 @@ pub struct PinInput {
 pub struct SymbolRow {
     pub id: String,
     pub name: String,
-    pub kind: String,
+    pub kind: SymbolKind,
     /// group code (`B`) and name
     pub group: String,
     pub group_name: String,
@@ -71,8 +71,8 @@ pub struct SymbolOverview {
     pub total: usize,
     pub selection: SelectionInfo,
     pub kinds: Vec<KindRow>,
-    /// text fields a symbol can have: (kind, name)
-    pub field_kinds: Vec<(String, String)>,
+    /// text fields a symbol can have, with their names
+    pub field_kinds: Vec<(Field, String)>,
     /// article groups from the article data and the library's symbols (`<K3L-10>`)
     pub article_groups: Vec<String>,
 }
@@ -86,19 +86,18 @@ pub(super) fn library_roots(w: &Workspace) -> Vec<PathBuf> {
     v
 }
 
-pub(super) fn symbol_row(group_code: &str, group_name: &str, sym: &SymbolFile) -> SymbolRow {
-    let spec = spec_from_file(sym);
+pub(super) fn symbol_row(group_code: &str, group_name: &str, def: &SymbolDefinition) -> SymbolRow {
     SymbolRow {
-        id: sym.id(),
-        name: sym.name(),
-        kind: sym.kind(),
+        id: def.id.clone(),
+        name: def.name.clone(),
+        kind: SymbolKind::of(def),
         group: group_code.to_string(),
         group_name: group_name.to_string(),
-        device: sym.is_device(),
-        pins: spec.pins.iter().enumerate().map(|(k, p)| PinInput { name: p.name.clone(), x: p.pt[0], y: p.pt[1], src: Some(k) }).collect(),
-        article_group: spec.typ.clone(),
-        fields: spec.fields.len(),
-        frame: sym.frame(),
+        device: def.device,
+        pins: pin_inputs(def),
+        article_group: def.article_group.clone(),
+        fields: def.fields.len(),
+        frame: def.frame,
     }
 }
 
@@ -121,9 +120,10 @@ pub(super) fn list_library(root: &Path, query: &str) -> (Vec<SymbolRow>, usize) 
                         continue;
                     }
                 }
-                let Ok(sym) = SymbolFile::load(&lib.path_of(&s.code, &g.code, item)) else { continue };
+                let Ok(mut sym) = kxadapter::ewf::read_library_symbol(&lib.path_of(&s.code, &g.code, item)) else { continue };
+                sym.id = id.clone();
                 if !words.is_empty() {
-                    let hay = format!("{} {} {} {}", id, sym.name(), g.name, s.name).to_lowercase();
+                    let hay = format!("{} {} {} {}", id, sym.name, g.name, s.name).to_lowercase();
                     if !words.iter().all(|w| hay.contains(w)) {
                         continue;
                     }
@@ -153,28 +153,24 @@ pub fn selected_symbol(w: &Workspace) -> Option<(String, PathBuf)> {
     Some((id, lib))
 }
 
-/// Selected free drawing objects as symbol shapes; second value: skipped ones (device parts, arcs, pictures …).
-pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
-    selected_model_shapes(w)
-}
-
-/// The selected drawing objects of a kloxy schematic as symbol shapes (line, arrow, rectangle, oval, polygon, text).
-fn selected_model_shapes(w: &Workspace) -> (Vec<Shape>, usize) {
+/// The selected drawing objects of the sheet as symbol shapes (line, arrow, rectangle, oval, polygon, text); second
+/// value: skipped ones (device parts, arcs, pictures …).
+pub(super) fn selected_shapes(w: &Workspace) -> (Vec<Graphic>, usize) {
+    use kxmodel::symbol::Form;
     use kxmodel::ShapeKind;
     let Some(m) = w.doc.model(w.view.sel_page()) else { return (vec![], 0) };
     let (mut shapes, mut skipped) = (Vec::new(), 0);
     for i in w.sel_ids() {
-        let pen = |filled| kxewf::symdraw::Pen { filled, ..Default::default() };
         let shape = match m.shapes.iter().find(|x| x.id == i) {
             Some(x) if m.device_of(i).is_none() => match (&x.kind, x.ends, x.bbox) {
-                (ShapeKind::Line | ShapeKind::Arrow, Some((a, b)), _) => Some(Shape::line(a, b, pen(false))),
-                (ShapeKind::Rect, _, Some(r)) => Some(Shape::rect([r[0], r[1]], [r[2], r[3]], pen(x.filled))),
-                (ShapeKind::Oval, _, Some(r)) => Some(Shape::oval([r[0], r[1]], [r[2], r[3]], pen(x.filled))),
-                (ShapeKind::Poly, _, _) if x.points.len() >= 2 => Some(Shape::poly(&x.points, x.points.first() == x.points.last(), pen(x.filled))),
+                (ShapeKind::Line | ShapeKind::Arrow, Some((a, b)), _) => Some(plain_shape(Form::Line { from: a, to: b }, false)),
+                (ShapeKind::Rect, _, Some(r)) => Some(plain_shape(Form::Rect { area: norm_area([r[0], r[1]], [r[2], r[3]]) }, x.filled)),
+                (ShapeKind::Oval, _, Some(r)) => Some(plain_shape(Form::Oval { area: norm_area([r[0], r[1]], [r[2], r[3]]) }, x.filled)),
+                (ShapeKind::Poly, _, _) if x.points.len() >= 2 => Some(plain_shape(Form::Poly { points: x.points.clone() }, x.filled)),
                 _ => None,
             },
             Some(_) => None,
-            None => m.texts.iter().find(|t| t.id == i && !t.text.trim().is_empty()).map(|t| Shape::text(t.at, &t.text, t.size)),
+            None => m.texts.iter().find(|t| t.id == i && !t.text.trim().is_empty()).map(|t| new_text(t.at, &t.text, t.size)),
         };
         match shape {
             Some(s) => shapes.push(s),
@@ -234,7 +230,7 @@ pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editabl
         .collect();
     let editable = libraries.iter().any(|l| l.editable && same_path(Path::new(&l.path), &chosen));
     let (symbols, total) = list_library(&chosen, query);
-    let groups = sector_of(&chosen).map(|(s, _)| read_groups(&chosen, &s).into_iter().map(|(code, name)| GroupRow { code, name }).collect()).unwrap_or_default();
+    let groups = sector_of(&chosen).map(|(s, _)| groups_of(&chosen, &s).into_iter().map(|(code, name)| GroupRow { code, name }).collect()).unwrap_or_default();
     SymbolOverview {
         company_exists: company.join("_index.txt").is_file(),
         company_library: company.display().to_string(),
@@ -246,7 +242,7 @@ pub fn overview(w: &Workspace, library: Option<&str>, query: &str, named_editabl
         total,
         selection: selection_info(w),
         kinds: kind_rows(),
-        field_kinds: kinds::FIELD_KINDS.iter().map(|k| (k.to_string(), kinds::field_label(k).to_string())).collect(),
+        field_kinds: kinds::FIELDS.iter().map(|f| (f.clone(), kinds::field_label(f).to_string())).collect(),
         article_groups: article_groups(&chosen),
     }
 }
@@ -268,8 +264,8 @@ pub(super) fn article_groups(root: &Path) -> Vec<String> {
     for s in &lib.sectors {
         for g in &s.groups {
             for i in &g.items {
-                if let Ok(f) = SymbolFile::load(&lib.path_of(&s.code, &g.code, i)) {
-                    v.push(norm_typ(&spec_from_file(&f).typ));
+                if let Ok(d) = kxadapter::ewf::read_library_symbol(&lib.path_of(&s.code, &g.code, i)) {
+                    v.push(norm_typ(&d.article_group));
                 }
             }
         }

@@ -12,7 +12,7 @@ pub struct EditInput {
     /// new group (code): the symbol then gets a new id, the old one goes away
     pub group: Option<String>,
     pub group_name: String,
-    pub kind: Option<String>,
+    pub kind: Option<SymbolKind>,
     pub pins: Option<Vec<PinInput>>,
     pub library: String,
     /// new drawing (canvas); `None`: the drawing stays as it is
@@ -34,13 +34,13 @@ pub(super) fn library_of_edit(library: &str) -> Result<(PathBuf, String), String
 
 /// Changes name, kind, pins and group of a symbol of the company library; the drawing stays as it is.
 pub fn edit_symbol(w: &mut Workspace, input: &EditInput) -> Result<SavedSymbol, String> {
-    let (root, sector, group, item, spec) = prepare_edit(w, input)?;
-    let findings = check_spec(&spec, &standard_sizes());
-    finish_edit(w, input, (root, sector, group, item), spec, findings)
+    let (root, sector, group, item, def) = prepare_edit(w, input)?;
+    let findings = check_definition(&def, &standard_sizes());
+    finish_edit(w, input, (root, sector, group, item), def, findings)
 }
 
 /// The changed symbol: library, sector, group, number and content.
-pub(super) type Edited = (PathBuf, String, String, String, SymbolSpec);
+pub(super) type Edited = (PathBuf, String, String, String, SymbolDefinition);
 
 pub(super) fn prepare_edit(w: &mut Workspace, input: &EditInput) -> Result<Edited, String> {
     guard_library(w, &input.library)?;
@@ -51,46 +51,45 @@ pub(super) fn prepare_edit(w: &mut Workspace, input: &EditInput) -> Result<Edite
     })?;
     let lib = Library::open(&root);
     let path = lib.find(id).ok_or_else(|| format!("Symbol {id} gibt es nicht in {}.", root.display()))?;
-    let sym = SymbolFile::load(&path).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"))?;
-    let mut spec = spec_from_file(&sym);
+    let mut def = kxadapter::ewf::read_library_symbol(&path).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"))?;
     if let Some(n) = &input.name {
         if n.trim().is_empty() {
             return Err("Der Name darf nicht leer sein.".into());
         }
-        spec.name = n.trim().to_string();
+        def.name = n.trim().to_string();
     }
     if let Some(k) = &input.kind {
-        spec.kind = k.trim().to_string();
+        k.set(&mut def);
     }
     if let Some(d) = &input.draw {
-        apply_draw(&mut spec, d)?;
+        apply_draw(&mut def, d)?;
     }
     if let Some(p) = &input.pins {
-        apply_pins(&mut spec, p);
-        let frame = spec.frame;
-        spec.fit_frame(frame);
+        apply_pins(&mut def, p);
+        let frame = def.frame;
+        fit_frame(&mut def, frame);
     }
     if let Some(t) = &input.typ {
-        spec.typ = norm_typ(t);
+        def.article_group = norm_typ(t);
     }
     if let Some(b) = &input.field_boxes {
-        apply_fields(&mut spec, b)?;
+        apply_fields(&mut def, b)?;
     }
-    Ok((root, sector, group, item, spec))
+    Ok((root, sector, group, item, def))
 }
 
 /// Checks what "change" would save, without writing.
 pub fn check_edit(w: &mut Workspace, input: &EditInput) -> Result<Vec<Finding>, String> {
-    let (_, _, _, _, spec) = prepare_edit(w, input)?;
-    Ok(check_spec(&spec, &standard_sizes()))
+    let (_, _, _, _, def) = prepare_edit(w, input)?;
+    Ok(check_definition(&def, &standard_sizes()))
 }
 
-pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, String, String, String), spec: SymbolSpec, findings: Vec<Finding>) -> Result<SavedSymbol, String> {
+pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, String, String, String), def: SymbolDefinition, findings: Vec<Finding>) -> Result<SavedSymbol, String> {
     let (root, sector, group, item) = at;
     let id = input.id.trim();
     let new_group = input.group.as_deref().map(|g| g.trim().to_uppercase()).filter(|g| !g.is_empty() && *g != group);
     let gname = |code: &str| {
-        read_groups(&root, &sector).into_iter().find(|g| g.0 == code).map(|g| g.1).unwrap_or_else(|| {
+        groups_of(&root, &sector).into_iter().find(|g| g.0 == code).map(|g| g.1).unwrap_or_else(|| {
             if input.group_name.trim().is_empty() {
                 "Eigene Symbole".to_string()
             } else {
@@ -101,16 +100,16 @@ pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, St
     match new_group {
         None => {
             let n = gname(&group);
-            let id2 = write_symbol(w, &root, &group, &n, Some(&item), &spec)?;
-            Ok(SavedSymbol { message: format!("Symbol {id2} „{}“ geändert.", spec.name), id: id2, name: spec.name, library: root.display().to_string(), findings })
+            let id2 = write_symbol(w, &root, &group, &n, Some(&item), &def)?;
+            Ok(SavedSymbol { message: format!("Symbol {id2} „{}“ geändert.", def.name), id: id2, name: def.name, library: root.display().to_string(), findings })
         }
         Some(g) => {
             if !valid_group(&g) {
                 return Err(format!("Gruppe „{g}“: bis zu drei Grossbuchstaben oder Ziffern."));
             }
             let n = gname(&g);
-            let id2 = write_symbol(w, &root, &g, &n, None, &spec)?;
-            remove_files(w, &root, &sector, &group, &item)?;
+            let id2 = write_symbol(w, &root, &g, &n, None, &def)?;
+            remove_files(w, &root, id)?;
             // the names of the pin points follow the new id
             if let Some(dir) = root.parent() {
                 let mut t = PortTable::load(dir);
@@ -120,9 +119,9 @@ pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, St
                 }
             }
             Ok(SavedSymbol {
-                message: format!("Symbol {id} ist jetzt {id2} „{}“ (Gruppe {g}). Geräte mit der alten Kennung bitte tauschen.", spec.name),
+                message: format!("Symbol {id} ist jetzt {id2} „{}“ (Gruppe {g}). Geräte mit der alten Kennung bitte tauschen.", def.name),
                 id: id2,
-                name: spec.name,
+                name: def.name,
                 library: root.display().to_string(),
                 findings,
             })
@@ -130,17 +129,11 @@ pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, St
     }
 }
 
-pub(super) fn remove_files(w: &mut Workspace, root: &Path, sector: &str, group: &str, item: &str) -> Result<(), String> {
-    let gd = root.join(sector).join(group);
-    let file = gd.join(format!("{item}.ews"));
-    std::fs::remove_file(&file).map_err(|e| format!("Datei {} nicht löschbar: {e}", file.display()))?;
-    kxadapter::ewf::library::remove(root, &format!("{sector}{group}{item}"))?;
-    let index = gd.join("_index.txt");
-    let items: Vec<String> = kxewf::symwrite::read_items(&gd).into_iter().filter(|i| i != item).collect();
-    std::fs::write(&index, format!("SYMBOLS {}\n{}END\nEOF\n", items.len(), items.iter().map(|i| format!("item {i}\n")).collect::<String>()))
-        .map_err(|e| format!("Verzeichnis {} nicht schreibbar: {e}", index.display()))?;
+/// Takes the symbol `id` out of the library `root`: file, index and definition.
+pub(super) fn remove_files(w: &mut Workspace, root: &Path, id: &str) -> Result<(), String> {
+    let removed = kxadapter::ewf::library::remove_symbol(root, id);
     refresh_library(w, root);
-    Ok(())
+    removed
 }
 
 /// How often the schematic uses the symbol (devices with this library id).
@@ -233,7 +226,7 @@ pub fn delete_symbol(w: &mut Workspace, id: &str, library: &str, force: bool) ->
     guard_library(w, library)?;
     let (root, sector) = library_of_edit(library)?;
     let id = id.trim();
-    let (group, item) = split_id(&sector, id).ok_or_else(|| format!("Symbol „{id}“ gehört nicht zum Sektor {sector} der Bibliothek: nur diese Symbole lassen sich löschen."))?;
+    split_id(&sector, id).ok_or_else(|| format!("Symbol „{id}“ gehört nicht zum Sektor {sector} der Bibliothek: nur diese Symbole lassen sich löschen."))?;
     if Library::open(&root).find(id).is_none() {
         return Err(format!("Symbol {id} gibt es nicht in {}.", root.display()));
     }
@@ -241,7 +234,7 @@ pub fn delete_symbol(w: &mut Workspace, id: &str, library: &str, force: bool) ->
     if used > 0 && !force {
         return Err(format!("Symbol {id} wird im offenen Schema benutzt ({used} Geräte). Erst die Geräte mit „Symbol tauschen“ umstellen."));
     }
-    remove_files(w, &root, &sector, &group, &item)?;
+    remove_files(w, &root, id)?;
     if let Some(dir) = root.parent() {
         let mut t = PortTable::load(dir);
         if t.symbols.remove(id).is_some() {

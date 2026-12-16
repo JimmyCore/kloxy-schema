@@ -111,6 +111,37 @@ pub fn remove(root: &Path, id: &str) -> Result<(), String> {
     Definitions::twin_of(root).remove(id).map(|_| ())
 }
 
+/// Saves the definition `def` as a symbol of the library `root` (the sector folder must exist) in `group` (code, name;
+/// a missing group is made) under `item`, or the next free number from 101 when `item` is `None`. The symbol file is
+/// written; the definition beside the library follows with [`sync`]. Returns the id: sector, group and item.
+pub fn save_symbol(root: &Path, sector: &str, group: (&str, &str), item: Option<&str>, def: &SymbolDefinition) -> Result<String, String> {
+    kxewf::symwrite::save_definition(root, sector, group, item, def).map_err(|e| e.to_string())
+}
+
+/// Takes the symbol `id` out of the library `root`: its file, its line in the index and its definition.
+pub fn remove_symbol(root: &Path, id: &str) -> Result<(), String> {
+    let lib = Library::open(root);
+    let place = lib.sectors.iter().find_map(|s| {
+        let rest = id.strip_prefix(&s.code)?;
+        s.groups.iter().find_map(|g| rest.strip_prefix(&g.code).filter(|i| g.items.iter().any(|x| x == i)).map(|i| (s.code.clone(), g.code.clone(), i.to_string())))
+    });
+    let (sector, group, item) = place.ok_or_else(|| format!("Symbol {id} gibt es nicht in {}.", root.display()))?;
+    kxewf::symwrite::remove_symbol(root, &sector, &group, &item).map_err(|e| format!("Symbol {id} nicht löschbar: {e}"))?;
+    remove(root, id)
+}
+
+/// The next free item number of a group from 101 on (the built-in symbols use the low numbers), also not in `taken`.
+pub fn free_item(root: &Path, sector: &str, group: &str, taken: &[String]) -> String {
+    kxewf::symio::free_item(root, sector, group, taken)
+}
+
+/// Puts the symbol file `bytes` into the library `root` (made when it is missing) as `sector` + `group` + `item`:
+/// sector and group join the index when missing, the file takes the new id and replaces one of the same number. The
+/// definitions beside the library follow with [`sync`]. Returns the id.
+pub fn put_symbol_file(root: &Path, sector: (&str, &str), group: (&str, &str), item: &str, bytes: &[u8]) -> Result<String, String> {
+    kxewf::symio::add_symbol_file(root, sector, group, item, bytes).map_err(|e| e.to_string())
+}
+
 /// What [`convert`] did to a library.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Converted {
@@ -152,6 +183,7 @@ pub fn convert(root: &Path) -> Result<Converted, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ewf::read_symbol;
     use kxmodel::library::GroupContent;
     use kxmodel::symbol::{Form, Graphic};
     use kxmodel::{Family, Role};
@@ -249,6 +281,37 @@ mod tests {
         assert_eq!(twin.ids(), ["FEK001"], "the retired symbol loses its definition");
         assert_eq!(twin.get("FEK001").unwrap().unwrap().name, "Eins neu");
         assert!(!root.join("FE/K/002.ews").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_saved_definition_reads_back_equal_and_removing_takes_file_index_and_definition() {
+        let (dir, root) = library("save");
+        convert(&root).unwrap();
+        let mut mine = def("", "Eigenes");
+        mine.article_group = "<K-PROBE>".into();
+        let id = save_symbol(&root, "FE", ("E", "Eigene Symbole"), None, &mine).unwrap();
+        assert_eq!(id, "FEE101");
+        sync(&root, std::slice::from_ref(&id), true).unwrap();
+        let back = read_library_symbol(&root.join("FE/E/101.ews")).unwrap();
+        assert_eq!(back, SymbolDefinition { id: id.clone(), stamp: back.stamp, ..mine.clone() }, "the definition reads back as it was saved");
+        assert!(back.stamp > 0, "a saved symbol has the time it was written");
+        assert_eq!(kxmodel::library::groups_of(&root, "FE").last().map(|g| g.1.clone()), Some("Eigene Symbole".to_string()));
+        assert_eq!(free_item(&root, "FE", "E", &[]), "102");
+        assert_eq!(free_item(&root, "FE", "E", &["102".to_string()]), "103");
+        // the same number again: the symbol is replaced
+        assert_eq!(save_symbol(&root, "FE", ("E", "Eigene Symbole"), Some("101"), &def("", "Neu")).unwrap(), "FEE101");
+        assert_eq!(read_symbol(&std::fs::read(root.join("FE/E/101.ews")).unwrap()).unwrap().name, "Neu");
+        remove_symbol(&root, "FEE101").unwrap();
+        assert!(!root.join("FE/E/101.ews").exists() && Library::open(&root).find("FEE101").is_none());
+        assert!(Definitions::twin_of(&root).get("FEE101").is_none());
+        assert!(remove_symbol(&root, "FEE101").unwrap_err().contains("gibt es nicht"));
+        // a symbol file put into another library keeps its bytes under the new id
+        let bytes = std::fs::read(root.join("FE/K/001.ews")).unwrap();
+        let other = dir.join("Andere.ewl");
+        assert_eq!(put_symbol_file(&other, ("XY", "Andere"), ("K", "Kontakte"), "005", &bytes).unwrap(), "XYK005");
+        assert!(crate::ewf::same_symbol(&std::fs::read(other.join("XY/K/005.ews")).unwrap(), &crate::ewf::renumbered(&bytes, "XYK005").unwrap()));
+        assert!(Library::open(&other).find("XYK005").is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

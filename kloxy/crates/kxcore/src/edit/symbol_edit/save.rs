@@ -1,6 +1,7 @@
 //! Saving the selection or a template as a new symbol, copying a symbol, using it for roles.
 
 use super::*;
+use kxmodel::symbol::Member;
 
 /// Input of "save selection as symbol".
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -11,8 +12,8 @@ pub struct SaveInput {
     pub group: String,
     /// name of a new group
     pub group_name: String,
-    /// kind (`MGer_B` …); `None`: with pins a device, else graphics, for copies the template's
-    pub kind: Option<String>,
+    /// kind; `None`: with pins a device, else graphics, for copies the template's
+    pub kind: Option<SymbolKind>,
     /// pins; `None`: the template's (none for shapes)
     pub pins: Option<Vec<PinInput>>,
     /// instead of the selection: id of a library symbol as template
@@ -44,18 +45,51 @@ pub struct SavedSymbol {
     pub findings: Vec<Finding>,
 }
 
-pub(super) fn pin_spec(p: &PinInput, old: Option<&PinSpec>) -> PinSpec {
-    let mut s = old.cloned().unwrap_or_default();
-    s.name = p.name.trim().to_string();
-    // the label field moves with the point (like the field of an existing pin)
-    let (dx, dy) = old.map(|o| (o.rect[0] - o.pt[0], o.rect[1] - o.pt[1])).unwrap_or((2.0, -13.0));
-    s.pt = [p.x, p.y];
-    s.rect = [p.x + dx, p.y + dy, old.map(|o| o.rect[2]).unwrap_or(15.0), old.map(|o| o.rect[3]).unwrap_or(12.0)];
-    s
+/// The look of a pin name nobody set yet.
+fn pin_look() -> Look {
+    Look { font: Some("ArialNarrow".into()), size: Some(12.0), just: Some(0), face: Some(0), ..Default::default() }
 }
 
-pub(super) fn apply_pins(spec: &mut SymbolSpec, pins: &[PinInput]) {
-    let old = std::mem::take(&mut spec.pins);
+/// The look of a text field of `size` and justification `just` (0 left, 1 centre, 2 right).
+pub(super) fn field_look(size: f64, just: u8) -> Look {
+    Look { font: Some("ArialNarrow".into()), size: Some(size), just: Some(just), face: Some(0), spacing: Some(1.0), ..Default::default() }
+}
+
+pub(super) fn pin_of(p: &PinInput, old: Option<&SymbolPin>) -> SymbolPin {
+    // the name box moves with the point (like the box of an existing pin)
+    let area = old.map(|o| o.lettering.area);
+    let (dx, dy) = old.map(|o| (o.lettering.area[0] - o.at[0], o.lettering.area[1] - o.at[1])).unwrap_or((2.0, -13.0));
+    SymbolPin {
+        name: p.name.trim().to_string(),
+        at: [p.x, p.y],
+        lettering: Lettering {
+            area: [p.x + dx, p.y + dy, area.map(|a| a[2]).unwrap_or(15.0), area.map(|a| a[3]).unwrap_or(12.0)],
+            look: old.map(|o| o.lettering.look.clone()).unwrap_or_else(pin_look),
+        },
+    }
+}
+
+/// Keeps the stated order of the parts of `def` when one kind of part is replaced: `from[k]` is the old number of the
+/// new part `k`. The places of the parts that stay take the new parts in their new sequence; the others follow the last
+/// part of that kind.
+pub(super) fn follow_order(def: &mut SymbolDefinition, is: fn(&Member) -> Option<u32>, make: fn(u32) -> Member, from: &[Option<usize>]) {
+    if def.order.is_empty() {
+        return;
+    }
+    let kept = |old: u32| from.contains(&Some(old as usize));
+    let mut order: Vec<Member> = def.order.iter().copied().filter(|m| is(m).is_none_or(kept)).collect();
+    let mut next = 0u32;
+    for m in order.iter_mut().filter(|m| is(m).is_some()) {
+        *m = make(next);
+        next += 1;
+    }
+    let at = order.iter().rposition(|m| is(m).is_some()).map_or(order.len(), |p| p + 1);
+    order.splice(at..at, (next..from.len() as u32).map(make));
+    def.order = order;
+}
+
+pub(super) fn apply_pins(def: &mut SymbolDefinition, pins: &[PinInput]) {
+    let old = std::mem::take(&mut def.pins);
     // match by identity: original number (`src`), without it the same name; never by position
     let mut taken = vec![false; old.len()];
     for p in pins {
@@ -63,51 +97,57 @@ pub(super) fn apply_pins(spec: &mut SymbolSpec, pins: &[PinInput]) {
             taken[i] = true;
         }
     }
-    spec.pins = pins
+    let from: Vec<Option<usize>> = pins
         .iter()
-        .map(|p| {
-            let k = match p.src {
-                Some(i) if i < old.len() => Some(i),
-                Some(_) => None,
-                None => {
-                    let name = p.name.trim();
-                    let k = (0..old.len()).find(|&k| !taken[k] && old[k].name.trim() == name);
-                    if let Some(k) = k {
-                        taken[k] = true;
-                    }
-                    k
+        .map(|p| match p.src {
+            Some(i) if i < old.len() => Some(i),
+            Some(_) => None,
+            None => {
+                let name = p.name.trim();
+                let k = (0..old.len()).find(|&k| !taken[k] && old[k].name.trim() == name);
+                if let Some(k) = k {
+                    taken[k] = true;
                 }
-            };
-            pin_spec(p, k.map(|k| &old[k]))
+                k
+            }
         })
         .collect();
+    def.pins = pins.iter().zip(&from).map(|(p, k)| pin_of(p, k.map(|k| &old[k]))).collect();
+    follow_order(
+        def,
+        |m| match m {
+            Member::Pin(i) => Some(*i),
+            _ => None,
+        },
+        Member::Pin,
+        &from,
+    );
 }
 
-pub(super) fn side_fields(right: f64, top: f64) -> Vec<FieldSpec> {
+pub(super) fn side_fields(right: f64, top: f64) -> Vec<TextField> {
     let mut y = top;
     let mut v = Vec::new();
-    for (kind, size) in [("sKen", 18.0), ("sTx1", 15.0), ("sBez", 15.0), ("sTyp", 12.0)] {
+    for (field, size) in [(Field::Tag, 18.0), (Field::Text(1), 15.0), (Field::Desc, 15.0), (Field::Type, 12.0)] {
         y -= size + 1.0;
-        v.push(FieldSpec { kind: kind.into(), rect: [right - 120.0, y, 120.0, size], size, just: 2, ..Default::default() });
+        v.push(TextField { field, lettering: Lettering { area: [right - 120.0, y, 120.0, size], look: field_look(size, 2) }, sample: String::new() });
     }
     v
 }
 
 /// Template from a library symbol.
-pub(crate) fn spec_of_source(w: &mut Workspace, id: &str) -> Result<SymbolSpec, String> {
+pub(crate) fn definition_of_source(w: &mut Workspace, id: &str) -> Result<SymbolDefinition, String> {
     let path = match w.doc.book.find(id) {
         Some(i) => i.path,
         None => library_roots(w).iter().find_map(|r| Library::open(r).find(id)).ok_or_else(|| format!("Symbol {id} ist in keiner Bibliothek."))?,
     };
-    let sym = SymbolFile::load(&path).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"))?;
-    Ok(spec_from_file(&sym))
+    kxadapter::ewf::read_library_symbol(&path).map_err(|e| format!("Symbol {id} nicht lesbar: {e}"))
 }
 
 /// Drawing from shapes: moved by the anchor, frame around drawing and pins.
-pub(super) fn spec_of_shapes(mut shapes: Vec<Shape>, anchor: &str) -> SymbolSpec {
+pub(super) fn definition_of_shapes(mut shapes: Vec<Graphic>, anchor: &str) -> SymbolDefinition {
     let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for s in &shapes {
-        let b = s.bbox();
+        let b = s.bounds();
         if b != [0.0; 4] {
             bb = [bb[0].min(b[0]), bb[1].min(b[1]), bb[2].max(b[2]), bb[3].max(b[3])];
         }
@@ -119,14 +159,14 @@ pub(super) fn spec_of_shapes(mut shapes: Vec<Shape>, anchor: &str) -> SymbolSpec
         s.translate(-cx, -ay);
     }
     let drawing = [bb[0] - cx, bb[1] - ay, bb[2] - bb[0], bb[3] - bb[1]];
-    let mut spec = SymbolSpec { frame: drawing, shapes: Some(shapes), ..Default::default() };
-    spec.fit_frame(drawing);
-    spec
+    let mut def = SymbolDefinition { device: true, drawing: shapes, ..Default::default() };
+    fit_frame(&mut def, drawing);
+    def
 }
 
-pub(super) fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, item: Option<&str>, spec: &SymbolSpec) -> Result<String, String> {
+pub(super) fn write_symbol(w: &mut Workspace, root: &Path, group: &str, group_name: &str, item: Option<&str>, def: &SymbolDefinition) -> Result<String, String> {
     let (sector, _) = sector_of(root)?;
-    let id = save_symbol(root, &sector, (group, group_name), item, spec).map_err(|e| format!("Symbol konnte nicht gespeichert werden: {e}"))?;
+    let id = kxadapter::ewf::library::save_symbol(root, &sector, (group, group_name), item, def).map_err(|e| format!("Symbol konnte nicht gespeichert werden: {e}"))?;
     // the definition next to the library follows the symbol file
     let kept = kxadapter::ewf::library::sync(root, std::slice::from_ref(&id), true);
     refresh_library(w, root);
@@ -153,22 +193,22 @@ pub(crate) fn valid_group(code: &str) -> bool {
 
 /// Saves the selection (or a template) as a new symbol of the company library.
 pub fn save_selection(w: &mut Workspace, input: &SaveInput) -> Result<SavedSymbol, String> {
-    let (root, group, group_name, spec) = prepare_save(w, input)?;
-    let findings = check_spec(&spec, &standard_sizes());
-    let id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
+    let (root, group, group_name, def) = prepare_save(w, input)?;
+    let findings = check_definition(&def, &standard_sizes());
+    let id = write_symbol(w, &root, &group, &group_name, None, &def)?;
     let message =
-        format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", spec.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
-    Ok(SavedSymbol { id, name: spec.name, library: root.display().to_string(), message, findings })
+        format!("Symbol {id} „{}“ in {} gespeichert. Gesetzte Geräte bekommen es über „Symbol tauschen“.", def.name, root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    Ok(SavedSymbol { id, name: def.name, library: root.display().to_string(), message, findings })
 }
 
 /// Checks what "save" would create, without writing.
 pub fn check_save(w: &mut Workspace, input: &SaveInput) -> Result<Vec<Finding>, String> {
-    let (_, _, _, spec) = prepare_save(w, input)?;
-    Ok(check_spec(&spec, &standard_sizes()))
+    let (_, _, _, def) = prepare_save(w, input)?;
+    Ok(check_definition(&def, &standard_sizes()))
 }
 
 /// The new symbol of "save": library, group (code, name) and content.
-pub(super) fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(PathBuf, String, String, SymbolSpec), String> {
+pub(super) fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(PathBuf, String, String, SymbolDefinition), String> {
     guard_library(w, &input.library)?;
     let root = target_library(Some(&input.library).filter(|l| !l.is_empty()).map(String::as_str));
     ensure_library(&root)?;
@@ -189,23 +229,25 @@ pub(super) fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(Path
     } else {
         selected_device(w)
     };
-    let mut spec = match device {
+    // whether the drawing is new (shapes or canvas), not taken over from a template
+    let mut drawn = false;
+    let mut def = match device {
         None if !template.is_empty() => {
-            let letter = input.kind.as_deref().and_then(kinds::of).map(|(_, l)| l).unwrap_or_default();
+            let letter = input.kind.as_ref().and_then(|k| kinds::of(k.role, &k.family)).map(|(_, l)| l).unwrap_or_default();
             kinds::template(template, &letter).ok_or_else(|| format!("Unbekannte Vorlage „{template}“."))?
         }
         Some(id) => {
-            let mut s = spec_of_source(w, &id)?;
+            let mut d = definition_of_source(w, &id)?;
             if name.is_empty() {
-                s.name = format!("{} (Kopie)", s.name);
+                d.name = format!("{} (Kopie)", d.name);
             }
-            s
+            d
         }
         None if input.draw.is_some() => {
             if name.is_empty() {
                 return Err("Dem Symbol einen Namen geben.".into());
             }
-            SymbolSpec::default()
+            SymbolDefinition { device: true, ..Default::default() }
         }
         None => {
             let (shapes, _) = selected_shapes(w);
@@ -215,52 +257,53 @@ pub(super) fn prepare_save(w: &mut Workspace, input: &SaveInput) -> Result<(Path
             if name.is_empty() {
                 return Err("Dem Symbol einen Namen geben.".into());
             }
-            let mut s = spec_of_shapes(shapes, &input.anchor);
-            s.kind = String::new();
-            s
+            drawn = true;
+            definition_of_shapes(shapes, &input.anchor)
         }
     };
+    def.id.clear();
     if !name.is_empty() {
-        spec.name = name.to_string();
+        def.name = name.to_string();
     }
     if let Some(d) = &input.draw {
-        apply_draw(&mut spec, d)?;
+        apply_draw(&mut def, d)?;
+        drawn = true;
     }
-    let drawn = spec.shapes.is_some();
     if let Some(p) = &input.pins {
-        apply_pins(&mut spec, p);
+        apply_pins(&mut def, p);
         if drawn {
-            let frame = spec.frame;
-            spec.fit_frame(frame);
+            let frame = def.frame;
+            fit_frame(&mut def, frame);
         }
     }
     match &input.kind {
-        Some(k) => spec.kind = k.trim().to_string(),
-        None if drawn && !spec.pins.is_empty() && template.is_empty() => spec.kind = "MGer_B".into(),
+        Some(k) => k.set(&mut def),
+        None if drawn && !def.pins.is_empty() && template.is_empty() => SymbolKind::device().set(&mut def),
         None => {}
     }
     if let Some(t) = &input.typ {
-        spec.typ = norm_typ(t);
+        def.article_group = norm_typ(t);
     }
     if let Some(b) = &input.field_boxes {
-        apply_fields(&mut spec, b)?;
+        apply_fields(&mut def, b)?;
     }
     if drawn && input.fields {
-        spec.fields = side_fields(spec.frame[0] - 2.0, spec.frame[1] + spec.frame[3]);
+        def.fields = side_fields(def.frame[0] - 2.0, def.frame[1] + def.frame[3]);
+        def.order.clear();
         // extend the frame around the fields
-        let left = spec.frame[0] - 2.0 - 120.0;
-        let bottom = spec.fields.iter().map(|f| f.rect[1]).fold(spec.frame[1], f64::min);
-        let top = spec.frame[1] + spec.frame[3];
-        spec.frame = [left, bottom, spec.frame[0] + spec.frame[2] - left, top - bottom];
+        let left = def.frame[0] - 2.0 - 120.0;
+        let bottom = def.fields.iter().map(|f| f.lettering.area[1]).fold(def.frame[1], f64::min);
+        let top = def.frame[1] + def.frame[3];
+        def.frame = [left, bottom, def.frame[0] + def.frame[2] - left, top - bottom];
     }
-    if spec.name.trim().is_empty() {
+    if def.name.trim().is_empty() {
         return Err("Dem Symbol einen Namen geben.".into());
     }
     let group_name = {
-        let known = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1);
+        let known = groups_of(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1);
         known.unwrap_or_else(|| if input.group_name.trim().is_empty() { "Eigene Symbole".to_string() } else { input.group_name.trim().to_string() })
     };
-    Ok((root, group, group_name, spec))
+    Ok((root, group, group_name, def))
 }
 
 /// Group (code, name) of a symbol in the known libraries.
@@ -292,19 +335,19 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
         kxsdk::library::electrical::create_electro_library(&company_dir(), kxadapter::ewf::write_library).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
     }
     ensure_library(&root)?;
-    let mut spec = spec_of_source(w, id)?;
-    spec.name = format!("{} (Kopie)", spec.name.trim());
+    let mut def = definition_of_source(w, id)?;
+    def.name = format!("{} (Kopie)", def.name.trim());
     let (group, group_name) = group_of(w, id).filter(|(g, _)| valid_group(g)).unwrap_or_else(|| ("E".into(), "Eigene Symbole".into()));
     let (sector, _) = sector_of(&root)?;
-    let group_name = read_groups(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
-    let new_id = write_symbol(w, &root, &group, &group_name, None, &spec)?;
+    let group_name = groups_of(&root, &sector).into_iter().find(|g| g.0 == group).map(|g| g.1).unwrap_or(group_name);
+    let new_id = write_symbol(w, &root, &group, &group_name, None, &def)?;
     let lib_name = root.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let roles = w.doc.book.roles_served_by(id);
-    let mut message = format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", spec.name);
+    let mut message = format!("Symbol {id} ist als {new_id} „{}“ in {lib_name} kopiert.", def.name);
     if !roles.is_empty() {
         message.push_str(&format!(" {id} ist Symbol der Rolle {}; umstellen mit Rechtsklick auf {new_id}.", roles.iter().map(|r| format!("«{}»", r.label)).collect::<Vec<_>>().join(", ")));
     }
-    Ok(SavedSymbol { message, id: new_id, name: spec.name, library: root.display().to_string(), findings: vec![] })
+    Ok(SavedSymbol { message, id: new_id, name: def.name, library: root.display().to_string(), findings: vec![] })
 }
 
 /// Enters a symbol (mostly the own version just created) as the symbol of these roles into the company standard: a

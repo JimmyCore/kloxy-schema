@@ -2,9 +2,8 @@
 
 use super::export::{lib_name, select, ExportScope};
 use super::package::{PackageManifest, MANIFEST, PACKAGE_EXT};
-use crate::edit::symbol_edit::valid_group;
+use crate::edit::symbol_edit::{valid_group, SymbolKind};
 use crate::workspace::Workspace;
-use kxewf::library::SymbolFile;
 use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -24,7 +23,7 @@ pub enum ImportSource {
 pub(super) struct Incoming {
     pub(super) id: String,
     pub(super) name: String,
-    pub(super) kind: String,
+    pub(super) kind: SymbolKind,
     pub(super) sector: (String, String),
     pub(super) group: (String, String),
     /// Number in the group; empty: the next free one
@@ -52,9 +51,9 @@ fn index_rows(text: &str) -> Vec<(String, String)> {
 }
 
 fn incoming(bytes: Vec<u8>, sector: (String, String), group: (String, String), item: String) -> Result<Incoming, String> {
-    let sym = SymbolFile::parse(&bytes).map_err(|e| e.to_string())?;
-    let id = if item.is_empty() { sym.id() } else { format!("{}{}{item}", sector.0, group.0) };
-    Ok(Incoming { id, name: sym.name(), kind: sym.kind(), sector, group, item, bytes })
+    let sym = kxadapter::ewf::head_of(&bytes)?;
+    let id = if item.is_empty() { sym.id } else { format!("{}{}{item}", sector.0, group.0) };
+    Ok(Incoming { id, name: sym.name, kind: SymbolKind { role: sym.role, family: sym.family }, sector, group, item, bytes })
 }
 
 /// `ETM017` → (`ET`, `M`, `017`), if the id looks like that (sector two characters, number three digits).
@@ -138,8 +137,8 @@ fn read_folder(root: &Path) -> Source {
 
 fn read_symbol_file(path: &Path) -> Result<Source, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{} nicht lesbar: {e}", path.display()))?;
-    let sym = SymbolFile::parse(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (sector, group, item) = split_symbol_id(&sym.id()).unwrap_or(("SY".into(), "I".into(), String::new()));
+    let sym = kxadapter::ewf::head_of(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let (sector, group, item) = split_symbol_id(&sym.id).unwrap_or(("SY".into(), "I".into(), String::new()));
     let mut i = incoming(bytes, (sector, String::new()), (group.clone(), group), item)?;
     if i.id.is_empty() {
         i.id = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

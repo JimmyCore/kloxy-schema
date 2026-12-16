@@ -1,8 +1,15 @@
 // Logic of the symbol editor (src/symbols/symbolEditLogic.ts). Run: `node --test "tests/*.test.ts"` in the desktop folder.
 
+import { register } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import type { DrawFor, EditState, SaveState } from "../src/symbols/symbolEditLogic.ts";
+import type { DrawField, DrawShape, Pin, SymKind, SymRow } from "../src/symbols/ipcLibrary.ts";
+import type { SymPlace } from "../src/symbols/ipc.ts";
+import type { SymKindOf, SymRole } from "../src/symbols/symbolKinds.ts";
+
+register("./tsResolve.mjs", import.meta.url);
+const {
   canSaveSelection,
   cleanLetter,
   concreteKind,
@@ -18,10 +25,12 @@ import {
   familyValue,
   freePinName,
   kindFromSelect,
+  kindLabel,
   kindLetter,
   kindRow,
   kindSelectValue,
   libArgOf,
+  RAW_KIND,
   nextPin,
   patchPin,
   placeDirty,
@@ -31,12 +40,8 @@ import {
   saveInput,
   sourceText,
   wordList,
-  type DrawFor,
-  type EditState,
-  type SaveState,
-} from "../src/symbols/symbolEditLogic.ts";
-import type { DrawField, DrawShape, Pin, SymKind, SymRow } from "../src/symbols/ipcLibrary.ts";
-import type { SymPlace } from "../src/symbols/ipc.ts";
+} = await import("../src/symbols/symbolEditLogic.ts");
+const { GRAPHIC } = await import("../src/symbols/symbolKinds.ts");
 
 const pin = (name: string, x = 0, y = 0): Pin => ({ name, x, y });
 
@@ -56,41 +61,53 @@ test("a new pin sits 20 right of the last one", () => {
   assert.deepEqual(patchPin(pins, 5, { x: 1 }), pins, "an unknown index changes nothing");
 });
 
-const kind = (key: string, kindName: string, o: Partial<SymKind> = {}): SymKind => ({ key, label: key, kind: kindName, letter: "", letter_free: false, fields: [], pins_min: 0, pins_max: null, ...o });
-const kinds = [kind("geraet", "MGer_*", { letter: "M", letter_free: true }), kind("klemme", "MKlm"), kind("grafik", "")];
+const kind = (key: string, role: SymRole, family: string, o: Partial<SymKind> = {}): SymKind => ({ key, label: key, role, family, letter: "", letter_free: false, fields: [], pins_min: 0, pins_max: null, ...o });
+const kinds = [kind("geraet", "main", "Ger_*", { letter: "M", letter_free: true }), kind("klemme", "main", "Kle_X"), kind("klemme.folgende", "part", "Kle_X"), kind("grafik", "other", "")];
+const k = (role: SymRole, family: string): SymKindOf => ({ role, family });
 
-test("kind rows: exact, or a kind with a letter wildcard", () => {
-  assert.equal(kindRow(kinds, "MKlm")?.key, "klemme");
-  assert.equal(kindRow(kinds, " MKlm ")?.key, "klemme", "trimmed");
-  assert.equal(kindRow(kinds, "MGer_K")?.key, "geraet");
-  assert.equal(kindRow(kinds, "MGer_KK"), undefined, "one letter only");
-  assert.equal(kindRow(kinds, "MGer_"), undefined);
-  assert.equal(kindRow(kinds, "XYZ"), undefined);
-  assert.equal(kindRow(kinds, "")?.key, "grafik");
+test("kind rows: same role and family, or a family with a letter wildcard", () => {
+  assert.equal(kindRow(kinds, k("main", "Kle_X"))?.key, "klemme");
+  assert.equal(kindRow(kinds, k("part", "Kle_X"))?.key, "klemme.folgende", "the role tells first and further terminal apart");
+  assert.equal(kindRow(kinds, k("main", " Kle_X "))?.key, "klemme", "trimmed");
+  assert.equal(kindRow(kinds, k("main", "Ger_K"))?.key, "geraet");
+  assert.equal(kindRow(kinds, k("linked", "Ger_K")), undefined, "another role is another kind");
+  assert.equal(kindRow(kinds, k("main", "Ger_KK")), undefined, "one letter only");
+  assert.equal(kindRow(kinds, k("main", "Ger_")), undefined);
+  assert.equal(kindRow(kinds, k("main", "XYZ")), undefined);
+  assert.equal(kindRow(kinds, GRAPHIC)?.key, "grafik");
 });
 
 test("kind letters", () => {
   const dev = kinds[0];
-  assert.equal(concreteKind(dev, ""), "MGer_M", "the table's own letter");
-  assert.equal(concreteKind(dev, "B"), "MGer_B");
-  assert.equal(concreteKind(kinds[1], "B"), "MKlm", "no wildcard, no letter");
-  assert.equal(kindLetter(dev, "MGer_K"), "K");
-  assert.equal(kindLetter(dev, "MGer_"), "");
-  assert.equal(kindLetter(kinds[1], "MKlm"), "", "a kind without a free letter");
-  assert.equal(kindLetter(undefined, "MGer_K"), "");
+  assert.deepEqual(concreteKind(dev, ""), k("main", "Ger_M"), "the table's own letter");
+  assert.deepEqual(concreteKind(dev, "B"), k("main", "Ger_B"));
+  assert.deepEqual(concreteKind(kinds[1], "B"), k("main", "Kle_X"), "no wildcard, no letter");
+  assert.equal(kindLetter(dev, k("main", "Ger_K")), "K");
+  assert.equal(kindLetter(dev, k("main", "Ger_")), "");
+  assert.equal(kindLetter(kinds[1], k("main", "Kle_X")), "", "a kind without a free letter");
+  assert.equal(kindLetter(undefined, k("main", "Ger_K")), "");
   assert.equal(kindLetter(dev, null), "");
   assert.equal(cleanLetter("k1b"), "KB");
   assert.equal(cleanLetter("é-"), "");
 });
 
 test("the kind select maps in both directions", () => {
+  const odd = k("linked", "Exo_X");
   assert.equal(kindSelectValue(null, undefined, "__auto"), "__auto");
-  assert.equal(kindSelectValue("MKlm", kinds[1], "__auto"), "klemme");
-  assert.equal(kindSelectValue("Exotisch", undefined, "__auto"), "Exotisch", "a kind outside the table shows as itself");
-  assert.equal(kindFromSelect(kinds, "__auto", "__auto"), null);
-  assert.equal(kindFromSelect(kinds, "geraet", "__auto"), "MGer_M");
-  assert.equal(kindFromSelect(kinds, "klemme", "__auto"), "MKlm");
-  assert.equal(kindFromSelect(kinds, "Exotisch", "__auto"), "Exotisch");
+  assert.equal(kindSelectValue(k("main", "Kle_X"), kinds[1], "__auto"), "klemme");
+  assert.equal(kindSelectValue(odd, undefined, "__auto"), RAW_KIND, "a kind outside the table has its own entry");
+  assert.equal(kindFromSelect(kinds, "__auto", "__auto", odd), null);
+  assert.deepEqual(kindFromSelect(kinds, "geraet", "__auto", odd), k("main", "Ger_M"));
+  assert.deepEqual(kindFromSelect(kinds, "klemme.folgende", "__auto", null), k("part", "Kle_X"));
+  assert.deepEqual(kindFromSelect(kinds, RAW_KIND, "__auto", odd), odd, "its own entry keeps it");
+});
+
+test("kind names for lists", () => {
+  assert.equal(kindLabel(kinds, k("main", "Ger_B")), "geraet B", "a device names its letter");
+  assert.equal(kindLabel(kinds, k("main", "Kle_X")), "klemme");
+  assert.equal(kindLabel(kinds, GRAPHIC), "grafik");
+  assert.equal(kindLabel([], GRAPHIC), "Grafik");
+  assert.equal(kindLabel(kinds, k("linked", "Exo_X")), "Exo_X Verweis", "outside the table: family and role");
 });
 
 const place = (o: Partial<SymPlace> = {}): SymPlace => ({ fach: "antriebe", auto: "schutz", set: true, words: ["Pumpe", "Ventilator"], familie: "", variante: "", family: "", variant: "", variants: [], ...o });
@@ -126,12 +143,12 @@ test("classification form: from the core, dirty check, request", () => {
   assert.deepEqual(placeInput({ fach: "", words: "", family: "x", alone: true, variant: "" }), { fach: "", words: [], familie: "-", variante: "" });
 });
 
-const row = (o: Partial<SymRow> = {}): SymRow => ({ id: "FE1", name: "Motor", kind: "MGer_M", group: "E", group_name: "Eigene", device: true, pins: [pin("1", 0, 0), pin("2", 0, 20)], article_group: "M3", fields: 4, frame: [0, 0, 1, 1], ...o });
+const row = (o: Partial<SymRow> = {}): SymRow => ({ id: "FE1", name: "Motor", kind: k("main", "Ger_M"), group: "E", group_name: "Eigene", device: true, pins: [pin("1", 0, 0), pin("2", 0, 20)], article_group: "M3", fields: 4, frame: [0, 0, 1, 1], ...o });
 
 test("edit state copies the pins", () => {
   const s = row();
   const ed = editState(s);
-  assert.deepEqual(ed, { id: "FE1", name: "Motor", group: "E", groupName: "Eigene", kind: "MGer_M", typ: "M3", pins: s.pins });
+  assert.deepEqual(ed, { id: "FE1", name: "Motor", group: "E", groupName: "Eigene", kind: k("main", "Ger_M"), typ: "M3", pins: s.pins });
   ed.pins[0].x = 99;
   assert.equal(s.pins[0].x, 0, "editing does not touch the library list");
 });
@@ -146,7 +163,7 @@ test("the library to write to", () => {
 test("the edit request sends the group and article group only when they changed", () => {
   const sel = row();
   const ed: EditState = editState(sel);
-  assert.deepEqual(editInput(ed, sel, ""), { id: "FE1", name: "Motor", group: null, group_name: "Eigene", kind: "MGer_M", pins: ed.pins, library: "", typ: null });
+  assert.deepEqual(editInput(ed, sel, ""), { id: "FE1", name: "Motor", group: null, group_name: "Eigene", kind: k("main", "Ger_M"), pins: ed.pins, library: "", typ: null });
   const moved = editInput({ ...ed, group: "F", typ: "M5", name: "Neu" }, sel, "C:/lib.ewl");
   assert.equal(moved.group, "F");
   assert.equal(moved.typ, "M5");
@@ -194,9 +211,9 @@ test("texts of the tabs", () => {
   assert.equal(replaceArg("A", "A", "C:/lib.ewl"), "aktion=ersetzen;alt=A;id=A;bibliothek=C:/lib.ewl");
 });
 
-const draw = (o: Partial<DrawFor> = {}): DrawFor => ({ id: "FE1", name: "Motor", own: true, lib: "", template: "", kind: "MGer_M", typ: "M3", kind0: "MGer_M", typ0: "M3", ...o });
+const draw = (o: Partial<DrawFor> = {}): DrawFor => ({ id: "FE1", name: "Motor", own: true, lib: "", template: "", kind: k("main", "Ger_M"), typ: "M3", kind0: k("main", "Ger_M"), typ0: "M3", ...o });
 const shape = { src: null, kind: "line" } as DrawShape;
-const field = { kind: "sKen" } as DrawField;
+const field = { field: "tag" } as DrawField;
 const doc = { pins: [pin("1")], shapes: [shape], fields: [field] };
 
 test("the drawing is dirty when anything changed", () => {
@@ -206,7 +223,9 @@ test("the drawing is dirty when anything changed", () => {
   assert.equal(drawDirty({ ...clean, shapes: true }, null), true);
   assert.equal(drawDirty({ ...clean, pins: true }, draw()), true);
   assert.equal(drawDirty({ ...clean, fields: true }, draw()), true);
-  assert.equal(drawDirty(clean, draw({ kind: "MKlm" })), true, "a changed kind counts");
+  assert.equal(drawDirty(clean, draw({ kind: k("main", "Kle_X") })), true, "a changed kind counts");
+  assert.equal(drawDirty(clean, draw({ kind: k("main", "Ger_M") })), false, "an equal kind is no change");
+  assert.equal(drawDirty(clean, draw({ kind: k("part", "Ger_M") })), true, "nor is the role alone");
   assert.equal(drawDirty(clean, draw({ typ: "" })), true, "so does a changed article group");
 });
 
@@ -223,8 +242,8 @@ test("the title above the drawing surface", () => {
 test("saving a drawing sends only what changed", () => {
   const same = drawSaveInput(draw(), doc, { shapes: false, fields: false });
   assert.deepEqual(same, { id: "FE1", name: null, group: null, group_name: "", kind: null, pins: doc.pins, draw: null, field_boxes: null, typ: null, library: "" });
-  const changed = drawSaveInput(draw({ kind: "MKlm", typ: "X", lib: "C:/lib.ewl" }), doc, { shapes: true, fields: true });
-  assert.equal(changed.kind, "MKlm");
+  const changed = drawSaveInput(draw({ kind: k("main", "Kle_X"), typ: "X", lib: "C:/lib.ewl" }), doc, { shapes: true, fields: true });
+  assert.deepEqual(changed.kind, k("main", "Kle_X"));
   assert.equal(changed.typ, "X");
   assert.equal(changed.draw, doc.shapes);
   assert.equal(changed.field_boxes, doc.fields);
@@ -235,13 +254,13 @@ test("saving a drawing as a new symbol", () => {
   const ov = { groups: [{ code: "E", name: "Eigene" }] };
   // a symbol of the library as the base: its fields stay
   const fromSymbol = drawSaveAsNewInput(draw(), doc, "Kopie", ov, "");
-  assert.deepEqual([fromSymbol.source, fromSymbol.fields, fromSymbol.field_boxes, fromSymbol.kind, fromSymbol.typ, fromSymbol.group], ["FE1", false, doc.fields, "MGer_M", "M3", "E"]);
+  assert.deepEqual([fromSymbol.source, fromSymbol.fields, fromSymbol.field_boxes, fromSymbol.kind, fromSymbol.typ, fromSymbol.group], ["FE1", false, doc.fields, k("main", "Ger_M"), "M3", "E"]);
   // a new empty drawing without fields gets the usual ones
-  const blank = drawSaveAsNewInput(draw({ id: "", kind: "", typ: "" }), { ...doc, fields: [] }, "Neu", ov, "C:/lib.ewl");
+  const blank = drawSaveAsNewInput(draw({ id: "", kind: GRAPHIC, typ: "" }), { ...doc, fields: [] }, "Neu", ov, "C:/lib.ewl");
   assert.deepEqual([blank.fields, blank.field_boxes, blank.kind, blank.typ, blank.source, blank.library], [true, null, null, null, "", "C:/lib.ewl"]);
   // a template brings its own fields: none are added, the kind is kept even when empty
-  const fromTemplate = drawSaveAsNewInput(draw({ id: "", template: "geraet", kind: "" }), { ...doc, fields: [] }, "Neu", ov, "");
-  assert.deepEqual([fromTemplate.fields, fromTemplate.template, fromTemplate.kind], [false, "geraet", ""]);
+  const fromTemplate = drawSaveAsNewInput(draw({ id: "", template: "geraet", kind: GRAPHIC }), { ...doc, fields: [] }, "Neu", ov, "");
+  assert.deepEqual([fromTemplate.fields, fromTemplate.template, fromTemplate.kind], [false, "geraet", GRAPHIC]);
   // no drawing target at all
   const none = drawSaveAsNewInput(null, doc, "Neu", null, "");
   assert.deepEqual([none.kind, none.source, none.template, none.group, none.fields], [null, "", "", "", false]);

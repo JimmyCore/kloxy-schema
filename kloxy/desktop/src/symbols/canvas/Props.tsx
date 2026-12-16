@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { DrawField, Pin } from "../ipcLibrary";
 import type { Doc, Sel } from "./doc";
 import { fmt, shapeLabel, toNum } from "./geom";
+import { fieldKey, fieldOf, fieldShort, type SymField } from "../symbolKinds";
 
 const WIDTHS = [0.25, 0.5, 1, 1.5, 2, 3];
 
@@ -39,8 +40,8 @@ export interface Pen {
 interface Props {
   doc: Doc;
   sel: Sel;
-  /** Arten der Textfelder (`sKen`, „Kennzeichen“) */
-  fieldKinds: [string, string][];
+  /** Text fields on offer and their names (`tag`, "Kennzeichen") */
+  fieldKinds: [SymField, string][];
   /** Stift für neue Formen */
   pen: Pen;
   setPenField: (patch: Partial<Pen>) => void;
@@ -110,9 +111,9 @@ export function SymbolProps({ doc, sel, fieldKinds, pen, setPenField, setNum, se
       {shape?.kind === "other" && <div className="sg-muted">Nur verschieben und löschen</div>}
       {field && (
         <>
-          <select className="sg-input" value={field.kind} aria-label="Art des Textfelds" onChange={(e) => editField({ kind: e.target.value }, "fkind")}>
-            {fieldKinds.some(([k]) => k === field.kind) ? null : <option value={field.kind}>{field.kind}</option>}
-            {fieldKinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <select className="sg-input" value={fieldKey(field.field)} aria-label="Art des Textfelds" onChange={(e) => editField({ field: fieldOf(e.target.value) }, "fkind")}>
+            {fieldKinds.some(([k]) => fieldKey(k) === fieldKey(field.field)) ? null : <option value={fieldKey(field.field)}>{fieldShort(field.field)}</option>}
+            {fieldKinds.map(([k, l]) => <option key={fieldKey(k)} value={fieldKey(k)}>{l}</option>)}
           </select>
           <Pair a={<Lbl>x</Lbl>} b={<><NumField label="x" value={fr[0]} onChange={(v) => setRect(0, v)} /><Lbl>y</Lbl><NumField label="y" value={fr[1]} onChange={(v) => setRect(1, v)} /></>} />
           <Pair a={<Lbl>B</Lbl>} b={<><NumField label="Breite" value={fr[2]} onChange={(v) => setRect(2, Math.max(1, v))} /><Lbl>pt</Lbl><NumField label="Schriftgrösse" value={field.size} onChange={(v) => v > 0 && editField({ size: v, rect: [fr[0], fr[1], fr[2], Math.ceil(v)] }, "fsize")} /></>} />

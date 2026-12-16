@@ -1,6 +1,6 @@
 //! Insert and swap as commands: net (rails, own nets), kit (set of parts below the rails), macro,
 //! date and swap symbol. Each command is one undo step; if it does nothing the step is taken back.
-//! The domain logic is in `kxsdk::wiring::kits` and `kxewf::session` (swap, paste, xref); this file only wires it
+//! The domain logic is in `kxsdk::wiring::kits` and the document store (swap, paste, xref); this file only wires it
 //! to the library, the selection and undo.
 //!
 //! Placing with the pointer (kit, macro): the core gives the plan (`kit_plan`) and the application (`apply_kit_at`,

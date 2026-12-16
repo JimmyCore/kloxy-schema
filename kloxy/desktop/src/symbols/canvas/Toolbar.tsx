@@ -4,6 +4,7 @@ import { ArrowClockwise, ArrowUUpLeft, ArrowUUpRight, ArrowsOutSimple, Circle, C
 import type { ComponentType, Ref } from "react";
 import type { Tool } from "./canvasLogic";
 import type { Turn } from "./geom";
+import { fieldKey, fieldOf, type SymField } from "../symbolKinds";
 
 type Icon = ComponentType<{ size?: number; weight?: "regular" | "bold" }>;
 const TOOLS: [Tool, Icon, string][] = [
@@ -22,9 +23,9 @@ const TOOLS: [Tool, Icon, string][] = [
 export function SymbolToolbar({ tool, onTool, fieldKind, setFieldKind, fieldKinds, turn, canUndo, canRedo, undo, redo, hasSel, remove, fit, snap, setSnap, coord }: {
   tool: Tool;
   onTool: (t: Tool) => void;
-  fieldKind: string;
-  setFieldKind: (k: string) => void;
-  fieldKinds: [string, string][];
+  fieldKind: SymField;
+  setFieldKind: (k: SymField) => void;
+  fieldKinds: [SymField, string][];
   turn: (t: Turn) => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -56,8 +57,8 @@ export function SymbolToolbar({ tool, onTool, fieldKind, setFieldKind, fieldKind
         ))}
       </div>
       {tool === "field" && (
-        <select className="sg-input" style={{ width: 130, flex: "none" }} value={fieldKind} aria-label="Art des Textfelds" onChange={(e) => setFieldKind(e.target.value)}>
-          {fieldKinds.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        <select className="sg-input" style={{ width: 130, flex: "none" }} value={fieldKey(fieldKind)} aria-label="Art des Textfelds" onChange={(e) => setFieldKind(fieldOf(e.target.value))}>
+          {fieldKinds.map(([k, l]) => <option key={fieldKey(k)} value={fieldKey(k)}>{l}</option>)}
         </select>
       )}
       <button type="button" className="sg-btn sg-btn--icon" title="Spiegeln: die gewählte Form, sonst alles am Einfügepunkt" aria-label="Spiegeln" onClick={() => turn("mirror")}><FlipHorizontal size={16} /></button>

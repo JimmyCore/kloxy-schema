@@ -12,11 +12,7 @@ const PAPER: &str = "-10000 -10000 30000 30000";
 /// the project file before it opens: drawing a sheet on another form is an undo step, and the tests count steps.
 pub(crate) fn open_enlarged(project: &std::path::Path, pages: &[i64]) -> Workspace {
     for page in pages {
-        let file = project.join(kxewf::project::page_file_name(*page));
-        let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-        let mut doc = kxewf::doc::Doc::parse(&bytes).expect("sheet");
-        doc.set_header("paper", PAPER);
-        std::fs::write(&file, doc.to_bytes()).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        kxadapter::ewf::set_sheet_paper(project, *page, PAPER).unwrap_or_else(|e| panic!("sheet {page}: {e}"));
     }
     let w = Workspace::open(project);
     assert!(w.doc.is_open(), "{:?}", w.doc.error);

@@ -1,7 +1,6 @@
 //! Export: choose symbols of a library and write them as a `.kloxysym` package or an `.ewl` folder.
 
 use super::package::{PackageManifest, PackedSymbol, MANIFEST, PACKAGE_EXT};
-use kxewf::library::SymbolFile;
 use kxmodel::library::Library;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -77,15 +76,16 @@ fn library_files(name: &str, picked: &[Placed]) -> Result<(Files, Vec<PackedSymb
     let mut items: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for p in picked {
         let bytes = std::fs::read(&p.path).map_err(|e| format!("{} nicht lesbar: {e}", p.path.display()))?;
-        let sym = SymbolFile::parse(&bytes).map_err(|e| format!("{}: {e}", p.path.display()))?;
+        let sym = kxadapter::ewf::head_of(&bytes).map_err(|e| format!("{}: {e}", p.path.display()))?;
         let file = format!("{base}/{}/{}/{}.ews", p.sector.0, p.group.0, p.item);
         packed.push(PackedSymbol {
             id: format!("{}{}{}", p.sector.0, p.group.0, p.item),
-            name: sym.name(),
-            kind: sym.kind(),
+            name: sym.name,
+            role: sym.role,
+            family: sym.family,
             file: file.clone(),
             crc: format!("{:08x}", kxcatalog::zip::crc32(&bytes)),
-            pins: sym.pins(),
+            pins: sym.pins,
         });
         files.push((file, bytes));
         if !sectors.iter().any(|s| s.0 == p.sector.0) {

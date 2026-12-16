@@ -24,7 +24,7 @@ pub(super) fn parse_pins(s: &str) -> Result<Vec<PinInput>, String> {
 /// `sym.edit` (symbol editor). `arg`: `aktion=` …
 /// * `liste` (default): `suche=<words>`, `bibliothek=<Ordner.ewl>`
 /// * `speichern`: the selection (device or shapes) as a new symbol; `name`, `gruppe` (code, default `E`), `gruppenname`,
-///   `art` (`MGer_B` …, empty = graphics), `anschluesse=name:x:y,name:x:y`, `quelle=<id>` (instead of the selection), `anker=oben|mitte`,
+///   `art` (key of the kinds table: `geraet`, `klemme.erste`, `grafik` …) with `buchstabe` (code letter of a device), `anschluesse=name:x:y,name:x:y`, `quelle=<id>` (instead of the selection), `anker=oben|mitte`,
 ///   `felder=ja` (add text fields), `bibliothek`
 /// * `aendern`: `id`, plus what changes: `name`, `gruppe`, `art`, `anschluesse`
 /// * `loeschen`: `id`, `trotzdem=ja` (even if the schematic uses it)
@@ -57,7 +57,7 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     name: text(&["name"]).unwrap_or_default(),
                     group: text(&["gruppe", "group"]).unwrap_or_default(),
                     group_name: text(&["gruppenname"]).unwrap_or_default(),
-                    kind: text(&["art", "kind"]),
+                    kind: text(&["art", "kind"]).map(|k| SymbolKind::named(&k, &text(&["buchstabe", "letter"]).unwrap_or_default())).transpose()?,
                     pins,
                     source: text(&["quelle", "source"]).unwrap_or_default(),
                     anchor: text(&["anker", "anchor"]).unwrap_or_default(),
@@ -77,7 +77,7 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                     name: text(&["name"]),
                     group: text(&["gruppe", "group"]),
                     group_name: text(&["gruppenname"]).unwrap_or_default(),
-                    kind: text(&["art", "kind"]),
+                    kind: text(&["art", "kind"]).map(|k| SymbolKind::named(&k, &text(&["buchstabe", "letter"]).unwrap_or_default())).transpose()?,
                     pins,
                     library: lib.clone(),
                     draw: None,

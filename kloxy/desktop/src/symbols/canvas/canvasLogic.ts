@@ -3,6 +3,7 @@
 
 import type { DrawField, DrawShape, Pin } from "../ipcLibrary";
 import { freePinName, patchPin } from "../symbolEditLogic";
+import type { SymField } from "../symbolKinds";
 import type { Doc, Sel } from "./doc";
 import type { View } from "./draw";
 import { anchorOf, baseShape, centerOf, GRID, Handle, handlesOf, hitField, hitShape, moveShape, snapV, textBox, turnField, turnPin, turnShape, type P, type Turn } from "./geom";
@@ -175,10 +176,10 @@ export function polyClick(pts: P[], q: P, detail: number, zoom: number): "close"
 }
 
 /** The drawing with a new text field whose top left corner is `q`; it takes the size of the other fields, else 10 pt. */
-export function withNewField(doc: Doc, kind: string, q: P): Doc {
+export function withNewField(doc: Doc, field: SymField, q: P): Doc {
   const size = doc.fields[0]?.size ?? 10;
   const h = Math.ceil(size);
-  const f: DrawField = { kind, rect: [q[0], q[1] - h, 40, h], size, just: 0, sample: "", src: null };
+  const f: DrawField = { field, rect: [q[0], q[1] - h, 40, h], size, just: 0, sample: "", src: null };
   return { ...doc, fields: [...doc.fields, f] };
 }
 

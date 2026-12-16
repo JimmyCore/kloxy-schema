@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type KeyboardEvent as RKeyEvent, type PointerEvent as RPointerEvent } from "react";
 import type { DrawField, DrawShape, Pin } from "./ipcLibrary";
+import type { SymField } from "./symbolKinds";
 import type { Doc, Sel, SymbolDocModel } from "./canvas/doc";
 import { anchorOfSel, escapeCancels, fitView, hitAny, hitHandle, keyAction, mapShapeAt, moveSel, panView, patchFieldAt, patchPinAt, penPatch, polyClick, polyShape, removeSel, retext, setClosed, setShapeNum, snapMove, snapPoint, spanShape, textShape, turnDoc, withNewField, withNewPin, withPen, worldPoint, zoomView, type Span, type Tool } from "./canvas/canvasLogic";
 import { boundsOf, type View } from "./canvas/draw";
@@ -29,7 +30,7 @@ type Drag =
 // ---------------------------------------------------------------- Surface
 
 /** Drawing surface with toolbar and the properties of the selection. Fills the height of the window content. */
-export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: SymbolDocModel; height: string; fieldKinds: [string, string][]; aside?: ReactNode }) {
+export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: SymbolDocModel; height: string; fieldKinds: [SymField, string][]; aside?: ReactNode }) {
   const { doc, sel, setSel, src } = model;
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -42,7 +43,7 @@ export function SymbolCanvas({ model, height, fieldKinds, aside }: { model: Symb
   const [preview, setPreview] = useState<{ tool: Span; a: P; b: P } | null>(null);
   // polygon being drawn: the points set so far and the pointer
   const [poly, setPoly] = useState<{ pts: P[]; at: P } | null>(null);
-  const [fieldKind, setFieldKind] = useState("sKen");
+  const [fieldKind, setFieldKind] = useState<SymField>("tag");
   const [textAt, setTextAt] = useState<P | null>(null);
   const [textVal, setTextVal] = useState("");
   // state of the text entry for the handlers (the input and the pointer trigger each other)

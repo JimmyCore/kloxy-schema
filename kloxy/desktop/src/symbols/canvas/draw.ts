@@ -3,6 +3,7 @@
 import type { DrawField, DrawShape, Pin } from "../ipcLibrary";
 import type { Doc } from "./doc";
 import { bboxOf, GRID, Handle, handlesOf, pathOf } from "./geom";
+import { fieldShort } from "../symbolKinds";
 
 export interface View {
   zoom: number;
@@ -137,7 +138,7 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, f: DrawField, 
   ctx.setLineDash([3, 3]);
   ctx.strokeRect(Math.round(sx(v, x)) + 0.5, Math.round(sy(v, y + h)) + 0.5, w * v.zoom, h * v.zoom);
   ctx.setLineDash([]);
-  const label = f.sample || FIELD_LABEL[f.kind] || f.kind;
+  const label = f.sample || fieldShort(f.field);
   ctx.font = `${Math.max(8, Math.min(11, f.size * v.zoom * 0.8))}px Arial`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
@@ -148,8 +149,6 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, f: DrawField, 
   ctx.fillText(label, sx(v, x) + 3, sy(v, y + h / 2));
   ctx.restore();
 }
-
-export const FIELD_LABEL: Record<string, string> = { sKen: "BMK", sTx1: "Text 1", sBez: "Bezeichnung", sTyp: "Typ", sTx2: "Text 2", sTx3: "Text 3", sTx4: "Text 4", sBem: "Bemerkung", sOrt: "Ort", sLge: "Lage" };
 
 export function drawHandles(ctx: CanvasRenderingContext2D, v: View, s: DrawShape, c: Colors) {
   const b = bboxOf(s);

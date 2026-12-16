@@ -13,7 +13,7 @@ const { baseShape } = await import("../src/symbols/canvas/geom.ts");
 
 type Doc = Parameters<typeof L.removeSel>[0];
 
-const field = (x: number, y: number) => ({ kind: "sKen", rect: [x, y, 40, 10] as [number, number, number, number], size: 10, just: 0, sample: "", src: null });
+const field = (x: number, y: number) => ({ field: "tag" as const, rect: [x, y, 40, 10] as [number, number, number, number], size: 10, just: 0, sample: "", src: null });
 const doc = (): Doc => ({
   shapes: [baseShape("rect", [0, 0, 10, 10]), baseShape("line", [20, 0, 30, 0])],
   pins: [{ name: "1", x: 0, y: 0, src: null }, { name: "3", x: 50, y: 50, src: null }],
@@ -140,10 +140,11 @@ test("polygon: click rules and shapes", () => {
 
 test("new field, pin and text", () => {
   const d = doc();
-  const f = L.withNewField(d, "sTyp", [10, 50]);
+  const f = L.withNewField(d, "type", [10, 50]);
   assert.equal(f.fields.length, 2);
+  assert.equal(f.fields[1].field, "type");
   assert.deepEqual(f.fields[1].rect, [10, 40, 40, 10]);
-  assert.equal(L.withNewField({ ...d, fields: [] }, "sTyp", [0, 0]).fields[0].size, 10);
+  assert.equal(L.withNewField({ ...d, fields: [] }, { text: 2 }, [0, 0]).fields[0].size, 10);
   const p = L.withNewPin(d, [7, 8]);
   assert.deepEqual(p.pins[2], { name: "2", x: 7, y: 8, src: null }, "the free number, not the count");
   const t = L.textShape([5, 20], "K1");
