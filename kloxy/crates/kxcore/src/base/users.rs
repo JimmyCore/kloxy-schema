@@ -82,7 +82,7 @@ fn same_account(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
-/// Initials of a name or an account: the first letter of each of up to three words (`andrin.witschi` gives `AW`).
+/// Initials of a name or an account: the first letter of each of up to three words (`beat.keller` gives `BK`).
 pub fn initials(name: &str) -> String {
     let words: Vec<&str> = name.split(|c: char| c.is_whitespace() || matches!(c, '.' | '_' | '-')).filter(|w| !w.is_empty()).collect();
     match words.as_slice() {
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn initials_come_from_words_or_the_account() {
         assert_eq!(initials("Anna Muster"), "AM");
-        assert_eq!(initials("andrin.witschi"), "AW");
+        assert_eq!(initials("beat.keller"), "BK");
         assert_eq!(initials("hans peter muster meier"), "HPM");
         assert_eq!(initials("admin"), "AD");
         assert_eq!(initials("  "), "");

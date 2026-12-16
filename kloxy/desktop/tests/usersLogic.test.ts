@@ -10,7 +10,7 @@ const anna: User = { account: "anna", name: "Anna Muster", short: "AM", roles: [
 
 test("initials come from up to three words or from the account", () => {
   assert.equal(initials("Anna Muster"), "AM");
-  assert.equal(initials("andrin.witschi"), "AW");
+  assert.equal(initials("beat.keller"), "BK");
   assert.equal(initials("hans peter muster meier"), "HPM");
   assert.equal(initials("admin"), "AD");
   assert.equal(initials(""), "");

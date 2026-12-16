@@ -15,8 +15,8 @@ fn without_a_company_folder_the_account_may_do_everything_and_nothing_is_written
     let _who = SignedInHere::enter(SignedIn::named("x", "x", &[]));
     let t = kxtest::Temp::new("users-alone");
     let missing = t.path().join("gibt-es-nicht");
-    let Start::Ready { who } = users::start(&missing, "andrin.witschi").unwrap() else { panic!("signed in") };
-    assert_eq!((who.name.as_str(), who.short.as_str(), who.alone, who.has(Role::Admin)), ("andrin.witschi", "AW", true, true));
+    let Start::Ready { who } = users::start(&missing, "beat.keller").unwrap() else { panic!("signed in") };
+    assert_eq!((who.name.as_str(), who.short.as_str(), who.alone, who.has(Role::Admin)), ("beat.keller", "BK", true, true));
     assert_eq!(users::current(), who);
     assert!(!missing.exists());
 }

@@ -218,7 +218,7 @@ fn short_date(d: &str) -> String {
     }
 }
 
-/// "andrin.witschi" → "AW", "AW" → "AW"
+/// "beat.keller" → "BK", "BK" → "BK"
 fn initials(author: &str) -> String {
     let a = author.trim();
     if a.chars().count() <= 3 {

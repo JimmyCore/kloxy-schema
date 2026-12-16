@@ -17,7 +17,7 @@ export function rolesLine(u: Pick<User, "roles">): string {
   return ["Zeichnen", ...ROLES.filter((r) => has(u, r.role)).map((r) => r.label)].join(", ");
 }
 
-/** Initials of a name or an account: the first letter of each of up to three words (`andrin.witschi` gives `AW`). */
+/** Initials of a name or an account: the first letter of each of up to three words (`beat.keller` gives `BK`). */
 export function initials(name: string): string {
   const words = name.split(/[\s._-]+/).filter(Boolean);
   if (!words.length) return "";
