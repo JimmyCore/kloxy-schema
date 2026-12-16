@@ -39,7 +39,7 @@ export const DEFAULT_TONE: Tone = { lMin: 0.58, lMax: 0.8, sMax: 0.85 };
  * Dunkles Blatt wie msedit `ink_dark`: Graustufen zwischen Papier und Tinte gespiegelt, Farben behalten den Farbton.
  * Die Abbildung merkt sich jede Farbe einmal (Zwischenspeicher je Aufruf), damit das Zeichnen nichts neu rechnet.
  */
-export function inkLook(paper: [number, number, number], ink: [number, number, number], tone: Tone = DEFAULT_TONE): Look {
+export function inkLook(paper: [number, number, number], ink: [number, number, number], tone: Tone | null = DEFAULT_TONE): Look {
   const cache = new Map<string, string>();
   const lerp = (a: number, b: number, t: number) => Math.round(Math.min(255, Math.max(0, a + (b - a) * t)));
   const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
@@ -69,6 +69,9 @@ export function inkLook(paper: [number, number, number], ink: [number, number, n
     if (s < 0.18) {
       const t = 1 - l;
       out = `rgb(${lerp(paper[0], ink[0], t)},${lerp(paper[1], ink[1], t)},${lerp(paper[2], ink[2], t)})`;
+    } else if (!tone) {
+      // On light paper only remap neutral strokes. Preserve already coloured conductors.
+      out = css;
     } else {
       let h = d < 1e-6 ? 0 : max === r ? (((g - b) / d) % 6 + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
       h *= 60;
@@ -145,7 +148,7 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
   const map = opts.map ?? ((c: string) => c);
   const minPx = tint ? 1.5 : 0.6;
   let drawn = 0;
-  let batchKey = "";
+  let batchWidth = 0, batchColor = "", batchDash = "";
   let batchOpen = false;
   let lastFont = "";
   const flush = () => {
@@ -153,7 +156,6 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
       ctx.stroke();
       batchOpen = false;
     }
-    batchKey = "";
   };
   ctx.lineJoin = "round";
   ctx.lineCap = "butt";
@@ -181,13 +183,15 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
       if (it.stroke) {
         const w = Math.max(it.stroke.width, minPx / cam.zoom) + halo / cam.zoom;
         const color = tint ?? map(it.stroke.color);
-        const key = `${w}|${color}|${it.stroke.dash.join(",")}`;
-        if (key !== batchKey) {
+        const dash = it.stroke.dash.length ? it.stroke.dash.join(",") : "";
+        if (!batchOpen || batchWidth !== w || batchColor !== color || batchDash !== dash) {
           flush();
           ctx.lineWidth = w;
           ctx.strokeStyle = color;
           ctx.setLineDash(it.stroke.dash);
-          batchKey = key;
+          batchWidth = w;
+          batchColor = color;
+          batchDash = dash;
           ctx.beginPath();
           batchOpen = true;
         }

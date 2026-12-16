@@ -12,12 +12,13 @@ import { applyToSheet } from "../commands/settings";
 import { applySheetTheme } from "../commands/sheetTheme";
 import { refreshProject } from "../project/sync";
 import { SheetController } from "../sheet";
+import { pixelRatio } from "../sheet/viewport";
 import { openFieldEditor } from "../sheet/fieldEditor";
 import { ALL_ID, docked, isAll, type SheetTab } from "../sheet/tabs";
 import { ListGrid } from "../lists/ListGrid";
 import { listTitle } from "../lists/listKinds";
 import { showSymbol } from "../plant/DeviceTree";
-import { applyFlags, refreshSheets, store, useUi, view, workspaceOf } from "../state";
+import { applyFlags, refreshSheets, store, useUi, view } from "../state";
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
 import { syncPage } from "../project/projectUi";
@@ -84,10 +85,7 @@ export function wireSheet(c: SheetController, tabId: string) {
   };
   c.onPage = (num) => {
     if (!active()) return;
-    const s = store.get();
-    const kind = s.pages.find((p) => p.num === num)?.kind ?? "";
-    const ws = workspaceOf(kind);
-    store.set(s.autoWorkspace && ws && ws !== s.workspace ? { page: num, workspace: ws } : { page: num });
+    store.set({ page: num });
   };
 }
 
@@ -129,11 +127,21 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     c.setShowGrid(store.get().showGrid);
     c.setPages(store.get().pages);
     if (tab.page !== null) c.fitPage();
-    const ro = new ResizeObserver(() => {
-      const r = host.current!.getBoundingClientRect();
-      c.resize(r.width, r.height);
-    });
+    const resize = () => {
+      const r = host.current?.getBoundingClientRect();
+      if (r) c.resize(r.width, r.height);
+    };
+    const ro = new ResizeObserver(resize);
     ro.observe(host.current!);
+    // Moving between monitors can change the pixel density without changing the CSS size.
+    let density: MediaQueryList;
+    const watchScale = () => {
+      density?.removeEventListener("change", watchScale);
+      density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      density.addEventListener("change", watchScale);
+      resize();
+    };
+    watchScale();
     let paper = store.get().paperDark;
     const unsub = store.subscribe(() => {
       const d = store.get().paperDark;
@@ -147,6 +155,7 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
       stop?.();
       unsub();
       ro.disconnect();
+      density.removeEventListener("change", watchScale);
       view.all = view.all.filter((o) => o !== c);
       if (view.sheet === c) view.sheet = null;
       if (panes.get(tab.id) === c) panes.delete(tab.id);
@@ -159,7 +168,15 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     if (c && c.only !== tab.page) c.showOnly(tab.page);
   }, [tab.page]);
   useEffect(() => {
-    if (active && ctl.current) activate(ctl.current);
+    const c = ctl.current;
+    if (!active || !c) return;
+    activate(c);
+    // Some WebView2 versions change only devicePixelRatio while idle, without a resize or media event.
+    // Check just the active pane, with no layout reads or drawing at a stable scale.
+    const idleCheck = window.setInterval(() => {
+      if (!document.hidden && c.dpr !== pixelRatio()) c.kick();
+    }, 1000);
+    return () => window.clearInterval(idleCheck);
   }, [active]);
   return (
     <div ref={host} className="sheet-host" role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>

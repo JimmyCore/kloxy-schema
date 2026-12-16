@@ -1,30 +1,28 @@
-// Farbschema der Oberfläche (Einstellung `ui.scheme` im Kern): Standard, Feldbus, Dracula.
-// Das Schema setzt `data-scheme` am Dokument (Farben in design/tokens.css) und wählt die passende Blatt-Design;
-// die Blatt-Design lässt sich danach trotzdem frei ändern.
+// Farbschema der Oberfläche (Einstellung `ui.scheme` im Kern): Standard, Material Light, Feldbus, Dracula.
+// Explicit sheet templates and their overrides are independent of the UI palette.
 
-import { setSheetPref } from "../sheet";
 import { store } from "../state";
 import { changeSettings, getSettings } from "./settings";
 
-export type SchemeId = "standard" | "feldbus" | "dracula";
+export type SchemeId = import("../settings/ipc").UiSettings["scheme"];
 
-export const SCHEMES: { id: SchemeId; name: string; note: string; sheet: string | null }[] = [
-  { id: "standard", name: "Standard", note: "Graphit, Akzent Orange, KI grün, Auswahl blau", sheet: null },
-  { id: "feldbus", name: "Feldbus", note: "Tannenschwarz, Grün, Lindgrün für die KI, Blau, Schrift Geist", sheet: "feldbus" },
-  { id: "dracula", name: "Dracula", note: "Violettgrau mit Pastellfarben, immer dunkel", sheet: "dracula" },
+export const SCHEMES: { id: SchemeId; name: string; note: string }[] = [
+  { id: "standard", name: "Standard · Graphit", note: "Neutral in Hell oder Dunkel, mit Orange als Akzent" },
+  { id: "material", name: "Material Light", note: "Helle Flächen, feine Trennlinien und Petrol als Akzent" },
+  { id: "feldbus", name: "Feldbus", note: "Tannenschwarz, Grün, Lindgrün für die KI, Blau, Schrift Geist" },
+  { id: "dracula", name: "Dracula", note: "Violettgrau mit Pastellfarben, immer dunkel" },
 ];
 
 export const currentScheme = (): SchemeId => (getSettings()?.ui.scheme as SchemeId) || "standard";
 
-/** Schema wählen: Einstellung speichern, Blatt-Design dazu (Standard: Vorlage folgt wieder der Blattfarbe). */
+/** Change the UI palette. Auto paper follows the UI through applySettings. */
 export async function chooseScheme(id: SchemeId) {
   const s = SCHEMES.find((x) => x.id === id) ?? SCHEMES[0];
   try {
     await changeSettings({ ui: { scheme: s.id } });
   } catch {
-    // die Meldung steht schon in der Statusleiste
+    return;
   }
-  setSheetPref({ id: s.sheet });
   store.set({ message: `Farbschema: ${s.name}` });
 }
 

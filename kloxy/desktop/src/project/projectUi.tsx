@@ -1,6 +1,6 @@
 // Gemeinsame Bausteine der Projekt-Fenster: Rahmen mit Fusszeile, Nachführen der Oberfläche nach einer Änderung.
 
-import { ClockCounterClockwise, GearSix, ListBullets } from "@phosphor-icons/react";
+import { ClockCounterClockwise, GearSix, ListBullets, X } from "@phosphor-icons/react";
 import { listen } from "@tauri-apps/api/event";
 import { useState, type ReactNode } from "react";
 import { applyPages } from "../commands/open";
@@ -18,14 +18,18 @@ Object.assign(ICONS, { "proj.settings": GearSix, "proj.revisions": ClockCounterC
  * Fenster mit Kopf, Inhalt (feste Höhe, scrollt) und Fusszeile. Ein Klick daneben schliesst nicht: es gibt Eingaben.
  * `bare`: der Inhalt füllt den Bereich ohne Formular-Abstände (geteiltes Fenster mit Kategorienspalte).
  */
-export function Win({ title, width = 640, height, room = 220, hint, error, children, footer, onClose, bare }: { title: string; width?: number; height?: number; room?: number; hint?: ReactNode; error?: string; children: ReactNode; footer: ReactNode; onClose: () => void; bare?: boolean }) {
+export function Win({ title, icon, width = 640, height, room = 220, hint, error, children, footer, onClose, bare }: { title: string; icon?: ReactNode; width?: number; height?: number; room?: number; hint?: ReactNode; error?: string; children: ReactNode; footer: ReactNode; onClose: () => void; bare?: boolean }) {
   useEscape(onClose);
   // `room`: the height left free above and below the window, with its title and footer
   const size: React.CSSProperties = { maxHeight: `calc(100vh - ${room}px)`, ...(height ? { height: `min(${height}px, calc(100vh - ${room}px))` } : {}) };
   return (
     <div style={{ position: "fixed", inset: 0, background: "var(--scrim, rgba(0,0,0,.45))", display: "grid", placeItems: "center", zIndex: 50 }}>
       <div className="sg-pop" role="dialog" aria-label={title} style={{ width, maxWidth: "calc(100vw - 32px)", padding: 0, display: "flex", flexDirection: "column" }}>
-        <div className="sg-ins-head"><b>{title}</b></div>
+        <div className="sg-ins-head">
+          {icon}
+          <b>{title}</b>
+          {icon && <button type="button" className="sg-btn sg-btn--icon" aria-label="Schliessen" style={{ marginLeft: "auto" }} onClick={onClose}><X size={14} /></button>}
+        </div>
         {bare ? <div style={{ display: "grid", minHeight: 0, ...size }}>{children}</div> : <div className="sg-dlg-body" style={size}>{children}</div>}
         {hint && <div className="sg-dlg-hint">{hint}</div>}
         {error && <div className="sg-dlg-err">{error}</div>}

@@ -54,6 +54,7 @@ export interface ProviderChoice {
   id: string;
   name: string;
   enabled: boolean;
+  efforts: string[];
   models: string[];
   /** Modelle der Klassen [schnell, ausgewogen, stark] */
   tiers: [string, string, string];

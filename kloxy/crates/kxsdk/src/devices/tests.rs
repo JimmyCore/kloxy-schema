@@ -202,8 +202,8 @@ fn a_tag_typed_at_the_view_carrying_the_device_renames_it() {
 /// Places a symbol of Firma Elektro (built from its description, without writing the library) with a tag and gives its
 /// placement on the sheet.
 fn place(s: &mut kxewf::session::Session, id: &str, page: i64, at: [f64; 2], tag: &str) -> kxmodel::ElementId {
-    let spec = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
-    let new = crate::ops::place(s, page, &crate::library::definition_of_spec(&spec), at, Some(tag)).unwrap();
+    let def = crate::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
+    let new = crate::ops::place(s, page, &def, at, Some(tag)).unwrap();
     s.model(page).unwrap().device_of(new[0]).unwrap().id
 }
 

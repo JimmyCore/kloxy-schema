@@ -15,6 +15,55 @@ use std::path::{Path, PathBuf};
 /// Reads the symbol at a path of a library into its definition; the layer that knows the symbol file format gives it.
 pub type ReadSymbol = fn(&Path) -> Result<SymbolDefinition, String>;
 
+/// Writes a library a program brings into the folder `dir` as `<name>` and returns the library folder; the layer that
+/// knows the symbol file format gives it.
+pub type WriteLibrary = fn(&Path, &LibraryContent) -> std::io::Result<PathBuf>;
+
+/// A group of symbols a program brings, each by its item number in the group (`001`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GroupContent {
+    pub code: String,
+    pub name: String,
+    pub symbols: Vec<(String, SymbolDefinition)>,
+}
+
+/// The symbols a program brings for one sector of a library. Writing it adds what is missing and renews what the
+/// program changed, but never a symbol someone changed since it was written; groups and symbols others added stay.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LibraryContent {
+    /// the name of the library folder
+    pub name: String,
+    /// code and name of the sector
+    pub sector: (String, String),
+    pub groups: Vec<GroupContent>,
+    /// groups an earlier version brought and this one no longer does: they go unless someone changed a symbol in them
+    pub retired_groups: Vec<String>,
+    /// single symbols (group, item) an earlier version brought: they go unless someone changed them
+    pub retired_items: Vec<(String, String)>,
+}
+
+impl LibraryContent {
+    pub fn new(name: &str, sector: (&str, &str), groups: Vec<GroupContent>) -> LibraryContent {
+        LibraryContent { name: name.into(), sector: (sector.0.into(), sector.1.into()), groups, ..Default::default() }
+    }
+
+    /// Every symbol with its group code and item number.
+    pub fn symbols(&self) -> impl Iterator<Item = (&str, &str, &SymbolDefinition)> {
+        self.groups.iter().flat_map(|g| g.symbols.iter().map(move |(item, def)| (g.code.as_str(), item.as_str(), def)))
+    }
+
+    /// The id of a symbol of the library: sector, group and item (`FEK001`).
+    pub fn id_of(&self, group: &str, item: &str) -> String {
+        format!("{}{group}{item}", self.sector.0)
+    }
+}
+
+impl GroupContent {
+    pub fn new(code: &str, name: &str, symbols: Vec<(&str, SymbolDefinition)>) -> GroupContent {
+        GroupContent { code: code.into(), name: name.into(), symbols: symbols.into_iter().map(|(i, d)| (i.to_string(), d)).collect() }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Group {
     pub code: String,
@@ -121,5 +170,23 @@ impl Library {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_content_lists_its_symbols_by_group_and_names_their_ids() {
+        let def = SymbolDefinition::default();
+        let lib = LibraryContent::new(
+            "Firma",
+            ("FE", "Firma Elektro"),
+            vec![GroupContent::new("K", "Schütze", vec![("001", def.clone()), ("002", def.clone())]), GroupContent::new("X", "Klemmen", vec![("001", def)])],
+        );
+        let ids: Vec<String> = lib.symbols().map(|(g, i, _)| lib.id_of(g, i)).collect();
+        assert_eq!(ids, ["FEK001", "FEK002", "FEX001"]);
+        assert!(lib.retired_groups.is_empty() && lib.retired_items.is_empty());
     }
 }

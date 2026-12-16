@@ -1,13 +1,15 @@
 // Statusleiste: Zeigerlage, Zeichenhilfen (Raster, Fangen, Fang-Spur), Linienmodus, Zoom und die Bereiche.
 // Wie AutoCAD: ein Klick auf einen Schalter schaltet, der kleine Pfeil daneben (oder Rechtsklick) öffnet seine Einstellungen.
-// Eingeschaltet = gefüllte Fläche mit feiner Kante, kein Unterstrich, keine Erklärkarten. Feste Breiten: nichts springt.
 
 import { CaretDown, CheckCircle, FolderSimple, SidebarSimple, SquareHalfBottom, Warning, XCircle } from "@phosphor-icons/react";
+import { CmdIcon } from "./icons";
+import { useDock } from "../dock/store";
+import { activeTab } from "../dock/model";
 import { showTab } from "../dock/actions";
 import { useEffect, useState, type ReactNode } from "react";
 import { command, runCommand } from "../commands/registry";
 import type { CheckState } from "../ipc";
-import { store, useUi, view, type LineMode } from "../state";
+import { useUi, view, type LineMode } from "../state";
 import { GridControls, type GridPart } from "../settings/GridControls";
 import { Seg } from "../settings/controls";
 import { ProjectControls, useProjectState } from "../project/ProjectField";
@@ -79,10 +81,10 @@ function ZoomControls({ close }: { close: () => void }) {
 function Toggle({ id, part, on, label, open, onOpen }: { id: string; part: GridPart; on: boolean; label: string; open: boolean; onOpen: (part: GridPart) => void }) {
   const keys = command(id).keys;
   return (
-    <span className="sg-ssplit" data-sfield={part}>
+    <span className={`sg-ssplit${on ? " is-on" : ""}${open ? " is-open" : ""}`} data-sfield={part} role="group" aria-label={label}>
       <button
         type="button"
-        className={`sg-sbtn${on ? " is-on" : ""}`}
+        className="sg-sbtn" aria-label={label}
         aria-pressed={on}
         title={`${label}${keys ? ` (${keys})` : ""}`}
         onClick={() => runCommand(id)}
@@ -91,9 +93,10 @@ function Toggle({ id, part, on, label, open, onOpen }: { id: string; part: GridP
           onOpen(part);
         }}
       >
-        {label}
+        <CmdIcon id={id} size={14} />
+        <span>{label}</span>
       </button>
-      <button type="button" className={`sg-sbtn sg-scaret${open ? " is-open" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-label={`${label} einstellen`} title={`${label} einstellen`} onClick={() => onOpen(part)}>
+      <button type="button" className="sg-sbtn sg-scaret" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label} einstellen`} title={`${label} einstellen`} onClick={() => onOpen(part)}>
         <CaretDown size={10} weight="bold" />
       </button>
     </span>
@@ -112,7 +115,8 @@ export function StatusBar() {
   const bottom = useUi((s) => s.bottomOpen);
   const problems = useUi((s) => s.problems.length);
   const check = useUi((s) => s.check);
-  const ws = useUi((s) => s.workspace);
+  const bottomTab = useDock((s) => activeTab(s, "bottom"));
+  const findingsOpen = bottom && bottomTab === "pruefen";
   useUi((s) => s.ready);
   const [prj, reloadPrj] = useProjectState();
   const [pop, setPop] = useState<Pop>(null);
@@ -153,27 +157,23 @@ export function StatusBar() {
         <>
           <button type="button" className="sg-sbtn" aria-label="Prüfablauf noch einmal laufen lassen" title={checkTip(check)} onClick={() => runCommand("check.pipeline")}>
             {check.red ? <XCircle size={14} weight="bold" /> : <CheckCircle size={14} />}
-            {check.red ? (check.overridden ? "Prüfung rot, übergangen" : "Prüfung rot") : "Prüfung grün"}
+            <span className="sg-check-caption">{check.red ? (check.overridden ? "Prüfung rot, übergangen" : "Prüfung rot") : "Prüfung grün"}</span>
           </button>
           <span className="sg-sep" style={{ height: 14 }} />
         </>
       )}
       <button
         type="button"
-        className={`sg-sbtn sg-scount${bottom ? " is-open" : ""}`}
-        aria-label={`${problems} Befunde, unteren Bereich ${bottom ? "einklappen" : "öffnen"}`}
-        title={`Befunde (${command("view.bottom").keys ?? ""})`}
-        onClick={() => {
-          if (bottom) return runCommand("view.bottom");
-          if (ws === "elektro") showTab("pruefen");
-          if (!store.get().bottomOpen) runCommand("view.bottom");
-        }}
+        className={`sg-sbtn sg-scount${findingsOpen ? " is-open" : ""}`}
+        aria-expanded={findingsOpen}
+        title="Befunde anzeigen"
+        onClick={() => findingsOpen ? runCommand("view.bottom") : showTab("pruefen")}
       >
         {problems > 0 ? <Warning size={14} weight="bold" /> : <CheckCircle size={14} />}
         {problems === 1 ? "1 Befund" : `${problems} Befunde`}
       </button>
       <span className="sg-sep" style={{ height: 14 }} />
-      <span className="sg-sgroup">
+      <span className="sg-sgroup sg-aids" role="group" aria-label="Zeichenhilfen">
         <Toggle id="view.grid" part="raster" on={grid} label="Raster" open={pop === "raster"} onOpen={open} />
         <Toggle id="view.snap" part="fang" on={snap} label="Fangen" open={pop === "fang"} onOpen={open} />
         <Toggle id="view.track" part="spur" on={track} label="Fang-Spur" open={pop === "spur"} onOpen={open} />
@@ -199,7 +199,7 @@ export function StatusBar() {
         ))}
       </span>
       {pop && anchor && (
-        <Popover anchor={anchor} title={titles[pop]} onClose={() => setPop(null)} width={pop === "zoom" ? 300 : pop === "projekt" ? 440 : 380}>
+        <Popover anchor={anchor} title={titles[pop]} onClose={() => setPop(null)} width={Math.min(window.innerWidth - 16, pop === "zoom" ? 340 : 440)}>
           {pop === "zoom" ? <ZoomControls close={() => setPop(null)} /> : pop === "projekt" ? <ProjectControls st={prj} reload={reloadPrj} /> : <GridControls part={pop} />}
         </Popover>
       )}

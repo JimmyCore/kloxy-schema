@@ -43,8 +43,9 @@ function applySettings(s: Settings) {
   current = s;
   if (company !== undefined && company !== s.paths.company_dir) void startSignIn();
   const scheme = s.ui.scheme || "standard";
-  const dark = scheme === "dracula" || uiDark(s);
+  const dark = scheme === "dracula" || (scheme !== "material" && uiDark(s));
   document.documentElement.dataset.scheme = scheme;
+  document.documentElement.dataset.accent = s.ui.accent || "scheme";
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   const paperDark = s.ui.paper === 1 || (s.ui.paper === 2 && dark);
   store.set({ paperDark });

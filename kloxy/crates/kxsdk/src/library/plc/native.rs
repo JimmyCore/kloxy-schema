@@ -3,7 +3,8 @@
 use super::*;
 
 // Dimensions from a real user schematic, own drawings.
-// Box `LAbb_inp`, channel row `lMod_000`, card `MMod_D`, card reference `LGer`, CPU/holder `MMod_K`/`MGer_K`.
+// Box: linked `Abb_inp`, channel row: linked part `Mod_000`, card: main `Mod_D`, card reference: linked `Ger`,
+// CPU/holder: main `Mod_K`/`Ger_K`.
 // Coordinates as there: y up, origin of the box = terminal bottom middle, of the channel row = top left corner.
 
 /// The I/O box (group B "SPS-E/A"): one symbol per number of terminals; up is the same box mirrored.
@@ -25,28 +26,20 @@ pub const BOX_H: f64 = 100.0;
 pub const ROW_W: f64 = 720.0;
 pub const ROW_H: f64 = 20.0;
 
-/// Text style of the new PLC symbols: Helvetica as in the user schematic.
-pub(super) fn helv() -> Option<kxewf::style::Style> {
-    let mut st = kxewf::style::Style::initial();
-    st.set(kxewf::style::Attr::Tfont, "Helvetica");
-    Some(st)
+/// A text field of the new PLC symbols: Helvetica as in the user schematic.
+pub(super) fn hfield(f: Field, rect: [f64; 4], size: f64, just: u8) -> TextField {
+    sketch::field(f, rect, size, just, HELVETICA)
 }
 
-pub(super) fn hfield(kind: &str, rect: [f64; 4], size: f64, just: i32) -> FieldSpec {
-    FieldSpec { kind: kind.into(), rect, size, just, style: helv(), ..Default::default() }
+pub(super) fn hpin(name: &str, pt: [f64; 2], label: [f64; 4], size: f64) -> SymbolPin {
+    sketch::pin(name, pt, label, size, 1, HELVETICA)
 }
 
-pub(super) fn hpin(name: &str, pt: [f64; 2], label: [f64; 4], size: f64) -> PinSpec {
-    PinSpec { name: name.into(), pt, rect: label, size, just: 1, style: helv() }
-}
-
-/// Field `sTyp` with another subkind (`her` maker, `bem` remark) as a free object with fixed text.
-pub(super) fn typ_field(sub: &str, rect: [f64; 4], size: f64, just: i32, text: &str) -> Record {
-    obj(
-        "sTyp",
-        &["tfont Helvetica".into(), format!("tsize {}", n(size)), format!("tjust {just}"), "tface 2".into(), format!("kind {sub}"), format!("rect {}", kxmodel::num::fmt_nums(&rect))],
-        (!text.is_empty()).then_some(text),
-    )
+/// A fixed line of the article (maker, module) under the type, in italics.
+pub(super) fn article_line(s: &mut Sketch, rect: [f64; 4], size: f64, just: u8, text: &str) {
+    if !text.is_empty() {
+        s.label(rect, size, just, HELVETICA_ITALIC, text);
+    }
 }
 
 /// The box for a channel with `pins` terminals (1, 2, 3 = changeover).
@@ -76,74 +69,54 @@ fn cells(pins: usize) -> Vec<f64> {
 /// I/O box in the circuit (`LAbb_inp`, inputs and outputs): terminals at the bottom (the origin is the middle of the
 /// terminal side), the box above; mirrored it hangs below wires coming from above. Rows away from the terminals:
 /// terminals, address, reference and tag of the card, data point, plant, description.
-pub fn native_box(id: &str, name: &str, pins: usize) -> SymbolSpec {
+pub fn native_box(id: &str, name: &str, pins: usize) -> SymbolDefinition {
     let pins = pins.clamp(1, 3);
     let hw = BOX_W / 2.0;
-    let mut stream = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 1".into(), format!("Rect {} 0 {} {}", n(-hw), n(BOX_W), n(BOX_H))];
+    let mut s = Sketch::new();
+    s.cap(2).rect(-hw, 0.0, BOX_W, BOX_H);
     let xs = cells(pins);
     for x in &xs {
-        stream.push(format!("Rect {} 0 20 20", n(*x)));
+        s.rect(*x, 0.0, 20.0, 20.0);
     }
-    stream.push("lsize 0.5".into());
+    s.width(0.5);
     for v in [20.0, 40.0, 60.0, 75.0] {
-        stream.push(format!("Line {} {} {} {}", n(-hw), n(v), n(hw), n(v)));
+        s.line([-hw, v], [hw, v]);
     }
+    s.text([xs[0] - 44.0, 4.0, 42.0, 11.0], 11.0, "Klemme");
     let pin_list = xs.iter().enumerate().map(|(i, x)| hpin(&i.to_string(), [x + 10.0, 0.0], [x + 2.5, 4.0, 15.0, 11.0], 11.0)).collect();
-    SymbolSpec {
-        id: id.into(),
-        name: name.into(),
-        kind: "LAbb_inp".into(),
-        frame: [-hw - 2.0, -2.0, BOX_W + 4.0, BOX_H + 4.0],
-        stream,
-        texts: vec![text([xs[0] - 44.0, 4.0, 42.0, 11.0], 11.0, "Klemme")],
-        fields: vec![
-            hfield("sKen", [-20.0, 44.0, 60.0, 11.0], 11.0, 0),
-            hfield("sLge", [-64.0, 45.0, 40.0, 9.0], 9.0, 2),
-            hfield("sBez", [-hw, 24.0, BOX_W, 11.0], 11.0, 1),
-            hfield("sTx1", [-hw, 64.0, BOX_W, 9.0], 9.0, 1),
-            hfield("sTx2", [-hw, 76.0, BOX_W, 9.0], 9.0, 1),
-            hfield("sTx3", [-hw, 86.0, BOX_W, 9.0], 9.0, 1),
-        ],
-        pins: pin_list,
-        ..Default::default()
-    }
+    let fields = vec![
+        hfield(Field::Tag, [-20.0, 44.0, 60.0, 11.0], 11.0, 0),
+        hfield(Field::Location, [-64.0, 45.0, 40.0, 9.0], 9.0, 2),
+        hfield(Field::Desc, [-hw, 24.0, BOX_W, 11.0], 11.0, 1),
+        hfield(Field::Text(1), [-hw, 64.0, BOX_W, 9.0], 9.0, 1),
+        hfield(Field::Text(2), [-hw, 76.0, BOX_W, 9.0], 9.0, 1),
+        hfield(Field::Text(3), [-hw, 86.0, BOX_W, 9.0], 9.0, 1),
+    ];
+    symbol(id, name, Role::Linked, "Abb_inp", "", [-hw - 2.0, -2.0, BOX_W + 4.0, BOX_H + 4.0], s, fields, pin_list)
 }
 
 /// Channel row on the card page (`lMod_000`; drawing sets the number per channel). Columns: reference to the box,
 /// address, data point, terminal (pin on the left in the terminal column), plant, description.
-pub fn native_row(id: &str, name: &str, pins: usize) -> SymbolSpec {
-    let mut stream: Vec<String> = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 0.25".into()];
+pub fn native_row(id: &str, name: &str, pins: usize) -> SymbolDefinition {
+    let mut s = Sketch::new();
+    s.cap(2).width(0.25);
     for x in [40.0, 120.0, 300.0, 320.0] {
-        stream.push(format!("Line {} 0 {}-{}", n(x), n(x), n(ROW_H)));
+        s.line([x, 0.0], [x, -ROW_H]);
     }
-    stream.extend([
-        "Line 0 0 320 0".into(),
-        format!("Line 0-{} 320-{}", n(ROW_H), n(ROW_H)),
-        "lsize 0.0625".into(),
-        format!("Line 320 0 {} 0", n(ROW_W)),
-        format!("Line 320-{} {}-{}", n(ROW_H), n(ROW_W), n(ROW_H)),
-    ]);
+    s.line([0.0, 0.0], [320.0, 0.0]).line([0.0, -ROW_H], [320.0, -ROW_H]).width(0.0625).line([320.0, 0.0], [ROW_W, 0.0]).line([320.0, -ROW_H], [ROW_W, -ROW_H]);
     let pins = match pins {
         0 | 1 => vec![hpin("0", [300.0, -10.0], [302.0, -15.0, 17.0, 9.0], 9.0)],
         2 => vec![hpin("0", [300.0, -6.0], [302.0, -10.0, 17.0, 8.0], 7.0), hpin("1", [300.0, -15.0], [302.0, -19.0, 17.0, 8.0], 7.0)],
         _ => vec![hpin("0", [300.0, -4.0], [302.0, -7.0, 17.0, 6.0], 5.0), hpin("1", [300.0, -10.0], [302.0, -13.0, 17.0, 6.0], 5.0), hpin("2", [300.0, -16.0], [302.0, -19.0, 17.0, 6.0], 5.0)],
     };
-    SymbolSpec {
-        id: id.into(),
-        name: name.into(),
-        kind: "lMod_000".into(),
-        frame: [-1.0, -ROW_H - 1.0, ROW_W + 2.0, ROW_H + 2.0],
-        stream,
-        fields: vec![
-            hfield("sLge", [4.0, -15.0, 34.0, 9.0], 9.0, 2),
-            hfield("sBez", [43.0, -15.0, 75.0, 9.0], 9.0, 0),
-            hfield("sTx1", [123.0, -15.0, 175.0, 9.0], 9.0, 0),
-            hfield("sTx2", [324.0, -15.0, 196.0, 9.0], 9.0, 0),
-            hfield("sTx3", [522.0, -15.0, 196.0, 9.0], 9.0, 0),
-        ],
-        pins,
-        ..Default::default()
-    }
+    let fields = vec![
+        hfield(Field::Location, [4.0, -15.0, 34.0, 9.0], 9.0, 2),
+        hfield(Field::Desc, [43.0, -15.0, 75.0, 9.0], 9.0, 0),
+        hfield(Field::Text(1), [123.0, -15.0, 175.0, 9.0], 9.0, 0),
+        hfield(Field::Text(2), [324.0, -15.0, 196.0, 9.0], 9.0, 0),
+        hfield(Field::Text(3), [522.0, -15.0, 196.0, 9.0], 9.0, 0),
+    ];
+    symbol(id, name, Role::LinkedPart, "Mod_000", "", [-1.0, -ROW_H - 1.0, ROW_W + 2.0, ROW_H + 2.0], s, fields, pins)
 }
 
 /// "Modul (16DI)", "Modul (04AI/02AO)": channels per class, labelled as in the user schematic.
@@ -161,39 +134,32 @@ pub(super) fn module_label(m: &ModuleType) -> String {
 /// Card (`MMod_D`, main symbol with tag and type): block 40 wide on the left, frame 320 wide around the channel rows (each 20
 /// high, downward from the origin, indented by 40), below them the terminals no channel shows (supply, reference)
 /// as pins with their labels.
-pub fn native_card(id: &str, m: &ModuleType) -> SymbolSpec {
+pub fn native_card(id: &str, m: &ModuleType) -> SymbolDefinition {
     let rows = m.channels.len().max(1) as f64;
     let body = ROW_H * rows;
     let free = foot_terminals(m);
     let foot = if free.is_empty() { 0.0 } else { 40.0 };
     let h = body + foot;
-    let mut stream: Vec<String> = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 1".into(), format!("Rect 0-{} 40 {}", n(h), n(h)), format!("Rect 40-{} 320 {}", n(h), n(h))];
+    let mut s = Sketch::new();
+    s.cap(2).rect(0.0, -h, 40.0, h).rect(40.0, -h, 320.0, h);
     let mut texts = Vec::new();
     let mut pins = Vec::new();
     if !free.is_empty() {
-        stream.push("lsize 0.5".into());
-        stream.push(format!("Line 40-{} 360-{}", n(h - 15.0), n(h - 15.0)));
-        stream.push("lsize 1".into());
+        s.width(0.5).line([40.0, -(h - 15.0)], [360.0, -(h - 15.0)]).width(1.0);
         for (k, t) in free.iter().enumerate() {
             let x = 110.0 + 20.0 * k as f64;
-            stream.push(format!("Rect {}-{} 20 15", n(x), n(h)));
-            texts.push(text([x, -h + 20.0, 20.0, 9.0], 9.0, &t.label));
+            s.rect(x, -h, 20.0, 15.0);
+            texts.push(([x, -h + 20.0, 20.0, 9.0], t.label.clone()));
             pins.push(hpin(&t.id, [x + 10.0, -h], [x + 2.0, -h + 3.0, 16.0, 9.0], 9.0));
         }
     }
-    SymbolSpec {
-        id: id.into(),
-        name: format!("{}: {}", m.typ, module_label(m)),
-        kind: "MMod_D".into(),
-        frame: [-112.0, -h - 2.0, 474.0, h + 4.0],
-        stream,
-        texts,
-        typ: m.typ.clone(),
-        fields: vec![hfield("sKen", [-110.0, -12.0, 106.0, 11.0], 11.0, 2), FieldSpec { sample: m.typ.clone(), ..hfield("sTyp", [-110.0, -22.0, 106.0, 9.0], 9.0, 2) }],
-        extra: vec![typ_field("her", [-110.0, -31.0, 106.0, 9.0], 9.0, 2, &short_maker(m)), typ_field("bem", [-110.0, -40.0, 106.0, 9.0], 9.0, 2, &module_label(m))],
-        pins,
-        ..Default::default()
+    for (area, t) in texts {
+        s.text(area, 9.0, &t);
     }
+    article_line(&mut s, [-110.0, -31.0, 106.0, 9.0], 9.0, 2, &short_maker(m));
+    article_line(&mut s, [-110.0, -40.0, 106.0, 9.0], 9.0, 2, &module_label(m));
+    let fields = vec![hfield(Field::Tag, [-110.0, -12.0, 106.0, 11.0], 11.0, 2), sample(hfield(Field::Type, [-110.0, -22.0, 106.0, 9.0], 9.0, 2), &m.typ)];
+    symbol(id, &format!("{}: {}", m.typ, module_label(m)), Role::Main, "Mod_D", &m.typ, [-112.0, -h - 2.0, 474.0, h + 4.0], s, fields, pins)
 }
 
 /// Short maker name as on the device ("SAIA" instead of "Saia-Burgess Controls (Honeywell)").
@@ -234,16 +200,11 @@ pub fn foot_terminals(m: &ModuleType) -> Vec<&kxplc::model::Terminal> {
 }
 
 /// Card reference in the slot of a CPU or holder (`LGer`, points to the card): tag, reference, type.
-pub fn slot_ref() -> SymbolSpec {
-    SymbolSpec {
-        id: SLOT_REF.into(),
-        name: "E/A Kartenverweis".into(),
-        kind: "LGer".into(),
-        frame: [-1.0, -1.0, 122.0, 34.0],
-        stream: vec!["lsize 0.5".into(), "Line 0 32 120 32".into()],
-        fields: vec![hfield("sKen", [4.0, 14.0, 60.0, 12.0], 11.0, 0), hfield("sLge", [4.0, 4.0, 40.0, 9.0], 9.0, 0), hfield("sTyp", [56.0, 17.0, 62.0, 9.0], 9.0, 2)],
-        ..Default::default()
-    }
+pub fn slot_ref() -> SymbolDefinition {
+    let mut s = Sketch::new();
+    s.width(0.5).line([0.0, 32.0], [120.0, 32.0]);
+    let fields = vec![hfield(Field::Tag, [4.0, 14.0, 60.0, 12.0], 11.0, 0), hfield(Field::Location, [4.0, 4.0, 40.0, 9.0], 9.0, 0), hfield(Field::Type, [56.0, 17.0, 62.0, 9.0], 9.0, 2)];
+    symbol(SLOT_REF, "E/A Kartenverweis", Role::Linked, "Ger", "", [-1.0, -1.0, 122.0, 34.0], s, fields, vec![])
 }
 
 /// Height of the CPU/holder symbol (slot rows and terminals on the left).
@@ -267,52 +228,46 @@ pub fn station_slot_ref_at(m: &ModuleType, k: usize) -> Option<[f64; 2]> {
 
 /// CPU or holder as a device (`MMod_K` or `MGer_K`): housing with the slots in two rows (top 0 … from the left,
 /// bottom continuing from the right, as on the device), one field per slot for the card reference; terminals on the left.
-pub fn native_station(id: &str, m: &ModuleType) -> SymbolSpec {
+pub fn native_station(id: &str, m: &ModuleType) -> SymbolDefinition {
     let slots = m.slots.max(1) as usize;
     let per_row = slots.div_ceil(2).max(1);
     let (sw, left) = (120.0, 60.0);
     let w = left + sw * per_row as f64 + 20.0;
     let h = station_height(m);
-    let mut stream: Vec<String> = vec!["lcaps 2".into(), "ljoin 1".into(), "lsize 1".into(), format!("Rect 0-{} {} {}", n(h), n(w), n(h)), "lsize 0.5".into()];
-    let mut texts = Vec::new();
+    let mut s = Sketch::new();
+    s.cap(2).rect(0.0, -h, w, h).width(0.5);
+    let mut texts: Vec<([f64; 4], f64, String)> = Vec::new();
     for k in 0..slots {
         let (row, col) = (k / per_row, k % per_row);
         // bottom row from right to left (as the slots run around on the device)
         let col = if row == 0 { col } else { per_row - 1 - col };
         let [x, ref_y] = station_slot_ref_at(m, k).unwrap_or([left + sw * col as f64, -92.0]);
         let cell_y = if row == 0 { -60.0 } else { -h };
-        stream.push(format!("Rect {} {} {} 60", n(x), n(cell_y), n(sw)));
-        stream.push(format!("Rect {} {} {} 32", n(x), n(ref_y), n(sw)));
+        s.rect(x, cell_y, sw, 60.0).rect(x, ref_y, sw, 32.0);
         let label_y = if row == 0 { -14.0 } else { -h + 4.0 };
         let num_y = if row == 0 { -40.0 } else { -h + 18.0 };
-        texts.push(text([x, label_y, sw, 10.0], 10.0, "E/A Steckplatz"));
-        texts.push(text([x, num_y, sw, 22.0], 22.0, &k.to_string()));
+        texts.push(([x, label_y, sw, 10.0], 10.0, "E/A Steckplatz".into()));
+        texts.push(([x, num_y, sw, 22.0], 22.0, k.to_string()));
     }
     let mut pins = Vec::new();
     for (k, t) in m.terminals.iter().enumerate() {
         let y = -110.0 - 16.0 * k as f64;
-        stream.push(format!("Rect 0 {} 18 16", n(y - 8.0)));
+        s.rect(0.0, y - 8.0, 18.0, 16.0);
         pins.push(hpin(&t.id, [0.0, y], [2.0, y - 5.0, 14.0, 9.0], 9.0));
-        texts.push(text([20.0, y - 5.0, 36.0, 9.0], 9.0, &t.label));
+        texts.push(([20.0, y - 5.0, 36.0, 9.0], 9.0, t.label.clone()));
+    }
+    for (area, size, t) in texts {
+        s.text(area, size, &t);
     }
     let mid = -h / 2.0;
-    SymbolSpec {
-        id: id.into(),
-        name: format!("{}: {}", m.typ, if m.kind == ModuleKind::Holder { "Modulträger" } else { "CPU" }),
-        kind: if m.kind == ModuleKind::Holder { "MGer_K".into() } else { "MMod_K".into() },
-        frame: [-2.0, -h - 2.0, w + 4.0, h + 4.0],
-        stream,
-        texts,
-        typ: m.typ.clone(),
-        fields: vec![hfield("sKen", [-64.0, -12.0, 60.0, 12.0], 12.0, 2), FieldSpec { sample: m.typ.clone(), ..hfield("sTyp", [left + 10.0, mid - 2.0, 200.0, 18.0], 18.0, 0) }],
-        extra: vec![typ_field("her", [left + 10.0, mid - 14.0, 120.0, 9.0], 9.0, 0, &short_maker(m))],
-        pins,
-        ..Default::default()
-    }
+    article_line(&mut s, [left + 10.0, mid - 14.0, 120.0, 9.0], 9.0, 0, &short_maker(m));
+    let (family, what) = if m.kind == ModuleKind::Holder { ("Ger_K", "Modulträger") } else { ("Mod_K", "CPU") };
+    let fields = vec![hfield(Field::Tag, [-64.0, -12.0, 60.0, 12.0], 12.0, 2), sample(hfield(Field::Type, [left + 10.0, mid - 2.0, 200.0, 18.0], 18.0, 0), &m.typ)];
+    symbol(id, &format!("{}: {what}", m.typ), Role::Main, family, &m.typ, [-2.0, -h - 2.0, w + 4.0, h + 4.0], s, fields, pins)
 }
 
 /// Symbols of a group: (path in the library, symbol).
-pub type SymbolSet = Vec<(String, SymbolSpec)>;
+pub type SymbolSet = Vec<(String, SymbolDefinition)>;
 
 /// The fixed symbols of the library: the I/O boxes and the card reference.
 pub fn native_fixed() -> (SymbolSet, SymbolSet) {
@@ -327,7 +282,7 @@ pub fn native_fixed() -> (SymbolSet, SymbolSet) {
 }
 
 /// The channel row with `pins` terminals, for the card page.
-pub fn row_symbol(pins: usize) -> SymbolSpec {
+pub fn row_symbol(pins: usize) -> SymbolDefinition {
     let names = ["Kanalzeile", "Kanalzeile, 2 Klemmen", "Kanalzeile, Wechsler"];
     let pins = pins.clamp(1, 3);
     native_row(row_for(pins), names[pins - 1], pins)

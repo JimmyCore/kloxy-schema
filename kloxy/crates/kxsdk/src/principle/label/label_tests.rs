@@ -220,8 +220,8 @@ fn principle_symbols_are_recognised_by_kind_and_connection_points() {
     assert!(!is_principle_symbol(&load(&elk, "ETR016")), "an electrical sensor has a kind");
     assert!(!is_principle_symbol(&load(&fluid, "FT1001")), "no kind but no connection points: not asked");
     // the company principle symbols
-    for (_, spec) in crate::library::principle::symbols() {
-        assert!(is_principle_symbol(&crate::library::definition_of_spec(&spec)), "{}", spec.id);
+    for (_, def) in crate::library::principle::symbols() {
+        assert!(is_principle_symbol(&def), "{}", def.id);
     }
 }
 
@@ -333,8 +333,8 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
 fn the_group_stays_clear_of_the_pipes() {
     let mut r = rig_a3("pipes");
     // a company pump: connection points at the middle of the left and right edge
-    let (_, spec) = crate::library::principle::symbols().into_iter().find(|(_, sp)| sp.id == "FHP001").unwrap();
-    let file = SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).unwrap();
+    let (_, def) = crate::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").unwrap();
+    let file = kxewf::symdef::symbol_file_of(&def).unwrap();
     let range = r.s.place_symbol(50, &file, [500.0, 300.0], None).unwrap();
     let sym = sym_of(&r.s, range);
     // right was asked: a pipe leaves there, so the group goes above

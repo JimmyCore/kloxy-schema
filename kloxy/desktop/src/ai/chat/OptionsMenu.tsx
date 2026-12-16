@@ -1,54 +1,44 @@
-// Menu at the model name: model, effort and internet for this session; the voice setting below.
-
-import { Check, Microphone } from "@phosphor-icons/react";
+import { Microphone, SlidersHorizontal } from "@phosphor-icons/react";
+import { runCommand } from "../../commands/registry";
 import type { ChatChoice, ChatOptions } from "../ipc_chat";
-import { EFFORT_NAME } from "./status";
+import { ChoicePicker, type Choice } from "../../design/ChoicePicker";
+import { EFFORT_NAME, shortModel } from "./status";
 
-export function OptionsMenu({ opts, onChoice, onVoice, onClose }: { opts: ChatOptions; onChoice: (p: Partial<ChatChoice>) => void; onVoice: () => void; onClose: () => void }) {
-  const locked = opts.working;
-  const c = opts.choice;
-  const multi = new Set(opts.models.map((m) => m.provider)).size > 1;
-  const item = (key: string, checked: boolean, title: string, sub: string, pick: () => void) => (
-    <div key={key} role="menuitemradio" aria-checked={checked} aria-disabled={locked} className={`sg-mi${checked ? " is-checked" : ""}`} onClick={() => { if (!locked) pick(); }}>
-      {checked ? <Check size={16} /> : <span />}
-      <div>
-        {title}
-        {sub && <small>{sub}</small>}
-      </div>
-      <span />
-    </div>
-  );
+export function effortLabel(value: string) {
+  const name = EFFORT_NAME[value] ?? value;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function OptionsMenu({ opts, onChoice, onVoice }: {
+  opts: ChatOptions; onChoice: (p: Partial<ChatChoice>) => void; onVoice: () => void;
+}) {
+  const { choice, efforts, working } = opts;
+  const inherited = efforts.includes(opts.agent_effort) ? effortLabel(opts.agent_effort) : "Standard";
+  const models: Choice[] = [{
+    id: "default", label: "Vom Agenten übernehmen", hint: shortModel(opts.agent_model),
+    selected: !choice.model, pick: () => onChoice({ provider: "", model: "" }),
+  }, ...opts.models.map(m => ({
+    id: m.provider + "/" + m.model, label: shortModel(m.model), group: m.provider_name,
+    hint: m.tier, search: m.model, selected: choice.model === m.model && choice.provider === m.provider,
+    pick: () => onChoice({ provider: m.provider, model: m.model }),
+  }))];
   return (
-    <div className="sg-menu ch-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
-      {locked && <div className="sec">Der Agent arbeitet. Die Wahl gilt erst danach.</div>}
-      <div className="sec">Modell</div>
-      {item("agent", c.model === "", "Wie der Agent", opts.agent_model, () => onChoice({ provider: "", model: "" }))}
-      {opts.models.map((m) =>
-        item(`${m.provider}/${m.model}`, c.provider === m.provider && c.model === m.model, m.model, [multi ? m.provider_name : "", m.tier].filter(Boolean).join(" / "), () => onChoice({ provider: m.provider, model: m.model })),
+    <>
+      <ChoicePicker className="ch-model" label="Modell" value={shortModel(opts.effective) || "Modell"}
+        items={models} searchable disabled={working}
+        footer={<>
+          <button type="button" onClick={() => runCommand("ai.agents")}><SlidersHorizontal size={14} />Agenten</button>
+          <button type="button" onClick={onVoice}><Microphone size={14} />Sprache</button>
+        </>} />
+      {efforts.length > 0 && (
+        <ChoicePicker className="ch-effort" label="Denkstufe" disabled={working}
+          value={efforts.includes(choice.effort) ? effortLabel(choice.effort) : inherited}
+          items={["", ...efforts].map(level => ({
+            id: level || "agent", label: level ? effortLabel(level) : "Vom Agenten übernehmen",
+            hint: !level ? inherited : undefined, selected: level ? choice.effort === level : !efforts.includes(choice.effort),
+            pick: () => onChoice({ effort: level }),
+          }))} />
       )}
-      <div className="sec">Denkstufe</div>
-      <div className="ch-efforts" role="radiogroup" aria-label="Denkstufe">
-        {["", ...opts.efforts].map((e) => (
-          <button key={e || "agent"} type="button" role="radio" aria-checked={c.effort === e} aria-disabled={locked} className={`sg-toggle${c.effort === e ? " is-on" : ""}`} title={e === "" ? `Wie der Agent${opts.agent_effort ? ` (${EFFORT_NAME[opts.agent_effort] ?? opts.agent_effort})` : ""}` : e} onClick={() => { if (!locked) onChoice({ effort: e }); }}>
-            {e === "" ? "Agent" : (EFFORT_NAME[e] ?? e)}
-          </button>
-        ))}
-      </div>
-      <div className="sep" />
-      <div role="menuitemcheckbox" aria-checked={opts.web.on} aria-disabled={!opts.web.available || locked} className={`sg-mi${opts.web.on ? " is-checked" : ""}`} onClick={() => { if (opts.web.available && !locked) onChoice({ web: opts.web.on ? false : null }); }}>
-        {opts.web.on ? <Check size={16} /> : <span />}
-        <div>
-          Internet
-          {opts.web.note && <small>{opts.web.note}</small>}
-        </div>
-        <span />
-      </div>
-      <div className="sep" />
-      <div role="menuitem" className="sg-mi" onClick={() => { onClose(); onVoice(); }}>
-        <Microphone size={16} />
-        <div>Sprache …</div>
-        <span />
-      </div>
-    </div>
+    </>
   );
 }

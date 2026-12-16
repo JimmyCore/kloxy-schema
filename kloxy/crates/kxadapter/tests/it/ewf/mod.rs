@@ -5,6 +5,7 @@ mod builders;
 mod cabinet;
 mod cables;
 mod captured;
+mod company_libraries;
 mod drawing;
 mod forms;
 pub(crate) mod graphics;

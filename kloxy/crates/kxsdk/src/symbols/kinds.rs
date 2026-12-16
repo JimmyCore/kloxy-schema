@@ -75,7 +75,8 @@ pub fn def_of(key: &str) -> Option<&'static KindDef> {
 /// Template of a kind: drawing as a starting point, pins, fields and frame; without id and name.
 pub fn template(key: &str, letter: &str) -> Option<SymbolSpec> {
     let d = def_of(key)?;
-    let mut s = crate::library::electrical::vorlage(key)?;
+    let def = crate::library::electrical::vorlage(key)?;
+    let mut s = kxewf::symwrite::spec_from_file(&kxewf::symdef::symbol_file_of(&def).ok()?);
     s.id.clear();
     s.name.clear();
     s.typ.clear();

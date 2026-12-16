@@ -304,13 +304,12 @@ pub struct Placed {
 
 /// The library symbol of a company principle symbol by its id.
 fn company_symbol(id: &str) -> Option<SymbolDefinition> {
-    let (_, spec) = crate::library::principle::symbols().into_iter().find(|(_, sp)| sp.id == id)?;
-    Some(crate::library::definition_of_spec(&spec))
+    crate::library::principle::symbols().into_iter().find(|(_, def)| def.id == id).map(|(_, def)| def)
 }
 
 /// The connection points of a company principle symbol (symbol coordinates).
 fn ports_of(id: &str) -> Vec<[f64; 2]> {
-    crate::library::principle::symbols().into_iter().find(|(_, sp)| sp.id == id).map(|(_, sp)| sp.ports).unwrap_or_default()
+    company_symbol(id).map(|def| def.ports.iter().map(|p| p.at).collect()).unwrap_or_default()
 }
 
 /// Puts the typical on `page` with its origin (bottom left) at `origin`. The aggregates are made in

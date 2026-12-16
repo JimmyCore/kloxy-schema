@@ -34,14 +34,9 @@ export function MessageList({ listRef, hidden, ai, agent, session, working, prop
   return (
     <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: hidden ? "none" : undefined }}>
       {agent?.problem && (
-        <div className="sg-muted" style={{ padding: 12, lineHeight: "18px", display: "grid", gap: 8, justifyItems: "start" }}>
-          {agent.problem}
-          <button type="button" className="sg-btn sg-btn--primary" onClick={() => store.set({ dialog: "access" })}>KI-Zugang einrichten …</button>
-        </div>
-      )}
-      {session && session.msgs.length === 0 && !agent?.problem && (
-        <div className="sg-muted" style={{ padding: 12, lineHeight: "18px" }}>
-          {agent?.desc}
+        <div className="ch-access">
+          <span className="sg-muted">{agent.problem}</span>
+          <button type="button" className="sg-btn sg-btn--secondary" onClick={() => store.set({ dialog: "access" })}>KI-Zugang einrichten …</button>
         </div>
       )}
       {session?.msgs.map((m, i) => (

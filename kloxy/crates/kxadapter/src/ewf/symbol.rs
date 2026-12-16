@@ -25,8 +25,3 @@ pub fn definition_of(file: &SymbolFile) -> Result<SymbolDefinition, String> {
 pub fn symbol_prims(def: &SymbolDefinition, at: kxmodel::P, ops: &[kxmodel::transform::Transform]) -> Vec<kxmodel::draw::Prim> {
     kxewf::symdef::symbol_file_of(def).map(|f| kxewf::draw::symbol_prims_ops(&f, at, ops)).unwrap_or_default()
 }
-
-/// The definition of a symbol a library builder describes.
-pub fn definition_of_spec(spec: &kxewf::symwrite::SymbolSpec) -> Result<SymbolDefinition, String> {
-    read_symbol(&kxewf::symwrite::symbol_bytes(spec))
-}

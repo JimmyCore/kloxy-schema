@@ -6,6 +6,8 @@ import "./design/tokens.css";
 import "./design/sg.css";
 import "./base.css";
 import "./dock/dock.css";
+import "./design/studio.css";
+import "./design/sheetColors.css";
 import { App } from "./App";
 import { PanelWindow } from "./dock/PanelWindow";
 import { startPanelBridge } from "./dock/bridge";

@@ -9,6 +9,15 @@ export function PageRow({ num, title, depth = 0, missing, onMenu, drag }: { num:
   return (
     <div
       role="button"
+      tabIndex={missing ? -1 : 0}
+      aria-current={cur ? "page" : undefined}
+      aria-disabled={missing || undefined}
+      onKeyDown={(e) => {
+        if (!missing && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          view.sheet?.scrollToPage(num);
+        }
+      }}
       data-page-idx={drag?.idx}
       className={`sg-row${cur ? " is-selected is-focus" : ""}`}
       style={{ ...(depth ? ({ "--depth": depth } as React.CSSProperties) : null), ...(missing || drag?.moving ? { opacity: 0.55 } : null), ...(line ? { boxShadow: line } : null) }}

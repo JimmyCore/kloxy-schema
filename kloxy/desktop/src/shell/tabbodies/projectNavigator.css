@@ -1,0 +1,44 @@
+/* Project and inspector share a single column. Detached groups keep the normal tab strip. */
+.dk-side--left .dk-strip { background: var(--surface-2); align-items: center; padding-left: 12px; }
+.dk-heading { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.dk-heading [role=tablist] { min-width: 0; }
+.dk-heading .dk-tab.is-active {
+  max-width: 100%; padding: 0; background: transparent; color: var(--ink); border: none;
+}
+.dk-heading .dk-tab span, .pn-head span, .pn-properties dd {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dk-view-picker {
+  position: relative; display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+  color: var(--ink-muted); border-radius: var(--radius-1);
+}
+.dk-view-picker:hover, .dk-view-picker:focus-within { color: var(--ink); background: var(--control-hover); }
+.dk-view-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.dk-view-picker option { color: var(--ink); background: var(--surface-raised); }
+.pn, .pn-properties { font-size: 12px; line-height: 17px; padding: 6px; }
+.pn-link, .pn-head button {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 0 8px;
+  height: 29px; border: none; border-radius: var(--radius-1); background: transparent;
+  text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+}
+.pn-link svg, .pn-head svg { flex: none; color: var(--ink-muted); }
+.pn-head { display: flex; align-items: center; gap: 3px; }
+.pn-head button { font-weight: 600; color: var(--ink-muted); gap: 8px; }
+.pn-link:hover, .pn-head button:hover, .pn .sg-row:hover { background: var(--control-hover); color: var(--ink); }
+.pn .sg-row { height: 27px; cursor: pointer; border-radius: var(--radius-1); }
+.pn .pn-sheets > .sg-row { padding: 0 8px 0 26px; gap: 8px; }
+.pn .sg-row .key { min-width: 26px; font-size: 12px; }
+.pn .sg-row.is-selected, .pn-link[aria-current=true] {
+  color: var(--selected-ink); background: var(--selected-surface); font-weight: var(--selected-weight);
+}
+.pn .sg-row.is-selected .key { color: inherit; }
+.pn-branch { padding: 6px 0; }
+.pn-branch + .pn-branch, .pn-library { border-top: 1px solid var(--line); padding-top: 7px; }
+.pn-count { margin-left: auto; font: 11px var(--font-mono); color: var(--ink-muted); }
+.pn-properties dl { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 5px 8px 8px; gap: 6px 16px; }
+.pn-properties dt { color: var(--ink-muted); }
+.pn-properties dd { margin: 0; }
+.pn-properties .pn-link { justify-content: space-between; }
+.pn :is(button, [role=button]):focus-visible, .pn-properties button:focus-visible, .dk-view-picker:has(select:focus-visible) {
+  outline: 2px solid var(--ink-muted); outline-offset: -2px;
+}

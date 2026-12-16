@@ -8,9 +8,9 @@ import { lookOf, resolveSheetTheme, type SheetTheme } from "./sheetTheme";
 export const PREVIEW_W = 176;
 export const PREVIEW_H = 96;
 
-export function drawThemePreview(ctx: CanvasRenderingContext2D, def: SheetTheme, o: { major: boolean; glow: boolean | null; scale?: number }) {
+export function drawThemePreview(ctx: CanvasRenderingContext2D, def: SheetTheme, o: { major: boolean; every?: number | null; glow: boolean | null; scale?: number }) {
   const k = o.scale ?? 1;
-  const pal = resolveSheetTheme(def, { major: o.major, glow: o.glow, font: "sans-serif" });
+  const pal = resolveSheetTheme(def, { major: o.major, every: o.every, glow: o.glow, font: "sans-serif" });
   const look = lookOf(def);
   const ink = look.map ? look.map("rgb(0,0,0)") : "rgb(0,0,0)";
   const red = look.map ? look.map("rgb(210,35,35)") : "rgb(210,35,35)";

@@ -37,9 +37,6 @@ export interface UiState {
   pages: PageInfo[];
   /** Blatt in der Mitte der Ansicht */
   page: number;
-  workspace: Workspace;
-  /** Arbeitsbereich folgt der Blattart */
-  autoWorkspace: boolean;
   ribbonOpen: boolean;
   /** linke Spalte, rechte Spalte und unterer Bereich sichtbar (welche Reiter dort stehen, sagt das Dock-Layout); die Befehlszeile bleibt */
   leftOpen: boolean;
@@ -125,8 +122,6 @@ const initial: UiState = {
   docPath: "",
   pages: [],
   page: 0,
-  workspace: "elektro",
-  autoWorkspace: true,
   ribbonOpen: true,
   ...readPanels(),
   ribbonTab: "start",
@@ -228,9 +223,10 @@ export function refreshSheets(changed: number[], gen: number, except?: SheetCont
   for (const c of view.all) if (c !== except) c.refresh(changed, gen);
 }
 
-/** Arbeitsbereich zu einer Blattart. */
-export function workspaceOf(kind: string): Workspace | null {
-  if (kind === "prinzip") return "prinzip";
-  if (kind === "elektro") return "elektro";
-  return null;
+/** Only the symbol filter and favourites depend on the active tool family. */
+export function symbolSet(s: UiState): Workspace {
+  if (s.ribbonTab === "module") return "sps";
+  if (s.ribbonTab === "anlage") return "prinzip";
+  if (s.ribbonTab === "elektro" || s.ribbonTab === "klemmen") return "elektro";
+  return s.pages.find((p) => p.num === s.page)?.kind === "prinzip" ? "prinzip" : "elektro";
 }

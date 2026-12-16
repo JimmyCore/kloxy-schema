@@ -1,6 +1,7 @@
 // Grid steps, visibility and mark sizes of the sheet-bound overlay layers (src/sheet/layerLogic.ts).
 // Run: `node --test "tests/*.test.ts"` in the desktop folder.
 
+import { PageCache, fitsPageBitmap, SIM_CACHE_PX } from "../src/sheet/pageCache.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -9,6 +10,7 @@ import {
   GRID_MIN_PX,
   gridDisplayStep,
   gridStepFor,
+  gridTileSize,
   inFrameSpan,
   insideEdge,
   isMajorLine,
@@ -18,6 +20,8 @@ import {
   localGridReach,
   pageVisible,
   pinRadius,
+  strokeCenter,
+  visibleColumns,
   visibleYHigh,
   visibleYLow,
 } from "../src/sheet/layerLogic.ts";
@@ -96,4 +100,45 @@ test("axis and column lines", () => {
   assert.equal(inFrameSpan(9.4, 10, 100), false);
   assert.equal(inFrameSpan(110.4, 10, 100), true);
   assert.equal(inFrameSpan(110.6, 10, 100), false);
+});
+
+test("grid columns stay aligned when panning, including partially visible crosses", () => {
+  assert.deepEqual(visibleColumns(20, 800, 1, 200, 35, 10), [-3, 16]);
+  assert.deepEqual(visibleColumns(-10004, 800, 2, 20000, 0, 10), [500, 540]);
+  const [first, last] = visibleColumns(-8000, 800, 1, 1200, 20, 10);
+  assert.ok(first > last);
+});
+
+test("the repeat period tracks fractional zoom independently of pixel rounding, with bounded memory", () => {
+  const tile = gridTileSize(12.405, 1.25, 5, 1500)!;
+  assert.equal(tile.span, 12.405 * 5);
+  assert.equal(tile.size, 156);
+  assert.equal(gridTileSize(10, 1, 0, 500)?.period, 1);
+  assert.equal(gridTileSize(8, 2, 30, 10000), null);
+  assert.equal(gridTileSize(12, 1, 5, 16), null);
+});
+
+test("thin grid lines align to physical pixels at common Windows display scales", () => {
+  for (const dpr of [1, 1.25, 1.5, 2]) {
+    const x = strokeCenter(23.46, 1, dpr);
+    assert.ok(Math.abs(x - 23.46) * dpr <= 0.5);
+    assert.equal((x * dpr) % 1, Math.round(dpr) % 2 ? 0.5 : 0);
+  }
+});
+
+test("simulation pages stay within the texture budget and evict the least recently used page", () => {
+  assert.ok(fitsPageBitmap(2000, 3000, SIM_CACHE_PX / 2));
+  assert.ok(!fitsPageBitmap(2000.1, 3000, SIM_CACHE_PX / 2));
+  assert.ok(!fitsPageBitmap(8193, 1));
+  const cache = new PageCache(200);
+  const page = { width: 10, height: 10 } as OffscreenCanvas;
+  cache.store(1, "7|1|", page, 1);
+  cache.store(2, "7|1|", page, 1);
+  assert.ok(cache.lookup(1, 7, ""));
+  cache.store(3, "7|1|", page, 1);
+  assert.equal(cache.px, 200);
+  assert.equal(cache.any(2), undefined);
+  assert.equal(cache.lookup(1, 8, ""), undefined);
+  cache.clear();
+  assert.equal(cache.px, 0);
 });

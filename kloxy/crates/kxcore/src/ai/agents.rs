@@ -68,6 +68,7 @@ impl Workspace {
                 id: p.id.clone(),
                 name: p.name.clone(),
                 enabled: p.enabled,
+                efforts: provider_efforts(p.kind),
                 models: p.model_choices(),
                 tiers: [p.models.fast.clone(), p.models.balanced.clone(), p.models.strong.clone()],
             })

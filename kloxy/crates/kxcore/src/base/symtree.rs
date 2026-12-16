@@ -282,13 +282,13 @@ pub fn roles(book: &mut SymbolBook, choices: bool) -> Vec<RoleRow> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxewf::symwrite::{write_library, GroupSpec};
+    use kxmodel::library::{GroupContent, LibraryContent};
 
     #[test]
     fn roles_follow_the_standard_and_offer_terminals_of_the_same_kind() {
         let dir = std::env::temp_dir().join(format!("kloxy-roles-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
+        let lib = kxsdk::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
         let mut book = SymbolBook::load(&[lib]);
         book.set_roles(Default::default());
         let rows = roles(&mut book, true);
@@ -337,10 +337,10 @@ mod tests {
     }
 
     fn lib(dir: &Path, name: &str, sector: (&str, &str)) -> std::path::PathBuf {
-        let syms = kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect::<Vec<_>>();
+        let syms = kxsdk::library::principle::symbols();
         let (a, b) = syms.split_at(3);
-        let groups = [GroupSpec { code: "A".into(), name: "Armaturen".into(), symbols: a.to_vec() }, GroupSpec { code: "B".into(), name: "".into(), symbols: b.to_vec() }];
-        write_library(dir, name, sector, &groups).unwrap()
+        let groups = vec![GroupContent::new("A", "Armaturen", a.to_vec()), GroupContent::new("B", "", b.to_vec())];
+        kxadapter::ewf::write_library(dir, &LibraryContent::new(name, sector, groups)).unwrap()
     }
 
     #[test]
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
         // Firma Elektro steht vor allen anderen
-        let elektro = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
+        let elektro = kxsdk::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
         let mut all = SymbolBook::load(&[other, kasten, elektro]);
         let order = |b: &mut SymbolBook| tree(b).libs.iter().map(|l| l.label.clone()).collect::<Vec<_>>();
         assert_eq!(order(&mut all), ["Firma Elektro", "Firma Kasten", "Andere"]);

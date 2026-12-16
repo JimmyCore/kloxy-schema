@@ -3,6 +3,7 @@
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ChoicePicker } from "../design/ChoicePicker";
 import { Btn } from "../project/projectUi";
 import type { SettingDef, SettingKind } from "./ipc";
 import { pathRowText } from "./settingsLogic";
@@ -35,13 +36,11 @@ function SwitchControl({ def, value, disabled, onChange, label }: ControlProps) 
 function ChoiceControl({ def, kind, value, disabled, onChange }: ControlProps & { kind: Of<"choice"> }) {
   const code = String(value);
   return (
-    <select className="sg-input st-choice" aria-label={def.label} value={code} disabled={disabled} onChange={(e) => onChange(choiceValue(e.target.value, value))}>
-      {kind.options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <ChoicePicker className="st-choice" label={def.label} disabled={disabled} searchable={kind.options.length > 10}
+      value={kind.options.find(o => o.value === code)?.label ?? code}
+      items={kind.options.map(o => ({
+        id: o.value, label: o.label, selected: code === o.value, pick: () => onChange(choiceValue(o.value, value)),
+      }))} />
   );
 }
 
@@ -72,7 +71,8 @@ function useDraft(value: string, commit: (text: string) => boolean) {
 }
 
 function NumberControl({ def, kind, value, disabled, onChange, onDraft }: ControlProps & { kind: Of<"number"> }) {
-  const list = useId();
+  const errorId = useId();
+  const presets = numberChoices(kind, "");
   const [why, setWhy] = useState("");
   useEffect(() => setWhy(""), [value]);
   const apply = (raw: string) => {
@@ -84,37 +84,37 @@ function NumberControl({ def, kind, value, disabled, onChange, onDraft }: Contro
   };
   const field = useDraft(numberText(value, kind), apply);
   return (
-    <div className="st-inline">
-      <input
-        className={`sg-input st-num${kind.automatic ? " is-auto" : ""}${why ? " is-error" : ""}`}
-        list={list}
-        inputMode="decimal"
-        disabled={disabled}
-        aria-label={def.label}
-        aria-invalid={!!why}
-        placeholder={kind.automatic?.label}
-        title={why || rangeText(kind, def.unit)}
-        {...field.props}
-        onKeyDown={(e) => {
-          field.props.onKeyDown(e);
-          if (e.key === "Escape") onDraft?.(null);
-        }}
-        onChange={(e) => {
-          field.setDraft(e.target.value);
-          setWhy("");
-          const typed = parseNumber(e.target.value, kind, def.unit);
-          onDraft?.(typed.ok ? typed.value : null);
-          // a pick from the list is taken over at once
-          if (numberChoices(kind, def.unit).includes(e.target.value)) apply(e.target.value);
-        }}
-      />
-      <datalist id={list}>
-        {numberChoices(kind, def.unit).map((c) => (
-          <option key={c} value={c} />
-        ))}
-      </datalist>
-      {def.unit && <span className="sg-unit">{def.unit}</span>}
-      {why && <span className="st-why">{why}</span>}
+    <div className="st-number">
+      <div className={`sg-input st-number-box${why ? " is-error" : ""}`} aria-disabled={disabled}>
+        <input className="st-num" inputMode="decimal" disabled={disabled} aria-label={def.label}
+          aria-invalid={!!why} aria-describedby={why ? errorId : undefined} placeholder={kind.automatic?.label}
+          title={why || rangeText(kind, def.unit)} {...field.props}
+          onKeyDown={e => {
+            field.props.onKeyDown(e);
+            if (e.key === "Escape") { setWhy(""); onDraft?.(null); }
+            if (e.key === "ArrowDown" && presets.length) {
+              e.preventDefault();
+              e.currentTarget.parentElement?.querySelector("button")?.click();
+            }
+          }}
+          onChange={e => {
+            field.setDraft(e.target.value);
+            setWhy("");
+            const typed = parseNumber(e.target.value, kind, def.unit);
+            onDraft?.(typed.ok ? typed.value : null);
+          }} />
+        {def.unit && <span className="sg-unit">{def.unit}</span>}
+        {presets.length > 0 && (
+          <ChoicePicker iconOnly label={def.unit ? def.label + " · " + def.unit : def.label} value={field.text || kind.automatic?.label || ""} disabled={disabled}
+            items={presets.map(label => {
+              const parsed = parseNumber(label, kind, def.unit);
+              return { id: label, label, selected: parsed.ok && parsed.value === value, pick: () => {
+                if (apply(label)) field.setDraft(null);
+              } };
+            })} />
+        )}
+      </div>
+      {why && <span id={errorId} className="st-why" role="alert">{why}</span>}
     </div>
   );
 }

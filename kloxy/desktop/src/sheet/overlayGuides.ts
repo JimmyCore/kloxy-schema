@@ -3,16 +3,26 @@
 import type { SheetController } from "./controller";
 import { trackEnd, trackLength } from "./overlayLogic";
 import { glowOff, glowOn, type Paint } from "./overlayPaint";
-import { drawItems } from "./render";
 
 /** Wire preview (the pieces the next click would draw). */
 export function drawWirePreview(c: SheetController, paint: Paint, pvTint: string) {
   const ctx = c.octx;
   if (c.preview.length && c.overlayPage >= 0) {
     paint(c.overlayPage, (_items, cam) => {
-      const segs = c.preview.map((seg) => ({ k: 0 as const, obj: -2, closed: false, pts: new Float32Array(seg), stroke: { width: 1, color: "rgb(0,0,0)", dash: [] as number[] }, fill: null }));
+      // The live preview consists solely of straight segments. Batch them without allocating drawing items.
+      const scale = cam.dpr * cam.zoom;
+      ctx.setTransform(scale, 0, 0, -scale, cam.dpr * cam.ox, cam.dpr * (cam.oy + cam.paperH * cam.zoom));
+      ctx.strokeStyle = pvTint;
+      ctx.lineWidth = Math.max(1, 1.5 / cam.zoom);
+      ctx.lineCap = "butt";
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      for (const [x0, y0, x1, y1] of c.preview) {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+      }
       glowOn(c, pvTint);
-      drawItems(ctx, segs, cam, { tint: pvTint });
+      ctx.stroke();
       glowOff(c);
     });
   }

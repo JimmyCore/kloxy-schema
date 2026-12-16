@@ -10,9 +10,9 @@ use kxewf::library::SymbolFile;
 use kxewf::session::SymbolLookupFn;
 use kxewf::symdef::{definition_of, stamp_of, symbol_file_of};
 use kxkxp::library::Library as Definitions;
-use kxmodel::library::Library;
+use kxmodel::library::{Library, LibraryContent};
 use kxmodel::symbol::SymbolDefinition;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The symbol `id` of `lib` as a symbol file: from the definition next to the library when it has one that is not
 /// outdated, else the symbol file of the library.
@@ -84,6 +84,28 @@ pub fn sync(root: &Path, ids: &[String], create: bool) -> Result<(), String> {
     }
 }
 
+/// Writes a library the program brings as the EWF library folder `<dir>/<name>.ewl` (see
+/// `kxewf::symwrite::write_library`) and keeps the definitions beside it current where the library has them: every
+/// symbol of `lib` is made again from its file, a symbol that was retired loses its definition. Returns the library
+/// folder.
+pub fn write_library(dir: &Path, lib: &LibraryContent) -> std::io::Result<PathBuf> {
+    let root = kxewf::symwrite::write_library(dir, lib)?;
+    let ids: Vec<String> = lib.symbols().map(|(group, item, _)| lib.id_of(group, item)).collect();
+    sync(&root, &ids, false).map_err(std::io::Error::other)?;
+    let twin = Definitions::twin_of(&root);
+    if twin.dir.is_dir() {
+        let files = Library::open(&root);
+        let retired = |id: &str| {
+            let rest = id.strip_prefix(lib.sector.0.as_str()).unwrap_or_default();
+            lib.retired_groups.iter().any(|g| rest.starts_with(g.as_str())) || lib.retired_items.iter().any(|(g, i)| rest == format!("{g}{i}"))
+        };
+        for id in twin.ids().into_iter().filter(|id| retired(id) && files.find(id).is_none()) {
+            twin.remove(&id).map_err(std::io::Error::other)?;
+        }
+    }
+    Ok(root)
+}
+
 /// Takes the definition of the symbol `id` away (its symbol file is gone).
 pub fn remove(root: &Path, id: &str) -> Result<(), String> {
     Definitions::twin_of(root).remove(id).map(|_| ())
@@ -130,18 +152,24 @@ pub fn convert(root: &Path) -> Result<Converted, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxewf::symwrite::{write_library, GroupSpec, SymbolSpec};
+    use kxmodel::library::GroupContent;
+    use kxmodel::symbol::{Form, Graphic};
+    use kxmodel::{Family, Role};
 
-    fn spec(id: &str, name: &str) -> SymbolSpec {
-        SymbolSpec { id: id.into(), name: name.into(), kind: "MGer_B".into(), frame: [-12.0, -42.0, 44.0, 44.0], stream: vec!["Rect -10-40 40 30".into()], ..Default::default() }
+    fn def(id: &str, name: &str) -> SymbolDefinition {
+        let drawing = vec![Graphic { form: Form::Rect { area: [-10.0, -40.0, 40.0, 30.0] }, radius: None, look: Default::default() }];
+        SymbolDefinition { id: id.into(), name: name.into(), role: Role::Main, family: Family::new("Ger_B"), device: true, frame: [-12.0, -42.0, 44.0, 44.0], drawing, ..Default::default() }
+    }
+
+    fn content(symbols: Vec<(&str, SymbolDefinition)>) -> LibraryContent {
+        LibraryContent::new("Test", ("FE", "Firma Elektro"), vec![GroupContent::new("K", "Kontakte", symbols)])
     }
 
     /// A library `<dir>/Test.ewl` with the symbols FEK001 and FEK002.
     fn library(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("kxadapter-twin-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let groups = [GroupSpec { code: "K".into(), name: "Kontakte".into(), symbols: vec![("001".into(), spec("FEK001", "Eins")), ("002".into(), spec("FEK002", "Zwei"))] }];
-        let root = write_library(&dir, "Test", ("FE", "Firma Elektro"), &groups).unwrap();
+        let root = write_library(&dir, &content(vec![("001", def("FEK001", "Eins")), ("002", def("FEK002", "Zwei"))])).unwrap();
         (dir, root)
     }
 
@@ -209,11 +237,28 @@ mod tests {
     }
 
     #[test]
+    fn writing_a_library_keeps_its_definitions_current() {
+        let (dir, root) = library("write");
+        assert_eq!(read_library_symbol(&root.join("FE/K/002.ews")).unwrap().name, "Zwei");
+        convert(&root).unwrap();
+        // a new version of the program renames one symbol and retires the other
+        let mut next = content(vec![("001", def("FEK001", "Eins neu"))]);
+        next.retired_items = vec![("K".into(), "002".into())];
+        write_library(&dir, &next).unwrap();
+        let twin = Definitions::twin_of(&root);
+        assert_eq!(twin.ids(), ["FEK001"], "the retired symbol loses its definition");
+        assert_eq!(twin.get("FEK001").unwrap().unwrap().name, "Eins neu");
+        assert!(!root.join("FE/K/002.ews").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_symbol_the_model_has_no_place_for_is_named_and_stays_a_file() {
         let (dir, root) = library("refused");
-        let bad = SymbolSpec { stream: vec!["Wobble 1 2".into()], ..spec("FEK003", "Fremd") };
-        let groups = [GroupSpec { code: "K".into(), name: "Kontakte".into(), symbols: vec![("003".into(), bad)] }];
-        write_library(&dir, "Test", ("FE", "Firma Elektro"), &groups).unwrap();
+        write_library(&dir, &content(vec![("003", def("FEK003", "Fremd"))])).unwrap();
+        // another program writes a drawing command the model has no type for
+        let bad = kxewf::symwrite::SymbolSpec { id: "FEK003".into(), name: "Fremd".into(), kind: "MGer_B".into(), stream: vec!["Wobble 1 2".into()], ..Default::default() };
+        std::fs::write(root.join("FE/K/003.ews"), kxewf::symwrite::symbol_bytes(&bad)).unwrap();
         let c = convert(&root).unwrap();
         assert_eq!(c.done, ["FEK001", "FEK002"]);
         assert_eq!(c.refused.len(), 1);

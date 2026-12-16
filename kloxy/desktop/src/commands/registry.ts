@@ -3,7 +3,7 @@
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
-import { applyFlags, refreshSheets, setPanels, store, view, workspaceOf, type Workspace } from "../state";
+import { applyFlags, refreshSheets, setPanels, store, view } from "../state";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
@@ -73,7 +73,6 @@ const T2 = "T2 (Werkzeuge im Kern)";
 const T4 = "T4 (Zeichnen)";
 const T6 = "T6 (Prinzip → Elektro)";
 
-const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false });
 const sheet = () => view.sheet;
 
 /** Symbol tool: rotate or mirror in the core, then report the pointer again (plan and ghost follow at once). */
@@ -218,7 +217,7 @@ export const COMMANDS: Command[] = [
   // Project
   { id: "proj.create", label: "Projekt anlegen", cmd: "PROJEKTANLEGEN", desc: "Projektdatei (.kxp) für das offene Schema anlegen, aus seinen Projektdaten", own: true, run: () => void projectCreate() },
   { id: "proj.join", label: "Zu Projekt hinzufügen", cmd: "PROJEKTHINZU", desc: "Das offene Schema in ein bestehendes Projekt (.kxp) aufnehmen; es muss im Ordner des Projekts oder darunter liegen", own: true, run: () => void projectJoin() },
-  { id: "proj.data", label: "Projektdaten", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
+  { id: "proj.data", label: "Projektinformationen", cmd: "PROJEKTDATEN", desc: "Projektnummer, Kunde, Bearbeiter … und ihr Ziel im Schriftfeld", own: true, run: () => openPanel("proj.data") },
   { id: "proj.company", label: "Firmenprofil", cmd: "FIRMENPROFIL", desc: "Firmentexte, Logo und Standardformular im Firmenordner", own: true, run: () => openPanel("proj.company") },
   { id: "proj.buildings", label: "Gebäude und Anlagen", cmd: "GEBAEUDE", desc: "Areal, Gebäude, Geschosse, Räume und Zonen des Projekts, aus IFC eingelesen oder von Hand; Räume als Orte (++); Anlagen mit Gewerk, Stand und versorgten Räumen", own: true, run: () => openPanel("proj.buildings") },
   { id: "proj.offers", label: "Offerten und Aufträge", cmd: "OFFERTEN", desc: "Offerten des Projekts: Mengen im Schema gezählt, Preise aus dem Artikelstamm, beim Versand festgehalten; zeigt, was sich seither im Schema geändert hat. Angenommene Offerten werden zu Aufträgen, Änderungen zu Nachträgen; Aufträge ans ERP", own: true, run: () => openPanel("proj.offers") },
@@ -273,8 +272,8 @@ export const COMMANDS: Command[] = [
   { id: "view.fit", label: "Blattbreite", cmd: "ZOOMBREITE", alias: "ZB", keys: "Strg+0", run: () => sheet()?.fitWidth(true) },
   { id: "dev.perf", label: "Leistungsanzeige", cmd: "LEISTUNG", keys: "Strg+Umschalt+F9", desc: "Entwickler-Anzeige unten links: Bildzeit, Zeiger bis Overlay, Aufträge an den Kern, Bilder im Zwischenspeicher", own: true, run: () => sheet()?.togglePerf() },
   { id: "view.paper", label: "Blatt weiss", cmd: "BLATTWEISS", desc: "Blatt weiss statt dunkel (Druck ist immer weiss)", run: () => togglePaper(), on: () => !effectiveTheme(getSheetPref(), store.get().paperDark).dark },
-  { id: "view.scheme", label: "Farbschema", cmd: "FARBSCHEMA", desc: "Farbschema der Oberfläche wählen: Standard, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => cycleScheme() },
-  ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.name.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
+  { id: "view.scheme", label: "Farbschema", cmd: "FARBSCHEMA", desc: "Farbschema der Oberfläche wählen: Standard, Material Light, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => cycleScheme() },
+  ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.id.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
   { id: "view.theme", label: "Blatt-Design", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Design: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
   ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Design: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
   { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ key: "extra.sheet_design" }) },
@@ -289,17 +288,18 @@ export const COMMANDS: Command[] = [
   { id: "view.grid", label: "Raster", cmd: "RASTER", keys: "F7", stage: T2 },
   { id: "view.snap", label: "Fangen", cmd: "FANG", keys: "F9", stage: T2 },
   { id: "view.track", label: "Fang-Spur", cmd: "SPUR", keys: "F11" },
-  // Workspace
-  { id: "ws.prinzip", label: "Arbeitsbereich Prinzip", cmd: "PRINZIP", keys: "Strg+1", run: setWs("prinzip"), on: () => store.get().workspace === "prinzip" },
-  { id: "ws.elektro", label: "Arbeitsbereich Elektro", cmd: "ELEKTRO", keys: "Strg+2", run: setWs("elektro"), on: () => store.get().workspace === "elektro" },
-  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: setWs("sps"), on: () => store.get().workspace === "sps" },
-  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => {
-    const s = store.get();
-    const kind = s.pages.find((p) => p.num === s.page)?.kind ?? "";
-    store.set({ autoWorkspace: !s.autoWorkspace, workspace: s.autoWorkspace ? s.workspace : workspaceOf(kind) ?? s.workspace });
-  }, on: () => store.get().autoWorkspace },
+  // Keep the command IDs and shortcuts as direct routes to tools.
+  { id: "ws.prinzip", label: "Anlage und Katalog", cmd: "PRINZIP", keys: "Strg+1", own: true, run: () => store.set({ ribbonTab: "anlage", ribbonOpen: true }) },
+  { id: "ws.elektro", label: "Elektrobauteile", cmd: "ELEKTRO", keys: "Strg+2", own: true, run: () => store.set({ ribbonTab: "elektro", ribbonOpen: true }) },
+  { id: "ws.sps", label: "SPS / E/A", cmd: "SPS", keys: "Strg+3", own: true, run: () => {
+    store.set({ ribbonTab: "module", ribbonOpen: true });
+    showTab("steuerung");
+    showTab("sps-belegung");
+  } },
+  { id: "view.findings", label: "Befunde", cmd: "BEFUNDEANZEIGEN", own: true, run: () => void showTab("pruefen") },
   // AI
-  { id: "ai.session", label: "Neue Sitzung", cmd: "KISITZUNG", keys: "Strg+L", desc: "Eingabe der KI", own: true, run: () => focusChat() },
+  { id: "ai.overview", label: "Übersicht", cmd: "KIÜBERSICHT", desc: "Agenten und Aufträge des aktuellen Schemas", own: true, run: () => { showTab("chat"); store.set({ aiList: true }); } },
+  { id: "ai.session", label: "Chat", cmd: "KISITZUNG", keys: "Strg+I", desc: "Schema-Chat öffnen und Eingabe fokussieren (auch Strg+L)", own: true, run: () => focusChat() },
   { id: "ai.check", label: "Schema prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Schema", own: true, run: () => void checkProject() },
   { id: "ai.agents", label: "Agenten", cmd: "AGENTEN", desc: "Agenten anlegen, ändern, duplizieren, löschen und ordnen", own: true, run: () => openPanel("ai.agents") },
   { id: "ai.access", label: "KI-Zugang", cmd: "KIZUGANG", desc: "Anbieter und API-Schlüssel", own: true, run: () => store.set({ dialog: "access" }) },

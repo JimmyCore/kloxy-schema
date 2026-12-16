@@ -15,7 +15,7 @@
 .pl-rows { display: flex; flex-direction: column; }
 .pl-row { display: grid; grid-template-columns: 20px 22px minmax(0, 1fr) 62px 30px 84px; align-items: center; column-gap: 6px; height: 34px; flex: none; padding: 0 8px 0 6px; cursor: default; }
 .pl-row:hover { background: var(--surface-2); }
-.pl-row.is-sel { background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-line); }
+.pl-row.is-sel { background: var(--selected-surface); }
 .pl-row.is-drag { background: var(--select-soft); }
 .pl-row.is-over { background: var(--select-soft); }
 .pl-row.is-off .pl-title { color: var(--ink-muted); }

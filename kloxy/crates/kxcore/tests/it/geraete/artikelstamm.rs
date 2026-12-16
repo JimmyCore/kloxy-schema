@@ -109,7 +109,7 @@ fn the_types_of_the_project_come_into_the_article_master_once() {
 fn a_device_is_placed_from_an_article_with_its_symbol_type_and_terminal_names() {
     let dir = temp("setzen");
     let src = sources(&dir);
-    let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
+    let lib = kxsdk::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
     let (mut w, _p) = demo("setzen");
     w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // a contactor with an article group (the symbol comes from the group), a power supply with symbol and connection picture
@@ -174,7 +174,7 @@ fn an_article_is_deleted_for_good_unless_the_open_project_uses_it_then_it_is_dep
 fn the_symbol_search_finds_articles_by_type_number_and_maker_with_the_symbol_they_place() {
     let dir = temp("suche");
     let src = sources(&dir);
-    let lib = kxsdk::library::electrical::create_electro_library(&dir).unwrap();
+    let lib = kxsdk::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
     let (mut w, _p) = demo("suche");
     w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
     // motor protection through the article group (FEQ001 carries <QMS3L>), pump through the group of the motor, power supply with a symbol

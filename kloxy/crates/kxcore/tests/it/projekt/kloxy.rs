@@ -1136,7 +1136,7 @@ fn open_firm(tag: &str, types: Vec<kxcatalog::DeviceType>, prepare: impl FnOnce(
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firma = p.firma();
     kxcore::settings::update(&serde_json::json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut cat = kxcatalog::Catalog::open(&firma.join("Katalog"));
     for t in types {
         cat.save_device_type(t, None, &kxcatalog::Author("Test".into()), "neu").unwrap();
@@ -1564,7 +1564,7 @@ fn replacing_a_symbol_in_the_project_works_on_a_kloxy_schematic() {
     use kxcore::symbol_edit as se;
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, p) = open_with("kxs-symswap", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
-    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma")).unwrap();
+    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
     let mut paths = kxcore::symbols::library_paths();
     paths.push(lib.clone());
     let w = &mut k;

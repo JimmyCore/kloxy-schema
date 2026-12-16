@@ -1,7 +1,7 @@
 //! Workspace side of the chat: attachments, session choice and sending, on the open workspace.
 
 use crate::workspace::Workspace;
-use kxagents::agents::{Agent, ChatSession, Status, EFFORTS};
+use kxagents::agents::{provider_efforts, Agent, ChatSession, Status, EFFORTS};
 use kxagents::chat::*;
 use kxai::{Attachment, Tier};
 use std::path::Path;
@@ -164,7 +164,7 @@ impl Workspace {
             agent_effort: base.effort.clone(),
             effective: self.agent_label(&eff),
             models,
-            efforts: EFFORTS.to_vec(),
+            efforts: resolved.as_ref().map(|r| provider_efforts(r.provider.kind).to_vec()).unwrap_or_default(),
             web: WebOption { available, on, note },
             attachments: self.ai.config.attachments && !builtin,
             builtin,

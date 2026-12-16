@@ -108,7 +108,7 @@ pub fn own_electro_library(company: &Path) -> PathBuf {
 /// At program start: writes the own electrical library into the company folder (renews the own symbols, leaves
 /// symbols someone added). Errors (read-only folder) are silent: what is already there applies.
 pub fn ensure_own_libraries() {
-    let _ = kxsdk::library::electrical::create_electro_library(&crate::base::settings::company_dir());
+    let _ = kxsdk::library::electrical::create_electro_library(&crate::base::settings::company_dir(), kxadapter::ewf::write_library);
 }
 
 /// Does the symbol (or library) belong to an own one: in the company folder or a «Firma …». Without a setting these

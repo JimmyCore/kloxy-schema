@@ -25,7 +25,7 @@ type PlacedPins = (Vec<(String, [f64; 2])>, Option<kxmodel::ElementId>, Option<k
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let (dir, company) = (Path::new(&a[1]), Path::new(&a[2]));
-    let lib = Library::open(&create_company_library(company).unwrap());
+    let lib = Library::open(&create_company_library(company, kxadapter::ewf::write_library).unwrap());
     let mut s = Session::open(dir).unwrap();
     let first = s.page_list().iter().map(|p| p.0).find(|n| *n > 1).unwrap();
     s.ensure_loaded(first).unwrap();

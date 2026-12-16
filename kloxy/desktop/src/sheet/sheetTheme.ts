@@ -179,7 +179,7 @@ export const PAPIER: SheetTheme = {
   note: "Weiss wie der Ausdruck, Hilfslinien blau und orange",
   dark: false,
   paper: "#ffffff",
-  ink: "#1b1e23",
+  ink: "#000000",
   backdrop: "#e8eaed",
   frame: "#c4c9d1",
   label: "#5a606a",
@@ -406,14 +406,16 @@ export function resolveSheetTheme(t: SheetTheme, o: ThemeOptions): SheetPalette 
   };
 }
 
-const looks = new Map<string, Look>();
+const looks = new WeakMap<SheetTheme, Look>();
 
 /** Farbabbildung des Blatts einer Vorlage (einmal je Vorlage gebaut, mit ihrem Farb-Zwischenspeicher). */
 export function lookOf(t: SheetTheme): Look {
-  let l = looks.get(t.id);
+  let l = looks.get(t);
   if (!l) {
-    l = t.tone ? inkLook(hexRgb(t.paper), hexRgb(t.ink), t.tone) : { ...LIGHT_LOOK, paper: t.paper };
-    looks.set(t.id, l);
+    l = !t.tone && t.paper === PAPIER.paper && t.ink === PAPIER.ink
+      ? LIGHT_LOOK
+      : inkLook(hexRgb(t.paper), hexRgb(t.ink), t.tone ?? null);
+    looks.set(t, l);
   }
   return l;
 }

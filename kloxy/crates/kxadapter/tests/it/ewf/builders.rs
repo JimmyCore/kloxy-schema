@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 #[test]
 fn a_field_feeder_gives_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("feeder");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
     let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let device = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor in the company library").name.clone();
     let fp = feeder::resolve(&index, &BTreeMap::new(), &device).unwrap();
@@ -50,7 +50,7 @@ fn a_field_feeder_gives_the_same_model_on_both_stores() {
 #[test]
 fn kits_under_the_rails_give_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("kits");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
     let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let sym = |path: &std::path::Path| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap());
     let named = |name: &str, kind: &str| sym(&index.iter().find(|i| i.name.trim() == name && i.kind.trim() == kind).unwrap_or_else(|| panic!("{name} ({kind}) in the company library")).path);
@@ -93,7 +93,7 @@ fn kits_under_the_rails_give_the_same_model_on_both_stores() {
 fn new_rails_and_their_break_points_give_the_same_project_on_both_stores() {
     let (mut s, mut k, _, p) = both("rails");
     k.load_all().unwrap();
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
     let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let sym = |kind: &str| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
     let y = kits::BreakSyms { back: sym("lAbb_prv"), onward: sym("lAbb_nxt") };
@@ -169,7 +169,7 @@ impl group::Symbols for Company {
 #[test]
 fn a_group_of_typicals_in_one_call_gives_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("group");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
+    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
     let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let motor = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor").name.clone();
     let heating = KITS.iter().position(|k| k.name == "Heizung 3~").unwrap();

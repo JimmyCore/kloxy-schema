@@ -53,8 +53,8 @@ pub(super) fn after(tag: &str, symbols: bool, run: impl FnOnce(&mut Workspace)) 
     assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     let temp = kxtest::Temp::new(&format!("{tag}-lib"));
     if symbols {
-        let group = kxewf::symwrite::GroupSpec { code: "P".into(), name: "Prinzip".into(), symbols: kxsdk::library::principle::symbols().into_iter().map(|(i, s)| (i.to_string(), s)).collect() };
-        let root = kxewf::symwrite::write_library(temp.path(), "Firma HLK", ("FH", "HLK"), &[group]).unwrap();
+        let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::library::principle::symbols());
+        let root = kxadapter::ewf::write_library(temp.path(), &kxmodel::library::LibraryContent::new("Firma HLK", ("FH", "HLK"), vec![group])).unwrap();
         w.doc.book = SymbolBook::load(std::slice::from_ref(&root));
     }
     run(&mut w);

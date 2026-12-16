@@ -72,6 +72,7 @@ test("hints prefer the last message", () => {
   const d = { saved: true, sidecar: "x.json" } as unknown as ProjectData;
   assert.equal(dataHint("ok", d), "ok");
   assert.equal(dataHint("", d), "Gespeichert in x.json");
+  assert.equal(dataHint("", { ...d, sidecar: null }), "Im Projekt gespeichert");
   assert.equal(dataHint("", { ...d, saved: false }), "Noch nicht gespeichert: es gelten die Vorgaben aus dem Schema.");
   assert.equal(dataHint("", null), undefined);
   assert.equal(companyHint("ok", false), "ok");

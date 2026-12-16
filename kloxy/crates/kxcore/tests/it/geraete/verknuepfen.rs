@@ -28,7 +28,7 @@ fn symbols_are_linked_to_devices_and_devices_show_terminals_elsewhere() {
     let p = kxtest::Projekt::mehrzweckhalle("link");
     let firma = p.firma();
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma).unwrap();
+    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 
