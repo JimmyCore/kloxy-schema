@@ -12,6 +12,16 @@ use crate::workspace::{Document, Workspace};
 use kxdocs::versions::{self as ver, Files, Note, VerInfo, VerKind, VerOut, Version, VersionFolder, NOT_A_PROJECT};
 use std::path::PathBuf;
 
+/// The author of a version a person records: the one signed in.
+pub(crate) fn who() -> String {
+    let name = crate::users::author();
+    if name.trim().is_empty() {
+        "Du".into()
+    } else {
+        name
+    }
+}
+
 impl Workspace {
     /// Records the state as a version (saves first if needed). Gives `None` when nothing changed since the head.
     pub(crate) fn ver_commit(&mut self, note: Note) -> Result<Option<Version>, String> {
@@ -39,7 +49,7 @@ impl Workspace {
         self.doc.proposal.guard()?;
         let text = message.trim();
         let text = if text.is_empty() { "Stand festgehalten" } else { text };
-        match self.ver_commit(Note::new(VerKind::Stand, text, "Du"))? {
+        match self.ver_commit(Note::new(VerKind::Stand, text, &who()))? {
             Some(v) => Ok(self.doc.ver_out(format!("Version {} festgehalten.", ver::short(&v.id)), vec![])),
             None => Ok(self.doc.ver_out("Keine Änderungen seit der letzten Version.", vec![])),
         }
@@ -63,7 +73,7 @@ impl Workspace {
         }
         let data = folder.load(&v)?;
         // record unsaved work (the head moves onto it, then on to the chosen version)
-        self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", "Du"))?;
+        self.ver_commit(Note::new(VerKind::Auto, "Vor dem Zurückholen gesichert", &who()))?;
         if self.doc.path.is_none() {
             return Err("Kein Schema geöffnet.".into());
         }

@@ -107,7 +107,7 @@ fn workspace_writes_check_scope_role_and_lock() {
     // the company's layer: only a standard manager
     let refused = w.setting_set("numbering.terminal_insert", Scope::Company, Some(json!("between")), "x");
     assert!(!refused.ok && refused.message.contains("pflegt"), "{}", refused.message);
-    assert!(w.setting_set("paths.standard_manager", Scope::User, Some(json!(true)), "").ok);
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna", &[kxcore::users::Role::Standard]));
     assert!(w.setting_set("numbering.terminal_insert", Scope::Company, Some(json!("between")), "Zwischennummern").ok);
     assert!(w.setting_lock("numbering.terminal_insert", true).ok);
     assert!(!w.setting_lock("sheet.grid", true).ok, "a user setting cannot be locked");

@@ -1,6 +1,6 @@
-// Eigene Fenster für Befehle mit mehr als einem Formular. Ein Eintrag je Fenster; geöffnet wird mit
-// `openPanel("name")`. Jedes Fenster ist eine React-Komponente ohne Eigenschaften, schliesst sich mit `closePanel()`
-// und ruft Befehle über `execKernel` oder Tauri-Befehle aus `ipc.ts` auf.
+// Own windows for commands with more than one form. One entry per window; `openPanel("name")` opens it, on top of a
+// window that is open (which stays below it). Every window is a React component without properties, closes with
+// `closePanel()` and calls commands through `execKernel` or the Tauri commands of `ipc.ts`.
 
 import type { ComponentType } from "react";
 import { AGENT_PANELS } from "../../ai/AgentPanels";
@@ -10,7 +10,6 @@ import { CATALOG_PANELS } from "../../catalog/CatalogPanels";
 import { SYMBOL_PANELS } from "../../symbols/SymbolEditPanel";
 import { CHECK_PANELS } from "../../check/CheckPanels";
 import { IO_PRINCIPLE_PANELS } from "../../plant/IoPrinciplePanels";
-import { store } from "../../state";
 import { CompanyPanel, ProjectDataPanel, SettingsPanel, TranslatePanel } from "../../project/ProjectPanels";
 import { AddressBookPanel } from "../../project/panels/AddressBookPanel";
 import { AttributesPanel } from "../../project/panels/AttributesPanel";
@@ -59,5 +58,4 @@ Object.assign(PANELS, SETTINGS_PANELS);
 // Prüfen und Simulation: Kennbuchstaben, Firmenstandard, Schema einschalten, Revisionen im Blatt (CheckPanels.tsx)
 Object.assign(PANELS, CHECK_PANELS);
 
-export const openPanel =(name: string) => store.set({ panel: name });
-export const closePanel = () => store.set({ panel: null });
+export { closePanel, openPanel } from "./open";

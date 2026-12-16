@@ -42,8 +42,6 @@ pub(super) struct OldPaths {
     template_project: Option<PathBuf>,
     articles_dir: Option<PathBuf>,
     company_dir: Option<PathBuf>,
-    catalog_manager: bool,
-    standard_manager: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -101,15 +99,7 @@ impl From<OldFlat> for OldV2 {
                 pins_always: o.pins_always,
                 paper: 0,
             },
-            paths: OldPaths {
-                libraries: o.libraries,
-                forms_dir: o.forms_dir,
-                template_project: o.template_project,
-                articles_dir: o.articles_dir,
-                company_dir: o.company_dir,
-                catalog_manager: false,
-                standard_manager: false,
-            },
+            paths: OldPaths { libraries: o.libraries, forms_dir: o.forms_dir, template_project: o.template_project, articles_dir: o.articles_dir, company_dir: o.company_dir },
             symbols: OldSymbols { favs: o.sym_favs, recent: o.sym_recent },
         }
     }
@@ -138,8 +128,6 @@ impl From<OldV2> for Settings {
         s.paths.template_project = o.paths.template_project.map(|p| path_text(&p)).unwrap_or_default();
         s.paths.articles_dir = o.paths.articles_dir.map(|p| path_text(&p)).unwrap_or_default();
         s.paths.company_dir = o.paths.company_dir.map(|p| path_text(&p)).unwrap_or_default();
-        s.paths.catalog_manager = o.paths.catalog_manager;
-        s.paths.standard_manager = o.paths.standard_manager;
         s.symbols = SymbolSettings { favs: o.symbols.favs, recent: o.symbols.recent, ..Default::default() };
         s.sanitize();
         s

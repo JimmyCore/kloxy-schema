@@ -36,6 +36,8 @@ import { startSheetTabs } from "./shell/sheetTabs";
 import { startOwnLists } from "./lists/ownLists";
 import { startSheetWindows } from "./shell/sheetWindows";
 import { speak } from "./ai/speech";
+import { SignInDialog } from "./users/SignInDialog";
+import { startSignIn } from "./users/session";
 
 /**
  * Start des Programms mit der Ansicht «Alle Blätter»: Schema aus dem Kern holen, Einstellungen, KI- und Nachlauf-Abgleich,
@@ -49,6 +51,7 @@ function boot(c: SheetController): () => void {
     if (!alive) return;
     bindKernel(await core.implemented());
     await loadSettings();
+    await startSignIn();
     if (bench) c.autoLoad = false;
     startSheetTabs();
     startOwnLists();
@@ -118,6 +121,7 @@ export function App() {
       <AccessDialog />
       <PageDialogs />
       <PanelHost />
+      <SignInDialog />
       <ContextMenuHost />
       <QuickInsertHost />
       <DockDragLayer />

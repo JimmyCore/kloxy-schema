@@ -318,7 +318,7 @@ pub static REVISIONS_SHEET_TITLE: Setting<String> = Setting {
 };
 
 pub static REVISIONS_AUTHOR: Setting<String> = Setting {
-    meta: Meta::firm("revisions.author", Area::Revisions, Level::Experte, "Name in den Revisionen", "Der Name, der ohne Angabe bei einer neuen Revision steht")
+    meta: Meta::firm("revisions.author", Area::Revisions, Level::Experte, "Name in den Revisionen", "Leer: der angemeldete Benutzer")
         .section("Änderungsblatt und Schriftfeld")
         .unlockable()
         .synonyms(&["Bearbeiter", "Visum"]),

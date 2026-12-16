@@ -134,7 +134,7 @@ impl Default for SheetSettings {
     }
 }
 
-/// Folders and roles. Empty = default.
+/// Folders. Empty = default.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct PathSettings {
@@ -149,12 +149,6 @@ pub struct PathSettings {
     pub media_dir: String,
     /// company folder (profile, macros, networks, standard); empty = `%APPDATA%\kloxy\Firma`
     pub company_dir: String,
-    /// maintains the company catalog
-    pub catalog_manager: bool,
-    /// maintains the company standard
-    pub standard_manager: bool,
-    /// the name the change log of the company standard shows for this person's changes
-    pub manager_name: String,
 }
 
 /// Symbol list: favourites and recently used (library ids like `ETM019`).

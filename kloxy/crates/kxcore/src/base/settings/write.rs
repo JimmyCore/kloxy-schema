@@ -37,8 +37,8 @@ impl Workspace {
                 if crate::docs::projdata::ai_origin() {
                     return no(self, "Die KI ändert keine Werte der Firma; das macht die Person, die den Standard pflegt.");
                 }
-                if !super::PATHS_STANDARD_MANAGER.value() {
-                    return no(self, "Die Werte der Firma ändert nur, wer den Firmenstandard pflegt (Einstellungen › Daten).");
+                if !crate::users::may(crate::users::Role::Standard) {
+                    return no(self, "Die Werte der Firma ändert nur, wer den Firmenstandard pflegt.");
                 }
                 let dir = crate::docs::projdata::company_dir();
                 match d.set_company_json(&dir, value.as_ref(), note) {
@@ -76,7 +76,7 @@ impl Workspace {
         if crate::docs::projdata::ai_origin() {
             return no(self, "Die KI legt keine Werte für die Firma fest.");
         }
-        if !super::PATHS_STANDARD_MANAGER.value() {
+        if !crate::users::may(crate::users::Role::Standard) {
             return no(self, "Werte für die Projekte festlegen darf nur, wer den Firmenstandard pflegt.");
         }
         let dir = crate::docs::projdata::company_dir();

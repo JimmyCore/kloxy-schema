@@ -9,7 +9,7 @@ import type { Extra, Who } from "../src/settings/windowLogic.ts";
 import type { SettingDef, SettingKind, SettingScope } from "../src/settings/ipc.ts";
 
 register("./tsResolve.mjs", import.meta.url);
-const { canLock, choiceValue, editable, firstPage, listLines, marks, normalize, numberChoices, numberText, pageDefs, pageId, pageLayout, parseJson, parseLines, parseNumber, patternProblem, patternSample, readOnlyNote, resetValue, resolveTarget, sameValue, searchHits, shown, stepIndex, treeOf, userPatch, valueSummary, valueText } = await import("../src/settings/windowLogic.ts");
+const { canLock, choiceValue, editable, firstPage, listLines, marks, normalize, numberChoices, numberText, pageDefs, pageId, pageLayout, parseJson, parseLines, parseNumber, patternProblem, patternSample, readOnlyNote, resetValue, resolveTarget, sameValue, searchHits, shown, stepIndex, treeOf, usefulHelp, userPatch, valueSummary, valueText } = await import("../src/settings/windowLogic.ts");
 const { COVERED } = await import("../src/settings/covered.ts");
 const { onTarget, setTarget, takeTarget } = await import("../src/settings/target.ts");
 
@@ -102,7 +102,7 @@ test("every setting is on the page of its area under the root of each of its sco
 test("the tree has the pages of the plan under each root, in one order", () => {
   const tree = treeOf(registry, [keys]);
   const pages = (scope: SettingScope) => tree.find((r) => r.scope === scope)!.pages.map((p) => p.label);
-  assert.deepEqual(pages("user"), ["Darstellung", "Zeichnen", "Ordner", "Symbolbibliotheken", "Benutzer und Rollen", "KI", "Tastenkürzel"]);
+  assert.deepEqual(pages("user"), ["Darstellung", "Zeichnen", "Ordner", "Symbolbibliotheken", "KI", "Tastenkürzel"]);
   assert.deepEqual(pages("company"), ["Firma", "Blätter und Formulare", "Zeichnungsstil", "Symbole", "Kennzeichnung", "Revisionen", "Prüfungen", "Automation", "Elektro"]);
   assert.deepEqual(pages("project"), ["Allgemein", "Kennzeichnung", "Darstellung", "Revisionen", "Prüfungen", "Automation", "Elektro"]);
   // a plug-in brings its page under its root only
@@ -278,4 +278,10 @@ test("a deep link waits for the window, and an open window hears it", () => {
   off();
   setTarget(null);
   assert.equal(heard, 1);
+});
+
+test("help that only repeats the label is not shown", () => {
+  assert.equal(usefulHelp("Revisionswolken", "Revisionswolken."), "");
+  assert.equal(usefulHelp("Stellen des Zahlenindex", ""), "");
+  assert.equal(usefulHelp("Revisionsindex", "Zahlen oder Buchstaben für den Index."), "Zahlen oder Buchstaben für den Index.");
 });

@@ -10,6 +10,7 @@ import { linkChoices } from "../commands/edit";
 import { edit, searchArg, type SearchHit } from "../ipc_edit";
 import { store } from "../state";
 import { closePanel } from "../shell/panels/index";
+import { useEscape } from "../shell/panels/layer";
 import { Btn, Win } from "../project/projectUi";
 
 // ================================================================== Suchen und Ersetzen
@@ -72,13 +73,7 @@ export function FindPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, caseOn, whole]);
 
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closePanel();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, []);
+  useEscape(closePanel);
 
   const jump = async (i: number) => {
     const h = hits[i];

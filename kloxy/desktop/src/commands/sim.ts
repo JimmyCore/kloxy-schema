@@ -3,6 +3,7 @@
 
 import { check, type SimView } from "../check/ipc";
 import { checkUi } from "../sheet";
+import { openPanel } from "../shell/panels/open";
 import { store, view } from "../state";
 import { hasDoc, say } from "./checkCommon";
 import { runCommand } from "./registry";
@@ -43,7 +44,7 @@ export async function toggleSim(on?: boolean) {
     if (mine !== simSeq) return;
     applySim(v);
     say(want ? "Schema eingeschaltet: Klick auf Taster oder Schalter betätigt, auf Sicherung schaltet aus, Alt+Klick erzwingt einen Kontakt, Klick auf eine Leitung zeigt ihr Potential." : "Schema ausgeschaltet.");
-    if (want) store.set({ panel: "sim.panel" });
+    if (want) openPanel("sim.panel");
   } catch (e) {
     say(String(e));
   }
@@ -128,7 +129,8 @@ export async function areaCheck() {
     }
     const c = view.sheet;
     c?.focusOn(a[0], [(a[1][0] + a[1][2]) / 2, (a[1][1] + a[1][3]) / 2], a[1]);
-    store.set({ panel: "sim.panel", message: "Bereich prüfen: Geräte im Fenster oder im Blatt bedienen." });
+    openPanel("sim.panel");
+    store.set({ message: "Bereich prüfen: Geräte im Fenster oder im Blatt bedienen." });
   } catch (e) {
     say(String(e));
   }

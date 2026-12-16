@@ -122,7 +122,7 @@ const DEFAULT_NAME: &str = "Prüfablauf";
 fn may_edit(dirs: &Dirs, scope: Layer) -> Result<(), String> {
     match scope {
         Layer::Profile => Err("Das Profil gehört zum Programm und lässt sich nicht ändern.".into()),
-        Layer::Company if !crate::settings::PATHS_STANDARD_MANAGER.value() => Err("Den Prüfablauf der Firma ändert nur, wer den Firmenstandard pflegt.".into()),
+        Layer::Company if !crate::users::may(crate::users::Role::Standard) => Err("Den Prüfablauf der Firma ändert nur, wer den Firmenstandard pflegt.".into()),
         Layer::Project if dirs.project.is_none() => Err("Kein Projekt geöffnet.".into()),
         _ => Ok(()),
     }

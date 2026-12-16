@@ -115,7 +115,6 @@ fn old_app_ron_is_imported_once_and_the_key_stays_out() {
         (s.paths.forms_dir.as_str(), s.paths.company_dir.as_str(), s.paths.articles_dir.as_str(), s.paths.template_project.as_str()),
         ("C:/Bib/Formulare", "C:/Firma", "C:/Bib/Artikel", "C:/Vorlagen/V.ewf")
     );
-    assert!(s.paths.catalog_manager && s.paths.standard_manager);
     assert_eq!(s.symbols.favs, vec!["ETM019".to_string(), "ETM020".to_string()]);
     // der Firmenordner gilt gleich im Kern
     assert_eq!(settings::company_dir(), PathBuf::from("C:/Firma"));

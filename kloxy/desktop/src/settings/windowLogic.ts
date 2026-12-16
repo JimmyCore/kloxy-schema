@@ -70,13 +70,21 @@ export const resetValue = (d: SettingDef, scope: SettingScope): unknown => (scop
 
 /** One line at the top of a page whose root this person cannot change; empty when it can. */
 export function readOnlyNote(scope: SettingScope, who: Who): string {
-  if (scope === "company" && !who.manager) return "Nur lesbar: Firmenwerte ändert, wer den Firmenstandard pflegt (Programm › Benutzer und Rollen)";
+  if (scope === "company" && !who.manager) return "Nur lesbar: Firmenwerte ändert, wer den Firmenstandard pflegt";
   if (scope === "project" && !who.project) return "Kein Projekt geöffnet";
   return "";
 }
 
 /** The company may fix the value for its projects: only in the company scope, only for the person who maintains the standard. */
 export const canLock = (d: SettingDef, scope: SettingScope, who: Who): boolean => scope === "company" && who.manager && d.lockable && offers(d, "company");
+
+/** The help worth an info button: empty when there is none or it only says the label again. */
+export function usefulHelp(label: string, help: string): string {
+  const words = (t: string) => normalize(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const own = new Set(words(label));
+  const said = words(help);
+  return said.length === 0 || said.every((w) => own.has(w) || [...own].some((o) => o.startsWith(w) || w.startsWith(o))) ? "" : help.trim();
+}
 
 // ---------------------------------------------------------------- the tree and the pages
 

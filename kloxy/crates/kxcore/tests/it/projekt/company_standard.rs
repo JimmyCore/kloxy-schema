@@ -3,17 +3,16 @@
 
 use kxcore::settings::admin::{self, Colours, Letters, NewCompany};
 use kxcore::settings::{self, Cx, Existing, Scope, SettingsHere};
+use kxcore::users::{Role, SignedIn, SignedInHere};
 use kxcore::{projdata::CompanyDirHere, Workspace};
 use kxsdk::standard::drawing::ChangeKind;
 use kxsdk::standard::forms::Paper;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-/// The person who maintains the standard, named Anna.
-fn manager() -> SettingsHere {
-    let here = SettingsHere::enter();
-    settings::apply_patch(&json!({ "paths": { "standard_manager": true, "manager_name": "Anna Muster" } })).unwrap();
-    here
+/// The person who maintains the standard, named Anna, signed in with settings of her own.
+fn manager() -> (SettingsHere, SignedInHere) {
+    (SettingsHere::enter(), SignedInHere::enter(SignedIn::named("anna", "Anna Muster", &[Role::Standard])))
 }
 
 struct Fx {
@@ -21,7 +20,7 @@ struct Fx {
     firma: kxtest::Temp,
     _company: CompanyDirHere,
     _p: kxtest::Projekt,
-    _here: SettingsHere,
+    _here: (SettingsHere, SignedInHere),
 }
 
 /// The sample project with a company folder of its own that already holds version 1 of a standard.
@@ -351,7 +350,7 @@ fn a_broken_or_foreign_standard_file_is_refused_before_anything_is_written() {
     assert!(refused(&rebuilt).contains("Format 9"), "{}", refused(&rebuilt));
     assert!(!b.path().join("Formulare").exists() && settings::company::standard_in(b.path()).is_none(), "nothing was written");
     // a person who does not maintain the standard does not import
-    let _no = SettingsHere::enter();
+    let _no = SignedInHere::enter(SignedIn::named("ben", "Ben Keller", &[Role::Draw]));
     let file = kxtest::Temp::new("cs-broken-file");
     std::fs::write(file.join("x.kxstd"), &good).unwrap();
     assert!(admin::import_from(&file.join("x.kxstd")).unwrap_err().contains("ändert nur, wer ihn pflegt"));

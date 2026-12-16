@@ -307,7 +307,7 @@ function SetupDialog({ manager, onDone, onCancel }: { manager: string; onDone: (
     setBusy(true);
     try {
       const created = await settingsIpc.companySetup(setupSpec(f));
-      await changeSettings(setupPatch(f, created));
+      await changeSettings(setupPatch(created));
       onDone(createdLine(created));
     } catch (e) {
       setErr(message(e));

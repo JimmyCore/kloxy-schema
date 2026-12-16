@@ -70,7 +70,7 @@ impl Workspace {
                 self.doc.touch_all();
                 let ch = self.doc.page_nums();
                 let index = st2.revisions[i].index.clone();
-                let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), "Du") });
+                let note = self.ver_note(Note { tag: Some(index.clone()), ..Note::new(VerKind::Freigabe, &format!("Revision {index} freigegeben"), &crate::docs::versions::who()) });
                 let msg = release_message(&index, &prepared, note);
                 Ok(self.doc.rev_out(msg, ch))
             }

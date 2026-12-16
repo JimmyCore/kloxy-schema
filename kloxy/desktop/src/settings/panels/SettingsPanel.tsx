@@ -2,14 +2,16 @@
 // and its pages, a search over everything, and the page of the chosen node. Changes wait until "Übernehmen" or "OK".
 // What a setting is comes from its definition; plug-ins (`plugins.tsx`) draw what a plain control cannot.
 
-import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Info, LockSimple, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceDialog } from "../../ai/VoiceDialog";
 import { showFinding } from "../../commands/check";
 import { onSettings } from "../../commands/settings";
 import { afterChange, Btn, Win } from "../../project/projectUi";
 import { closePanel } from "../../shell/panels/index";
-import { useUi } from "../../state";
+import { store, useUi } from "../../state";
+import { usersIpc, type User } from "../../users/ipc";
+import { has, sameUsers, usersProblem } from "../../users/usersLogic";
 import { COVERED } from "../covered";
 import { EffectDialog } from "../EffectDialog";
 import { needsAnswer, touchesSheets } from "../effectLogic";
@@ -53,12 +55,17 @@ export function SettingsPanel() {
   const scrolled = useRef("");
   const project = useUi((u) => !!u.docName);
   const docPath = useUi((u) => u.docPath);
+  const me = useUi((u) => u.user);
+  // the users of the company: what is saved and what the table edits, staged like the settings
+  const [userList, setUserList] = useState<User[] | null>(null);
+  const [userDraft, setUserDraft] = useState<User[] | null>(null);
 
   const load = useCallback(async () => {
     try {
       setDefs(await settingsIpc.list(false, ""));
       // which version the project follows; a folder that cannot be read says so in the block
       setStatus(await settingsIpc.standardStatus().catch(() => null));
+      setUserList(await usersIpc.list().catch(() => []));
     } catch (e) {
       setErr(message(e));
     }
@@ -84,7 +91,9 @@ export function SettingsPanel() {
   const hits = useMemo(() => (query.trim() && defs ? new Set(searchHits(defs, EXTRAS, query).map((h) => COVERED[h.id] ?? h.id)) : null), [defs, query]);
   const tree = useMemo(() => treeOf(listed, EXTRAS, hits), [listed, hits]);
   const page = pageOf(tree, cursor);
-  const who: Who = { manager: defs?.find((d) => d.key === "paths.standard_manager")?.value === true, project };
+  const who: Who = { manager: has(me, "standard"), project };
+  const usersDirty = userDraft !== null && userList !== null && !sameUsers(userDraft, userList);
+  const pending = staged.size + (usersDirty ? 1 : 0);
 
   /** Goes to a setting or a plug-in: its root opens and its page shows. */
   const goTo = useCallback((r: { scope: SettingScope; area: string | null; key: string | null }) => {
@@ -152,6 +161,7 @@ export function SettingsPanel() {
   /** Writes the staged changes in tree order; a change that touches sheets that exist asks first, cancelling stops there. */
   const apply = async (): Promise<boolean> => {
     if (!defs || busy) return false;
+    if (pending === 0) return true;
     setErr("");
     setBusy(true);
     let left: Staged = staged;
@@ -170,6 +180,13 @@ export function SettingsPanel() {
         left = done(left, p);
         setStaged(left);
       }
+      if (usersDirty && userDraft) {
+        const problem = usersProblem(userDraft);
+        if (problem) throw new Error(problem);
+        store.set({ user: await usersIpc.save(userDraft) });
+        setUserList(userDraft);
+        setUserDraft(null);
+      }
       return true;
     } catch (e) {
       setErr(message(e));
@@ -181,13 +198,13 @@ export function SettingsPanel() {
     }
   };
   const ok = async () => {
-    if (staged.size === 0 || (await apply())) closePanel();
+    if (pending === 0 || (await apply())) closePanel();
   };
   /** Abbrechen, Esc and the close button: staged changes are thrown away, after one question. */
   const leave = () => {
     if (asked) return;
     if (discard) return setDiscard(false);
-    if (staged.size > 0) return setDiscard(true);
+    if (pending > 0) return setDiscard(true);
     closePanel();
   };
   const jump = (to: { page: number; objs: number[] }) => {
@@ -225,7 +242,7 @@ export function SettingsPanel() {
       <Btn onClick={leave} disabled={busy}>
         Abbrechen
       </Btn>
-      <Btn onClick={() => void apply()} disabled={busy || staged.size === 0}>
+      <Btn onClick={() => void apply()} disabled={busy || pending === 0}>
         Übernehmen
       </Btn>
     </>
@@ -239,7 +256,9 @@ export function SettingsPanel() {
 
   const scope = page?.scope ?? "user";
   const layout: Group<ExtraDef>[] = page ? pageLayout(listed, EXTRAS, page, hits) : [];
-  const note = page ? readOnlyNote(page.scope, who) : "";
+  const usersPage = page?.scope === "company" && page.area === "users";
+  const mayUsers = has(me, "admin") && !me?.alone;
+  const note = !page ? "" : usersPage ? (me?.alone ? "Ohne Firmenordner gibt es keine Benutzerliste" : mayUsers ? "" : "Nur lesbar: die Benutzer verwaltet, wer dafür eingetragen ist") : readOnlyNote(page.scope, who);
   const toReset = page ? resettable(pageDefs(listed, page), scope, staged, who) : [];
   const valueOf = (key: string) => {
     const d = defs.find((x) => x.key === key);
@@ -250,13 +269,13 @@ export function SettingsPanel() {
   const groups = (gs: Group<ExtraDef>[]) =>
     gs.map((g) => (
       <section key={g.key} className="st-group">
-        <div className="st-sec">{g.title}</div>
+        {g.key && <div className="st-sec">{g.title}</div>}
         {g.items.map((it) => {
           if (it.kind === "extra") {
             const x = it.extra;
             return (
               <div key={x.id} id={rowDomId(x.id)} className={`st-block${isHit(x.id) ? " is-hit" : ""}`}>
-                {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load() })}
+                {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load(), who: me, users: { saved: userList, draft: userDraft, may: mayUsers, set: setUserDraft } })}
               </div>
             );
           }
@@ -305,7 +324,7 @@ export function SettingsPanel() {
           tree={tree}
           cursor={cursor && (cursor.startsWith("root:") || (page && cursor === pageId(page))) ? cursor : page ? pageId(page) : ""}
           closed={closed}
-          marked={(p) => pageStaged(staged, listed, p)}
+          marked={(p) => pageStaged(staged, listed, p) || (usersDirty && p.scope === "company" && p.area === "users")}
           onRoot={(s, keyboard) => {
             setFocusKey(null);
             const first = firstPage(tree, s);
@@ -335,9 +354,16 @@ export function SettingsPanel() {
           </button>
         </div>
         <div className="st-scroll">
-          {note && <div className="st-note">{note}</div>}
-          {!page && <div className="st-empty">{hits ? "Nichts gefunden" : ""}</div>}
-          {page && groups(layout)}
+          <div className="st-content">
+            {note && (
+              <div className="st-note" role="note">
+                {note.startsWith("Nur lesbar") ? <LockSimple size={14} aria-hidden /> : <Info size={14} aria-hidden />}
+                <span>{note}</span>
+              </div>
+            )}
+            {!page && <div className="st-empty">{hits ? "Nichts gefunden" : ""}</div>}
+            {page && groups(layout)}
+          </div>
         </div>
       </div>
       {voice && <VoiceDialog onClose={() => setVoice(false)} />}
@@ -346,7 +372,7 @@ export function SettingsPanel() {
         <div className="st-fx-scrim">
           <div className="st-ask" role="alertdialog" aria-label="Änderungen verwerfen?" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setDiscard(false))}>
             <div className="st-ask-head">Änderungen verwerfen?</div>
-            <div className="st-ask-text">{staged.size === 1 ? "Eine Änderung ist noch nicht übernommen." : `${staged.size} Änderungen sind noch nicht übernommen.`}</div>
+            <div className="st-ask-text">{pending === 1 ? "Eine Änderung ist noch nicht übernommen." : `${pending} Änderungen sind noch nicht übernommen.`}</div>
             <div className="st-fx-foot">
               <Btn onClick={() => setDiscard(false)}>Zurück</Btn>
               <button type="button" className="sg-btn sg-btn--primary" autoFocus onClick={closePanel}>

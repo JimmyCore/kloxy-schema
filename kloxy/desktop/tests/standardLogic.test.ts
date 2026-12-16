@@ -103,7 +103,7 @@ test("the assistant starts with the Swiss defaults and says what is missing", ()
   assert.deepEqual(L.PAPERS.map((x) => x.id), ["a3_landscape", "a4_portrait"]);
   const created = { dir: "C:/Firmen/Muster", version: 1, forms: ["a", "b"], templates: ["c"], lists: ["d", "e", "f"] };
   assert.equal(L.createdLine(created), "Firma eingerichtet: 2 Formulare, 1 Vorlagen, 3 Listen");
-  assert.deepEqual(L.setupPatch(ready, created), { paths: { company_dir: "C:/Firmen/Muster", standard_manager: true, manager_name: "A. Muster" } });
+  assert.deepEqual(L.setupPatch(created), { paths: { company_dir: "C:/Firmen/Muster" } });
 });
 
 test("the folder of a company is its name below the folder that was chosen", () => {
@@ -141,8 +141,6 @@ test("the standard blocks open the page Allgemein under both roots and are found
   assert.ok(searchHits(registry, extras, "protokoll").some((h) => h.id === "extra.standard_admin"));
 });
 
-test("the registry knows the name the change log shows", () => {
-  const d = def("paths.manager_name");
-  assert.deepEqual(d.scopes, ["user"]);
-  assert.equal(d.kind.type, "text");
+test("who changes the standard is the person signed in, no setting of the registry", () => {
+  for (const key of ["paths.manager_name", "paths.standard_manager", "paths.catalog_manager"]) assert.ok(!registry.some((d) => d.key === key), key);
 });

@@ -45,7 +45,7 @@ export const close = () => store.set({ dialog: "" });
 export function PathPick({ value, onPick }: { value: string; onPick: () => void }) {
   return (
     <div style={{ display: "flex", gap: 8, minWidth: 0 }}>
-      <span className="sg-input" style={{ flex: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", display: "block", lineHeight: "26px" }} title={value}>{base(value)}</span>
+      <span className="sg-input" style={{ flex: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", display: "block", lineHeight: "calc(var(--h-field) - 2px)" }} title={value}>{base(value)}</span>
       <button type="button" className="sg-btn sg-btn--secondary" onClick={onPick}>Wählen …</button>
     </div>
   );

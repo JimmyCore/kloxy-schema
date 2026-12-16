@@ -50,10 +50,6 @@ export interface PathSettings {
   catalog_dir: string;
   media_dir: string;
   company_dir: string;
-  catalog_manager: boolean;
-  standard_manager: boolean;
-  /** the name the change log of the company standard shows */
-  manager_name: string;
 }
 
 /** Defaults for new AI tasks. */

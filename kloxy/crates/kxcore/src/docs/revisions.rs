@@ -19,7 +19,7 @@ impl Workspace {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
         self.save()?;
-        f.start_with(&self.doc.rev_project_dir()?, crate::base::settings::revision_defaults())?;
+        f.start_with(&self.doc.rev_project_dir()?, crate::base::settings::revision_defaults(), &crate::users::author())?;
         Ok(self.doc.rev_out("Revisionsverwaltung gestartet: der aktuelle Stand ist der Ausgangsstand.", vec![]))
     }
 }
@@ -117,7 +117,11 @@ impl Document {
     /// Begins a new revision with text (shown on the change sheet and in the title block), date (default today,
     /// `YYYY-MM-DD`) and name (default from the settings). From now on changes are recorded.
     pub fn rev_new(&mut self, title: &str, date: Option<&str>, author: Option<&str>) -> Result<RevOut, String> {
-        let index = self.rev_guard()?.begin(title, date, author)?;
+        let f = self.rev_guard()?;
+        // the name given, else the one of the settings, else the person signed in
+        let given = author.map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
+        let author = given.or_else(|| f.read().ok().flatten().map(|st| st.settings.author).filter(|a| !a.trim().is_empty())).unwrap_or_else(crate::users::author);
+        let index = f.begin(title, date, Some(author.as_str()).filter(|a| !a.is_empty()))?;
         Ok(self.rev_out(format!("Revision {index} gestartet. Änderungen werden ab jetzt erfasst."), vec![]))
     }
 
