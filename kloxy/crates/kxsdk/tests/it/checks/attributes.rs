@@ -98,6 +98,7 @@ fn break_point(p: PlacementId, pin: ElementId) -> Placement {
         members: vec![pin],
         symbol: pin,
         symbol_name: String::new(),
+        scale: 100,
         article: String::new(),
         class: Class::Break,
         role: Role::Main,

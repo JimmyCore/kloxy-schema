@@ -243,6 +243,7 @@ mod tests {
             members: std::iter::once(e(n)).chain((0..=pins.len() as u32).map(|i| e(n + 1 + i))).collect(),
             symbol: e(n + 1),
             symbol_name: String::new(),
+            scale: 100,
             article: String::new(),
             class: Class::Other,
             role: Role::Main,

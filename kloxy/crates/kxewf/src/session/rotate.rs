@@ -1,5 +1,5 @@
 //! Rotating and mirroring placed symbols (devices, principle symbols, plain stamps) around their
-//! insertion point. A placed symbol is a group (`SBeg` … `SEnd`: `Symb`, text fields, pins `sAns`,
+//! insertion point. A placed symbol is a group (`SBeg` â€¦ `SEnd`: `Symb`, text fields, pins `sAns`,
 //! pipe connections `sPnt`) or a `Pict` stamp, and it draws its picture from an `Ext` record (the
 //! drawing stream of the library symbol). Nothing new is stored: the group gets a rotated copy of
 //! its `Ext` record (`Doc::intern_ext`, equal copies are shared again), its points and boxes move
@@ -96,6 +96,11 @@ fn arc_angle(op: Transform, ang: f64, arc: f64) -> f64 {
 /// Moves the drawing commands of an `Ext` stream: `Line`, `Rect`, `RRect`, `Oval`, `Arc`, `Point`,
 /// `Poly`/`CPath`/`QPath` with their `pt` lines, `Text` and `Comp` with the `rect` line before them.
 pub fn rotate_stream(lines: &mut [Line], f: &dyn Fn(P) -> P, op: Transform) {
+    map_stream(lines, f, &|ang, arc| arc_angle(op, ang, arc));
+}
+
+/// [`rotate_stream`] for any mapping of points; `arc` gives the start angle of an arc after the mapping.
+fn map_stream(lines: &mut [Line], f: &dyn Fn(P) -> P, arc: &dyn Fn(f64, f64) -> f64) {
     let mut started = false;
     let mut rect_at: Option<usize> = None;
     for i in 0..lines.len() {
@@ -121,7 +126,7 @@ pub fn rotate_stream(lines: &mut [Line], f: &dyn Fn(P) -> P, op: Transform) {
             }
             b"Arc" if v.len() >= 6 => {
                 let r = map_rect(f, &v);
-                lines[i].text = key_nums(&name, &[r[0], r[1], r[2], r[3], arc_angle(op, v[4], v[5]), v[5]]).into_bytes();
+                lines[i].text = key_nums(&name, &[r[0], r[1], r[2], r[3], arc(v[4], v[5]), v[5]]).into_bytes();
             }
             b"Point" if v.len() >= 2 => {
                 let p = f([v[0], v[1]]);
@@ -152,10 +157,10 @@ pub fn rotate_stream(lines: &mut [Line], f: &dyn Fn(P) -> P, op: Transform) {
     }
 }
 
-/// The rotated copy of an `Ext` record: stream and `frame`.
-fn rotated_ext(ext: &Record, f: &dyn Fn(P) -> P, op: Transform) -> Record {
+/// The copy of an `Ext` record with stream and `frame` moved by `f`.
+fn mapped_ext(ext: &Record, f: &dyn Fn(P) -> P, arc: &dyn Fn(f64, f64) -> f64) -> Record {
     let mut r = ext.clone();
-    rotate_stream(&mut r.lines, f, op);
+    map_stream(&mut r.lines, f, arc);
     if let Some(l) = r.lines.iter_mut().find(|l| l.key() == b"frame") {
         let v = parse_nums(l.value());
         if v.len() >= 4 {
@@ -163,6 +168,32 @@ fn rotated_ext(ext: &Record, f: &dyn Fn(P) -> P, op: Transform) -> Record {
         }
     }
     r
+}
+
+/// How placed symbols move about their insertion point.
+#[derive(Clone, Copy)]
+pub(super) enum Motion {
+    Turn(Transform),
+    /// every distance to the insertion point times the factor
+    Scale(f64),
+}
+
+impl Motion {
+    /// The mapping about the point `o`.
+    fn about(self, o: P) -> Box<dyn Fn(P) -> P> {
+        match self {
+            Motion::Turn(op) => Box::new(map_about(op, o)),
+            Motion::Scale(k) => Box::new(move |p: P| [o[0] + (p[0] - o[0]) * k, o[1] + (p[1] - o[1]) * k]),
+        }
+    }
+
+    /// The start angle of an arc after the motion.
+    fn arc(self, ang: f64, arc: f64) -> f64 {
+        match self {
+            Motion::Turn(op) => arc_angle(op, ang, arc),
+            Motion::Scale(_) => ang,
+        }
+    }
 }
 
 /// One placed symbol: the objects that belong to it and its insertion point.
@@ -202,7 +233,7 @@ impl Session {
         d.ids_at(&objs)
     }
 
-    /// Rotates (multiples of 90°) or mirrors the placed symbols among `idx` around their insertion
+    /// Rotates (multiples of 90Â°) or mirrors the placed symbols among `idx` around their insertion
     /// point. Wires that ended on a pin or pipe connection follow it. Returns how many symbols were
     /// changed; objects that are no placed symbol are not touched.
     pub fn rotate_symbols(&mut self, num: i64, ids: &[kxmodel::ElementId], op: Transform) -> usize {
@@ -248,6 +279,17 @@ impl Session {
     }
 
     fn rotate_units(&mut self, num: i64, idx: &[usize], op: Transform, follow: bool) -> usize {
+        self.move_units(num, idx, Motion::Turn(op), follow)
+    }
+
+    /// Draws the placed symbols among `ids` `factor` times as large about their insertion point; wires that ended on a pin
+    /// or pipe connection follow it. Returns how many symbols were changed.
+    pub fn scale_symbols(&mut self, num: i64, ids: &[kxmodel::ElementId], factor: f64) -> usize {
+        let Some(idx) = self.doc(num).map(|d| d.slots_of(ids)) else { return 0 };
+        self.move_units(num, &idx, Motion::Scale(factor), true)
+    }
+
+    pub(super) fn move_units(&mut self, num: i64, idx: &[usize], motion: Motion, follow: bool) -> usize {
         let Some(doc) = self.doc(num) else { return 0 };
         let units = units_of(doc, idx);
         if units.is_empty() {
@@ -257,12 +299,12 @@ impl Session {
         let mut moved: Vec<(P, P)> = Vec::new();
         let Some(doc) = self.doc_mut(num) else { return 0 };
         for u in &units {
-            let f = map_about(op, u.origin);
+            let f = motion.about(u.origin);
             // the picture
-            // the stream is drawn relative to the insertion point: turn it around (0, 0)
-            let local = map_about(op, [0.0, 0.0]);
+            // the stream is drawn relative to the insertion point: move it about (0, 0)
+            let local = motion.about([0.0, 0.0]);
             if let Some(ext) = doc.exts.get((u.ext - 1) as usize).cloned() {
-                let new = doc.intern_ext(rotated_ext(&ext, &local, op));
+                let new = doc.intern_ext(mapped_ext(&ext, &local, &|ang, arc| motion.arc(ang, arc)));
                 for &i in &u.objs {
                     let k = doc.objects[i].raw_kind();
                     if (k == "Symb" || k == "Pict") && doc.objects[i].raw_int("ext") == Some(u.ext) {

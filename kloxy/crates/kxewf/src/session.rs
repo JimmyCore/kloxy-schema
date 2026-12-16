@@ -76,6 +76,8 @@ pub struct Session {
     pub field_data: Option<std::sync::Arc<kxmodel::form::FieldData>>,
     /// model per sheet with the state of the sheet it is built from (`Session::model`)
     model_cache: Shared<std::collections::HashMap<i64, CachedModel>>,
+    /// pins and frame of the library symbols seen so far, by id, to tell how large a placed symbol is drawn
+    plain_sizes: Shared<std::collections::HashMap<String, Option<std::sync::Arc<scaling::Plain>>>>,
     /// device directory with the state of the project file it is built from (`Session::devices`)
     devices_cache: Shared<Option<CachedDevices>>,
     /// project index with the sheets and their states it is built from (`Session::index`)
@@ -124,6 +126,7 @@ pub use pagenew::form_sheet;
 pub mod pages;
 pub(crate) mod rotate;
 mod save;
+mod scaling;
 pub mod store;
 mod symbols;
 pub use symbols::{graphic_alone, group_alone, symbol_kind};
@@ -230,6 +233,7 @@ impl Session {
                     router: None,
                     field_data: None,
                     model_cache: Default::default(),
+                    plain_sizes: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
                     nets_cache: Default::default(),
@@ -263,6 +267,7 @@ impl Session {
                     router: None,
                     field_data: None,
                     model_cache: Default::default(),
+                    plain_sizes: Default::default(),
                     devices_cache: Default::default(),
                     index_cache: Default::default(),
                     nets_cache: Default::default(),
@@ -347,6 +352,7 @@ impl Session {
             router: self.router.clone(),
             field_data: self.field_data.clone(),
             model_cache: self.model_cache.clone(),
+            plain_sizes: self.plain_sizes.clone(),
             devices_cache: self.devices_cache.clone(),
             index_cache: self.index_cache.clone(),
             nets_cache: self.nets_cache.clone(),
@@ -497,7 +503,8 @@ impl Session {
             }
         }
         // compute outside the lock (shared with read copies, `read_view`)
-        let (m, e) = crate::model::read(doc);
+        let (mut m, e) = crate::model::read(doc);
+        self.stamp_scales(&mut m);
         let (m, e) = (std::sync::Arc::new(m), std::sync::Arc::new(e));
         self.model_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(num, (doc.gen(), m.clone(), e.clone()));
         Some((m, e))

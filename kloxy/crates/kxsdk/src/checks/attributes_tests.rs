@@ -22,6 +22,7 @@ fn placed(first: u32, p: i64, class: Class, pins: &[(u32, &str)]) -> Placement {
         members: std::iter::once(first).chain(pins.iter().map(|x| x.0)).map(e).collect(),
         symbol: e(first),
         symbol_name: String::new(),
+        scale: 100,
         article: String::new(),
         class,
         role: Role::Main,

@@ -167,6 +167,7 @@ mod tests {
             members: vec![ElementId::from_u32(id), ElementId::from_u32(id + 1)],
             symbol: ElementId::from_u32(id),
             symbol_name: "S".into(),
+            scale: 100,
             article: String::new(),
             class: Class::Coil,
             role: Role::Main,
