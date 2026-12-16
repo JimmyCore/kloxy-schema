@@ -31,6 +31,9 @@
   border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer;
   text-align: left; border-radius: 5px; padding: 7px 10px; min-width: 0;
 }
+.sg-menu.ac-popup.ac-compact { padding: 4px; border-radius: 7px; font-size: 12px; }
+.ac-compact .ac-options button { min-height: 28px; padding: 5px 8px; }
+.ac-compact .ac-options button:focus-visible { outline: 1px solid var(--ink-muted); outline-offset: -1px; }
 .ac-options button { display: flex; width: 100%; gap: 10px; justify-content: space-between; align-items: center; }
 .ac-options button span, .ap-list button span { min-width: 0; overflow-wrap: anywhere; }
 .ac-options button svg { flex: none; }
