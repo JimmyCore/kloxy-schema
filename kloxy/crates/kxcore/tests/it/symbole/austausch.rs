@@ -5,7 +5,8 @@
 
 use kxcore::symbol_io::{self as io, ExportScope, ImportAction, ImportChoice, ImportSource, ImportTarget};
 use kxcore::Workspace;
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+use kxmodel::library::Library;
 use std::path::{Path, PathBuf};
 
 fn temp(tag: &str) -> PathBuf {

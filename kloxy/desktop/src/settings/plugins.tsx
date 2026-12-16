@@ -124,6 +124,7 @@ const RECORD_PANELS: Record<string, { panel: string; label: string }> = {
   bands: { panel: "check.standard.rules", label: "Firmenstandard …" },
   symbol_map: { panel: "check.standard.rules", label: "Firmenstandard …" },
   symbol_roles: { panel: "check.standard.rules", label: "Firmenstandard …" },
+  symbol_scales: { panel: "check.standard.rules", label: "Firmenstandard …" },
 };
 
 export function recordEditor(name: string): RecordEditor | undefined {

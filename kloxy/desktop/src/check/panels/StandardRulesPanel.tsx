@@ -145,7 +145,13 @@ export function StandardRulesPanel() {
         ))}
         <div style={{ padding: "0 var(--form-pad)" }}><Btn onClick={() => upd({ map: [...f.map, ["", ""]] })}>Zuordnung hinzufügen</Btn></div>
         <Section>Symbole Elektro</Section>
-        <RoleTable rows={roleRows} roles={f.roles} onChange={(key, id) => upd({ roles: { ...f.roles, [key]: id } })} />
+        <RoleTable
+          rows={roleRows}
+          roles={f.roles}
+          scales={f.scales}
+          onChange={(key, id) => upd({ roles: { ...f.roles, [key]: id } })}
+          onScale={(key, percent) => upd({ scales: { ...f.scales, [key]: percent } })}
+        />
         <Section>Ordnervorlage</Section>
         <Note>Ein Ordner je Zeile.</Note>
         <div style={{ padding: "0 var(--form-pad)" }}>

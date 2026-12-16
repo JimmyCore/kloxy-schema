@@ -150,3 +150,38 @@ fn command_arguments_are_typed() {
     assert!(m.contains("gibt es nicht"), "{m}");
     assert!(w.doc.proposal.current.is_none(), "Ablehnungen lassen keinen Vorschlag zurück");
 }
+
+/// `arr.scale` as an AI command: the size goes in 'percent', a size the symbol does not offer is refused (Mehrzweckhalle Nord).
+#[test]
+fn the_ai_draws_a_device_at_another_size_with_percent() {
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("aicmd-scale"));
+    let grid = kxmodel::scale::GRID;
+    let on = |w: &Workspace, page: i64| -> Vec<kxmodel::ElementId> {
+        let m = w.doc.model(page).unwrap();
+        m.devices
+            .iter()
+            .filter(|d| {
+                let ends: Vec<[f64; 2]> = d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect();
+                d.scale == 100 && kxmodel::scale::steps_placed(&ends, 100, grid).contains(&150)
+            })
+            .map(|d| d.symbol)
+            .collect()
+    };
+    let page = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !on(&w, *p).is_empty()).expect("ein Blatt mit passendem Gerät");
+    let ids = on(&w, page);
+    let sid = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
+    let first = kxmodel::handle(ids[0]);
+
+    let e = w.ai_tool(sid, "run_command", &json!({"id": "arr.scale", "handles": [first]})).unwrap_err();
+    assert!(e.contains("percent"), "{e}");
+    let e = w.ai_tool(sid, "run_command", &json!({"id": "arr.scale", "handles": [first], "percent": 175})).unwrap_err();
+    assert!(e.contains("keine Grösse"), "{e}");
+    assert!(w.doc.proposal.current.is_none(), "Ablehnungen lassen keinen Vorschlag zurück");
+
+    // a device with a contact mirror refuses: the first that takes it
+    let id = ids.into_iter().find(|id| w.ai_tool(sid, "run_command", &json!({"id": "arr.scale", "handles": [kxmodel::handle(*id)], "percent": 150})).is_ok()).expect("a device that takes 150 %");
+    assert_eq!(w.doc.model(page).unwrap().device_of(id).unwrap().scale, 150);
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.model(page).unwrap().device_of(id).unwrap().scale, 100, "Verwerfen nimmt die Grösse zurück");
+}

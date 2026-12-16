@@ -54,7 +54,7 @@ fn a_wire_with_the_wire_style_or_a_thin_style_is_drawn_like_the_session_does() {
     let styles = [None, Some(default_line_style()), Some(thin)];
     for (n, st) in styles.iter().enumerate() {
         let (p, q) = ([o[0], o[1] + 20.0 * n as f64], [o[0] + 100.0, o[1] + 20.0 * n as f64]);
-        assert!(!ops::add_wires(&mut a, PAGE, &[(p, q)], st.as_ref(), true).is_empty());
+        assert!(!ops::add_wires(&mut a, PAGE, &[(p, q)], st.as_ref().map(kxewf::session::store::stroke_of_style).as_ref(), true).is_empty());
         b.add_wire(PAGE, p, q, &st.clone().unwrap_or_else(default_line_style));
     }
     assert_eq!(bytes(&a), bytes(&b));
@@ -74,18 +74,18 @@ fn deleting_skips_what_is_gone_and_takes_a_device_whole() {
 }
 
 #[test]
-fn a_symbol_file_is_placed_like_the_session_does_on_a_sheet_not_yet_open() {
+fn a_definition_is_placed_like_the_session_places_its_file_on_a_sheet_not_yet_open() {
     let p = kxtest::Projekt::mehrzweckhalle("ops-place-a");
     let q = kxtest::Projekt::mehrzweckhalle("ops-place-b");
     let (mut a, mut b) = (Session::open(p.path()).unwrap(), Session::open(q.path()).unwrap());
     let lib = kxtest::vendor("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl");
-    let file = kxewf::library::SymbolFile::load(&kxewf::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
+    let def = crate::read_symbol(&kxmodel::library::Library::open(&lib).find("ETR016").expect("ETR016")).unwrap();
     let at = [400.0, 400.0];
-    let new = ops::place(&mut a, PAGE, &file, at, Some("-102K7")).unwrap();
-    let old = b.place_symbol(PAGE, &file, at, Some("-102K7")).unwrap();
+    let new = ops::place(&mut a, PAGE, &def, at, Some("-102K7")).unwrap();
+    let old = b.place_symbol(PAGE, &kxewf::symdef::symbol_file_of(&def).unwrap(), at, Some("-102K7")).unwrap();
     assert_eq!(new, old);
     assert_eq!(bytes(&a), bytes(&b));
-    assert!(ops::place(&mut a, 9999, &file, at, None).is_err());
+    assert!(ops::place(&mut a, 9999, &def, at, None).is_err());
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn thin_lines_are_drawn_without_dots_like_the_session_does() {
     let mut thin = default_line_style();
     thin.set(kxewf::style::Attr::Lsize, "0.5");
     let pieces = [([o[0] + 50.0, o[1] + 60.0], [o[0] + 50.0, o[1] + 30.0]), ([o[0] + 50.0, o[1] + 30.0], [o[0] + 50.0, o[1]])];
-    let new = ops::add_wires(&mut a, PAGE, &pieces, Some(&thin), true);
+    let new = ops::add_wires(&mut a, PAGE, &pieces, Some(&kxewf::session::store::stroke_of_style(&thin)), true);
     let lines: Vec<ElementId> = pieces.iter().filter_map(|(p, q)| b.add_line(PAGE, *p, *q, &thin)).collect();
     b.auto_junctions(PAGE, &lines);
     assert_eq!(new.len(), 2, "two lines and no dot: {new:?}");

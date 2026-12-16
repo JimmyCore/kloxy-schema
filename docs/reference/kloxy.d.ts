@@ -771,6 +771,10 @@ declare const kx: {
      */
     own?: boolean;
     /**
+     * Grösse in Prozent der Bibliothek: 50, 100, 150 oder 200 (arr.scale)
+     */
+    percent?: number;
+    /**
      * Vorsatz der Leiternummern, z. B. 'W' (cable.wirenums)
      */
     prefix?: string;

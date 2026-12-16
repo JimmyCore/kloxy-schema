@@ -1,5 +1,5 @@
 //! Prüft ein Schema gegen einen Firmenstandard und gibt die Befunde aus.
-//! `cargo run -p kxsdk --example stdcheck -- <Schema.ewf> [Firmenordner] [--learn]`
+//! `cargo run -p kxadapter --example stdcheck -- <Schema.ewf> [Firmenordner] [--learn]`
 //! Ohne Firmenordner gilt der Standard mit den Vorgabewerten; `--learn` übernimmt zuerst die
 //! häufigsten Werte aus dem Schema selbst (dann sollten fast keine Textbefunde bleiben).
 use kxewf::session::Session;

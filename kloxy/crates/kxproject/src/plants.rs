@@ -64,6 +64,8 @@ pub struct Plant {
     /// rooms, zones or buildings it serves
     pub serves: Vec<Id<Space>>,
     pub cabinet: Option<Id<Cabinet>>,
+    /// the automation station that reads and writes its data points
+    pub station: Option<Id<crate::Station>>,
     pub progress: Progress,
     /// who plans, supplies, mounts, wires and commissions it; each scope at most once
     pub scopes: Vec<Assignment>,
@@ -101,6 +103,7 @@ impl Linked for Plant {
         let mut out: Vec<ObjectId> = self.trade.map(ObjectId::from).into_iter().collect();
         out.extend(self.serves.iter().map(|s| ObjectId::from(*s)));
         out.extend(self.cabinet.map(ObjectId::from));
+        out.extend(self.station.map(ObjectId::from));
         out.extend(self.schematic.map(ObjectId::from));
         out.extend(self.scopes.iter().chain(self.devices.iter().flat_map(|d| &d.scopes)).map(|a| ObjectId::from(a.party)));
         out
@@ -135,6 +138,7 @@ impl crate::Project {
         let plant = match t.get(id) {
             Some(crate::ObjectRef::ProjectArticle(a)) => a.plant,
             Some(crate::ObjectRef::DataPoint(d)) => Some(d.plant),
+            Some(crate::ObjectRef::Aggregate(a)) => Some(a.plant),
             _ => None,
         };
         plant.and_then(|p| t.plants.get(p)).is_none_or(|p| p.belongs_to(schematic))

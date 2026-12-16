@@ -147,7 +147,7 @@ fn a_new_and_a_moved_card_carry_their_type_in_the_project_record_as_ewf_does() {
     let lookup: kxewf::session::SymbolLookupFn = std::sync::Arc::new(move |id: &str| kxewf::library::Library::open(&lib_root).find(id).and_then(|f| kxewf::library::SymbolFile::load(&f).ok()));
     let mut t = open_twin(p.path(), Some(lookup.clone())).unwrap();
     let id = kxsdk::library::plc::native_id(&dir, "PCD2.E110").expect("the card in the library");
-    let card = kxewf::library::SymbolFile::load(&kxewf::library::Library::open(&root).find(&id).expect("the symbol")).unwrap();
+    let card = kxadapter::ewf::read_library_symbol(&kxewf::library::Library::open(&root).find(&id).expect("the symbol")).unwrap();
     // the CPU of the sample moves, a new card comes
     let devs = t.project.devices();
     let cpu = devs.placements().iter().find(|x| x.class == Class::PlcModule && x.role == Role::Main).expect("the CPU of the sample");

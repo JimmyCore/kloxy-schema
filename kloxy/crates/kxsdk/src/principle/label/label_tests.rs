@@ -3,10 +3,11 @@
 use super::*;
 use crate::plant::aggregates::PlantModel;
 use crate::testutil::{setup_a3, vendor, Scratch};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::articles::Article;
 use kxmodel::chantext::{AksRule, ChanReport};
+use kxmodel::library::Library;
 use std::collections::BTreeMap;
 
 struct Rig {
@@ -213,15 +214,14 @@ fn principle_symbols_are_recognised_by_kind_and_connection_points() {
     if !hlk.root.exists() {
         return;
     }
-    let load = |l: &Library, id: &str| SymbolFile::load(&l.find(id).unwrap()).unwrap();
+    let load = |l: &Library, id: &str| crate::testutil::read_symbol(&l.find(id).unwrap()).unwrap();
     assert!(is_principle_symbol(&load(&hlk, "KTY003")), "three-way valve: no kind, three sPnt");
     assert!(is_principle_symbol(&load(&hlk, "KTM003")), "pump: one sPnt is enough");
     assert!(!is_principle_symbol(&load(&elk, "ETR016")), "an electrical sensor has a kind");
     assert!(!is_principle_symbol(&load(&fluid, "FT1001")), "no kind but no connection points: not asked");
     // the company principle symbols
     for (_, spec) in crate::library::principle::symbols() {
-        let f = SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).unwrap();
-        assert!(is_principle_symbol(&f), "{}", spec.id);
+        assert!(is_principle_symbol(&crate::library::definition_of_spec(&spec)), "{}", spec.id);
     }
 }
 

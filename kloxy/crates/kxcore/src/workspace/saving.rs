@@ -68,7 +68,7 @@ impl Workspace {
             let (from, to) = (kxsdk::files::companion_dir(&old), kxsdk::files::companion_dir(&target));
             let _ = std::fs::remove_dir_all(&to);
             if from.is_dir() {
-                if let Err(e) = kxewf::session::copy_dir(&from, &to) {
+                if let Err(e) = kxmodel::files::copy_dir(&from, &to) {
                     warn.push(format!("Zusatzdaten konnten nicht kopiert werden: {e}"));
                 }
             }

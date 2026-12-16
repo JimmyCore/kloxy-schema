@@ -34,7 +34,7 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
         (None, None) => return Err(format!("Parameter 'y' fehlt: Symbole der Art '{}' haben keine feste Höhe nach dem Blattaufbau", info.kind.trim())),
     };
     ctx.within_paper(x, y)?;
-    let sym = cached_symbol(ctx.symbols, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
+    let sym = cached_symbol(ctx.symbols, ctx.read, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
     let tag = a.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { tag_text(ctx, &t) });
     let range = crate::ops::place(ctx.schematic()?, page, &sym, [x, y], tag.as_deref()).map_err(|e| format!("Symbol konnte nicht platziert werden: {e}"))?;
@@ -93,7 +93,7 @@ pub(super) fn x_of(h: &kxmodel::PageHeader, page: i64, x: Option<f64>, path: Opt
 pub(super) fn connect(ctx: &mut ToolCtx, a: args::Connect) -> ToolResult {
     ctx.ensure_proposal()?;
     let (page, grid) = (ctx.page, ctx.grid);
-    let style = default_line_style();
+    let style = kxmodel::edit::Stroke::default();
     let (mut done, mut failed) = (Vec::new(), Vec::new());
     for l in &a.links {
         let k = ctx.kloxy.as_mut().ok_or("Kein Dokument geöffnet")?;

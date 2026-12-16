@@ -44,6 +44,9 @@ pub struct Placement {
     pub symbol: ElementId,
     /// name of the symbol in the library, empty when there is none
     pub symbol_name: String,
+    /// the size the symbol is drawn at in percent of the library's (a step of [`crate::scale::STEPS`]); 100 when it
+    /// is drawn as the library has it
+    pub scale: u32,
     /// article (type) at the symbol, empty when there is none
     pub article: String,
     pub class: Class,
@@ -716,6 +719,7 @@ mod tests {
             members: (first..=first + 2).map(e).collect(),
             symbol: e(first + 1),
             symbol_name: String::new(),
+            scale: 100,
             article: String::new(),
             class,
             role,

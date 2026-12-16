@@ -12,10 +12,35 @@ use kxplant::io::{self as pio, ControllerInfo};
 use kxsdk::wiring::linemode::LineMode;
 use std::path::{Path, PathBuf};
 
+/// Ids of aggregates the schematic itself still keeps start here, so they never meet an id of the project.
+const LEGACY_IDS: u32 = 1 << 30;
+
 impl crate::workspace::Document {
-    /// The plant model of the open project.
-    pub fn plant_model(&self) -> Option<&kxmodel::PlantModel> {
-        self.kloxy.as_ref().map(|k| k.plant())
+    /// The plant model of the open project: the records of the schematic, with the aggregates the project holds for it.
+    /// Aggregates the schematic itself still keeps (an older file) show with ids of their own range until the first
+    /// change moves them to the project; one the project holds too (same plant, code and number) shows once.
+    pub fn plant_model(&self) -> Option<std::borrow::Cow<'_, kxmodel::PlantModel>> {
+        let k = self.kloxy.as_ref()?;
+        let stored = k.plant();
+        let held = match &self.project {
+            Some(l) => l.project.aggregates_of(Some(l.schematic)),
+            None => match k.own_objects().trim() {
+                "" => vec![],
+                text => kxproject::Project::from_text(text).map(|p| p.aggregates_of(None)).unwrap_or_default(),
+            },
+        };
+        if held.is_empty() && stored.aggregates.is_empty() {
+            return Some(std::borrow::Cow::Borrowed(stored));
+        }
+        let same = |a: &kxmodel::Aggregate, b: &kxmodel::Aggregate| kxmodel::plant_key(&a.anl) == kxmodel::plant_key(&b.anl) && a.code == b.code && a.num == b.num;
+        let mut model = stored.clone();
+        model.aggregates = held.clone();
+        for a in &stored.aggregates {
+            if !held.iter().any(|h| same(h, a)) {
+                model.aggregates.push(kxmodel::Aggregate { id: a.id + LEGACY_IDS, ..a.clone() });
+            }
+        }
+        Some(std::borrow::Cow::Owned(model))
     }
 
     /// The open schematic as the store the principle commands read.

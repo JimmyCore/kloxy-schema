@@ -1,13 +1,33 @@
 //! The pipe network on a real sheet (copy of the sample project).
 
 use super::*;
-use crate::principle::media::{style, MEDIA};
+use crate::principle::media::MEDIA;
+use crate::testutil::def_of;
 use crate::testutil::{sample, setup_a3, vendor};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
 use kxewf::session::Session;
+use kxmodel::library::Library;
+use kxmodel::symbol::SymbolDefinition;
+
+/// The EWF style of a line of a medium.
+fn style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
+    kxewf::session::store::style_of_stroke(&crate::principle::media::style(m))
+}
+
+/// An arrow polygon: filled in the colour of the medium, 1 pt outline.
+fn arrow_style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
+    use kxewf::style::Attr;
+    let mut s = kxewf::session::default_line_style();
+    let color = format!("&00{:06X}", m.rgb);
+    s.set(Attr::Lsize, "1");
+    s.set(Attr::Lcolor, &color);
+    s.set(Attr::Fkind, "1");
+    s.set(Attr::Fcolor, &color);
+    s
+}
 
 /// The pipe network of a page of an EWF session.
-fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
+fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> PGraph {
     match s.model(page) {
         Some(m) => build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
         None => PGraph { page, ..Default::default() },
@@ -96,7 +116,7 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
         s.devices().placement(sym).unwrap().symbol.clone()
     };
     let mut ports = PortTable::default();
-    let file = pump.clone();
+    let file = def_of(&pump);
     let first = crate::principle::ports::PortTable::default().ports_of(&file)[0].pt;
     ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Vorlauf".into() }]);
     let find = move |id: &str| (id == sign).then(|| file.clone());
@@ -146,11 +166,11 @@ fn flow_arrows_give_a_direction_and_are_checked() {
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowsOpposed && f.text.contains("gegeneinander")), "{:?}", g.findings);
 
     // an arrow in the air
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([500.0, 700.0], [1.0, 0.0], 11.0, 8.0), &arrow_style(hv)).unwrap();
     let g = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert!(g.findings.iter().any(|f| f.rule == RuleId::PipeArrowOffPipe && f.text.contains("auf keinem Rohr")), "{:?}", g.findings);
     // an ordinary filled triangle that is too big is no arrow
-    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &crate::principle::arrows::arrow_style(hv)).unwrap();
+    s.add_shape(72, "Poly", &crate::principle::arrows::arrow_points([600.0, 700.0], [1.0, 0.0], 60.0, 40.0), &arrow_style(hv)).unwrap();
     let g2 = build(&s, 72, &table, &PortTable::default(), &|_| None);
     assert_eq!(g2.arrows.len(), g.arrows.len());
 }
@@ -174,7 +194,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
         s.devices().placement(sym).unwrap().symbol.clone()
     };
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let file = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
+    let file = def_of(&SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap());
     let mut ports = PortTable::default();
     let first = PortTable::default().ports_of(&file)[0].pt;
     ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Saug".into() }]);
@@ -214,7 +234,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let (_scratch, dir) = sample("pgraph_model");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     // a library symbol with two connection points
-    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| kxewf::symwrite::spec_from_file(f).ports.len() >= 2) else {
+    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| def_of(f).ports.len() >= 2) else {
         return;
     };
     let mut s = Session::open(&dir).unwrap();

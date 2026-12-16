@@ -249,7 +249,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kloxy-symlibs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let fe = crate::library::electrical::create_electro_library(&dir).unwrap();
-        let idx = crate::tools::build_sym_index(&[kxewf::library::Library::open(&fe), lib]);
+        let idx = crate::tools::build_sym_index(&[kxmodel::library::Library::open(&fe), lib], crate::testutil::read_symbol);
         let mine: Vec<bool> = idx.iter().map(|s| s.path.starts_with(&fe)).collect();
         let v = own_versions(&idx, &mine);
         let by = |id: &str| idx.iter().position(|s| s.id == id).and_then(|i| v[i]).map(|j| idx[j].id.clone());

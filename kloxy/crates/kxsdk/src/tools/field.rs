@@ -31,7 +31,7 @@ pub(super) fn place_field_feeder(ctx: &mut ToolCtx, a: args::PlaceFieldFeeder) -
     let idx = ctx.index();
     let roles = ctx.standard.as_ref().map(|s| s.symbol_roles.clone()).unwrap_or_default();
     let fp = crate::wiring::feeder::resolve(&idx, &roles, &device)?;
-    let loaded = |ctx: &mut ToolCtx, p: &Path| cached_symbol(ctx.symbols, p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
+    let loaded = |ctx: &mut ToolCtx, p: &Path| cached_symbol(ctx.symbols, ctx.read, p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
     let sym_device = loaded(ctx, &fp.device)?;
     let (sf, sn, cf, cn) = (loaded(ctx, &fp.term_first)?, loaded(ctx, &fp.term_next)?, loaded(ctx, &fp.cab_first)?, loaded(ctx, &fp.cab_next)?);
     let sp = match &fp.term_pe {

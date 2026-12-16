@@ -388,6 +388,24 @@ pub static STANDARD_SYMBOL_ROLES: Setting<BTreeMap<String, String>> = Setting {
     project: None,
 };
 
+pub static STANDARD_SYMBOL_SCALES: Setting<BTreeMap<String, u32>> = Setting {
+    meta: Meta::firm(
+        "standard.symbol_scales",
+        Area::Symbols,
+        Level::Experte,
+        "Grösse je Rolle",
+        "In welcher Grösse ein Symbol der Rolle gesetzt wird (in % der Bibliothek), wo die Firma es grösser oder kleiner zeichnet",
+    )
+    .scopes(COMPANY_ONLY)
+    .unlockable()
+    .synonyms(&["Grösse", "Skalierung", "Rolle", "Symbol"]),
+    kind: Kind::Record { name: "symbol_scales" },
+    default: BTreeMap::new,
+    user: None,
+    company: rule_field!(symbol_scales),
+    project: None,
+};
+
 pub static STANDARD_FOLDERS: Setting<Vec<String>> = Setting {
     meta: Meta::firm("standard.folders", Area::Sheets, Level::Experte, "Ordnerstruktur neuer Projekte", "Die Ordner, die ein neues Projekt bekommt")
         .scopes(COMPANY_ONLY)

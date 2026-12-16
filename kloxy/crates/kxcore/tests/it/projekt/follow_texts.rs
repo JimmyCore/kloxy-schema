@@ -116,7 +116,8 @@ fn a_step_on_records_alone_marks_the_project_unsaved() {
     assert_eq!(std::fs::read(&sidecar).ok(), on_disk, "the project file is written with saving");
     w.save().expect("saved");
     assert!(!w.flags().dirty, "saved");
-    let written = KProject::load(&sidecar).expect("the sidecar").plant;
-    assert!(written.aggregates.iter().any(|a| a.name == "Pumpe Sued"), "the EWF project holds its records in the project file");
-    assert_eq!(written, *w.doc.plant_model().unwrap());
+    let written = KProject::load(&sidecar).expect("the sidecar");
+    assert!(written.objects.contains("Pumpe Sued"), "the EWF project holds the aggregates among its own objects in the project file");
+    assert!(written.plant.aggregates.is_empty());
+    assert_eq!(written.plant, kxmodel::PlantModel { aggregates: vec![], ..w.doc.plant_model().unwrap().into_owned() });
 }

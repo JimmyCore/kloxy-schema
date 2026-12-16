@@ -4,8 +4,8 @@ use crate::base::settings::ELECTRICAL_RAIL_SETS;
 use crate::commands::CommandOut;
 use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
-use kxewf::library::SymbolFile;
 use kxmodel::edit::EditError;
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::wiring::kits::{goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -53,7 +53,7 @@ pub(super) fn safe_name(name: &str) -> String {
 
 impl Document {
     /// First terminal of a strip (`MKle_X`) and the following ones (`mKle_X`): the roles `klemme.erste` and `klemme.folgende`.
-    pub(super) fn terminal_syms(&mut self) -> Option<(Rc<SymbolFile>, Rc<SymbolFile>)> {
+    pub(super) fn terminal_syms(&mut self) -> Option<(Rc<SymbolDefinition>, Rc<SymbolDefinition>)> {
         let (first, next) = self.terminal_infos()?;
         Some((self.book.symbol(&first.1)?, self.book.symbol(&next.1)?))
     }

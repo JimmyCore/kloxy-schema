@@ -1,7 +1,7 @@
 //! The symbol book: loaded libraries, index, cache, recent and use counts, library settings.
 
 use super::paths::{company_symbols_dir, is_own_library};
-use kxewf::library::{Library, SymbolFile};
+use kxmodel::library::Library;
 use kxmodel::symbol::SymbolDefinition;
 use kxsdk::symbols::find::Prepared;
 use kxsdk::symbols::groups::{Einordnung, Entry};
@@ -18,9 +18,8 @@ type PrepCache = (*const Vec<SymInfo>, u64, Rc<Vec<Prepared>>);
 pub struct SymbolBook {
     pub(crate) libs: Vec<Library>,
     pub(crate) index: Option<Rc<Vec<SymInfo>>>,
-    pub(crate) cache: HashMap<PathBuf, Option<Rc<SymbolFile>>>,
-    /// the definitions of the symbol files read, by path
-    pub(crate) defs: HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
+    /// the symbols read, by path; `None` for a file that does not read
+    pub(crate) cache: HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
     /// last placed symbol ids, newest first
     pub(super) recent: Vec<String>,
     /// company standard's choice per role (`Standard::symbol_roles`), read on first use
@@ -67,32 +66,25 @@ impl SymbolBook {
     }
 
     /// Finds a symbol by its id in these libraries, the first that has it; for a session or a kloxy project. A
-    /// definition next to a library is used before its symbol file (`kxsdk::library::twin`).
-    pub fn lookup(&self) -> kxewf::session::SymbolLookupFn {
-        let libs = self.libs.clone();
-        std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| kxsdk::library::twin::lookup(l, id)))
+    /// definition next to a library is used before its symbol file.
+    pub fn lookup(&self) -> kxadapter::ewf::SymbolLookupFn {
+        kxadapter::ewf::symbol_lookup(&self.libs)
     }
+
+    /// Reads a symbol of the libraries.
+    pub const READ: kxmodel::library::ReadSymbol = kxadapter::ewf::read_library_symbol;
 
     pub fn is_empty(&self) -> bool {
         self.libs.is_empty()
     }
 
     pub fn index(&mut self) -> Rc<Vec<SymInfo>> {
-        sym_index(&mut self.index, &self.libs)
+        sym_index(&mut self.index, &self.libs, Self::READ)
     }
 
-    pub fn symbol(&mut self, path: &Path) -> Option<Rc<SymbolFile>> {
-        self.cache.entry(path.to_path_buf()).or_insert_with(|| SymbolFile::load(path).ok().map(Rc::new)).clone()
-    }
-
-    /// The definition of the symbol file at `path`; `None` when it cannot be read or the model has no place for a part.
-    pub fn definition(&mut self, path: &Path) -> Option<Rc<SymbolDefinition>> {
-        if let Some(d) = self.defs.get(path) {
-            return d.clone();
-        }
-        let made = self.symbol(path).and_then(|f| kxadapter::ewf::definition_of(&f).ok()).map(Rc::new);
-        self.defs.insert(path.to_path_buf(), made.clone());
-        made
+    /// The symbol at `path`; `None` when it cannot be read or the model has no place for a part.
+    pub fn symbol(&mut self, path: &Path) -> Option<Rc<SymbolDefinition>> {
+        kxsdk::tools::cached_symbol(&mut self.cache, Self::READ, path)
     }
 
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {

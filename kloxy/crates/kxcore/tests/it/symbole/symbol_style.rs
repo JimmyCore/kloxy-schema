@@ -19,7 +19,7 @@ fn swappable(w: &mut Workspace) -> (ElementId, i64, String, String) {
             let placed: Vec<(String, [f64; 2])> = d.pins.iter().map(|p| (p.name.clone(), [p.at[0] - d.at[0], p.at[1] - d.at[1]])).collect();
             for c in kxcore::insert::swap_candidates(w, "", false, 400).into_iter().filter(|c| c.id.trim().to_uppercase() != old) {
                 let Some(file) = w.doc.book.find(&c.id).and_then(|i| w.doc.book.symbol(&i.path)) else { continue };
-                if pin_difference(&placed, &file.pins()).is_none() {
+                if pin_difference(&placed, &file.pin_list()).is_none() {
                     w.view.clear_selection();
                     return (d.id, page, old, c.id.trim().to_uppercase());
                 }

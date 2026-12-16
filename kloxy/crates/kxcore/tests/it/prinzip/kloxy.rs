@@ -176,7 +176,7 @@ fn the_text_group_follows_a_moved_symbol_in_the_step_of_the_move() {
     let (mut k, _p) = open("follow");
     let label = k.doc.plant_model().unwrap().princ_labels.iter().find(|l| !l.native && !l.aks.is_empty()).expect("a text group").clone();
     let element = k.doc.model(PAGE).unwrap().devices.iter().find(|d| d.placement == Some(label.sym)).expect("its symbol").symbol;
-    let (start, plant0) = (shown(&k), k.doc.plant_model().cloned().unwrap());
+    let (start, plant0) = (shown(&k), k.doc.plant_model().unwrap().into_owned());
     let sheet = k.doc.sheet_id(PAGE).unwrap();
     k.doc.edit(PAGE, |s| s.apply(&kxmodel::edit::Edit::Move { sheet, ids: vec![element], by: [40.0, 0.0], wires: kxmodel::edit::Wires::Stay }).map(|_| ())).expect("moved");
     assert!(k.follow_pending(), "the follow-up has something to write");
@@ -185,6 +185,6 @@ fn the_text_group_follows_a_moved_symbol_in_the_step_of_the_move() {
     // the move and what followed are one undo step
     assert!(exec(&mut k, "edit.undo").ok);
     assert_eq!(shown(&k), start);
-    assert_eq!(k.doc.plant_model(), Some(&plant0));
+    assert_eq!(k.doc.plant_model().as_deref(), Some(&plant0));
     assert!(!k.flags().can_undo, "one step");
 }

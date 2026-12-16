@@ -234,6 +234,21 @@ impl Workspace {
         v
     }
 
+    /// The sizes the selected device offers, and its standard size.
+    fn scale_entries(&self, page: i64) -> Vec<MenuItem> {
+        let Some(m) = self.doc.model(page) else { return vec![] };
+        let Some(d) = self.sel_ids().into_iter().find_map(|i| m.device_of(i)) else { return vec![] };
+        let ends: Vec<[f64; 2]> = d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect();
+        let offered = kxmodel::scale::steps_placed(&ends, d.scale, kxmodel::scale::GRID);
+        if offered.len() < 2 {
+            return vec![];
+        }
+        let mut list: Vec<MenuItem> = offered.iter().map(|p| MenuItem::with_arg(format!("{p} %"), "arr.scale", p.to_string()).off_if(*p == d.scale)).collect();
+        list.push(MenuItem::sep());
+        list.push(MenuItem::item("Standardgrösse", "arr.scale.default", ""));
+        vec![MenuItem::sub("Grösse", list)]
+    }
+
     fn device_menu(&mut self, page: i64, principle: bool, has_links: bool) -> Vec<MenuItem> {
         let project = self.doc.has_project();
         let dv = self.device_detail();
@@ -298,6 +313,7 @@ impl Workspace {
             v.push(MenuItem::sep());
             v.push(MenuItem::item("Drehen", "mod.rotate", "Strg+R"));
             v.push(MenuItem::item("Spiegeln", "mod.mirror", ""));
+            v.extend(self.scale_entries(page));
             v.push(MenuItem::sep());
         }
         v.extend(common_edit(true));
@@ -394,7 +410,7 @@ impl Workspace {
 impl Document {
     /// Entries for a principle symbol: assign or change the unit.
     fn principle_entries(&mut self, page: i64, sym: kxmodel::PlacementId) -> Vec<MenuItem> {
-        let label = self.plant_model().and_then(|p| p.princ_labels.iter().find(|l| l.page == page && l.sym == sym)).cloned();
+        let label = self.plant_model().and_then(|p| p.princ_labels.iter().find(|l| l.page == page && l.sym == sym).cloned());
         let mut v = Vec::new();
         // native link (part symbol of the device, also from EWF): the AKS is in the symbol's field
         let native = {

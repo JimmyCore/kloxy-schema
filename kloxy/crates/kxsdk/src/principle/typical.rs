@@ -17,8 +17,8 @@ use crate::principle::view;
 use crate::sync::SyncStore;
 use crate::wiring::linemode::LineMode;
 use kxcatalog::Catalog;
-use kxewf::library::SymbolFile;
 use kxmodel::edit::Edit;
+use kxmodel::symbol::SymbolDefinition;
 use std::collections::{BTreeMap, HashMap};
 
 /// A symbol of the company library at a place, with the aggregate it stands for (code, name).
@@ -242,7 +242,7 @@ pub fn boiler_with_buffer() -> Typical {
 /// What a typical looks like before it is placed: its symbols and pipes relative to its origin, for
 /// a ghost that follows the pointer.
 pub struct Preview {
-    pub symbols: Vec<(SymbolFile, [f64; 2])>,
+    pub symbols: Vec<(SymbolDefinition, [f64; 2])>,
     /// straight pieces of the pipes (right angles like the real ones)
     pub lines: Vec<([f64; 2], [f64; 2])>,
     /// `[x0, y0, x1, y1]` around everything, relative to the origin
@@ -303,9 +303,9 @@ pub struct Placed {
 }
 
 /// The library symbol of a company principle symbol by its id.
-fn company_symbol(id: &str) -> Option<SymbolFile> {
+fn company_symbol(id: &str) -> Option<SymbolDefinition> {
     let (_, spec) = crate::library::principle::symbols().into_iter().find(|(_, sp)| sp.id == id)?;
-    SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&spec)).ok()
+    Some(crate::library::definition_of_spec(&spec))
 }
 
 /// The connection points of a company principle symbol (symbol coordinates).

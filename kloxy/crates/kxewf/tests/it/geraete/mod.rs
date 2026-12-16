@@ -5,5 +5,6 @@ mod kennzeichnung;
 mod kontaktspiegel;
 mod reihen;
 mod restyle;
+mod scale;
 mod tauschen;
 mod verzeichnis;

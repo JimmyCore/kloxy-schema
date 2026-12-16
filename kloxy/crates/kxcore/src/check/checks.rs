@@ -7,10 +7,10 @@ use super::catalogue::{finding_on_first_sheet, Run};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxewf::library::SymbolFile;
 use kxmodel::designation::{check_register, Profile};
 use kxmodel::edit::{Edit, EditError, Schematic};
 use kxmodel::norm::{Finding as Found, Group, RuleId};
+use kxmodel::symbol::SymbolDefinition;
 use serde::Serialize;
 
 /// State of the check and simulation views in the core.
@@ -47,12 +47,12 @@ pub struct Findings {
     pub note: String,
 }
 
-pub(crate) fn find_symbol(libs: &[kxewf::library::Library], id: &str) -> Option<SymbolFile> {
+pub(crate) fn find_symbol(libs: &[kxmodel::library::Library], id: &str) -> Option<SymbolDefinition> {
     let id = id.trim();
     if id.is_empty() {
         return None;
     }
-    libs.iter().find_map(|l| l.find(id)).and_then(|p| SymbolFile::load(&p).ok())
+    kxsdk::tools::find_symbol(libs, crate::base::symbols::SymbolBook::READ, id)
 }
 
 // ------------------------------------------------------------------ designation letters
@@ -318,7 +318,7 @@ impl Document {
         for page in &pages {
             let Some(sheet) = self.model(*page) else { continue };
             let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            let model = plant.map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
+            let model = plant.as_deref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
             findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
@@ -442,7 +442,7 @@ impl Document {
     /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
     /// The same on either store.
     fn xref_findings(&mut self, chan: &kxmodel::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
-        let plant = self.plant_model().cloned().unwrap_or_default();
+        let plant = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         if plant.princ_labels.is_empty() && self.principle_pages().is_empty() {
             return vec![];
         }

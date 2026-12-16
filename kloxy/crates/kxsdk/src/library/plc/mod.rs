@@ -144,7 +144,8 @@ pub fn ensure_library(company_dir: &Path, cat: &kxplc::Catalog) -> std::io::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxewf::library::{Library, SymbolFile};
+    use kxewf::library::SymbolFile;
+    use kxmodel::library::Library;
 
     /// Several threads asking for the library of one new folder write it once and all find it complete.
     #[test]

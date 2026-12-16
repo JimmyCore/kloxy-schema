@@ -318,6 +318,11 @@ pub enum Edit {
     /// kind (family), have its pins where the device has them and no contact mirror, and the device none; otherwise the
     /// operation is refused and the sheet stays as it was. Unlike [`Edit::Swap`] it also takes a device with part symbols.
     Redraw { sheet: SheetId, device: ElementId, symbol: Symbol },
+    /// Draws the device `device` (any of its parts) at `percent` of the size of its symbol (a step of
+    /// [`crate::scale::STEPS`]) about its insertion point: the drawing, the frame and the places of the texts scale, the
+    /// letters keep their size, and the wires on its pins follow them. Tag, article, texts and pin names stay. A step the
+    /// symbol does not offer (its pins would leave the grid) or a device with contacts of a mirror is refused.
+    Scale { sheet: SheetId, device: ElementId, percent: u32 },
     /// Makes the symbol `view` (any of its parts) a view of the device or cable `to`: a further terminal joins the
     /// device's strip, a contact goes to it and its contact mirror, a core to its cable, another part symbol shows its
     /// tag. A cable symbol shows only a cable, every other symbol only a device.
@@ -403,6 +408,7 @@ impl Edit {
             | Edit::Place { sheet, .. }
             | Edit::Swap { sheet, .. }
             | Edit::Redraw { sheet, .. }
+            | Edit::Scale { sheet, .. }
             | Edit::Move { sheet, .. }
             | Edit::MoveParts { sheet, .. }
             | Edit::AddShape { sheet, .. }
@@ -718,6 +724,7 @@ mod tests {
             Edit::RenameDevice { sheet: s, device: e, tag: "-K2".into() },
             Edit::Swap { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
             Edit::Redraw { sheet: s, device: e, symbol: Symbol::Named("ETR016".into()) },
+            Edit::Scale { sheet: s, device: e, percent: 150 },
             Edit::Link { sheet: s, view: e, to: TagId::Device(crate::DeviceId::from_i64(1)) },
             Edit::SplitStrip { sheet: s, terminal: e, rest: vec![e], tag: "-X5".into() },
             Edit::SetArticle { sheet: s, device: e, article: "A9F".into() },

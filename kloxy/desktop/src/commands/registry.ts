@@ -159,6 +159,8 @@ export const COMMANDS: Command[] = [
   // Arrange
   { id: "arr.connect", label: "Verbinden", cmd: "VERBINDEN", alias: "C", desc: "Zwei gewählte Dinge verbinden (Leitung und Klemme, zwei Geräte …); sonst Verbindungen in gerader Flucht vorschlagen – Enter zieht sie, Esc verwirft", stage: T2 },
   { id: "arr.wires", label: "Leitungen ordnen", cmd: "LEITUNGENORDNEN", stage: T2 },
+  { id: "arr.scale", label: "Grösse", cmd: "GRÖSSE", desc: "Gewählte Geräte in der nächsten Grösse des Symbols zeichnen (50, 100, 150, 200 %)", stage: T2 },
+  { id: "arr.scale.default", label: "Standardgrösse", cmd: "STANDARDGRÖSSE", desc: "Gewählte Geräte in der Grösse zeichnen, die der Firmenstandard für ihre Rolle vorgibt", stage: T2 },
   { id: "mod.protect", label: "Sperren", cmd: "SPERREN", keys: "Strg+Umschalt+L", desc: "Auswahl sperren (nicht mehr wählbar, verschiebbar, löschbar); ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben" },
   { id: "mod.lock", label: "Sperren", cmd: "SPERRE" },
   { id: "mod.unlock", label: "Entsperren", cmd: "ENTSPERREN", desc: "Zuletzt angeklicktes gesperrtes Objekt (oder die Auswahl) freigeben" },
@@ -237,6 +239,7 @@ export const COMMANDS: Command[] = [
   } },
   { id: "lists.manage", label: "Listen", cmd: "LISTEN", desc: "Stückliste, Geräte, Klemmen, Kabel als Tabelle bearbeiten, Listenblätter anlegen und ergänzen, CSV und Excel", own: true, run: () => void showTab("listen") },
   { id: "proj.plant.new", label: "Neue Anlage", cmd: "ANLAGENEU", desc: "Die Blätter einer neuen Anlage (=H12) nach Gewerk anlegen, mit Ort und Bezeichnung", own: true, run: () => openPanel("proj.plant.new") },
+  { id: "proj.aggregates.take", label: "Aggregate ins Projekt", cmd: "AGGREGATEÜBERNEHMEN", desc: "Die Aggregate dieses Schemas ins Projekt übernehmen: das Projekt kennt sie dann für alle Schemas", stage: T2 },
   { id: "proj.plant.change", label: "Anlage/Ort ändern", cmd: "ANLAGEÄNDERN", desc: "=Anlage und +Ort für mehrere Blätter ändern; die Kennzeichen der Geräte folgen", own: true, run: () => openPanel("proj.plant.change") },
   { id: "proj.levels", label: "Ebenen", cmd: "EBENEN", desc: "Übergeordnete Funktion (==) je Anlage und Ort (++) je Ort nach IEC 81346", own: true, run: () => openPanel("proj.levels") },
   { id: "sheet.props", label: "Blatt-Eigenschaften", cmd: "BLATTEIGENSCHAFTEN", alias: "BE", desc: "Titel, =Anlage, +Ort, Index und Blattart des Blatts", own: true, run: () => openCurrentPageProps() },

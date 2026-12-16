@@ -314,9 +314,9 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         Ok(m) => m,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let style = match &medium {
+    let stroke = match &medium {
         Some(m) => media::style(m),
-        None => kxewf::session::default_line_style(),
+        None => kxmodel::edit::Stroke::default(),
     };
     let page = w.view.sel_page();
     // the selected wires with their run (a pipe consists of several pieces)
@@ -339,7 +339,6 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     if lines.is_empty() {
         return out(w, false, "Keine Leitung gewählt.", vec![]);
     }
-    let stroke = kxewf::session::store::stroke_of_style(&style);
     let done = w.doc.edit(page, |s| {
         for look in [Look::LineWidth(stroke.width), Look::LineColor(stroke.color), Look::Dash(stroke.dash)] {
             kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look })?;

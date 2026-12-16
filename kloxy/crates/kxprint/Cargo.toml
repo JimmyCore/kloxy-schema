@@ -10,3 +10,4 @@ kxmodel = { path = "../kxmodel" }
 pdf-writer = "0.12"
 png = "0.17"
 miniz_oxide = "0.8"
+roxmltree = "0.20"

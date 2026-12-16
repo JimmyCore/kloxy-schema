@@ -230,7 +230,7 @@ pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_re
         if placed.contains(&card) {
             continue;
         }
-        let Ok(range) = kxsdk::ops::place_def(s, pg, file, at, None) else { continue };
+        let Ok(range) = kxsdk::ops::place(s, pg, file, at, None) else { continue };
         let (Some(view), Some(device)) = (range.first().copied(), s.devices().device_of(card).map(|d| d.id)) else { continue };
         if kxsdk::ops::apply(s, pg, |sheet| Edit::Link { sheet, view, to: TagId::Device(device) }).is_ok() {
             n += 1;

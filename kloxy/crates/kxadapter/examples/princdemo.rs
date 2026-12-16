@@ -1,8 +1,10 @@
 //! Demo sheet for the principle symbols: all of them in a row with pipes and their port names.
-//! `cargo run -p kxsdk --example princdemo -- <project.ewf (a copy!)> <company folder (scratch)>`
+//! `cargo run -p kxadapter --example princdemo -- <project.ewf (a copy!)> <company folder (scratch)>`
 
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::SymbolFile;
+
 use kxewf::session::Session;
+use kxmodel::library::Library;
 use kxsdk::library::field::create_company_library;
 use kxsdk::principle::ports::PortTable;
 use std::path::Path;
@@ -27,7 +29,7 @@ fn main() {
         s.place_symbol(52, &sym, at, None).unwrap();
         let name = sym.name();
         s.add_text(52, [at[0] - 60.0, at[1] - 70.0], &name, 9.0);
-        for p in table.ports_of(&sym) {
+        for p in table.ports_of(&kxewf::symdef::definition_of(&sym).unwrap()) {
             // a short pipe beyond every port and its name
             let (x, y) = (at[0] + p.pt[0], at[1] + p.pt[1]);
             let out = if p.pt[0] < -1.0 {

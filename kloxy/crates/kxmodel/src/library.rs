@@ -1,0 +1,125 @@
+//! The folder index of a symbol library (`Symbols.ewl/`, `Bibliotheken/*.ewl/`): sectors, groups and items by name.
+//! It reads only the index files and the folder layout, so it knows no symbol format beyond the `.ews` extension.
+//!
+//! ```text
+//! Symbols.ewl/_index.txt        SECTORS n / name ET Elektrotechnik ...
+//! Symbols.ewl/ET/_index.txt     GROUPS n  / name M Motoren ...
+//! Symbols.ewl/ET/M/_index.txt   SYMBOLS n / item 017 ...
+//! Symbols.ewl/ET/M/017.ews      symbol "ETM017"
+//! ```
+
+use crate::symbol::SymbolDefinition;
+use crate::text;
+use std::path::{Path, PathBuf};
+
+/// Reads the symbol at a path of a library into its definition; the layer that knows the symbol file format gives it.
+pub type ReadSymbol = fn(&Path) -> Result<SymbolDefinition, String>;
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub code: String,
+    pub name: String,
+    pub items: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Sector {
+    pub code: String,
+    pub name: String,
+    pub groups: Vec<Group>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Library {
+    pub root: PathBuf,
+    pub name: String,
+    pub sectors: Vec<Sector>,
+}
+
+/// A name an index may give to a folder or a file of the library: one path part, never `..` or a drive.
+fn is_part(name: &str) -> bool {
+    !name.is_empty() && name != ".." && name != "." && !name.contains(['/', '\\', ':'])
+}
+
+fn read_index(p: &Path) -> Vec<(String, String)> {
+    let Ok(d) = text::read_limited(p) else { return vec![] };
+    let t = text::decode(&d);
+    t.lines()
+        .filter_map(|l| {
+            let l = l.trim_end_matches('\r');
+            if let Some(r) = l.strip_prefix("name ") {
+                let (c, n) = r.split_once(' ').unwrap_or((r, ""));
+                Some((c.to_string(), n.to_string()))
+            } else {
+                l.strip_prefix("item ").map(|r| (r.trim().to_string(), String::new()))
+            }
+        })
+        .filter(|(code, _)| is_part(code))
+        .collect()
+}
+
+impl Library {
+    pub fn open(root: &Path) -> Library {
+        let mut sectors = Vec::new();
+        let mut sec_list = read_index(&root.join("_index.txt"));
+        if sec_list.is_empty() {
+            // no index: use folders
+            if let Ok(rd) = std::fs::read_dir(root) {
+                for e in rd.flatten() {
+                    if e.path().is_dir() {
+                        sec_list.push((e.file_name().to_string_lossy().into(), String::new()));
+                    }
+                }
+            }
+        }
+        for (code, name) in sec_list {
+            let sdir = root.join(&code);
+            if !sdir.is_dir() {
+                continue;
+            }
+            let mut groups = Vec::new();
+            for (gcode, gname) in read_index(&sdir.join("_index.txt")) {
+                let gdir = sdir.join(&gcode);
+                if !gdir.is_dir() {
+                    continue;
+                }
+                let mut items: Vec<String> = read_index(&gdir.join("_index.txt")).into_iter().map(|(c, _)| c).collect();
+                if items.is_empty() {
+                    if let Ok(rd) = std::fs::read_dir(&gdir) {
+                        let mut v: Vec<String> = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".ews")).map(String::from)).collect();
+                        v.sort();
+                        items = v;
+                    }
+                }
+                items.retain(|i| gdir.join(format!("{i}.ews")).exists());
+                if !items.is_empty() {
+                    groups.push(Group { code: gcode, name: gname, items });
+                }
+            }
+            sectors.push(Sector { code, name, groups });
+        }
+        let name = root.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        Library { root: root.to_path_buf(), name, sectors }
+    }
+
+    pub fn path_of(&self, sector: &str, group: &str, item: &str) -> PathBuf {
+        self.root.join(sector).join(group).join(format!("{item}.ews"))
+    }
+
+    /// Path of a symbol id like `ETM017`.
+    pub fn find(&self, id: &str) -> Option<PathBuf> {
+        for s in &self.sectors {
+            if let Some(rest) = id.strip_prefix(&s.code) {
+                for g in &s.groups {
+                    if let Some(item) = rest.strip_prefix(&g.code) {
+                        let p = self.path_of(&s.code, &g.code, item);
+                        if p.exists() {
+                            return Some(p);
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+}

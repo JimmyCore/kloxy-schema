@@ -80,11 +80,11 @@ fn sym_convert_writes_definitions_of_the_named_or_every_company_library() {
     assert!(r.message.contains("Definitionen abgelegt") && r.message.contains("Symboldateien bleiben"), "{}", r.message);
     let ids = Definitions::twin_of(&lib).ids();
     let in_library: Vec<String> =
-        kxewf::library::Library::open(&lib).sectors.iter().flat_map(|s| s.groups.iter().flat_map(move |g| g.items.iter().map(move |i| format!("{}{}{i}", s.code, g.code)))).collect();
+        kxmodel::library::Library::open(&lib).sectors.iter().flat_map(|s| s.groups.iter().flat_map(move |g| g.items.iter().map(move |i| format!("{}{}{i}", s.code, g.code)))).collect();
     assert!(!ids.is_empty());
     for id in &in_library {
         assert!(ids.contains(id), "{id} has a definition");
-        assert!(kxewf::library::Library::open(&lib).find(id).is_some(), "{id} keeps its symbol file");
+        assert!(kxmodel::library::Library::open(&lib).find(id).is_some(), "{id} keeps its symbol file");
     }
     // again by name: the same result
     let r = exec_arg(&mut w, "sym.convert", Some(&lib.display().to_string()));

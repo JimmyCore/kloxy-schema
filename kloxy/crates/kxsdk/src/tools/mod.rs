@@ -12,9 +12,10 @@
 //! Tool names, parameters, result JSON and error messages are what the models know:
 //! do not change them casually.
 
-use kxewf::library::{Library, SymbolFile};
-use kxewf::session::default_line_style;
+use kxmodel::symbol::SymbolDefinition;
+
 use kxmodel::edit::Schematic;
+use kxmodel::library::Library;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -41,7 +42,7 @@ pub use read::symbol_search;
 use read::*;
 use standard::*;
 use style::*;
-pub use symindex::{build_sym_index, cached_symbol, find_symbol, sym_index, SymInfo};
+pub use symindex::{build_sym_index, cached_symbol, find_symbol, sym_index, sym_info, SymInfo};
 
 /// Everything a tool call works on. Built by the editor from its document state.
 pub struct ToolCtx<'a> {
@@ -52,7 +53,10 @@ pub struct ToolCtx<'a> {
     /// the result of the gate for `check_consistency` (number of findings, the new ones), computed by the caller
     pub checked: Option<(usize, Vec<String>)>,
     pub libs: &'a [Library],
-    pub symbols: &'a mut HashMap<PathBuf, Option<Rc<SymbolFile>>>,
+    /// reads a symbol of the libraries
+    pub read: kxmodel::library::ReadSymbol,
+    /// the symbols read so far, by path
+    pub symbols: &'a mut HashMap<PathBuf, Option<Rc<SymbolDefinition>>>,
     pub index: &'a mut Option<Rc<Vec<SymInfo>>>,
     pub proposal: &'a mut Option<Proposal>,
     /// chat session that calls the tool, its agent name, the page it works on
@@ -107,7 +111,7 @@ fn filled(v: &str, k: &str) -> Result<String, String> {
 
 impl ToolCtx<'_> {
     fn index(&mut self) -> Rc<Vec<SymInfo>> {
-        sym_index(self.index, self.libs)
+        sym_index(self.index, self.libs, self.read)
     }
 
     /// Creates the proposal of this session (state before, starting findings of the gate) if there is none yet.

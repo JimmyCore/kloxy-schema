@@ -106,6 +106,7 @@ mod tests {
             members: (first..=first + 3).map(e).collect(),
             symbol: e(first + 1),
             symbol_name: String::new(),
+            scale: 100,
             article: String::new(),
             class: Class::Equipment,
             role: Role::Main,

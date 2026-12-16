@@ -5,6 +5,7 @@ use super::CommandSpec;
 /// Commands the core can run. The UI shows everything else as disabled.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::project("proj.plant.new").kloxy(),
+    CommandSpec::project("proj.aggregates.take").kloxy(),
     CommandSpec::project("proj.plant.change").kloxy(),
     CommandSpec::page("proj.levels").kloxy(),
     CommandSpec::project("sheet.props").kloxy(),
@@ -96,6 +97,10 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec::page("mod.flip").kloxy(),
     CommandSpec::page("mod.front").kloxy(),
     CommandSpec::page("mod.back").kloxy(),
+    CommandSpec::page("arr.scale")
+        .kloxy()
+        .ai("Grösse geändert", "Gewählte Geräte in einer anderen Grösse zeichnen: 'percent' 50, 100, 150 oder 200 (nicht jedes Symbol hat jede Stufe). Braucht handles."),
+    CommandSpec::page("arr.scale.default").kloxy(),
     CommandSpec::page("arr.connect").kloxy().ai("Verbunden", "Gewählte Geräte untereinander verbinden (freie Anschlüsse in Flucht). Braucht handles."),
     CommandSpec::page("arr.wires").ai("Leitungen geordnet", "Leitungen der Auswahl ordnen (rechtwinklig, Abstände). Braucht handles.").kloxy(),
     CommandSpec::page("arr.devices").kloxy().ai("Geräte geordnet", "Gewählte Geräte ordnen und verbinden. Braucht handles."),

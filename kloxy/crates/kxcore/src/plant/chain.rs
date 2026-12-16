@@ -40,7 +40,7 @@ impl Workspace {
         }
         if let Some(aks) = get(args, &["aks"]).map(str::trim).filter(|a| !a.is_empty()) {
             let s = self.doc.store().ok_or("Kein Schema geöffnet.")?;
-            if let Some(l) = self.doc.plant_model().and_then(|p| p.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks))) {
+            if let Some(l) = self.doc.plant_model().and_then(|p| p.princ_labels.iter().find(|l| !l.native && l.aks.eq_ignore_ascii_case(aks)).cloned()) {
                 return Ok((l.page, l.sym));
             }
             for p in s.devices().placements() {
@@ -72,7 +72,7 @@ impl Workspace {
         if r.role == kxmodel::Role::Main {
             return Err("Das ist ein Gerät, kein Prinzip-Symbol.".into());
         }
-        let plant = self.doc.plant_model().cloned().unwrap_or_default();
+        let plant = self.doc.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         let label = plant.princ_labels.iter().find(|l| l.page == page && l.sym == sym && !l.native);
         let aks = get(&args, &["aks"])
             .map(|a| a.trim().to_string())
@@ -182,7 +182,7 @@ impl Workspace {
         let plc = if src.plc {
             // the box symbols are looked up before the edit: it holds the document
             let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> =
-                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.definition(&info.path)).map(|f| (*id, f))).collect();
+                kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.find(id).and_then(|info| self.doc.book.symbol(&info.path)).map(|f| (*id, f))).collect();
             let nat = super::plc::native(self).unwrap_or_default();
             self.doc
                 .edit_plant(page, true, |s, _| {

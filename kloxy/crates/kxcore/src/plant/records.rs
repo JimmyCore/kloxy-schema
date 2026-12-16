@@ -16,7 +16,7 @@ impl Document {
         kp.controllers = plc.controllers.clone();
         kp.plc = kxmodel::PlcRecord { controllers: vec![], ..plc };
         kp.table_pages = self.all_table_pages();
-        kp.plant = k.plant().clone();
+        kp.plant = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         Some(kp)
     }
 

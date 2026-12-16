@@ -37,7 +37,8 @@ fn fits(housing: &SymbolFile, frame: [f64; 4]) -> Result<(), String> {
 
 /// Adds the cabinet view for `place`: a new sheet `number` on `form` named `title` with the housing, its rails and ducts;
 /// the devices of the place then go onto the rails. Returns what that placed.
-pub fn add_view<S: Schematic + ?Sized>(s: &mut S, number: i64, form: &Arc<FormDef>, title: &str, place: &str, housing: &SymbolFile) -> Result<CabinetUpdate, EditError> {
+pub fn add_view<S: Schematic + ?Sized>(s: &mut S, number: i64, form: &Arc<FormDef>, title: &str, place: &str, def: &kxmodel::symbol::SymbolDefinition) -> Result<CabinetUpdate, EditError> {
+    let housing = &kxewf::symdef::symbol_file_of(def).map_err(refused)?;
     if !housing.objects.iter().any(|o| o.head_value() == "Work") {
         return Err(refused("Dieses Symbol ist kein Schaltschrank-Gehäuse."));
     }
@@ -52,7 +53,7 @@ pub fn add_view<S: Schematic + ?Sized>(s: &mut S, number: i64, form: &Arc<FormDe
     head.place = place.to_string();
     s.apply_sheet(&SheetEdit::SetHead { sheet, head })?;
     let known: HashSet<PlacementId> = s.devices().placements().iter().map(|p| p.id).collect();
-    s.apply(&Edit::Place { sheet, symbol: kxsdk::ops::symbol(housing), at: HOUSING_AT, tag: None, turn: vec![], splice: Splice::default() })?;
+    s.apply(&Edit::Place { sheet, symbol: kxsdk::ops::symbol(def), at: HOUSING_AT, tag: None, turn: vec![], splice: Splice::default() })?;
     let placement = s.devices().placements().iter().find(|p| p.page == number && !known.contains(&p.id)).map(|p| p.id).ok_or_else(|| refused("Das Gehäuse konnte nicht platziert werden."))?;
     let rec = kxewf::cabview::new_view(housing, placement, place, HOUSING_AT);
     s.apply_cabinet(&CabinetEdit::Add { rec })?;

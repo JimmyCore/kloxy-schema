@@ -1,8 +1,8 @@
 //! A cable of a field feeder, placed through `Store` on the sample project.
 
-use kxewf::library::{Library, SymbolFile};
 use kxewf::session::Session;
 use kxmodel::edit::Store;
+use kxmodel::library::Library;
 use kxmodel::Class;
 
 const PAGE: i64 = 102;
@@ -11,7 +11,7 @@ const PAGE: i64 = 102;
 fn the_cores_of_a_new_cable_are_numbered_from_left_to_right() {
     let p = kxtest::Projekt::mehrzweckhalle("feeder-cable");
     let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
-    let sym = |name: &str| kxsdk::ops::symbol(&SymbolFile::load(&lib.find(name).expect(name)).unwrap());
+    let sym = |name: &str| kxsdk::ops::symbol(&crate::read_symbol(&lib.find(name).expect(name)).unwrap());
     let mut s = Session::open(p.path()).expect("sample project");
     let sheet = kxsdk::ops::sheet_id(&mut s, PAGE).unwrap();
     let cores = [[400.0, 300.0], [420.0, 300.0], [440.0, 300.0]];

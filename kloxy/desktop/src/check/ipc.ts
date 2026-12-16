@@ -97,6 +97,8 @@ export interface Standard {
   symbol_map: { from: string; to: string }[];
   /** Rolle → Symbol-Id, wo der Firmenstandard von der Vorgabe abweicht */
   symbol_roles: Record<string, string>;
+  /** Rolle → Grösse in Prozent, wo der Firmenstandard von 100 abweicht */
+  symbol_scales: Record<string, number>;
   folders: string[];
   log: { version: number; date: string; note: string }[];
 }

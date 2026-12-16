@@ -112,7 +112,7 @@ pub(super) fn copy_pages(ctx: &mut ToolCtx, a: args::CopyPages) -> ToolResult {
         return Err("Keine Blätter: 'pages' oder 'plant' angeben.".into());
     }
     let have: Vec<i64> = list.iter().map(|p| p.0).collect();
-    let map = kxewf::session::pages::copy_targets(&have, &src, a.start)?;
+    let map = kxmodel::plants::copy_targets(&have, &src, a.start)?;
     // titles and texts get the swaps, tags follow the new numbers, interruption points pair again
     let s = ctx.schematic()?;
     for (old, new) in &map {

@@ -166,6 +166,18 @@ impl Document {
         Ok((made, message))
     }
 
+    /// Moves the aggregates the schematic itself still keeps (an older file) into the project, in one undo step. An
+    /// aggregate the project already has by plant, code and number stays as the project holds it.
+    pub fn project_aggregates_take(&mut self) -> Result<String, String> {
+        let kept = self.kloxy.as_ref().ok_or(NO_STORE)?.plant().aggregates.len();
+        if kept == 0 {
+            return Ok("Das Schema hält keine eigenen Aggregate, sie stehen im Projekt.".into());
+        }
+        let page = self.page_nums().first().copied().unwrap_or(1);
+        self.edit_plant_moving(page, false, true, |_, _| Ok(())).map_err(String::from)?;
+        Ok(format!("{kept} Aggregate ins Projekt übernommen."))
+    }
+
     /// Removes project articles and data points in one undo step; a channel bound to a data point that goes is set free.
     pub fn project_objects_remove(&mut self, ids: &[ObjectId]) -> Result<String, String> {
         if let Some(id) = ids.iter().find(|i| !matches!(i.kind(), ObjectKind::ProjectArticle | ObjectKind::DataPoint)) {
@@ -364,7 +376,7 @@ fn moved_keys(before: &BTreeMap<Id<DataPoint>, String>, after: &BTreeMap<Id<Data
 /// The text the store keeps of the own objects: none once no article and no data point is left.
 pub(crate) fn own_text(p: &Project) -> String {
     let t = p.objects();
-    if t.articles.is_empty() && t.data_points.is_empty() {
+    if t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() {
         String::new()
     } else {
         p.to_text()
@@ -375,4 +387,15 @@ pub(crate) fn own_text(p: &Project) -> String {
 fn next_number(p: &Project, d: &DataPoint, except: Option<ObjectId>) -> u32 {
     let taken = p.objects().data_points.iter().filter(|(i, x)| Some(ObjectId::from(*i)) != except && x.plant == d.plant && x.aggregate.trim() == d.aggregate.trim() && x.function == d.function);
     taken.map(|(_, x)| x.number).max().unwrap_or(0) + 1
+}
+
+/// `proj.aggregates.take`: the aggregates of the schematic go into the project.
+pub fn aggregates_take(w: &mut crate::workspace::Workspace) -> crate::commands::CommandOut {
+    if !w.doc.is_open() {
+        return crate::out::out_plain(w, false, "Kein Schema geöffnet.");
+    }
+    match w.doc.project_aggregates_take() {
+        Ok(said) => crate::out::out_plain(w, true, said),
+        Err(e) => crate::out::out_plain(w, false, e),
+    }
 }

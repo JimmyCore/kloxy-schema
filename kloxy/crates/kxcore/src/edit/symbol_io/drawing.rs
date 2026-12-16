@@ -1,7 +1,7 @@
 //! Drawing import: DXF and SVG as shapes for the drawing area of the symbol editor.
 
 use crate::edit::symbol_draw::DrawShape;
-use kxewf::drawimport::{self, Prim};
+use kxprint::drawimport::{self, Prim};
 use serde::Serialize;
 use std::path::Path;
 

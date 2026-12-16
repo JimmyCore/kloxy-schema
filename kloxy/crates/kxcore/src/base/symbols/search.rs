@@ -35,7 +35,7 @@ impl SymbolBook {
             order.sort_by_key(|&i| (prep[i].off || prep[i].shadowed_by.is_some(), prep[i].rank));
             let mut m: HashMap<String, String> = HashMap::new();
             for i in order {
-                if let Some(g) = self.symbol(&idx[i].path).and_then(|f| kxewf::library::symbol_article_group(&f)) {
+                if let Some(g) = self.symbol(&idx[i].path).and_then(|f| f.article_group_name()) {
                     m.entry(g.trim().to_lowercase()).or_insert_with(|| idx[i].id.clone());
                 }
             }

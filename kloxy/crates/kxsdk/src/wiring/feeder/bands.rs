@@ -191,6 +191,7 @@ mod tests {
             members: vec![e(n), e(n + 1)],
             symbol: e(n + 1),
             symbol_name: String::new(),
+            scale: 100,
             article: String::new(),
             class,
             role: Role::Main,

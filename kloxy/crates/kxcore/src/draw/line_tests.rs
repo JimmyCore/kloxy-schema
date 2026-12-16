@@ -32,17 +32,15 @@ fn line_tool(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, p)
 }
 
-fn style(size: &str) -> kxewf::style::Style {
-    let mut st = kxewf::session::default_line_style();
-    st.set(kxewf::style::Attr::Lsize, size);
-    st
+fn style(size: &str) -> kxmodel::edit::Stroke {
+    kxmodel::edit::Stroke { width: size.parse().expect("a width"), ..Default::default() }
 }
 
 fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
     super::testkit::put_line(w, PAGE, a, b)
 }
 
-fn put_styled(w: &mut Workspace, a: P, b: P, st: &kxewf::style::Style) -> usize {
+fn put_styled(w: &mut Workspace, a: P, b: P, st: &kxmodel::edit::Stroke) -> usize {
     super::testkit::put_styled(w, PAGE, a, b, Some(st))
 }
 

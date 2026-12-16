@@ -9,8 +9,8 @@ use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxewf::library::SymbolFile;
 use kxmodel::designation::check_register;
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -204,7 +204,7 @@ impl Document {
     }
 
     /// The new symbols of the mapping, loaded once (for the findings and the fix).
-    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
+    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolDefinition> {
         let libs = self.book.libraries();
         kxsdk::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
     }
@@ -281,6 +281,9 @@ impl Document {
         }
         // roles: only known ones, an empty choice = default
         std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
+        // sizes: only known roles and steps; 100 % is the default
+        std.symbol_scales =
+            std.symbol_scales.iter().filter(|(k, p)| kxsdk::symbols::roles::def(k).is_some() && **p != 100 && kxmodel::scale::STEPS.contains(p)).map(|(k, p)| (k.clone(), *p)).collect();
         let expected = std.version;
         crate::base::settings::company::save_standard(&mut std, expected, note)?;
         self.book.set_roles(std.symbol_roles.clone());

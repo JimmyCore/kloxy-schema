@@ -34,6 +34,20 @@ pub fn logo_of(r: &LogoRec) -> Option<Logo> {
     })
 }
 
+/// The record with a picture as the logo keeps it (decoded and written again, so two files of the same picture are the
+/// same bytes); a text or drawing stays as it is. Refused when the picture cannot be read.
+pub fn canonical_logo(r: &LogoRec) -> std::io::Result<LogoRec> {
+    Ok(match r {
+        LogoRec::Picture { png } => LogoRec::Picture { png: LogoRec::text_of(&canonical_png(&LogoRec::bytes_of(png))?) },
+        other => other.clone(),
+    })
+}
+
+/// Do both records draw the same logo? A record that cannot be read draws nothing the other could equal.
+pub fn logo_same(a: &LogoRec, b: &LogoRec) -> bool {
+    matches!((logo_of(a), logo_of(b)), (Some(a), Some(b)) if a.same(&b))
+}
+
 /// What the sidecar says its schematic received from its project; `None` when it received nothing.
 pub fn received_rec(kp: &KProject) -> Option<ReceivedRec> {
     let fact = |f: &Fact| match f {
