@@ -9,8 +9,8 @@ use crate::check::checks::{find_symbol, Finding};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
-use kxewf::library::SymbolFile;
 use kxmodel::designation::check_register;
+use kxmodel::symbol::SymbolDefinition;
 use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -204,7 +204,7 @@ impl Document {
     }
 
     /// The new symbols of the mapping, loaded once (for the findings and the fix).
-    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolFile> {
+    fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolDefinition> {
         let libs = self.book.libraries();
         kxsdk::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
     }

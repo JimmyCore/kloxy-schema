@@ -96,7 +96,7 @@ impl Workspace {
 
     /// Where the terminal goes: symbol and insertion point, or the reason why it does not work there.
     #[allow(clippy::type_complexity)]
-    fn terminal_plan(&mut self, page: i64, raw: P, tol: f64, new_strip: bool) -> Result<Option<(std::rc::Rc<kxewf::library::SymbolFile>, P, Option<String>)>, String> {
+    fn terminal_plan(&mut self, page: i64, raw: P, tol: f64, new_strip: bool) -> Result<Option<(std::rc::Rc<kxmodel::symbol::SymbolDefinition>, P, Option<String>)>, String> {
         let (first, next) = self.doc.terminal_infos().ok_or("Kein Klemmensymbol (Kle_X) in der Bibliothek gefunden.")?;
         // chosen strip: first terminal with its tag, then continue; otherwise as the sheet gives it
         let (path, bmk) = match &self.tool.term_strip {
@@ -106,7 +106,7 @@ impl Workspace {
             None => (next.1, None),
         };
         let sym = self.doc.book.symbol(&path).ok_or("Das Klemmensymbol ist defekt.")?;
-        let pins = sym.pins();
+        let pins = sym.pin_list();
         if pins.is_empty() {
             return Err("Das Klemmensymbol hat keine Anschlüsse.".into());
         }

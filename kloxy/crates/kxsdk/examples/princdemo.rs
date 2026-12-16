@@ -29,7 +29,7 @@ fn main() {
         s.place_symbol(52, &sym, at, None).unwrap();
         let name = sym.name();
         s.add_text(52, [at[0] - 60.0, at[1] - 70.0], &name, 9.0);
-        for p in table.ports_of(&sym) {
+        for p in table.ports_of(&kxewf::symdef::definition_of(&sym).unwrap()) {
             // a short pipe beyond every port and its name
             let (x, y) = (at[0] + p.pt[0], at[1] + p.pt[1]);
             let out = if p.pt[0] < -1.0 {

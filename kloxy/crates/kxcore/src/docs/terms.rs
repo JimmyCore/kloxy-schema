@@ -129,7 +129,7 @@ pub fn term_breaks(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
 }
 
 /// A terminal to redraw: page, the terminal, how the message names it, the symbol it gets.
-type Restyle = (i64, kxmodel::ElementId, String, std::rc::Rc<kxewf::library::SymbolFile>);
+type Restyle = (i64, kxmodel::ElementId, String, std::rc::Rc<kxmodel::symbol::SymbolDefinition>);
 
 /// Terminal roles of the company standard for the following terminals of a strip.
 const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", "klemme.trenn", "klemme.sicherung"];
@@ -151,7 +151,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
             (p.id, p.page, p.role == kxmodel::Role::Main, p.symbol.clone(), kind, p.pins.first().cloned().unwrap_or_default(), tag)
         })
         .collect();
-    let mut wanted: HashMap<&'static str, Option<(String, std::rc::Rc<kxewf::library::SymbolFile>)>> = HashMap::new();
+    let mut wanted: HashMap<&'static str, Option<(String, std::rc::Rc<kxmodel::symbol::SymbolDefinition>)>> = HashMap::new();
     let mut out = Vec::new();
     for (placement, page, first, symbol, kind, number, tag) in found {
         // already a terminal of the standard (a PE terminal numbered 4 stays the PE terminal)

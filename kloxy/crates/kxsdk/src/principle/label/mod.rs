@@ -47,10 +47,10 @@ fn pt(v: i64) -> f64 {
     v as f64 / 10.0
 }
 
-/// Whether a library symbol is a principle symbol: no kind (a symbol of EWF's HLK type, not a
-/// device with a tag) and pipe or duct connection points (`sPnt`).
-pub fn is_principle_symbol(sym: &kxewf::library::SymbolFile) -> bool {
-    sym.kind().is_empty() && !kxewf::symwrite::spec_from_file(sym).ports.is_empty()
+/// Whether a library symbol is a principle symbol: no role and no family (not a device with a tag) and pipe or duct
+/// connection points.
+pub fn is_principle_symbol(sym: &kxmodel::symbol::SymbolDefinition) -> bool {
+    sym.role == kxmodel::Role::Other && sym.family.is_empty() && !sym.ports.is_empty()
 }
 
 /// The page position and frame of a placed symbol: (origin, `[x y w h]`).

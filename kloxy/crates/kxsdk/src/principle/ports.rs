@@ -12,8 +12,7 @@
 //! point. Names for EWF's own valves and exchangers are *not* guessed (which port of a
 //! three-way valve is AB depends on how it is drawn and used); the symbol editor names them.
 
-use kxewf::library::SymbolFile;
-use kxewf::symwrite::spec_from_file;
+use kxmodel::symbol::SymbolDefinition;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -103,9 +102,9 @@ impl PortTable {
         }
     }
 
-    /// The ports of a symbol: its own `sPnt` points with the names of this table.
-    pub fn ports_of(&self, sym: &SymbolFile) -> Vec<Port> {
-        self.ports_at(&sym.id(), &spec_from_file(sym).ports)
+    /// The ports of a symbol: its own connection points with the names of this table.
+    pub fn ports_of(&self, sym: &SymbolDefinition) -> Vec<Port> {
+        self.ports_at(&sym.id, &sym.ports.iter().map(|p| p.at).collect::<Vec<_>>())
     }
 
     /// Names for points of the symbol `id`.

@@ -1,8 +1,6 @@
 //! Model operations for callers that address a sheet by its number: the sheet id lookup, placing a symbol file the
 //! caller holds, and wires drawn in a style the caller holds.
 
-use kxewf::library::SymbolFile;
-use kxewf::session::store::definition;
 use kxmodel::edit::{Applied, Edit, EditError, Schematic, Splice, Stroke, Symbol, SymbolBody, SymbolDef};
 use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
@@ -91,28 +89,16 @@ pub fn add_wires_like<S: Schematic + ?Sized>(s: &mut S, page: i64, pieces: &[(P,
     add_wires(s, page, pieces, None, junctions)
 }
 
-/// Places a device from the symbol file the caller holds. Its definition goes along with the operation, so the project
-/// keeps the symbol without the library. Returns the parts of the new device.
-pub fn place<S: Schematic + ?Sized>(s: &mut S, page: i64, file: &SymbolFile, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
-    let symbol = symbol(file);
-    apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).map(|done| done.new)
-}
-
-/// The symbol file a caller holds as a symbol for [`Edit::Place`]: its definition goes along, so the project keeps the
-/// symbol without the library.
-pub fn symbol(file: &SymbolFile) -> Symbol {
-    Symbol::Defined(Arc::new(definition(file, None)))
-}
-
-/// Places a device from the symbol definition the caller holds; see [`place`].
-pub fn place_def<S: Schematic + ?Sized>(s: &mut S, page: i64, def: &SymbolDefinition, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
-    let symbol = symbol_def(def);
+/// Places a device from the symbol definition the caller holds. The definition goes along with the operation, so the
+/// project keeps the symbol without the library. Returns the parts of the new device.
+pub fn place<S: Schematic + ?Sized>(s: &mut S, page: i64, def: &SymbolDefinition, at: P, tag: Option<&str>) -> Result<Vec<ElementId>, EditError> {
+    let symbol = symbol(def);
     apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: tag.map(str::to_string), turn: vec![], splice: Splice::default() }).map(|done| done.new)
 }
 
 /// A symbol definition as a symbol for [`Edit::Place`]: the definition goes along, so the project keeps the symbol
 /// without the library.
-pub fn symbol_def(def: &SymbolDefinition) -> Symbol {
+pub fn symbol(def: &SymbolDefinition) -> Symbol {
     Symbol::Defined(Arc::new(SymbolDef { name: def.id.clone(), library: None, body: SymbolBody::Own(Arc::new(def.clone())) }))
 }
 

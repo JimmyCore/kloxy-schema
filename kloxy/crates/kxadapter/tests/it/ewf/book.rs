@@ -4,7 +4,7 @@
 
 use super::drawing::picture;
 use super::parity::{both, compare, spot, PAGE};
-use kxewf::library::{Library, SymbolFile};
+use kxewf::library::Library;
 use kxewf::session::Session;
 use kxmodel::breaks::BreakPoint;
 use kxmodel::edit::{Book, Edit, FormDef, HeadData, History, SheetEdit, Splice, Store, SymbolBody, Undo};
@@ -288,8 +288,8 @@ fn break_points_are_paired_the_same_on_both_stores() {
 
     // a rail that ends on the sample sheet and goes on two sheets later, of a new potential
     let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma")).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib));
-    let sym = |kind: &str| kxsdk::ops::symbol(&SymbolFile::load(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
+    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let sym = |kind: &str| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
     let later = Book::sheets(&s).iter().map(|i| i.number).find(|n| *n > PAGE + 1).expect("a later sheet");
     let later = s.open_sheet(later).zip(k.open_sheet(later)).map(|(a, _)| a).unwrap();
     let (ms, mk) = (s.mark(), k.mark());

@@ -82,5 +82,5 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     w.select_ids(page, parts);
     w.doc.touch(page);
     w.doc.book.remember(&info.id);
-    ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name()), vec![page])
+    ok(w, format!("{} ersetzt durch {}.", tag.trim(), sym.name), vec![page])
 }

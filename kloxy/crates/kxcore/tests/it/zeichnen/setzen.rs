@@ -30,8 +30,8 @@ fn non_device_symbol_cuts_wires_the_plan_does_not_show() {
     let mut found = Vec::new();
     for s in idx.iter() {
         let Some(sym) = w.doc.book.symbol(&s.path) else { continue };
-        if !sym.is_device() && sym.pins().len() >= 2 {
-            found.push((s.id.clone(), s.name.clone(), sym.pins().len()));
+        if !sym.device && sym.pins.len() >= 2 {
+            found.push((s.id.clone(), s.name.clone(), sym.pins.len()));
         }
     }
     eprintln!("{} Symbole mit Anschlüssen ohne Gerät: {:?}", found.len(), found.iter().take(101).collect::<Vec<_>>());

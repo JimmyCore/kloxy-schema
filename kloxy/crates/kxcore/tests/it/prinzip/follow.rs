@@ -15,9 +15,9 @@ fn sample_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 /// The sensor KTB002 of the HLK library.
-fn sensor_file() -> kxewf::library::SymbolFile {
+fn sensor_file() -> kxmodel::symbol::SymbolDefinition {
     let lib = kxmodel::library::Library::open(&kxtest::vendor("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    kxewf::library::SymbolFile::load(&lib.find("KTB002").unwrap()).unwrap()
+    kxadapter::ewf::read_library_symbol(&lib.find("KTB002").unwrap()).unwrap()
 }
 
 /// Adds the principle sheet 50 (form of sheet 12) with a sensor at (300, 800); returns the sensor's placement and its parts.

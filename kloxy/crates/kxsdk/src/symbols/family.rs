@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn the_shipped_symbols_form_the_expected_families() {
         let lib = crate::testutil::library();
-        let idx = crate::tools::build_sym_index(&[lib]);
+        let idx = crate::tools::build_sym_index(&[lib], crate::testutil::read_symbol);
         let ein = Einordnung::default();
         let fach: Vec<&str> = idx.iter().map(|s| ein.fach_of(s)).collect();
         let f = families(&idx, &ein, &fach);

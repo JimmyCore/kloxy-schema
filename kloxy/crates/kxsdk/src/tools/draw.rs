@@ -34,7 +34,7 @@ pub(super) fn place_symbol(ctx: &mut ToolCtx, a: args::PlaceSymbol) -> ToolResul
         (None, None) => return Err(format!("Parameter 'y' fehlt: Symbole der Art '{}' haben keine feste Höhe nach dem Blattaufbau", info.kind.trim())),
     };
     ctx.within_paper(x, y)?;
-    let sym = cached_symbol(ctx.symbols, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
+    let sym = cached_symbol(ctx.symbols, ctx.read, &info.path).ok_or_else(|| format!("Symbol '{id}' ist defekt"))?;
     let tag = a.tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let tag = tag.map(|t| if t.starts_with(['-', '=', '+']) { t } else { tag_text(ctx, &t) });
     let range = crate::ops::place(ctx.schematic()?, page, &sym, [x, y], tag.as_deref()).map_err(|e| format!("Symbol konnte nicht platziert werden: {e}"))?;

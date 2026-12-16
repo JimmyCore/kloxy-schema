@@ -2,10 +2,12 @@
 
 use super::*;
 use crate::principle::media::MEDIA;
+use crate::testutil::def_of;
 use crate::testutil::{sample, setup_a3, vendor};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::library::Library;
+use kxmodel::symbol::SymbolDefinition;
 
 /// The EWF style of a line of a medium.
 fn style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
@@ -25,7 +27,7 @@ fn arrow_style(m: &crate::principle::media::Medium) -> kxewf::style::Style {
 }
 
 /// The pipe network of a page of an EWF session.
-fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolFile>) -> PGraph {
+fn build(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> PGraph {
     match s.model(page) {
         Some(m) => build_from(page, &m, &s.devices(), &s.appearances(page), media, ports, find),
         None => PGraph { page, ..Default::default() },
@@ -114,7 +116,7 @@ fn a_port_called_vorlauf_on_a_return_pipe_is_a_finding() {
         s.devices().placement(sym).unwrap().symbol.clone()
     };
     let mut ports = PortTable::default();
-    let file = pump.clone();
+    let file = def_of(&pump);
     let first = crate::principle::ports::PortTable::default().ports_of(&file)[0].pt;
     ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Vorlauf".into() }]);
     let find = move |id: &str| (id == sign).then(|| file.clone());
@@ -192,7 +194,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
         s.devices().placement(sym).unwrap().symbol.clone()
     };
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
-    let file = SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap();
+    let file = def_of(&SymbolFile::load(&hlk.find("KTM003").unwrap()).unwrap());
     let mut ports = PortTable::default();
     let first = PortTable::default().ports_of(&file)[0].pt;
     ports.set(&sign, vec![crate::principle::ports::PortName { pt: first, name: "Saug".into() }]);
@@ -232,7 +234,7 @@ fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_fi
     let (_scratch, dir) = sample("pgraph_model");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     // a library symbol with two connection points
-    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| kxewf::symwrite::spec_from_file(f).ports.len() >= 2) else {
+    let Some(two) = (1..40).map(|i| format!("KTM{i:03}")).filter_map(|id| hlk.find(&id).and_then(|p| SymbolFile::load(&p).ok())).find(|f| def_of(f).ports.len() >= 2) else {
         return;
     };
     let mut s = Session::open(&dir).unwrap();

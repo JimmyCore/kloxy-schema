@@ -7,10 +7,11 @@
 //! another program never serves an outdated definition.
 
 use kxewf::library::SymbolFile;
-
+use kxewf::session::SymbolLookupFn;
 use kxewf::symdef::{definition_of, stamp_of, symbol_file_of};
 use kxkxp::library::Library as Definitions;
 use kxmodel::library::Library;
+use kxmodel::symbol::SymbolDefinition;
 use std::path::Path;
 
 /// The symbol `id` of `lib` as a symbol file: from the definition next to the library when it has one that is not
@@ -22,6 +23,35 @@ pub fn lookup(lib: &Library, id: &str) -> Option<SymbolFile> {
         return file;
     }
     symbol_file_of(&def).ok().or(file)
+}
+
+/// Finds a symbol by its id in `libs`, the first that has it, for a session or a kloxy project; see [`lookup`].
+pub fn symbol_lookup(libs: &[Library]) -> SymbolLookupFn {
+    let libs = libs.to_vec();
+    std::sync::Arc::new(move |id: &str| libs.iter().find_map(|l| lookup(l, id)))
+}
+
+/// The definition of the library symbol at `path` (`<library>/<sector>/<group>/<item>.ews`): the definition next to
+/// the library when it is not outdated, else the one read from the symbol file.
+pub fn read_library_symbol(path: &Path) -> Result<SymbolDefinition, String> {
+    let file = SymbolFile::load(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let id = library_id(path);
+    if let Some(root) = path.ancestors().nth(3) {
+        if let Some(Ok(def)) = id.as_deref().and_then(|id| Definitions::twin_of(root).get(id)) {
+            if def.stamp == 0 || stamp_of(&file) == def.stamp {
+                return Ok(def);
+            }
+        }
+    }
+    definition_of(&file)
+}
+
+/// The id of a library symbol by its place in the library: sector, group and item (`FE/K/001.ews` is `FEK001`).
+fn library_id(path: &Path) -> Option<String> {
+    let item = path.file_stem()?.to_str()?;
+    let group = path.parent()?;
+    let sector = group.parent()?;
+    Some(format!("{}{}{item}", sector.file_name()?.to_str()?, group.file_name()?.to_str()?))
 }
 
 /// Makes the definitions of the symbols `ids` of the library `root` from their symbol files. Without `create` only a
@@ -108,7 +138,7 @@ mod tests {
 
     /// A library `<dir>/Test.ewl` with the symbols FEK001 and FEK002.
     fn library(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("kxsdk-twin-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kxadapter-twin-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let groups = [GroupSpec { code: "K".into(), name: "Kontakte".into(), symbols: vec![("001".into(), spec("FEK001", "Eins")), ("002".into(), spec("FEK002", "Zwei"))] }];
         let root = write_library(&dir, "Test", ("FE", "Firma Elektro"), &groups).unwrap();

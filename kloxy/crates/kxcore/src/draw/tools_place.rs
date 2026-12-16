@@ -135,7 +135,7 @@ impl Workspace {
         // lower: otherwise cable, cable tag and device texts would lie on top of each other
         let y0 = fp.pins.first().map(|p| p.1[1]).unwrap_or(0.0);
         // (the 2 pt border of the frame does not count: devices with the pins on top stay where they were)
-        let above = self.doc.book.symbol(&fp.device).map(|d| d.frame()).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
+        let above = self.doc.book.symbol(&fp.device).map(|d| d.frame).map(|f| (f[1] + f[3] - y0 - 2.0).max(0.0)).unwrap_or(0.0);
         let bands = fd::Bands { device: fd::DEVICE_DY + (above / 10.0).ceil() * 10.0, ..fd::Bands::default() };
         let hdr = self.doc.header(page).ok_or("Blatt nicht gefunden")?;
         // pins of library devices lie on the 10 pt grid from the origin of the sheet

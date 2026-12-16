@@ -43,17 +43,17 @@ pub const SECTOR: (&str, &str) = ("FE", "Firma Elektro");
 /// The device terminal: one terminal of a device drawn elsewhere.
 pub const DEVICE_TERMINAL: &str = "FEX007";
 
-/// The device terminal as a symbol, from its description (the same bytes the library holds).
-pub fn device_terminal() -> kxewf::library::SymbolFile {
-    kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&terminals::geraeteklemme())).expect("the device terminal reads back")
+/// The device terminal as a symbol, from its description (the same symbol the library holds).
+pub fn device_terminal() -> kxmodel::symbol::SymbolDefinition {
+    super::definition_of_spec(&terminals::geraeteklemme())
 }
 
 /// The device name: the tag of a device at its dashed frame.
 pub const DEVICE_NAME: &str = "FEX008";
 
 /// The device name as a symbol, from its description.
-pub fn device_name() -> kxewf::library::SymbolFile {
-    kxewf::library::SymbolFile::parse(&kxewf::symwrite::symbol_bytes(&terminals::geraetename())).expect("the device name reads back")
+pub fn device_name() -> kxmodel::symbol::SymbolDefinition {
+    super::definition_of_spec(&terminals::geraetename())
 }
 
 /// Writes (or renews) the library in `<Firma>/Symbole/` and returns its folder.

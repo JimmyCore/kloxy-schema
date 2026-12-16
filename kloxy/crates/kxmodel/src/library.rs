@@ -8,8 +8,12 @@
 //! Symbols.ewl/ET/M/017.ews      symbol "ETM017"
 //! ```
 
+use crate::symbol::SymbolDefinition;
 use crate::text;
 use std::path::{Path, PathBuf};
+
+/// Reads the symbol at a path of a library into its definition; the layer that knows the symbol file format gives it.
+pub type ReadSymbol = fn(&Path) -> Result<SymbolDefinition, String>;
 
 #[derive(Clone, Debug)]
 pub struct Group {

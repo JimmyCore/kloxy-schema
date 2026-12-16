@@ -23,5 +23,5 @@ pub use aufbau::Aufbau;
 pub use band::Band;
 pub use brief::page_state;
 pub use check::{check, deviations};
-pub use learn::{learn, learn_docs, learn_sheets};
+pub use learn::{learn, learn_sheets};
 pub use sheets::{is_circuit_sheet, model_sheet, new_page_number};

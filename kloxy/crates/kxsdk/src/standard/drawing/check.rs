@@ -2,9 +2,9 @@
 
 use super::config::{text_kind_name, texts_by_kind, Standard, TEXT_KINDS};
 use super::findings::{StdFinding, StdFix, StdRule};
-use kxewf::library::SymbolFile;
 use kxmodel::designation::DesignationIssue;
 use kxmodel::edit::{Look, Looks, Schematic};
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Class, Devices, ElementId, Field, Placement, Sheet};
 use std::collections::BTreeMap;
 
@@ -190,7 +190,7 @@ pub fn check_page(std: &Standard, page: i64, m: &Sheet, outline: &dyn Fn(Element
 
 /// Symbol style findings of a page: swappable devices as one finding with a fix, the others
 /// per reason without a fix. `symbols` gives the library symbol a placement shows.
-pub fn symbol_findings(std: &Standard, page: i64, sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+pub fn symbol_findings(std: &Standard, page: i64, sheet: &Sheet, symbols: &dyn Fn(&Placement) -> Option<String>, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> Vec<StdFinding> {
     let hits = crate::symbols::style::scan_sheet(sheet, symbols, page, &std.symbol_map, find);
     let mut out = Vec::new();
     let ok: Vec<&crate::symbols::style::Hit> = hits.iter().filter(|h| h.skip.is_none()).collect();
@@ -267,7 +267,7 @@ pub fn check_pages(std: &Standard, pages: &[PageInput], devices: &Devices, issue
 
 /// Checks every sheet of a store against the standard and the tagging of its project, by the model of the sheets and
 /// how the store draws them. `find` gives a library symbol by id (for the symbol style).
-pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S, find: &dyn Fn(&str) -> Option<SymbolFile>) -> Vec<StdFinding> {
+pub fn check_schematic<S: Schematic + Looks + ?Sized>(std: &Standard, s: &mut S, find: &dyn Fn(&str) -> Option<SymbolDefinition>) -> Vec<StdFinding> {
     let nums: Vec<i64> = s.sheets().into_iter().map(|i| i.number).collect();
     let mut read = Vec::new();
     for n in nums {

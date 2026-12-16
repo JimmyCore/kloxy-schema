@@ -4,7 +4,7 @@ use super::{guard_library, out, Workspace};
 use crate::base::symbols::{company_libraries, library_label};
 use crate::commands::CommandOut;
 use crate::docs::projdata::company_dir;
-use kxsdk::library::twin::{convert, Converted};
+use kxadapter::ewf::library::{convert, Converted};
 use std::path::PathBuf;
 
 /// The report of one library in words.

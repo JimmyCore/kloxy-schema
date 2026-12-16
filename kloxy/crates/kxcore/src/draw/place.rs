@@ -15,9 +15,9 @@ use crate::draw::snap::{SnapIndex, SnapKind};
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
-use kxewf::library::SymbolFile;
 use kxmodel::edit::{Edit, Splice, Turn};
 use kxmodel::graph::plan_break_wires;
+use kxmodel::symbol::SymbolDefinition;
 use kxmodel::transform::{ops_of, transform_point, Transform};
 use kxmodel::P;
 use serde::Serialize;
@@ -79,7 +79,7 @@ pub(crate) struct PlaceGeom {
     pub name: String,
     pub rot: u8,
     pub mirror: bool,
-    pub sym: Rc<SymbolFile>,
+    pub sym: Rc<SymbolDefinition>,
     /// Pins relative to the insertion point, in this orientation
     pub pins: Vec<P>,
     /// the same, turned a further quarter (for the hint "R: passend drehen")
@@ -221,7 +221,7 @@ impl Workspace {
         let sym = self.doc.book.symbol(&info.path)?;
         let ops = ops_of(rot, mirror);
         let turned = |extra: Option<Transform>| -> Vec<P> {
-            sym.pins()
+            sym.pin_list()
                 .into_iter()
                 .map(|(_, p)| {
                     let mut q = p;
@@ -235,7 +235,7 @@ impl Workspace {
         // Frame = what the device draws (like `device_frames` after placing), not the library frame: that one is larger than
         // the image, and a connection from an edge pin outwards would count as "through the device"
         let mut frame = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-        for prim in kxewf::draw::symbol_prims_ops(&sym, [0.0, 0.0], &ops) {
+        for prim in kxadapter::ewf::symbol_prims(&sym, [0.0, 0.0], &ops) {
             let b = kxsdk::geom::prim_bbox(&prim);
             if b.iter().all(|v| v.is_finite()) {
                 frame = [frame[0].min(b[0]), frame[1].min(b[1]), frame[2].max(b[2]), frame[3].max(b[3])];
@@ -470,7 +470,7 @@ impl Workspace {
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
         let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
         // the size the company draws a symbol of its role at; a symbol that does not offer it stays as the library has it
-        let percent = if g.sym.is_device() { crate::draw::modify::standard_size(self, &g.sym.id()) } else { 100 };
+        let percent = if g.sym.device { crate::draw::modify::standard_size(self, &g.sym.id) } else { 100 };
         let place = move |s: &mut dyn kxmodel::edit::Schematic| {
             let new = kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })?.new;
             if let Some(device) = new.first().filter(|_| percent != 100) {
@@ -505,13 +505,13 @@ impl Document {
     }
 
     /// Whether placing `sym` cuts the wires under its pins.
-    pub(crate) fn place_binds(&self, sym: &SymbolFile) -> bool {
-        sym.is_device()
+    pub(crate) fn place_binds(&self, sym: &SymbolDefinition) -> bool {
+        sym.device
     }
 
     /// The tag a device of `sym` placed at `at` on `page` would get, without placing it: with the path rule on, the tag
     /// the rule gives it there.
-    pub(crate) fn default_tag(&mut self, page: i64, sym: &SymbolFile, at: P) -> Option<String> {
+    pub(crate) fn default_tag(&mut self, page: i64, sym: &SymbolDefinition, at: P) -> Option<String> {
         let k = self.kloxy.as_ref()?;
         let next = k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym))?;
         if !self.tag_rule_live() {
