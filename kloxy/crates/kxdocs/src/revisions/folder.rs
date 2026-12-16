@@ -105,11 +105,12 @@ impl RevisionFolder {
 
     /// First revision: the project as saved in `project_dir` becomes the base state `r001`.
     pub fn start(&self, project_dir: &Path) -> Result<(), String> {
-        self.start_with(project_dir, RevSettings::default())
+        self.start_with(project_dir, RevSettings::default(), "")
     }
 
-    /// [`RevisionFolder::start`] with the settings the revision management begins with.
-    pub fn start_with(&self, project_dir: &Path, settings: RevSettings) -> Result<(), String> {
+    /// [`RevisionFolder::start`] with the settings the revision management begins with; `who` is named in the base state
+    /// when the settings name no one.
+    pub fn start_with(&self, project_dir: &Path, settings: RevSettings, who: &str) -> Result<(), String> {
         if self.read()?.is_some() {
             return Err("Die Revisionsverwaltung läuft schon.".into());
         }
@@ -119,7 +120,7 @@ impl RevisionFolder {
             id: id.clone(),
             index: st.settings.base_index.clone(),
             date: kxmodel::form::today(),
-            author: st.settings.author.clone(),
+            author: if st.settings.author.trim().is_empty() { who.trim().to_string() } else { st.settings.author.clone() },
             title: "Ausgangsstand".into(),
             status: st.settings.statuses.last().cloned().unwrap_or_default(),
             frozen: true,

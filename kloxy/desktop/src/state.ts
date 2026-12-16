@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { AiSnapshot, CheckState, FieldDevice, Flags, IoRow, NavInfo, PageInfo, Problem, ToolId } from "./ipc";
 import type { SheetController } from "./sheet";
+import type { SignedIn, Start } from "./users/ipc";
 import { readLayoutObject, writeLayoutObject } from "./dock/store";
 
 export type Workspace = "prinzip" | "elektro" | "sps";
@@ -65,8 +66,14 @@ export interface UiState {
   choice: { title: string; cmd: string; kind: string; search?: boolean; again?: boolean } | null;
   /** Formular für Befehle mit Angaben (Argument `schlüssel=wert;…`) */
   form: FormSpec | null;
-  /** Eigenes Fenster (Name in `shell/panels/index.ts`), `null` = keins */
+  /** The window on top (name in `shell/panels/index.ts`), `null` = none */
   panel: string | null;
+  /** The windows it was opened from, the lowest first: they stay open below it */
+  panelStack: string[];
+  /** Who is signed in; `null` until the start decided */
+  user: SignedIn | null;
+  /** The sign-in dialog: the start asks for a choice or for the first user; `null` = closed */
+  signIn: Start | null;
   /** Zustandsbild der KI aus dem Kern */
   ai: AiSnapshot | null;
   /** Agent, dessen Auftrag die Spalte zeigt (Agentenwahl oben) */
@@ -131,6 +138,9 @@ const initial: UiState = {
   choice: null,
   form: null,
   panel: null,
+  panelStack: [],
+  user: null,
+  signIn: null,
   editText: null,
   gate: null,
   check: null,

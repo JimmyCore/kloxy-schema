@@ -39,7 +39,10 @@ fn kloxy_of(s: &mut Session, dir: &std::path::Path) -> kxkxp::store::Project {
 
 fn session(tag: &str, n: usize) -> (Session, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("sync-{tag}-{n}"));
-    (Session::open(p.path()).expect("the sample project"), p)
+    let mut s = Session::open(p.path()).expect("the sample project");
+    let lib = kxtest::vendor("MacSchema_Data/Symbols.ewl");
+    s.symbol_lookup = Some(Arc::new(move |id: &str| kxewf::library::Library::open(&lib).find(id).and_then(|f| kxewf::library::SymbolFile::load(&f).ok())));
+    (s, p)
 }
 
 /// The form of the sample sheet: its locked elements.

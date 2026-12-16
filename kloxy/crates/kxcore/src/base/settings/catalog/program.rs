@@ -9,7 +9,8 @@ use kxmodel::placing::TerminalInsert;
 const THEMES: &[super::super::def::Opt] = &[opt_w("0", "System", &["system"]), opt_w("1", "Hell", &["light"]), opt_w("2", "Dunkel", &["dark"])];
 
 pub static UI_THEME_MODE: Setting<u8> = Setting {
-    meta: Meta::user("ui.theme_mode", Area::Program, Level::Basis, "Darstellung", "Helle oder dunkle Oberfläche, oder wie das System")
+    meta: Meta::user("ui.theme_mode", Area::Display, Level::Basis, "Darstellung", "Helle oder dunkle Oberfläche, oder wie das System")
+        .section("Oberfläche")
         .synonyms(&["Theme", "Dunkelmodus", "hell", "dunkel"])
         .words(&["theme"]),
     kind: Kind::Choice { options: THEMES },
@@ -20,7 +21,8 @@ pub static UI_THEME_MODE: Setting<u8> = Setting {
 };
 
 pub static UI_PAPER: Setting<u8> = Setting {
-    meta: Meta::user("ui.paper", Area::Program, Level::Experte, "Blattfarbe", "Farbe des Blatts auf dem Bildschirm; Druck und Datei bleiben weiss")
+    meta: Meta::user("ui.paper", Area::Display, Level::Experte, "Blattfarbe", "Farbe des Blatts auf dem Bildschirm; Druck und Datei bleiben weiss")
+        .section("Oberfläche")
         .synonyms(&["Papier", "Blatt hell", "Blatt dunkel"])
         .words(&["blatt", "papier"]),
     kind: Kind::Choice { options: &[opt_w("0", "Hell", &["weiss"]), opt("1", "Dunkel"), opt_w("2", "Wie die Oberfläche", &["wie", "oberflaeche", "oberfläche"])] },
@@ -31,7 +33,8 @@ pub static UI_PAPER: Setting<u8> = Setting {
 };
 
 pub static UI_SCROLL: Setting<String> = Setting {
-    meta: Meta::user("ui.scroll", Area::Program, Level::Experte, "Scrollen", "Mit dem Mausrad fliessend scrollen oder blattweise wechseln")
+    meta: Meta::user("ui.scroll", Area::Display, Level::Experte, "Scrollen", "Mit dem Mausrad fliessend scrollen oder blattweise wechseln")
+        .section("Oberfläche")
         .synonyms(&["Mausrad", "Blattwechsel", "scroll"])
         .words(&["scrollen", "scroll"]),
     kind: Kind::Choice { options: &[opt("fliessend", "Fliessend"), opt("seite", "Seite")] },
@@ -42,7 +45,8 @@ pub static UI_SCROLL: Setting<String> = Setting {
 };
 
 pub static UI_SCHEME: Setting<String> = Setting {
-    meta: Meta::user("ui.scheme", Area::Program, Level::Experte, "Farbschema", "Farben der Oberfläche; Dracula ist immer dunkel")
+    meta: Meta::user("ui.scheme", Area::Display, Level::Experte, "Farbschema", "Farben der Oberfläche; Dracula ist immer dunkel")
+        .section("Oberfläche")
         .synonyms(&["Farben", "Oberfläche", "Dracula", "Feldbus"])
         .words(&["farbschema", "schema"]),
     kind: Kind::Choice { options: &[opt("standard", "Standard"), opt("feldbus", "Feldbus"), opt("dracula", "Dracula")] },
@@ -54,6 +58,7 @@ pub static UI_SCHEME: Setting<String> = Setting {
 
 pub static SHEET_GRID: Setting<f64> = Setting {
     meta: Meta::user("sheet.grid", Area::Drawing, Level::Basis, "Rasterweite", "Abstand zwischen zwei Rasterpunkten auf dem Blatt")
+        .section("Raster und Fang")
         .synonyms(&["Rasterabstand", "grid spacing"])
         .words(&["raster", "rasterweite"])
         .preview(Preview::Grid)
@@ -67,6 +72,7 @@ pub static SHEET_GRID: Setting<f64> = Setting {
 
 pub static SHEET_GRID_STYLE: Setting<String> = Setting {
     meta: Meta::user("sheet.grid_style", Area::Drawing, Level::Experte, "Rasterdarstellung", "Form der Rastermarken auf dem Blatt")
+        .section("Raster und Fang")
         .synonyms(&["Rasterform", "Rasterstil", "grid style"])
         .words(&["rasterform", "rasterstil"])
         .preview(Preview::Grid),
@@ -78,7 +84,10 @@ pub static SHEET_GRID_STYLE: Setting<String> = Setting {
 };
 
 pub static SHEET_CROSSHAIR: Setting<String> = Setting {
-    meta: Meta::user("sheet.crosshair", Area::Drawing, Level::Experte, "Fadenkreuz", "Grösse des Fadenkreuzes in den Zeichenwerkzeugen").synonyms(&["Zeiger", "crosshair"]).words(&["fadenkreuz"]),
+    meta: Meta::user("sheet.crosshair", Area::Drawing, Level::Experte, "Fadenkreuz", "Grösse des Fadenkreuzes in den Zeichenwerkzeugen")
+        .section("Raster und Fang")
+        .synonyms(&["Zeiger", "crosshair"])
+        .words(&["fadenkreuz"]),
     kind: Kind::Choice { options: &[opt("klein", "Klein"), opt("ganz", "Ganz"), opt("aus", "Aus")] },
     default: || "klein".into(),
     user: user!(sheet.crosshair),
@@ -88,6 +97,7 @@ pub static SHEET_CROSSHAIR: Setting<String> = Setting {
 
 pub static SHEET_SNAP_RADIUS: Setting<f64> = Setting {
     meta: Meta::user("sheet.snap_radius_px", Area::Drawing, Level::Experte, "Fangradius", "Abstand zum Zeiger, in dem Anschlüsse und Leitungen gefangen werden")
+        .section("Raster und Fang")
         .synonyms(&["Fangtoleranz", "snap radius"])
         .words(&["fangradius"])
         .unit("px"),
@@ -99,9 +109,9 @@ pub static SHEET_SNAP_RADIUS: Setting<f64> = Setting {
 };
 
 macro_rules! switch {
-    ($name:ident, $key:literal, $group:ident . $field:ident, $level:ident, $default:expr, $label:literal, $help:literal, [$($syn:literal),*], [$($word:literal),*]) => {
+    ($name:ident, $key:literal, $group:ident . $field:ident, $section:literal, $level:ident, $default:expr, $label:literal, $help:literal, [$($syn:literal),*], [$($word:literal),*]) => {
         pub static $name: Setting<bool> = Setting {
-            meta: Meta::user($key, Area::Drawing, Level::$level, $label, $help).synonyms(&[$($syn),*]).words(&[$($word),*]),
+            meta: Meta::user($key, Area::Drawing, Level::$level, $label, $help).section($section).synonyms(&[$($syn),*]).words(&[$($word),*]),
             kind: Kind::Switch,
             default: || $default,
             user: user!($group.$field),
@@ -115,6 +125,7 @@ switch!(
     SHEET_LOCAL_GRID,
     "sheet.local_grid",
     sheet.local_grid,
+    "Raster und Fang",
     Experte,
     true,
     "Rasterfleck am Fadenkreuz",
@@ -126,6 +137,7 @@ switch!(
     SHEET_PIN_SNAP,
     "sheet.pin_snap",
     sheet.pin_snap,
+    "Raster und Fang",
     Basis,
     true,
     "An Anschlüsse fangen",
@@ -137,6 +149,7 @@ switch!(
     SHEET_AUTO_DOTS,
     "sheet.auto_dots",
     sheet.auto_dots,
+    "Bearbeiten",
     Experte,
     true,
     "Verbindungspunkte automatisch",
@@ -148,6 +161,7 @@ switch!(
     SHEET_TRACK,
     "sheet.track",
     sheet.track,
+    "Raster und Fang",
     Experte,
     true,
     "Fangspur",
@@ -159,6 +173,7 @@ switch!(
     SHEET_SHOW_PATHS,
     "sheet.show_paths",
     sheet.show_paths,
+    "Bearbeiten",
     Experte,
     false,
     "Pfade als Hilfslinien",
@@ -170,6 +185,7 @@ switch!(
     SHEET_PINS_ALWAYS,
     "sheet.pins_always",
     sheet.pins_always,
+    "Bearbeiten",
     Experte,
     false,
     "Anschlusspunkte immer zeigen",
@@ -181,6 +197,7 @@ switch!(
     SHEET_RETAG,
     "sheet.retag",
     sheet.retag,
+    "Bearbeiten",
     Experte,
     true,
     "Kopien neu kennzeichnen",
@@ -192,10 +209,11 @@ switch!(
     SHEET_CROSSING_SELECT,
     "sheet.crossing_select",
     sheet.crossing_select,
+    "Bearbeiten",
     Experte,
     false,
-    "Auswahl wie AutoCAD",
-    "Ein Auswahlrahmen von rechts nach links wählt alles, was er berührt",
+    "Kreuzende Auswahl von rechts nach links",
+    "Ein Rahmen von rechts nach links wählt auch, was er nur berührt; sonst nur, was ganz darin liegt",
     ["Rahmen", "Kreuzend"],
     ["kreuzend", "rahmen"]
 );
@@ -203,6 +221,7 @@ switch!(
     SHEET_ALIGN_GUIDES,
     "sheet.align_guides",
     sheet.align_guides,
+    "Bearbeiten",
     Experte,
     true,
     "Hilfslinien beim Setzen und Schieben",
@@ -214,7 +233,7 @@ switch!(
 macro_rules! path {
     ($name:ident, $key:literal, $field:ident, $level:ident, $label:literal, $help:literal, [$($syn:literal),*], [$($word:literal),*]) => {
         pub static $name: Setting<String> = Setting {
-            meta: Meta::user($key, Area::Data, Level::$level, $label, $help).synonyms(&[$($syn),*]).words(&[$($word),*]),
+            meta: Meta::user($key, Area::Folders, Level::$level, $label, $help).synonyms(&[$($syn),*]).words(&[$($word),*]),
             kind: Kind::Path { folder: true },
             default: String::new,
             user: user!(paths.$field),
@@ -250,7 +269,7 @@ path!(
 );
 
 pub static PATHS_LIBRARIES: Setting<Vec<String>> = Setting {
-    meta: Meta::user("paths.libraries", Area::Data, Level::Experte, "Symbolbibliotheken", "Ordner mit Symbolbibliotheken (.ewl); die erste ist die Standardbibliothek")
+    meta: Meta::user("paths.libraries", Area::Libraries, Level::Experte, "Symbolbibliotheken", "Ordner mit Symbolbibliotheken (.ewl); die erste ist die Standardbibliothek")
         .synonyms(&["Bibliothek", "Symbole", "ewl"])
         .words(&["bibliothek"]),
     kind: Kind::List,
@@ -260,51 +279,8 @@ pub static PATHS_LIBRARIES: Setting<Vec<String>> = Setting {
     project: None,
 };
 
-macro_rules! role {
-    ($name:ident, $key:literal, $field:ident, $label:literal, $help:literal, [$($syn:literal),*]) => {
-        pub static $name: Setting<bool> = Setting {
-            meta: Meta::user($key, Area::Data, Level::Experte, $label, $help).synonyms(&[$($syn),*]),
-            kind: Kind::Switch,
-            default: || false,
-            user: user!(paths.$field),
-            company: None,
-            project: None,
-        };
-    };
-}
-
-role!(
-    PATHS_CATALOG_MANAGER,
-    "paths.catalog_manager",
-    catalog_manager,
-    "Pflegt den Firmenkatalog",
-    "Aggregate, Produkte und Artikel dieser Firma dürfen hier geändert werden",
-    ["Katalogpfleger", "Katalog"]
-);
-role!(
-    PATHS_STANDARD_MANAGER,
-    "paths.standard_manager",
-    standard_manager,
-    "Pflegt den Firmenstandard",
-    "Der Firmenstandard und seine Sperren dürfen hier geändert werden",
-    ["Standardpfleger", "Standard"]
-);
-
-pub static PATHS_MANAGER_NAME: Setting<String> = Setting {
-    meta: Meta::user("paths.manager_name", Area::Data, Level::Experte, "Name im Änderungsprotokoll", "Der Name, unter dem Änderungen am Firmenstandard im Protokoll stehen").synonyms(&[
-        "Autor",
-        "Standardpfleger",
-        "Protokoll",
-    ]),
-    kind: Kind::Text,
-    default: String::new,
-    user: user!(paths.manager_name),
-    company: None,
-    project: None,
-};
-
 pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::symbols::libs::LibPref>> = Setting {
-    meta: Meta::user("symbols.libraries", Area::Data, Level::Experte, "Reihenfolge der Bibliotheken", "Reihenfolge, Name und Ein oder Aus je Symbolbibliothek")
+    meta: Meta::user("symbols.libraries", Area::Libraries, Level::Experte, "Reihenfolge der Bibliotheken", "Reihenfolge, Name und Ein oder Aus je Symbolbibliothek")
         .synonyms(&["Bibliotheken", "Symbolbibliothek"]),
     kind: Kind::Record { name: "symbol_libraries" },
     default: Vec::new,
@@ -314,8 +290,14 @@ pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::symbols::libs::LibPref>> = Sett
 };
 
 pub static SYMBOLS_SHOW_DUPLICATES: Setting<bool> = Setting {
-    meta: Meta::user("symbols.show_duplicates", Area::Data, Level::Experte, "Fremde Symbole mit eigener Fassung zeigen", "Auch Symbole fremder Bibliotheken anbieten, die eine eigene Fassung haben")
-        .synonyms(&["Duplikate"]),
+    meta: Meta::user(
+        "symbols.show_duplicates",
+        Area::Libraries,
+        Level::Experte,
+        "Fremde Symbole mit eigener Fassung zeigen",
+        "Auch Symbole fremder Bibliotheken anbieten, die eine eigene Fassung haben",
+    )
+    .synonyms(&["Duplikate"]),
     kind: Kind::Switch,
     default: || false,
     user: user!(symbols.show_duplicates),
@@ -324,7 +306,7 @@ pub static SYMBOLS_SHOW_DUPLICATES: Setting<bool> = Setting {
 };
 
 pub static SYMBOLS_FAVS: Setting<Vec<String>> = Setting {
-    meta: Meta::user("symbols.favs", Area::Program, Level::Experte, "Favoriten", "Symbole der Favoritenleiste").hidden(),
+    meta: Meta::user("symbols.favs", Area::Libraries, Level::Experte, "Favoriten", "Symbole der Favoritenleiste").hidden(),
     kind: Kind::List,
     default: Vec::new,
     user: user!(symbols.favs),
@@ -333,7 +315,7 @@ pub static SYMBOLS_FAVS: Setting<Vec<String>> = Setting {
 };
 
 pub static SYMBOLS_RECENT: Setting<Vec<String>> = Setting {
-    meta: Meta::user("symbols.recent", Area::Program, Level::Experte, "Zuletzt gesetzt", "Die zuletzt gesetzten Symbole").hidden(),
+    meta: Meta::user("symbols.recent", Area::Libraries, Level::Experte, "Zuletzt gesetzt", "Die zuletzt gesetzten Symbole").hidden(),
     kind: Kind::List,
     default: Vec::new,
     user: user!(symbols.recent),
@@ -342,7 +324,7 @@ pub static SYMBOLS_RECENT: Setting<Vec<String>> = Setting {
 };
 
 pub static SYMBOLS_USES: Setting<std::collections::BTreeMap<String, u32>> = Setting {
-    meta: Meta::user("symbols.uses", Area::Program, Level::Experte, "Häufigkeit der Symbole", "Wie oft ein Symbol gesetzt wurde").hidden(),
+    meta: Meta::user("symbols.uses", Area::Libraries, Level::Experte, "Häufigkeit der Symbole", "Wie oft ein Symbol gesetzt wurde").hidden(),
     kind: Kind::Record { name: "symbol_uses" },
     default: Default::default,
     user: user!(symbols.uses),
@@ -352,6 +334,7 @@ pub static SYMBOLS_USES: Setting<std::collections::BTreeMap<String, u32>> = Sett
 
 pub static TASKS_MODE: Setting<String> = Setting {
     meta: Meta::user("tasks.mode", Area::Ai, Level::Basis, "Modus neuer Aufträge", "Wie die KI neue Aufträge angeht: fragen, planen, mit Freigabe oder automatisch")
+        .section("Aufträge")
         .synonyms(&["Agent", "Auftrag", "Freigabe"]),
     kind: Kind::Choice { options: &[opt("fragen", "Fragen"), opt("planen", "Planen"), opt("freigabe", "Mit Freigabe"), opt("automatisch", "Automatisch")] },
     default: || "freigabe".into(),
@@ -362,6 +345,7 @@ pub static TASKS_MODE: Setting<String> = Setting {
 
 pub static TASKS_PLAN_MULTI: Setting<bool> = Setting {
     meta: Meta::user("tasks.plan_multi", Area::Ai, Level::Experte, "Plan bei mehreren Blättern freigeben", "Berührt ein Auftrag mehr als ein Blatt, wird zuerst der Plan freigegeben")
+        .section("Aufträge")
         .synonyms(&["Plan"]),
     kind: Kind::Switch,
     default: || true,
@@ -371,7 +355,9 @@ pub static TASKS_PLAN_MULTI: Setting<bool> = Setting {
 };
 
 pub static TASKS_ALLOW_AUTO: Setting<bool> = Setting {
-    meta: Meta::user("tasks.allow_auto", Area::Ai, Level::Experte, "Automatischen Modus erlauben", "Der automatische Modus übernimmt selbst, wenn die Prüfung besteht").synonyms(&["automatisch"]),
+    meta: Meta::user("tasks.allow_auto", Area::Ai, Level::Experte, "Automatischen Modus erlauben", "Der automatische Modus übernimmt selbst, wenn die Prüfung besteht")
+        .section("Aufträge")
+        .synonyms(&["automatisch"]),
     kind: Kind::Switch,
     default: || true,
     user: user!(tasks.allow_auto),
@@ -381,6 +367,7 @@ pub static TASKS_ALLOW_AUTO: Setting<bool> = Setting {
 
 pub static TASKS_COST_LIMIT: Setting<f64> = Setting {
     meta: Meta::user("tasks.cost_limit", Area::Ai, Level::Basis, "Kostengrenze je Auftrag", "Höchste Kosten eines Auftrags in Dollar; 0 ohne Grenze")
+        .section("Aufträge")
         .synonyms(&["Kosten", "Limit", "Budget"])
         .unit("$"),
     kind: Kind::Number { min: 0.0, max: 1000.0, presets: &[0.0, 1.0, 2.0, 5.0, 10.0], automatic: None },
@@ -391,7 +378,10 @@ pub static TASKS_COST_LIMIT: Setting<f64> = Setting {
 };
 
 pub static TASKS_DAY_LIMIT: Setting<f64> = Setting {
-    meta: Meta::user("tasks.day_limit", Area::Ai, Level::Experte, "Tagesgrenze", "Höchste Kosten aller Aufträge pro Tag in Dollar; 0 ohne Grenze").synonyms(&["Kosten", "Limit", "Budget"]).unit("$"),
+    meta: Meta::user("tasks.day_limit", Area::Ai, Level::Experte, "Tagesgrenze", "Höchste Kosten aller Aufträge pro Tag in Dollar; 0 ohne Grenze")
+        .section("Aufträge")
+        .synonyms(&["Kosten", "Limit", "Budget"])
+        .unit("$"),
     kind: Kind::Number { min: 0.0, max: 10000.0, presets: &[0.0, 10.0, 20.0, 50.0], automatic: None },
     default: || 0.0,
     user: user!(tasks.day_limit),
@@ -401,6 +391,7 @@ pub static TASKS_DAY_LIMIT: Setting<f64> = Setting {
 
 pub static TASKS_NOTIFY: Setting<bool> = Setting {
     meta: Meta::user("tasks.notify", Area::Ai, Level::Experte, "Meldung bei fertigem Auftrag", "Windows-Meldung, wenn ein Auftrag fertig ist oder etwas braucht und das Fenster nicht vorn ist")
+        .section("Aufträge")
         .synonyms(&["Benachrichtigung", "Notification"]),
     kind: Kind::Switch,
     default: || true,
@@ -410,7 +401,7 @@ pub static TASKS_NOTIFY: Setting<bool> = Setting {
 };
 
 pub static NUMBERING_TERMINAL_INSERT: Setting<TerminalInsert> = Setting {
-    meta: Meta::firm("numbering.terminal_insert", Area::Numbering, Level::Experte, "Eingefügte Klemme", "Nummer einer neuen Klemme zwischen zwei Klemmen derselben Leiste").synonyms(&[
+    meta: Meta::firm("numbering.terminal_insert", Area::Tagging, Level::Experte, "Eingefügte Klemme", "Nummer einer neuen Klemme zwischen zwei Klemmen derselben Leiste").synonyms(&[
         "Klemmennummer",
         "Zwischennummer",
         "terminal numbering",

@@ -112,6 +112,7 @@ mod tests {
             members: vec![ElementId::from_u32(id)],
             symbol: ElementId::from_u32(id),
             symbol_name: String::new(),
+            scale: 100,
             article: String::new(),
             class: Class::Switch,
             role: Role::Main,

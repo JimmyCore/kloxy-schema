@@ -57,7 +57,7 @@ impl Default for RevSettings {
             clouds: false,
             sheet_page: None,
             sheet_title: "Änderungen".into(),
-            author: std::env::var("USERNAME").unwrap_or_default(),
+            author: String::new(),
         }
     }
 }
@@ -218,7 +218,7 @@ fn short_date(d: &str) -> String {
     }
 }
 
-/// "andrin.witschi" → "AW", "AW" → "AW"
+/// "beat.keller" → "BK", "BK" → "BK"
 fn initials(author: &str) -> String {
     let a = author.trim();
     if a.chars().count() <= 3 {

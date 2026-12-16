@@ -3,7 +3,7 @@
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
-import { applyFlags, refreshSheets, setPanels, store, view, type Workspace } from "../state";
+import { applyFlags, refreshSheets, setPanels, store, view, workspaceOf, type Workspace } from "../state";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
@@ -73,7 +73,7 @@ const T2 = "T2 (Werkzeuge im Kern)";
 const T4 = "T4 (Zeichnen)";
 const T6 = "T6 (Prinzip → Elektro)";
 
-const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false, ribbonTab: "start" });
+const setWs = (w: Workspace) => () => store.set({ workspace: w, autoWorkspace: false });
 const sheet = () => view.sheet;
 
 /** Symbol tool: rotate or mirror in the core, then report the pointer again (plan and ghost follow at once). */
@@ -160,6 +160,8 @@ export const COMMANDS: Command[] = [
   // Arrange
   { id: "arr.connect", label: "Verbinden", cmd: "VERBINDEN", alias: "C", desc: "Zwei gewählte Dinge verbinden (Leitung und Klemme, zwei Geräte …); sonst Verbindungen in gerader Flucht vorschlagen – Enter zieht sie, Esc verwirft", stage: T2 },
   { id: "arr.wires", label: "Leitungen ordnen", cmd: "LEITUNGENORDNEN", stage: T2 },
+  { id: "arr.scale", label: "Grösse", cmd: "GRÖSSE", desc: "Gewählte Geräte in der nächsten Grösse des Symbols zeichnen (50, 100, 150, 200 %)", stage: T2 },
+  { id: "arr.scale.default", label: "Standardgrösse", cmd: "STANDARDGRÖSSE", desc: "Gewählte Geräte in der Grösse zeichnen, die der Firmenstandard für ihre Rolle vorgibt", stage: T2 },
   { id: "mod.protect", label: "Sperren", cmd: "SPERREN", keys: "Strg+Umschalt+L", desc: "Auswahl sperren (nicht mehr wählbar, verschiebbar, löschbar); ohne Auswahl das zuletzt angeklickte gesperrte Objekt freigeben" },
   { id: "mod.lock", label: "Sperren", cmd: "SPERRE" },
   { id: "mod.unlock", label: "Entsperren", cmd: "ENTSPERREN", desc: "Zuletzt angeklicktes gesperrtes Objekt (oder die Auswahl) freigeben" },
@@ -274,7 +276,7 @@ export const COMMANDS: Command[] = [
   ...SCHEMES.map((s): Command => ({ id: `scheme.${s.id}`, label: s.name, cmd: `FARBSCHEMA${s.name.toUpperCase()}`, desc: s.note, own: true, run: () => void chooseScheme(s.id), on: () => currentScheme() === s.id })),
   { id: "view.theme", label: "Blatt-Design", cmd: "BLATTDESIGN", desc: "Aussehen des Blatts wählen: Leitwarte, Blaupause, Phosphor, Papier, Graphit, Feldbus, Dracula (der Knopf schaltet weiter, der Pfeil zeigt die Liste)", own: true, run: () => { cycleSheetTheme(); store.set({ message: `Blatt-Design: ${SHEET_THEMES.find((t) => t.id === currentSheetThemeId())?.name ?? ""}` }); } },
   ...SHEET_THEMES.map((t): Command => ({ id: `theme.${t.id}`, label: t.name, cmd: `BLATT${t.name.toUpperCase()}`, desc: t.note, own: true, run: () => { chooseSheetTheme(t.id); store.set({ message: `Blatt-Design: ${t.name}` }); }, on: () => currentSheetThemeId() === t.id })),
-  { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ scope: "user", area: "program", key: "extra.sheet_design" }) },
+  { id: "view.theme.more", label: "Blatt-Designs mit Vorschau …", cmd: "BLATTVORLAGEN", desc: "Einstellungen öffnen: Designs mit Vorschau, Hauptraster und Schein", own: true, run: () => openSettings({ key: "extra.sheet_design" }) },
   { id: "view.ribbon", label: "Menüband ein/aus", cmd: "MENÜBAND", keys: "Strg+F1", run: () => store.set({ ribbonOpen: !store.get().ribbonOpen }) },
   { id: "view.left", label: "Linke Spalte ein/aus", cmd: "SPALTELINKS", keys: "Strg+B", desc: "Blätter, Geräte und Aggregate ein- oder ausblenden", own: true, run: () => setPanels({ leftOpen: !store.get().leftOpen }), on: () => store.get().leftOpen },
   { id: "view.right", label: "Rechte Spalte ein/aus", cmd: "SPALTERECHTS", keys: "Strg+Umschalt+B", desc: "Eigenschaften und KI ein- oder ausblenden", own: true, run: () => setPanels({ rightOpen: !store.get().rightOpen }), on: () => store.get().rightOpen },
@@ -289,8 +291,12 @@ export const COMMANDS: Command[] = [
   // Workspace
   { id: "ws.prinzip", label: "Arbeitsbereich Prinzip", cmd: "PRINZIP", keys: "Strg+1", run: setWs("prinzip"), on: () => store.get().workspace === "prinzip" },
   { id: "ws.elektro", label: "Arbeitsbereich Elektro", cmd: "ELEKTRO", keys: "Strg+2", run: setWs("elektro"), on: () => store.get().workspace === "elektro" },
-  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: () => { setWs("sps")(); showTab("steuerung"); showTab("sps-belegung"); }, on: () => store.get().workspace === "sps" },
-  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => store.set({ autoWorkspace: !store.get().autoWorkspace }), on: () => store.get().autoWorkspace },
+  { id: "ws.sps", label: "Arbeitsbereich SPS-E/A", cmd: "SPS", keys: "Strg+3", run: setWs("sps"), on: () => store.get().workspace === "sps" },
+  { id: "ws.auto", label: "Arbeitsbereich folgt der Blattart", cmd: "ARBEITSBEREICHAUTO", run: () => {
+    const s = store.get();
+    const kind = s.pages.find((p) => p.num === s.page)?.kind ?? "";
+    store.set({ autoWorkspace: !s.autoWorkspace, workspace: s.autoWorkspace ? s.workspace : workspaceOf(kind) ?? s.workspace });
+  }, on: () => store.get().autoWorkspace },
   // AI
   { id: "ai.session", label: "Neue Sitzung", cmd: "KISITZUNG", keys: "Strg+L", desc: "Eingabe der KI", own: true, run: () => focusChat() },
   { id: "ai.check", label: "Schema prüfen", cmd: "KIPRÜFEN", desc: "Der Prüfer prüft das ganze Schema", own: true, run: () => void checkProject() },
@@ -357,7 +363,7 @@ COMMANDS.push(
 
 // Settings, key overview, typical, rename aggregate, page folders (core: settings, plantcmd; windows in settings/SettingsPanels.tsx)
 COMMANDS.push(
-  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Alle Einstellungen suchen und ändern, für Benutzer, Firma und Projekt; Änderungen gelten sofort", own: true, run: () => openSettings() },
+  { id: "app.settings", label: "Einstellungen", cmd: "EINSTELLUNGEN", keys: "Strg+,", desc: "Alle Einstellungen suchen und ändern, für Programm, Firmenstandard und Projekt", own: true, run: () => openSettings() },
   { id: "app.keys", label: "Tastenkürzel", cmd: "TASTEN", keys: "F1", desc: "Alle Tastenkürzel und Mausaktionen", own: true, run: () => openPanel("app.keys") },
   { id: "pr.typical", label: "Typical", cmd: "TYPICAL", desc: "Fertige Prinzipgruppe (Heizgruppe, Lüftung, Kessel mit Pufferspeicher) aufs Blatt setzen; die Aggregate entstehen im Anlagenmodell", own: true, run: () => openTypical() },
   { id: "pr.rename", label: "Aggregat umbenennen", cmd: "AGGREGATUMBENENNEN", desc: "Nummer und Bezeichnung eines Aggregats im Modell und in allen Spaltentiteln ändern", own: true, run: () => openPanel("pr.rename") },

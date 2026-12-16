@@ -1,16 +1,18 @@
-// Pure logic of the settings window: what a scope shows, where a value comes from, what differs, search, edits.
-// No React, no DOM. The window draws what the registry sends; nothing about a single setting is listed here.
+// Pure logic of the settings window: the tree (a root per scope, pages below), what a page shows, what differs from the
+// level above, search, edits. No React, no DOM. The window draws what the registry sends; nothing about a single setting
+// is listed here.
 
 import type { Placeholder, SettingDef, SettingKind, SettingLevel, SettingOrigin, SettingScope } from "./ipc";
 import { parseSettingNumber } from "./settingsLogic";
 
-export const SCOPES: { id: SettingScope; label: string }[] = [
-  { id: "user", label: "Benutzer" },
-  { id: "company", label: "Firma" },
-  { id: "project", label: "Projekt" },
+/** The roots of the tree: the scope is the root. */
+export const ROOTS: { scope: SettingScope; label: string }[] = [
+  { scope: "user", label: "Programm" },
+  { scope: "company", label: "Firmenstandard" },
+  { scope: "project", label: "Projekt" },
 ];
 
-export const ORIGIN_LABEL: Record<SettingOrigin, string> = { default: "Vorgabe", user: "Benutzer", company: "Firma", project: "Projekt" };
+export const rootLabel = (scope: SettingScope): string => ROOTS.find((r) => r.scope === scope)?.label ?? scope;
 
 /** What the person may change: the role "maintains the company standard" and whether a project is open. */
 export interface Who {
@@ -66,9 +68,9 @@ export function editable(d: SettingDef, scope: SettingScope, who: Who): { ok: bo
 /** What a reset writes: the user always has a value (the program's default), the company and the project take theirs away (`null`). */
 export const resetValue = (d: SettingDef, scope: SettingScope): unknown => (scope === "user" ? d.default : null);
 
-/** One line for the footer when the scope cannot be changed by this person; empty when it can. */
-export function scopeNote(scope: SettingScope, who: Who): string {
-  if (scope === "company" && !who.manager) return "Firmenwerte ändert nur, wer den Firmenstandard pflegt (Daten, Benutzer)";
+/** One line at the top of a page whose root this person cannot change; empty when it can. */
+export function readOnlyNote(scope: SettingScope, who: Who): string {
+  if (scope === "company" && !who.manager) return "Nur lesbar: Firmenwerte ändert, wer den Firmenstandard pflegt";
   if (scope === "project" && !who.project) return "Kein Projekt geöffnet";
   return "";
 }
@@ -76,74 +78,104 @@ export function scopeNote(scope: SettingScope, who: Who): string {
 /** The company may fix the value for its projects: only in the company scope, only for the person who maintains the standard. */
 export const canLock = (d: SettingDef, scope: SettingScope, who: Who): boolean => scope === "company" && who.manager && d.lockable && offers(d, "company");
 
-// ---------------------------------------------------------------- what the window lists
-
-/** What the window shows: one scope, simple mode (basic level only) or all levels, the differences only, one area or all. */
-export interface View {
-  scope: SettingScope;
-  simple: boolean;
-  deviations: boolean;
-  /** `null`: all areas */
-  area: string | null;
+/** The help worth an info button: empty when there is none or it only says the label again. */
+export function usefulHelp(label: string, help: string): string {
+  const words = (t: string) => normalize(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const own = new Set(words(label));
+  const said = words(help);
+  return said.length === 0 || said.every((w) => own.has(w) || [...own].some((o) => o.startsWith(w) || w.startsWith(o))) ? "" : help.trim();
 }
 
-const inScope = (d: SettingDef, v: Pick<View, "scope" | "simple" | "deviations">): boolean => offers(d, v.scope) && (!v.simple || d.level === "basis") && (!v.deviations || shown(d, v.scope).deviates);
+// ---------------------------------------------------------------- the tree and the pages
 
-/** The settings the list shows, in the order of the registry. */
-export const rowsOf = (defs: readonly SettingDef[], v: View): SettingDef[] => defs.filter((d) => inScope(d, v) && (v.area === null || d.area === v.area));
-
-export interface AreaEntry {
+/** A part of the window that is no setting of the registry (a plug-in): it sits on a page and is found by the search. */
+export interface Extra {
   id: string;
+  /** the page */
+  area: string;
+  scope: SettingScope;
   label: string;
-  /** how many settings the area shows now */
-  count: number;
+  synonyms: string[];
+  /** the group title on the page; empty: none */
+  section: string;
+  /** before the settings of the page, else after them */
+  first?: boolean;
+  /** name and place of a page no setting names */
+  page?: { label: string; rank: number };
 }
 
-/** The areas of the tree: every area that has a setting at all, in the order of the plan, with what each shows in this view. */
-export function areaEntries(defs: readonly SettingDef[], v: View, extras: readonly Extra[] = []): AreaEntry[] {
-  const found = new Map<string, { label: string; rank: number; count: number }>();
-  for (const d of defs) {
-    const e = found.get(d.area) ?? { label: d.area_label, rank: d.area_rank, count: 0 };
-    if (inScope(d, v)) e.count += 1;
-    found.set(d.area, e);
-  }
-  // a part that is no setting but is the area's content in this scope counts like a row
-  for (const x of extras) if (x.counted && x.scope === v.scope && !v.deviations) {
-    const e = found.get(x.area);
-    if (e) e.count += 1;
-  }
-  return [...found].sort((a, b) => a[1].rank - b[1].rank).map(([id, e]) => ({ id, label: e.label, count: e.count }));
+/** A page under its root. */
+export interface Page {
+  scope: SettingScope;
+  area: string;
+  label: string;
 }
 
-/** The first area of the tree that shows something, else the first. */
-export function firstArea(entries: readonly AreaEntry[]): string | null {
-  return (entries.find((e) => e.count > 0) ?? entries[0])?.id ?? null;
+export const pageId = (p: { scope: SettingScope; area: string }): string => `${p.scope}/${p.area}`;
+
+export interface Root {
+  scope: SettingScope;
+  label: string;
+  pages: Page[];
 }
 
-export interface Group {
+/** The pages and their names and places, from the settings and the plug-ins. */
+function pageNames(defs: readonly SettingDef[], extras: readonly Extra[]): Map<string, { label: string; rank: number }> {
+  const names = new Map<string, { label: string; rank: number }>();
+  for (const d of defs) if (!names.has(d.area)) names.set(d.area, { label: d.area_label, rank: d.area_rank });
+  for (const x of extras) if (!names.has(x.area) && x.page) names.set(x.area, x.page);
+  return names;
+}
+
+/** The tree: every root, with the pages that have something in its scope, in one order for all roots. `only`: the
+ * settings and plug-ins to keep (a search), `null`: all. Without a search a root stays even when it has no page; with one, only roots with hits stay. */
+export function treeOf(defs: readonly SettingDef[], extras: readonly Extra[], only: ReadonlySet<string> | null = null): Root[] {
+  const names = pageNames(defs, extras);
+  return ROOTS.map((r) => {
+    const areas = new Set<string>();
+    for (const d of defs) if (offers(d, r.scope) && (!only || only.has(d.key))) areas.add(d.area);
+    for (const x of extras) if (x.scope === r.scope && (!only || only.has(x.id))) areas.add(x.area);
+    const pages = [...areas].filter((a) => names.has(a)).sort((a, b) => names.get(a)!.rank - names.get(b)!.rank);
+    return { scope: r.scope, label: r.label, pages: pages.map((area) => ({ scope: r.scope, area, label: names.get(area)!.label })) };
+  }).filter((r) => !only || r.pages.length > 0);
+}
+
+/** The first page of the tree, or of one root. */
+export function firstPage(tree: readonly Root[], scope?: SettingScope): Page | null {
+  for (const r of tree) if ((!scope || r.scope === scope) && r.pages.length) return r.pages[0];
+  return null;
+}
+
+export const hasPage = (tree: readonly Root[], p: { scope: SettingScope; area: string }): boolean => tree.some((r) => r.scope === p.scope && r.pages.some((x) => x.area === p.area));
+
+/** The settings of a page, in the order of the registry. */
+export const pageDefs = (defs: readonly SettingDef[], p: { scope: SettingScope; area: string }): SettingDef[] => defs.filter((d) => d.area === p.area && offers(d, p.scope));
+
+export type Item<X extends Extra = Extra> = { kind: "def"; def: SettingDef } | { kind: "extra"; extra: X };
+
+export interface Group<X extends Extra = Extra> {
   key: string;
-  /** empty: no header (a single group needs none) */
+  /** the name of the group, or of the page when the group has none */
   title: string;
-  defs: SettingDef[];
+  items: Item<X>[];
 }
 
-/** The rows under their headers: by group inside an area, by area and group when the list spans all areas. */
-export function groupRows(rows: readonly SettingDef[], allAreas: boolean): Group[] {
-  const sorted = rows.map((d, i) => [d, i] as const).sort((a, b) => a[0].area_rank - b[0].area_rank || a[1] - b[1]).map(([d]) => d);
-  const out: Group[] = [];
-  for (const d of sorted) {
-    const key = allAreas ? `${d.area}/${d.section}` : d.section;
-    const g = out.find((x) => x.key === key);
-    if (g) g.defs.push(d);
-    else out.push({ key, title: "", defs: [d] });
+const rank = <X extends Extra>(i: Item<X>): number => (i.kind === "def" && i.def.level === "experte" ? 1 : 0);
+
+/** The page in groups: plug-ins marked `first`, the settings, the other plug-ins, each group in the order it first
+ * appears; inside a group the basic rows come before the expert rows. `only`: the hits of a search. */
+export function pageLayout<X extends Extra>(defs: readonly SettingDef[], extras: readonly X[], p: { scope: SettingScope; area: string; label: string }, only: ReadonlySet<string> | null = null): Group<X>[] {
+  const rows = pageDefs(defs, p).filter((d) => !only || only.has(d.key));
+  const plugs = extras.filter((x) => x.area === p.area && x.scope === p.scope && (!only || only.has(x.id)));
+  const ofDef = (d: SettingDef) => ({ section: d.section, item: { kind: "def", def: d } as Item<X> });
+  const ofExtra = (x: X) => ({ section: x.section, item: { kind: "extra", extra: x } as Item<X> });
+  const out: Group<X>[] = [];
+  for (const { section, item } of [...plugs.filter((x) => x.first).map(ofExtra), ...rows.map(ofDef), ...plugs.filter((x) => !x.first).map(ofExtra)]) {
+    const g = out.find((x) => x.key === section);
+    if (g) g.items.push(item);
+    else out.push({ key: section, title: section || p.label, items: [item] });
   }
-  for (const g of out) {
-    const d = g.defs[0];
-    if (allAreas) {
-      const many = out.filter((x) => x.defs[0].area === d.area).length > 1;
-      g.title = many && d.section !== d.area_label ? `${d.area_label}: ${d.section}` : d.area_label;
-    } else g.title = out.length > 1 ? d.section : "";
-  }
+  for (const g of out) g.items.sort((x, y) => rank(x) - rank(y));
   return out;
 }
 
@@ -159,17 +191,6 @@ export function normalize(text: string): string {
     .replace(/ae/g, "a")
     .replace(/oe/g, "o")
     .replace(/ue/g, "u");
-}
-
-/** A part of the window that is no setting of the registry (a plug-in), found by the search like one. */
-export interface Extra {
-  id: string;
-  area: string;
-  scope: SettingScope;
-  label: string;
-  synonyms: string[];
-  /** the part is content of its area: the area shows in the tree even when it has no setting in this scope */
-  counted?: boolean;
 }
 
 export interface Hit {
@@ -211,31 +232,63 @@ export function searchHits(defs: readonly SettingDef[], extras: readonly Extra[]
     consider({ id: d.key, label: d.label, where, scopes: d.scopes, level: d.level, area: d.area, extra: false }, d.label, d.synonyms, d.key, `${d.area_label} ${d.section}`, d.help);
   }
   for (const x of extras) {
-    const area = labels.get(x.area) ?? x.area;
+    const area = labels.get(x.area) ?? x.page?.label ?? x.area;
     consider({ id: x.id, label: x.label, where: area, scopes: [x.scope], level: "basis", area: x.area, extra: true }, x.label, x.synonyms, x.id, area, "");
   }
   return found.sort((a, b) => b.score - a.score || a.at - b.at).map((f) => f.hit);
 }
 
-/** Where the window goes to: the scope, the area and the setting to highlight. */
+/** Where the window goes to: the scope, the page and the setting to highlight. */
 export interface Target {
   key?: string;
   scope?: SettingScope;
   area?: string;
 }
 
-/** Opening a hit: stays in the scope when the setting is there, else the first scope it has; an expert setting ends simple mode. */
-export function openHit(hit: Hit, current: SettingScope): { scope: SettingScope; area: string; key: string; simple: boolean | null } {
-  return { scope: hit.scopes.includes(current) ? current : (hit.scopes[0] ?? current), area: hit.area, key: hit.id, simple: hit.level === "experte" ? false : null };
+/** Where a deep link goes to: its setting or plug-in decides page and scope; a scope that does not offer it is replaced. */
+export function resolveTarget(defs: readonly SettingDef[], extras: readonly Extra[], t: Target, current: SettingScope): { scope: SettingScope; area: string | null; key: string | null } {
+  const x = t.key ? extras.find((e) => e.id === t.key) : undefined;
+  if (x) return { scope: x.scope, area: x.area, key: x.id };
+  const d = t.key ? defs.find((e) => e.key === t.key) : undefined;
+  if (!d) return { scope: t.scope ?? current, area: t.area ?? null, key: null };
+  const scope = t.scope && d.scopes.includes(t.scope) ? t.scope : d.scopes.includes(current) ? current : (d.scopes[0] ?? current);
+  return { scope, area: d.area, key: d.key };
 }
 
-/** Where a deep link goes to: its setting decides area and scope; a scope that does not offer it is replaced. */
-export function resolveTarget(defs: readonly SettingDef[], t: Target, current: SettingScope): { scope: SettingScope; area: string | null; key: string | null; simple: boolean | null } {
-  const d = t.key ? defs.find((x) => x.key === t.key) : undefined;
-  // a part of the window that is no setting (a plug-in) is named by its area and its id
-  if (!d) return { scope: t.scope ?? current, area: t.area ?? null, key: t.area ? (t.key ?? null) : null, simple: null };
-  const scope = t.scope && d.scopes.includes(t.scope) ? t.scope : d.scopes.includes(current) ? current : (d.scopes[0] ?? current);
-  return { scope, area: d.area, key: d.key, simple: d.level === "experte" ? false : null };
+/** The parts of a text a search hits, for marking them: the words of the query, umlauts and case as the search takes them. */
+export function marks(text: string, query: string): { text: string; hit: boolean }[] {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (!words.length || !text) return [{ text, hit: false }];
+  // the normalized text, each character with the stretch of the original it stands for
+  let norm = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  let merged = false;
+  for (let i = 0; i < text.length; i++) {
+    const n = normalize(text[i]);
+    if (n === "e" && !merged && /[aou]/.test(norm.slice(-1)) && to[to.length - 1] === i) {
+      to[to.length - 1] = i + 1;
+      merged = true;
+      continue;
+    }
+    merged = false;
+    for (const c of n) {
+      norm += c;
+      from.push(i);
+      to.push(i + 1);
+    }
+  }
+  const on = new Array<boolean>(text.length).fill(false);
+  for (const w of words) {
+    for (let at = norm.indexOf(w); at >= 0; at = norm.indexOf(w, at + 1)) for (let k = from[at]; k < to[at + w.length - 1]; k++) on[k] = true;
+  }
+  const out: { text: string; hit: boolean }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const last = out[out.length - 1];
+    if (last && last.hit === on[i]) last.text += text[i];
+    else out.push({ text: text[i], hit: on[i] });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- keyboard
@@ -281,9 +334,6 @@ export const numberChoices = (k: NumberKind, unit: string): string[] => [...(k.a
 /** The stored value for a chosen option: a number when the setting stores numbers (`2`), else the text. */
 export const choiceValue = (code: string, current: unknown): string | number => (typeof current === "number" ? Number(code) : code);
 
-/** A choice of few short options is a row of switches, else a list. */
-export const choiceAsSwitches = (options: readonly { label: string }[]): boolean => options.length <= 3 && options.reduce((n, o) => n + o.label.length, 0) <= 26;
-
 /** The pattern with a sample value for every placeholder. */
 export function patternSample(pattern: string, placeholders: readonly Placeholder[]): string {
   return placeholders.reduce((text, p) => text.split(p.token).join(p.sample), pattern);
@@ -317,5 +367,12 @@ export function parseJson(text: string): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-/** How many settings differ in this scope (all levels): what the "Abweichungen" button shows. */
-export const deviationCount = (defs: readonly SettingDef[], scope: SettingScope): number => defs.filter((d) => offers(d, scope) && shown(d, scope).deviates).length;
+/** A value as one short text: for the tooltip of a reset. */
+export function valueText(d: Pick<SettingDef, "kind" | "unit">, v: unknown): string {
+  const k = d.kind;
+  if (k.type === "switch") return v === true ? "ein" : "aus";
+  if (k.type === "choice") return k.options.find((o) => o.value === String(v))?.label ?? String(v ?? "");
+  if (k.type === "number") return typeof v !== "number" ? "" : k.automatic && v === k.automatic.value ? k.automatic.label : `${decimal(v)}${d.unit ? ` ${d.unit}` : ""}`;
+  if (k.type === "list" || k.type === "record") return valueSummary(v);
+  return typeof v === "string" && v ? v : "leer";
+}

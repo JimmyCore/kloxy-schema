@@ -88,9 +88,16 @@ fn turn_graphic_by(at: P, turn: &mut u8, mirror: &mut bool, frame: &mut Option<R
 fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
     let origin = d.at;
     let f = move |p: P| about(op, origin, p);
+    move_device(d, &f, pins);
+    (d.turn, d.mirror) = orientation(d.turn, d.mirror, op);
+}
+
+/// Moves every point and box of a device by `f` (texts keep the size of their boxes); the old and new places of its pins
+/// go to `pins`.
+pub(super) fn move_device(d: &mut Device, f: &dyn Fn(P) -> P, pins: &mut Vec<(P, P)>) {
     let mut bound: Option<Rect> = None;
     let mut cover = |r: Rect| bound = Some(bound.map_or(r, |b| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])]));
-    d.frame = d.frame.map(|r| corners_box(&f, r));
+    d.frame = d.frame.map(|r| corners_box(f, r));
     let (at, frame) = (d.at, d.frame);
     for p in d.parts.iter_mut() {
         match p {
@@ -103,7 +110,7 @@ fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
             }
             Part::Text { at: text_at, outline, .. } => match outline {
                 Some(o) => {
-                    *o = centre_box(&f, *o);
+                    *o = centre_box(f, *o);
                     *text_at = text_at.map(|_| [o[0], o[1]]);
                     cover(*o);
                 }
@@ -114,10 +121,10 @@ fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
                 pins.push((*pt, new));
                 let area = label.as_mut().and_then(|l| {
                     l.at = l.at.map(f);
-                    l.area = l.area.map(|a| centre_box(&f, a));
+                    l.area = l.area.map(|a| centre_box(f, a));
                     l.area
                 });
-                if let Some(b) = area.or_else(|| outline.map(|o| centre_box(&f, o))) {
+                if let Some(b) = area.or_else(|| outline.map(|o| centre_box(f, o))) {
                     *outline = Some(bbox_union(b, new));
                     cover(b);
                 }
@@ -125,7 +132,7 @@ fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
             }
             Part::Other { outline, .. } => {
                 if let Some(o) = outline {
-                    *o = centre_box(&f, *o);
+                    *o = centre_box(f, *o);
                     cover(*o);
                 }
             }
@@ -136,7 +143,6 @@ fn turn_device(d: &mut Device, op: Op, pins: &mut Vec<(P, P)>) {
         let (x0, y0) = (b[0].floor(), b[1].floor());
         *outline = Some([x0, y0, x0 + (b[2] - b[0]).ceil(), y0 + (b[3] - b[1]).ceil()]);
     }
-    (d.turn, d.mirror) = orientation(d.turn, d.mirror, op);
     refresh_outline(d);
 }
 
@@ -242,6 +248,26 @@ fn figure_model(f: &file::Figure) -> kxmodel::edit::Figure {
     }
 }
 
+/// The ends of wires on a pin that moved go with it, each end once, from where it was.
+pub(super) fn follow_pins(f: &mut SheetFile, pins: &[(P, P)]) {
+    let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
+    for i in f.items.iter_mut() {
+        let (Item::Wire { a, b, .. } | Item::Line { a, b, .. }) = i else { continue };
+        let (a0, b0) = (*a, *b);
+        if let Some((_, to)) = pins.iter().find(|(from, _)| near(a0, *from)) {
+            *a = *to;
+        }
+        if let Some((_, to)) = pins.iter().find(|(from, _)| near(b0, *from)) {
+            *b = *to;
+        }
+        if let Item::Line { a, b, outline, .. } = i {
+            if (*a, *b) != (a0, b0) {
+                *outline = Some(corners(*a, *b));
+            }
+        }
+    }
+}
+
 /// Turns the selected devices and graphics about their insertion points, then the other selected elements about their common middle.
 pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Result<(), EditError> {
     let op = op_of(t);
@@ -259,23 +285,7 @@ pub(super) fn turn(f: &mut SheetFile, ids: &[kxmodel::ElementId], t: Turn) -> Re
             _ => {}
         }
     }
-    // the ends of wires on a pin that moved go with it, each end once, from where it was
-    let near = |a: P, b: P| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
-    for i in f.items.iter_mut() {
-        let (Item::Wire { a, b, .. } | Item::Line { a, b, .. }) = i else { continue };
-        let (a0, b0) = (*a, *b);
-        if let Some((_, to)) = pins.iter().find(|(from, _)| near(a0, *from)) {
-            *a = *to;
-        }
-        if let Some((_, to)) = pins.iter().find(|(from, _)| near(b0, *from)) {
-            *b = *to;
-        }
-        if let Item::Line { a, b, outline, .. } = i {
-            if (*a, *b) != (a0, b0) {
-                *outline = Some(corners(*a, *b));
-            }
-        }
-    }
+    follow_pins(f, &pins);
     if free.is_empty() {
         return Ok(());
     }

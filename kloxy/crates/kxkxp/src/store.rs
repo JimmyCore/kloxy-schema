@@ -18,6 +18,7 @@ mod look;
 mod place;
 mod plant;
 mod redraw;
+mod scale;
 mod strip;
 mod structure;
 mod swap;
@@ -765,6 +766,7 @@ impl Project {
                 Some(reader) => redraw::redraw(f, reg, reader, *device, symbol),
                 None => Err(refused("Symbole umzustellen")),
             },
+            Edit::Scale { device, percent, .. } => scale::scale(f, reg, cx.symbols, *device, *percent),
             Edit::Turn { ids, turn, .. } => turn::turn(f, ids, *turn),
             Edit::RenameDevice { device, tag, .. } => text::rename_device(reg, model.ok_or(EditError::NoSheet(edit.sheet()))?, *device, tag),
             Edit::SetTag { device, tag, .. } => {

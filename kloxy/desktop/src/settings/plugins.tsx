@@ -1,12 +1,15 @@
 // Editors that plug into the window where a plain control is not enough: the symbol libraries, the sheet design, the AI
-// access, and the windows that edit a record (company profile, company standard). Everything else comes from the registry.
+// access, the account and the users of the company, and the windows that edit a record (company profile, company
+// standard). Everything else comes from the registry.
 
 import type { ReactNode } from "react";
 import { ProviderList } from "../ai/ProviderList";
-import { Btn, Section } from "../project/projectUi";
+import { Btn } from "../project/projectUi";
 import { effectiveTheme, setSheetPref, useSheetPref } from "../sheet";
 import { openPanel } from "../shell/panels/index";
 import { useUi } from "../state";
+import type { SignedIn } from "../users/ipc";
+import { AccountBlock, UsersBlock, type UsersStage } from "../users/UsersBlocks";
 import { LibrariesPane } from "../symbols/LibrariesPane";
 import { Check } from "./controls";
 import type { RecordEditor } from "./valueControls";
@@ -15,13 +18,14 @@ import type { SettingDef, StandardStatus } from "./ipc";
 import { CompanyStandardBlock, ProjectStandardBlock } from "./StandardBlocks";
 import type { Extra } from "./windowLogic";
 
-/** A part of the window that is no setting: drawn below the settings of its area, found by the search. */
 /** What a part may use: the window's settings, the standard the project follows, and how to read them again. */
 export interface ExtraContext {
   openVoice: () => void;
   defs: readonly SettingDef[];
   status: StandardStatus | null;
   reload: () => void;
+  who: SignedIn | null;
+  users: UsersStage;
 }
 
 export interface ExtraDef extends Extra {
@@ -33,7 +37,6 @@ function SheetDesign() {
   const theme = effectiveTheme(pref, useUi((u) => u.paperDark));
   return (
     <>
-      <Section>Blatt-Design</Section>
       <SheetThemePicker />
       <Check checked={pref.glow ?? theme.glow.on} onChange={(v) => setSheetPref({ glow: v })} hint="Leichter Schein um Auswahl, Fang-Spur und Fangmarke; nur über dem Blatt, nicht im Druck">
         Schein (Glow)
@@ -42,52 +45,61 @@ function SheetDesign() {
   );
 }
 
-const link = (label: string, action: string, onClick: () => void): ReactNode => (
-  <>
-    <Section>{label}</Section>
-    <div className="st-extra-row">
-      <Btn onClick={onClick}>{action}</Btn>
-    </div>
-  </>
+const link = (action: string, onClick: () => void): ReactNode => (
+  <div className="st-extra-row">
+    <Btn onClick={onClick}>{action}</Btn>
+  </div>
 );
 
 export const EXTRAS: ExtraDef[] = [
-  { id: "extra.sheet_design", area: "program", scope: "user", label: "Blatt-Design", synonyms: ["Blattvorlage", "Vorlage", "Schein", "Glow", "Hauptraster", "Farben des Blatts"], render: () => <SheetDesign /> },
-  { id: "extra.keys", area: "program", scope: "user", label: "Tastenkürzel", synonyms: ["Tasten", "Kürzel", "Shortcuts", "Hotkeys"], render: () => link("Tastenkürzel", "Liste anzeigen …", () => openPanel("app.keys")) },
+  { id: "extra.account", area: "account", scope: "user", section: "", page: { label: "Konto", rank: -1 }, label: "Angemeldet als", synonyms: ["Benutzer", "Anmelden", "Rollen", "Name", "Kürzel", "Wechseln"], render: ({ who }) => <AccountBlock who={who} /> },
+  { id: "extra.users", area: "users", scope: "company", section: "", page: { label: "Benutzer", rank: 1.5 }, label: "Benutzer der Firma", synonyms: ["Rollen", "Rechte", "Konto", "Kürzel", "Administrator", "Standardpfleger", "Katalogpfleger"], render: ({ users }) => <UsersBlock stage={users} /> },
+  { id: "extra.sheet_design", area: "display", scope: "user", section: "Blatt-Design", label: "Blatt-Design", synonyms: ["Blattvorlage", "Vorlage", "Schein", "Glow", "Hauptraster", "Farben des Blatts"], render: () => <SheetDesign /> },
+  {
+    id: "extra.keys",
+    area: "keys",
+    scope: "user",
+    section: "",
+    page: { label: "Tastenkürzel", rank: 12 },
+    label: "Tastenkürzel",
+    synonyms: ["Tasten", "Kürzel", "Shortcuts", "Hotkeys"],
+    render: () => link("Liste anzeigen …", () => openPanel("app.keys")),
+  },
   {
     id: "extra.ai_access",
     area: "ai",
     scope: "user",
+    section: "Zugang",
+    first: true,
     label: "KI-Zugang",
     synonyms: ["Anbieter", "Schlüssel", "API", "OpenAI", "Anthropic", "Modell"],
     render: () => (
-      <>
-        <Section>KI-Zugang</Section>
-        <div className="pv-embed">
-          <ProviderList />
-        </div>
-      </>
+      <div className="pv-embed">
+        <ProviderList />
+      </div>
     ),
   },
+  { id: "extra.voice", area: "ai", scope: "user", section: "Sprache", label: "Sprachassistent", synonyms: ["Stimme", "Sprache", "Mikrofon", "Sprechen"], render: ({ openVoice }) => link("Sprache einrichten …", openVoice) },
   {
     id: "extra.standard_admin",
-    area: "company",
+    area: "general",
     scope: "company",
+    section: "",
+    page: { label: "Allgemein", rank: 0 },
     label: "Firmenstandard: Version und Änderungsprotokoll",
     synonyms: ["Version", "Protokoll", "Änderungsprotokoll", "Export", "Import", "Ausgeben", "Einlesen", "Firma einrichten", "Assistent", "Neue Firma"],
-    counted: true,
     render: ({ defs, reload }) => <CompanyStandardBlock defs={defs} reload={reload} />,
   },
   {
     id: "extra.standard_follow",
-    area: "company",
+    area: "general",
     scope: "project",
+    section: "Firmenstandard",
+    first: true,
     label: "Firmenstandard des Projekts",
     synonyms: ["Version", "Unterschiede", "Aktualisieren", "Übernehmen", "Festhalten", "Firmenstandard verfügbar"],
-    counted: true,
     render: ({ status, reload }) => <ProjectStandardBlock status={status} reload={reload} />,
   },
-  { id: "extra.voice", area: "ai", scope: "user", label: "Sprachassistent", synonyms: ["Stimme", "Sprache", "Mikrofon", "Sprechen"], render: ({ openVoice }) => link("Sprachassistent", "Sprache einrichten …", openVoice) },
 ];
 
 /** Settings a block replaces: the block is drawn in place of the setting, in the width of the list. */
@@ -104,6 +116,7 @@ const RECORD_PANELS: Record<string, { panel: string; label: string }> = {
   bands: { panel: "check.standard.rules", label: "Firmenstandard …" },
   symbol_map: { panel: "check.standard.rules", label: "Firmenstandard …" },
   symbol_roles: { panel: "check.standard.rules", label: "Firmenstandard …" },
+  symbol_scales: { panel: "check.standard.rules", label: "Firmenstandard …" },
 };
 
 export function recordEditor(name: string): RecordEditor | undefined {

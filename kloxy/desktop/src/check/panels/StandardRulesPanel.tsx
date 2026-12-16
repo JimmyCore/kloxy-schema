@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { changeSettings, getSettings } from "../../commands/settings";
+import { useUi } from "../../state";
+import { has } from "../../users/usersLogic";
 import { check, type Standard } from "../ipc";
 import { symbolsIpc, type RoleRow } from "../../symbols/ipc";
 import { buildStandard, isDirty, setLock, TERMINAL_INSERT, toForm, type RulesForm } from "../checkLogic";
@@ -12,14 +13,12 @@ import { useSettings } from "../../settings/controls";
 import { Check } from "./Check";
 import { RoleTable } from "./RoleTable";
 
-// the role "maintains the company standard" lives in the settings (file in the user folder), not in browser storage
-const isManager = () => getSettings()?.paths.standard_manager ?? false;
 
 export function StandardRulesPanel() {
   const [settings] = useSettings();
   const [f, setF] = useState<RulesForm | null>(null);
   const [roleRows, setRoleRows] = useState<RoleRow[] | null>(null);
-  const [manager, setManager] = useState(isManager());
+  const manager = has(useUi((u) => u.user), "standard");
   const [msg, setMsg] = useState("");
   const { err, busy, run } = useAction();
   const load = () =>
@@ -31,10 +30,6 @@ export function StandardRulesPanel() {
     void load();
     symbolsIpc.roles(true).then(setRoleRows, () => setRoleRows([]));
   }, []);
-  const setManagerFlag = (v: boolean) => {
-    setManager(v);
-    void changeSettings({ paths: { standard_manager: v } }).catch(() => undefined);
-  };
   if (!f) {
     return (
       <Win title="Firmenstandard" width={620} error={err} onClose={closePanel} footer={<Btn onClick={closePanel}>Schliessen</Btn>}>
@@ -86,7 +81,7 @@ export function StandardRulesPanel() {
       <Section>Ablage</Section>
       <Row label="Datei"><span className="sg-mono sg-muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", userSelect: "text" }} title={f.e.dir}>{f.e.dir}</span></Row>
       <Row label="Version"><span className="sg-mono">{f.e.exists ? s.version : "noch nicht gespeichert"}</span></Row>
-      <Check label="Ich pflege den Firmenstandard (Standardverwalter)" checked={manager} onChange={setManagerFlag} />
+      {!manager && <Note>Nur lesbar: den Firmenstandard ändert, wer ihn pflegt.</Note>}
       <Note check>Nur dann lassen sich die Regeln ändern.</Note>
       <fieldset disabled={!manager} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 8, minWidth: 0 }}>
         <Row label="Name"><input className="sg-input" value={s.name} aria-label="Name" onChange={(e) => upStd({ name: e.target.value })} /></Row>
@@ -150,7 +145,13 @@ export function StandardRulesPanel() {
         ))}
         <div style={{ padding: "0 var(--form-pad)" }}><Btn onClick={() => upd({ map: [...f.map, ["", ""]] })}>Zuordnung hinzufügen</Btn></div>
         <Section>Symbole Elektro</Section>
-        <RoleTable rows={roleRows} roles={f.roles} onChange={(key, id) => upd({ roles: { ...f.roles, [key]: id } })} />
+        <RoleTable
+          rows={roleRows}
+          roles={f.roles}
+          scales={f.scales}
+          onChange={(key, id) => upd({ roles: { ...f.roles, [key]: id } })}
+          onScale={(key, percent) => upd({ scales: { ...f.scales, [key]: percent } })}
+        />
         <Section>Ordnervorlage</Section>
         <Note>Ein Ordner je Zeile.</Note>
         <div style={{ padding: "0 var(--form-pad)" }}>

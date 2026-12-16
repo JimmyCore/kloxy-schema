@@ -318,6 +318,8 @@ fn devices(o: &mut Out, a: &Sheet, la: &LookMap, b: &Sheet, lb: &LookMap, link: 
         }
         if !near_pt(d.at, td.at) {
             o.add(DifferenceKind::Geometry, Some(d.id), format!("Gerät {tag} steht bei {:?}, im Ziel bei {:?}.", d.at, td.at));
+        } else if d.scale != td.scale {
+            o.add(DifferenceKind::Pose, Some(d.id), format!("Gerät {tag} ist in {} % gezeichnet, im Ziel in {} %.", d.scale, td.scale));
         } else if !same_pose(td, d) {
             o.add(DifferenceKind::Pose, Some(d.id), format!("Gerät {tag} steht anders (gedreht oder gespiegelt)."));
         }

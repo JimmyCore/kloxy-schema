@@ -1,11 +1,12 @@
-// Einstellungen in der Oberfläche: eine Kopie des Stands aus dem Kern (Datei `einstellungen.json`), die Wirkungen auf
-// Theme, Blattfarbe, Rasterform, Scrollen und Pfadeinteilung, und das Ändern über den Kern. Der Kern ist der einzige
-// Speicherort: was früher im Browserspeicher lag (Firmenordner, Rollen), steht jetzt in den Einstellungen.
+// Settings in the UI: a copy of the core's state (file `einstellungen.json`), its effects on theme, sheet colour, grid
+// look, scrolling and path division, and changing it through the core. The core is the only store: what once lived in
+// browser storage (company folder) is in the settings now. Another company folder signs in again.
 
 import { settingsIpc, type Settings, type SettingsPatch } from "../settings/ipc";
 import { store, view } from "../state";
 import { effectiveTheme, getSheetPref, setSheetPref } from "../sheet";
 import { applySheetTheme } from "./sheetTheme";
+import { startSignIn } from "../users/session";
 
 let current: Settings | null = null;
 const listeners = new Set<() => void>();
@@ -38,7 +39,9 @@ export function applyToSheet(s: Settings | null = current) {
 
 /** Theme, Blattfarbe und Blattansicht nach dem Stand der Einstellungen. */
 function applySettings(s: Settings) {
+  const company = current?.paths.company_dir;
   current = s;
+  if (company !== undefined && company !== s.paths.company_dir) void startSignIn();
   const scheme = s.ui.scheme || "standard";
   const dark = scheme === "dracula" || uiDark(s);
   document.documentElement.dataset.scheme = scheme;
@@ -51,7 +54,7 @@ function applySettings(s: Settings) {
   for (const f of listeners) f();
 }
 
-/** Früher lagen der Firmenordner und die Rolle „pflegt den Firmenstandard“ im Browserspeicher: einmal in die Datei übernehmen. */
+/** The company folder once lived in browser storage: take it into the file once. The old role there is dropped. */
 async function migrateBrowserStorage() {
   try {
     const dir = localStorage.getItem("sg.companyDir");
@@ -60,7 +63,6 @@ async function migrateBrowserStorage() {
     const s = current;
     const patch: SettingsPatch = { paths: {} };
     if (dir && s && !s.paths.company_dir) patch.paths!.company_dir = dir;
-    if (manager === "1" && s && !s.paths.standard_manager) patch.paths!.standard_manager = true;
     if (Object.keys(patch.paths!).length) await changeSettings(patch);
     localStorage.removeItem("sg.companyDir");
     localStorage.removeItem("sg.standardManager");

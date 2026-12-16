@@ -87,11 +87,11 @@ fn revisions_start_new_refresh_release() {
     assert!(w.rev_start().is_err(), "läuft schon");
 
     // a new revision with text, date, name
-    let o = w.doc.rev_new("Lampen ergänzt", Some("2026-11-25"), Some("andrin.witschi")).unwrap();
+    let o = w.doc.rev_new("Lampen ergänzt", Some("2026-11-25"), Some("beat.keller")).unwrap();
     assert_eq!(o.info.open.as_deref(), Some("r002"));
     assert_eq!(o.info.next_index, "A");
     let r = o.info.revisions.last().unwrap();
-    assert_eq!((r.index.as_str(), r.title.as_str(), r.date.as_str(), r.author.as_str(), r.status.as_str(), r.frozen), ("A", "Lampen ergänzt", "2026-11-25", "andrin.witschi", "In Arbeit", false));
+    assert_eq!((r.index.as_str(), r.title.as_str(), r.date.as_str(), r.author.as_str(), r.status.as_str(), r.frozen), ("A", "Lampen ergänzt", "2026-11-25", "beat.keller", "In Arbeit", false));
     assert!(w.doc.rev_new("zweite", None, None).is_err(), "nur eine offene Revision");
     // the file has the same format as in the old program
     let raw: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(rev_dir(&w).join("revisions.json")).unwrap()).unwrap();
@@ -151,7 +151,7 @@ fn revisions_second_revision_edit_and_reopen() {
     edit_page(&mut w, 102, "Erste Änderung");
     w.rev_release().unwrap();
     // begin B, change on sheet 101, release: sheet 102 keeps A, sheet 101 gets B, the title block of 102 shows A
-    let o = w.doc.rev_new("Zweite", Some("2026-02-06"), Some("andrin.witschi")).unwrap();
+    let o = w.doc.rev_new("Zweite", Some("2026-02-06"), Some("beat.keller")).unwrap();
     assert_eq!(o.info.next_index, "B");
     edit_page(&mut w, 101, "Zweite Änderung");
     let o = w.rev_release().unwrap();
@@ -214,7 +214,7 @@ fn revisions_number_scheme_and_settings() {
 fn revisions_write_fields_on_demand() {
     let (mut w, _p) = open("rev-fields");
     w.rev_start().unwrap();
-    w.doc.rev_new("Feldtest", Some("2026-03-04"), Some("andrin.witschi")).unwrap();
+    w.doc.rev_new("Feldtest", Some("2026-03-04"), Some("beat.keller")).unwrap();
     edit_page(&mut w, 102, "Feld");
     // released ones only: nothing to write
     let before = w.doc.model(102).unwrap();
@@ -225,7 +225,7 @@ fn revisions_write_fields_on_demand() {
     let o = w.doc.rev_write_fields(true).unwrap();
     assert!(o.message.contains("1 Blättern"), "{}", o.message);
     let f = field_texts(&w, 102);
-    assert!(f.iter().any(|t| t == "A – Feldtest") && f.iter().any(|t| t == "04.03.26") && f.iter().any(|t| t == "AW"), "{f:?}");
+    assert!(f.iter().any(|t| t == "A – Feldtest") && f.iter().any(|t| t == "04.03.26") && f.iter().any(|t| t == "BK"), "{f:?}");
     assert!(w.undo());
     assert!(!field_texts(&w, 102).iter().any(|t| t == "A – Feldtest"));
 }

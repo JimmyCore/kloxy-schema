@@ -392,6 +392,8 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "mod.flip" => crate::draw::modify::transform(w, Turn::MirrorY, "Senkrecht gespiegelt"),
         "mod.front" => crate::draw::modify::order(w, true),
         "mod.back" => crate::draw::modify::order(w, false),
+        "arr.scale" => crate::draw::modify::scale(w, arg),
+        "arr.scale.default" => crate::draw::modify::scale(w, Some("standard")),
         "arr.connect" => crate::draw::modify::connect(w),
         "arr.wires" => crate::draw::modify::tidy_wires(w),
         "arr.devices" => crate::draw::modify::arrange_devices(w),

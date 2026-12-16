@@ -4,7 +4,8 @@
 import { check } from "../check/ipc";
 import { changeHooks } from "../project/sync";
 import { checkUi } from "../sheet";
-import { store, view } from "../state";
+import { openPanel } from "../shell/panels/open";
+import { view } from "../state";
 import { hasDoc } from "./checkCommon";
 import { invalidateMarks, refreshMarks } from "./revMarks";
 import { invalidateSim, refreshSim } from "./sim";
@@ -28,7 +29,7 @@ export async function afterOpen() {
     const a = await check.revOpenAsk();
     if (a.ask) {
       checkUi.set({ ask: a });
-      store.set({ panel: "rev.ask" });
+      openPanel("rev.ask");
     }
   } catch {
     // no revisions, no question

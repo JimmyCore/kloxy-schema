@@ -587,6 +587,10 @@ impl Store for Session {
                 self.all_there(num, &[*device])?;
                 self.restyle_symbol(num, *device, &file).map_err(EditError::Refused)?;
             }
+            Edit::Scale { device, percent, .. } => {
+                self.all_there(num, &[*device])?;
+                self.scale_device(num, *device, *percent).map_err(EditError::Refused)?;
+            }
             Edit::Move { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, true)?,
             Edit::MoveParts { ids, by, wires, .. } => self.moved(num, sheet, ids, *by, *wires, false)?,
             Edit::AddShape { figure: f, stroke, fill, .. } => {

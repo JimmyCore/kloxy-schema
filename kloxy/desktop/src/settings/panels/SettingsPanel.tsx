@@ -1,59 +1,71 @@
-// Settings window (Ctrl+,): generated from the registry. Search over everything, the scope (user, company, project), the tree
-// of the areas, the simple mode (basic level only), the differences from the level above, and a deep link to one setting.
+// Settings window (Ctrl+,): generated from the registry. A tree with a root per scope (Programm, Firmenstandard, Projekt)
+// and its pages, a search over everything, and the page of the chosen node. Changes wait until "Übernehmen" or "OK".
 // What a setting is comes from its definition; plug-ins (`plugins.tsx`) draw what a plain control cannot.
 
-import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Info, LockSimple, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { VoiceDialog } from "../../ai/VoiceDialog";
-import { onSettings } from "../../commands/settings";
 import { showFinding } from "../../commands/check";
+import { onSettings } from "../../commands/settings";
 import { afterChange, Btn, Win } from "../../project/projectUi";
 import { closePanel } from "../../shell/panels/index";
-import { useUi } from "../../state";
-import { AreaTree } from "../AreaTree";
+import { store, useUi } from "../../state";
+import { usersIpc, type User } from "../../users/ipc";
+import { has, sameUsers, usersProblem } from "../../users/usersLogic";
+import { COVERED } from "../covered";
 import { EffectDialog } from "../EffectDialog";
 import { needsAnswer, touchesSheets } from "../effectLogic";
 import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope, type StandardStatus } from "../ipc";
-import { COVERED } from "../covered";
-import { BLOCKS, EXTRAS } from "../plugins";
+import { BLOCKS, EXTRAS, type ExtraDef } from "../plugins";
 import { rowDomId, SettingRow } from "../SettingRow";
+import { SettingsTree } from "../SettingsTree";
+import { done, isStaged, pageStaged, pendingInOrder, resettable, shownStaged, stage, stageReset, stageResetAll, type Pending, type Staged } from "../staging";
 import { footerNotice } from "../standardLogic";
 import { onTarget, takeTarget } from "../target";
 import { writeUser } from "../userWrites";
-import { areaEntries, deviationCount, firstArea, groupRows, openHit, resetValue, resolveTarget, rowsOf, SCOPES, scopeNote, searchHits, stepIndex, type Hit, type Target, type View, type Who } from "../windowLogic";
+import { editable, firstPage, pageDefs, pageId, pageLayout, readOnlyNote, resolveTarget, rootLabel, searchHits, treeOf, type Group, type Page, type Target, type Who } from "../windowLogic";
 
-/** What the window remembers while the program runs: the scope and the mode. */
-const memory: { scope: SettingScope; simple: boolean } = { scope: "user", simple: true };
+/** What the window remembers while the program runs: the node of the tree and the folded roots. */
+const memory: { cursor: string | null; closed: Set<SettingScope> } = { cursor: null, closed: new Set() };
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const scopeLabels = (scopes: SettingScope[]) => scopes.map((s) => SCOPES.find((x) => x.id === s)?.label ?? s).join(", ");
+
+/** The page a node of the tree shows: a root shows its first page. */
+function pageOf(tree: ReturnType<typeof treeOf>, cursor: string | null): Page | null {
+  if (cursor?.startsWith("root:")) return firstPage(tree, cursor.slice(5) as SettingScope);
+  for (const r of tree) for (const p of r.pages) if (pageId(p) === cursor) return p;
+  return firstPage(tree);
+}
 
 export function SettingsPanel() {
   const [defs, setDefs] = useState<SettingDef[] | null>(null);
   const [status, setStatus] = useState<StandardStatus | null>(null);
   const [err, setErr] = useState("");
-  const [scope, setScope] = useState<SettingScope>(memory.scope);
-  const [simple, setSimple] = useState(memory.simple);
-  const [deviations, setDeviations] = useState(false);
-  // `undefined`: nothing chosen yet, the first area that shows something
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  const [cursor, setCursor] = useState<string | null>(memory.cursor);
+  const [closed, setClosed] = useState<Set<SettingScope>>(memory.closed);
   const [query, setQuery] = useState("");
-  const [cur, setCur] = useState(0);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [staged, setStaged] = useState<Staged>(new Map());
   const [voice, setVoice] = useState(false);
+  const [discard, setDiscard] = useState(false);
   // a change that touches sheets that exist waits here for the answer
-  const [asked, setAsked] = useState<{ def: SettingDef; value: unknown; effect: EffectPreview } | null>(null);
+  const [asked, setAsked] = useState<{ p: Pending; effect: EffectPreview; answer: (e: Existing | null) => void } | null>(null);
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const scrolled = useRef("");
   const project = useUi((u) => !!u.docName);
   const docPath = useUi((u) => u.docPath);
+  const me = useUi((u) => u.user);
+  // the users of the company: what is saved and what the table edits, staged like the settings
+  const [userList, setUserList] = useState<User[] | null>(null);
+  const [userDraft, setUserDraft] = useState<User[] | null>(null);
 
   const load = useCallback(async () => {
     try {
       setDefs(await settingsIpc.list(false, ""));
       // which version the project follows; a folder that cannot be read says so in the block
       setStatus(await settingsIpc.standardStatus().catch(() => null));
+      setUserList(await usersIpc.list().catch(() => []));
     } catch (e) {
       setErr(message(e));
     }
@@ -70,59 +82,35 @@ export function SettingsPanel() {
   }, [load, docPath]);
 
   useEffect(() => {
-    memory.scope = scope;
-    memory.simple = simple;
-  }, [scope, simple]);
+    memory.cursor = cursor;
+    memory.closed = closed;
+  }, [cursor, closed]);
 
   // what is listed: the settings a block covers show in that block
   const listed = useMemo(() => (defs ?? []).filter((d) => !COVERED[d.key]), [defs]);
-  const who: Who = { manager: defs?.find((d) => d.key === "paths.standard_manager")?.value === true, project };
-  const base: Omit<View, "area"> = { scope, simple, deviations };
-  const entries = areaEntries(listed, { ...base, area: null }, EXTRAS);
-  const area = chosen === undefined ? firstArea(entries) : chosen;
-  const view: View = { ...base, area };
-  const rows = rowsOf(listed, view);
-  const hits = query.trim() ? searchHits(defs ?? [], EXTRAS, query) : null;
-  const extras = area !== null && !deviations ? EXTRAS.filter((x) => x.area === area && x.scope === scope) : [];
+  const hits = useMemo(() => (query.trim() && defs ? new Set(searchHits(defs, EXTRAS, query).map((h) => COVERED[h.id] ?? h.id)) : null), [defs, query]);
+  const tree = useMemo(() => treeOf(listed, EXTRAS, hits), [listed, hits]);
+  const page = pageOf(tree, cursor);
+  const who: Who = { manager: has(me, "standard"), project };
+  const usersDirty = userDraft !== null && userList !== null && !sameUsers(userDraft, userList);
+  const pending = staged.size + (usersDirty ? 1 : 0);
 
-  /** An area that shows nothing in the new view gives way to the first one that does. */
-  const settle = (next: Partial<Omit<View, "area">>, keep: string | null) => {
-    const entriesNext = areaEntries(listed, { ...base, ...next, area: null }, EXTRAS);
-    setChosen(keep === null || entriesNext.find((e) => e.id === keep)?.count ? keep : firstArea(entriesNext));
-    setFocusKey(null);
-  };
-  const changeScope = (next: SettingScope) => {
-    setScope(next);
-    settle({ scope: next }, area);
-  };
-  const changeSimple = (next: boolean) => {
-    setSimple(next);
-    settle({ simple: next }, area);
-  };
-  const changeDeviations = (next: boolean) => {
-    setDeviations(next);
-    if (next) {
-      setChosen(null);
-      setFocusKey(null);
-    } else settle({ deviations: false }, firstArea(areaEntries(listed, { ...base, deviations: false, area: null }, EXTRAS)));
-  };
-
-  /** Goes to a setting: scope and area follow it, expert settings end the simple mode, the row is highlighted. */
-  const goTo = useCallback((r: { scope: SettingScope; area: string | null; key: string | null; simple: boolean | null }) => {
-    setScope(r.scope);
-    setChosen(r.area);
-    if (r.simple !== null) setSimple(r.simple);
-    setDeviations(false);
+  /** Goes to a setting or a plug-in: its root opens and its page shows. */
+  const goTo = useCallback((r: { scope: SettingScope; area: string | null; key: string | null }) => {
     setQuery("");
     setFocusKey(r.key);
+    setClosed((c) => (c.has(r.scope) ? new Set([...c].filter((s) => s !== r.scope)) : c));
+    setCursor(r.area ? pageId({ scope: r.scope, area: r.area }) : `root:${r.scope}`);
   }, []);
   const defsRef = useRef<SettingDef[] | null>(null);
   defsRef.current = defs;
-  const scopeRef = useRef(scope);
-  scopeRef.current = scope;
+  const scopeRef = useRef<SettingScope>(page?.scope ?? "user");
+  scopeRef.current = page?.scope ?? "user";
   const deepLink = useCallback(
     (t: Target) => {
-      if (defsRef.current) goTo(resolveTarget(defsRef.current, t, scopeRef.current));
+      if (!defsRef.current) return;
+      const key = t.key && COVERED[t.key] ? COVERED[t.key] : t.key;
+      goTo(resolveTarget(defsRef.current, EXTRAS, { ...t, key }, scopeRef.current));
     },
     [goTo],
   );
@@ -140,80 +128,98 @@ export function SettingsPanel() {
     [deepLink],
   );
 
-  const open = (hit: Hit) => {
-    const r = openHit(hit, scope);
-    goTo({ scope: r.scope, area: r.area, key: COVERED[r.key] ?? r.key, simple: r.simple });
-  };
-
-  // bring the highlighted row into view once per target
+  // bring the row of a deep link into view once
   useEffect(() => {
-    const id = `${focusKey}|${area}|${scope}`;
+    const id = `${focusKey}|${cursor}`;
     if (!focusKey || !defs || scrolled.current === id) return;
     scrolled.current = id;
     requestAnimationFrame(() => document.getElementById(rowDomId(focusKey))?.scrollIntoView({ block: "nearest" }));
-  }, [focusKey, area, scope, defs]);
+  }, [focusKey, cursor, defs]);
 
-  const run = async (f: () => Promise<unknown>) => {
+  const typed = (q: string) => {
+    setQuery(q);
+    setFocusKey(null);
+    // the first page with a hit
+    const found = q.trim() && defs ? new Set(searchHits(defs, EXTRAS, q).map((h) => COVERED[h.id] ?? h.id)) : null;
+    const first = firstPage(treeOf(listed, EXTRAS, found));
+    if (found && first) setCursor(pageId(first));
+  };
+
+  const change = (d: SettingDef, scope: SettingScope, value: unknown) => setStaged((s) => stage(s, d, scope, value));
+  const lock = async (d: SettingDef, on: boolean) => {
     setErr("");
     try {
-      await f();
+      const r = await settingsIpc.lock(d.key, on);
+      if (!r.ok) throw new Error(r.message);
+      await afterChange(r);
     } catch (e) {
       setErr(message(e));
     }
     await load();
   };
-  /** `null` takes the value of the company or the project layer away. A change that touches sheets that exist is shown first. */
-  const write = (d: SettingDef, value: unknown) =>
-    run(async () => {
-      if (scope === "user") return writeUser(d.key, value);
-      if (touchesSheets(d, scope)) {
-        const effect = await settingsIpc.effect(d.key, value);
-        if (effect && needsAnswer(effect)) return setAsked({ def: d, value, effect });
-      }
-      const r = await settingsIpc.setValue(d.key, scope, value, `Einstellungen: ${d.label}`);
-      if (!r.ok) throw new Error(r.message);
-      await afterChange(r);
-    });
-  const answer = (existing: Existing) => {
-    if (!asked) return;
+
+  /** Writes the staged changes in tree order; a change that touches sheets that exist asks first, cancelling stops there. */
+  const apply = async (): Promise<boolean> => {
+    if (!defs || busy) return false;
+    if (pending === 0) return true;
+    setErr("");
     setBusy(true);
-    void run(async () => {
-      try {
-        const r = await settingsIpc.apply(asked.def.key, asked.value, existing);
-        if (!r.ok) throw new Error(r.message);
-        setAsked(null);
-        await afterChange(r);
-      } finally {
-        setBusy(false);
+    let left: Staged = staged;
+    try {
+      for (const p of pendingInOrder(defs, left)) {
+        if (p.scope === "user") await writeUser(p.def.key, p.value);
+        else {
+          const effect = touchesSheets(p.def, p.scope) ? await settingsIpc.effect(p.def.key, p.value) : null;
+          const existing = effect && needsAnswer(effect) ? await new Promise<Existing | null>((answer) => setAsked({ p, effect, answer })) : undefined;
+          setAsked(null);
+          if (existing === null) return false;
+          const r = existing ? await settingsIpc.apply(p.def.key, p.value, existing) : await settingsIpc.setValue(p.def.key, p.scope, p.value, `Einstellungen: ${p.def.label}`);
+          if (!r.ok) throw new Error(r.message);
+          await afterChange(r);
+        }
+        left = done(left, p);
+        setStaged(left);
       }
-    });
+      if (usersDirty && userDraft) {
+        const problem = usersProblem(userDraft);
+        if (problem) throw new Error(problem);
+        store.set({ user: await usersIpc.save(userDraft) });
+        setUserList(userDraft);
+        setUserDraft(null);
+      }
+      return true;
+    } catch (e) {
+      setErr(message(e));
+      return false;
+    } finally {
+      setAsked(null);
+      setBusy(false);
+      await load();
+    }
+  };
+  const ok = async () => {
+    if (pending === 0 || (await apply())) closePanel();
+  };
+  /** Abbrechen, Esc and the close button: staged changes are thrown away, after one question. */
+  const leave = () => {
+    if (asked) return;
+    if (discard) return setDiscard(false);
+    if (pending > 0) return setDiscard(true);
+    closePanel();
   };
   const jump = (to: { page: number; objs: number[] }) => {
-    setAsked(null);
+    asked?.answer(null);
     closePanel();
     showFinding({ page: to.page, objs: to.objs, at: null });
   };
-  const valueOf = (key: string) => defs?.find((x) => x.key === key)?.value;
-  const lock = (d: SettingDef, on: boolean) =>
-    run(async () => {
-      const r = await settingsIpc.lock(d.key, on);
-      if (!r.ok) throw new Error(r.message);
-      await afterChange(r);
-    });
 
   const searchKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" && query) {
       e.stopPropagation();
-      setQuery("");
-    } else if (e.key === "Enter" && hits?.[cur]) {
+      typed("");
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      open(hits[cur]);
-    } else if (hits) {
-      const next = stepIndex(cur, e.key, hits.length);
-      if (next !== null && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-        e.preventDefault();
-        setCur(next);
-      }
+      document.querySelector<HTMLElement>('.st-tree [aria-selected="true"]')?.focus();
     }
   };
   const windowKey = (e: React.KeyboardEvent) => {
@@ -225,105 +231,157 @@ export function SettingsPanel() {
     }
   };
 
-  const note = scopeNote(scope, who) || footerNotice(status);
   const footer = (
     <>
-      <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || note}>
-        {err || note}
+      <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || footerNotice(status)}>
+        {err || footerNotice(status)}
       </div>
-      <Btn onClick={closePanel}>Schliessen</Btn>
+      <Btn primary onClick={() => void ok()} disabled={busy}>
+        OK
+      </Btn>
+      <Btn onClick={leave} disabled={busy}>
+        Abbrechen
+      </Btn>
+      <Btn onClick={() => void apply()} disabled={busy || pending === 0}>
+        Übernehmen
+      </Btn>
     </>
   );
-  if (!defs) {
-    return (
-      <Win title="Einstellungen" width={980} height={600} footer={footer} onClose={closePanel} bare>
-        <div className="st-empty">Lädt …</div>
-      </Win>
-    );
-  }
+  const frame = (body: React.ReactNode) => (
+    <Win title="Einstellungen" width={1040} height={612} room={150} footer={footer} onClose={leave} bare>
+      {body}
+    </Win>
+  );
+  if (!defs) return frame(<div className="st-empty">Lädt …</div>);
 
-  const groups = groupRows(rows, area === null);
-  const empty = rows.length === 0 && extras.length === 0;
-  const total = entries.reduce((n, e) => n + e.count, 0);
-  const blockFor = (d: SettingDef) => BLOCKS[d.key];
-  const isHit = (key: string) => focusKey === key || (focusKey !== null && COVERED[focusKey] === key);
-  return (
-    <Win title="Einstellungen" width={980} height={600} footer={footer} onClose={closePanel} bare>
-      <div className="st-win" onKeyDown={windowKey}>
-        <div className="st-head">
-          <div className="st-search">
-            <MagnifyingGlass size={14} aria-hidden />
-            <input ref={search} value={query} placeholder="Suchen: Name, Stichwort oder Schlüssel" aria-label="Einstellungen suchen" autoFocus onChange={(e) => (setQuery(e.target.value), setCur(0))} onKeyDown={searchKey} />
-            {query && (
-              <button type="button" className="st-clear" aria-label="Suche leeren" onClick={() => (setQuery(""), search.current?.focus())}>
-                <X size={12} />
-              </button>
-            )}
-          </div>
-          <div className="sg-seg" role="group" aria-label="Ebene">
-            {SCOPES.map((s) => (
-              <span key={s.id} role="button" tabIndex={0} className={`sg-toggle${s.id === scope ? " is-on" : ""}`} aria-pressed={s.id === scope} title={`Werte der Ebene ${s.label}`} onClick={() => changeScope(s.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), changeScope(s.id))}>
-                {s.label}
-              </span>
-            ))}
-          </div>
-          <div className="sg-seg" role="group" aria-label="Umfang">
-            {[true, false].map((on) => (
-              <span key={String(on)} role="button" tabIndex={0} className={`sg-toggle${on === simple ? " is-on" : ""}`} aria-pressed={on === simple} title={on ? "Nur die wichtigen Einstellungen, die Suche findet alle" : "Alle Einstellungen"} onClick={() => changeSimple(on)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), changeSimple(on))}>
-                {on ? "Einfach" : "Alle"}
-              </span>
-            ))}
-          </div>
-          <div className="sg-seg" role="group" aria-label="Abweichungen">
-            <span role="button" tabIndex={0} className={`sg-toggle${deviations ? " is-on" : ""}`} aria-pressed={deviations} title="Nur, was von der Ebene darüber abweicht" onClick={() => changeDeviations(!deviations)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), changeDeviations(!deviations))}>
-              Abweichungen
-              <span className="st-dev-count">{deviationCount(defs, scope) || ""}</span>
-            </span>
-          </div>
+  const scope = page?.scope ?? "user";
+  const layout: Group<ExtraDef>[] = page ? pageLayout(listed, EXTRAS, page, hits) : [];
+  const usersPage = page?.scope === "company" && page.area === "users";
+  const mayUsers = has(me, "admin") && !me?.alone;
+  const note = !page ? "" : usersPage ? (me?.alone ? "Ohne Firmenordner gibt es keine Benutzerliste" : mayUsers ? "" : "Nur lesbar: die Benutzer verwaltet, wer dafür eingetragen ist") : readOnlyNote(page.scope, who);
+  const toReset = page ? resettable(pageDefs(listed, page), scope, staged, who) : [];
+  const valueOf = (key: string) => {
+    const d = defs.find((x) => x.key === key);
+    return d ? shownStaged(d, "user", staged).value : undefined;
+  };
+  const isHit = (key: string) => focusKey === key;
+
+  const groups = (gs: Group<ExtraDef>[]) =>
+    gs.map((g) => (
+      <section key={g.key} className="st-group">
+        {g.key && <div className="st-sec">{g.title}</div>}
+        {g.items.map((it) => {
+          if (it.kind === "extra") {
+            const x = it.extra;
+            return (
+              <div key={x.id} id={rowDomId(x.id)} className={`st-block${isHit(x.id) ? " is-hit" : ""}`}>
+                {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load(), who: me, users: { saved: userList, draft: userDraft, may: mayUsers, set: setUserDraft } })}
+              </div>
+            );
+          }
+          const d = it.def;
+          const block = BLOCKS[d.key];
+          if (block)
+            return (
+              <div key={d.key} id={rowDomId(d.key)} className={`st-block${isHit(d.key) ? " is-hit" : ""}`}>
+                {block()}
+              </div>
+            );
+          return (
+            <SettingRow
+              key={d.key}
+              def={d}
+              scope={scope}
+              who={who}
+              s={shownStaged(d, scope, staged)}
+              can={editable(d, scope, who)}
+              staged={isStaged(staged, scope, d.key)}
+              hit={isHit(d.key)}
+              query={query}
+              other={valueOf}
+              onChange={(v) => change(d, scope, v)}
+              onReset={() => setStaged((s) => stageReset(s, d, scope))}
+              onLock={(on) => void lock(d, on)}
+            />
+          );
+        })}
+      </section>
+    ));
+
+  return frame(
+    <div className="st-win" onKeyDown={windowKey}>
+      <div className="st-side">
+        <div className="st-search">
+          <MagnifyingGlass size={14} aria-hidden />
+          <input ref={search} value={query} placeholder="Suchen" aria-label="Einstellungen suchen" autoFocus onChange={(e) => typed(e.target.value)} onKeyDown={searchKey} />
+          {query && (
+            <button type="button" className="st-clear" aria-label="Suche leeren" onClick={() => (typed(""), search.current?.focus())}>
+              <X size={12} />
+            </button>
+          )}
         </div>
-        <div className="st-body">
-          <AreaTree entries={entries} total={total} area={area} onPick={(a) => (setChosen(a), setFocusKey(null))} />
-          <div className="st-main">
-            {hits ? (
-              <div className="st-hits" role="listbox" aria-label="Treffer">
-                {hits.map((h, i) => (
-                  <div key={h.id} role="option" aria-selected={i === cur} className={`st-hit${i === cur ? " is-cur" : ""}`} onMouseMove={() => i !== cur && setCur(i)} onClick={() => open(h)}>
-                    <span className="st-hit-label">{h.label}</span>
-                    <span className="st-hit-where">{h.where}</span>
-                    <span className="st-hit-scopes">{scopeLabels(h.scopes)}{h.level === "experte" ? ", Experte" : ""}</span>
-                  </div>
-                ))}
-                {hits.length === 0 && <div className="st-empty">Nichts gefunden</div>}
-              </div>
+        <SettingsTree
+          tree={tree}
+          cursor={cursor && (cursor.startsWith("root:") || (page && cursor === pageId(page))) ? cursor : page ? pageId(page) : ""}
+          closed={closed}
+          marked={(p) => pageStaged(staged, listed, p) || (usersDirty && p.scope === "company" && p.area === "users")}
+          onRoot={(s, keyboard) => {
+            setFocusKey(null);
+            const first = firstPage(tree, s);
+            setCursor(keyboard || !first ? `root:${s}` : pageId(first));
+          }}
+          onPage={(p) => (setCursor(pageId(p)), setFocusKey(null))}
+          onFold={(s, open) => setClosed((c) => (open ? new Set([...c].filter((x) => x !== s)) : new Set(c).add(s)))}
+        />
+      </div>
+      <div className="st-page">
+        <div className="st-title">
+          <div className="st-crumb">
+            {page ? (
+              <>
+                <span className="st-crumb-root">{rootLabel(page.scope)}</span>
+                <span className="st-crumb-sep" aria-hidden>
+                  ›
+                </span>
+                <span className="st-crumb-page">{page.label}</span>
+              </>
             ) : (
-              <div className="st-rows">
-                {empty && <div className="st-empty">{deviations ? "Keine Abweichungen" : simple ? "Keine einfachen Einstellungen, unter „Alle“ gibt es mehr" : "Keine Einstellungen in dieser Ebene"}</div>}
-                {groups.map((g) => (
-                  <section key={g.key}>
-                    {g.title && <div className="st-sec">{g.title}</div>}
-                    {g.defs.map((d) =>
-                      blockFor(d) ? (
-                        <div key={d.key} id={rowDomId(d.key)} className={`st-block${isHit(d.key) ? " is-hit" : ""}`}>
-                          {blockFor(d)()}
-                        </div>
-                      ) : (
-                        <SettingRow key={d.key} def={d} scope={scope} who={who} hit={isHit(d.key)} other={valueOf} onChange={(v) => void write(d, v)} onReset={() => void write(d, resetValue(d, scope))} onLock={(on) => void lock(d, on)} />
-                      ),
-                    )}
-                  </section>
-                ))}
-                {extras.map((x) => (
-                  <div key={x.id} id={rowDomId(x.id)} className={`st-block${focusKey === x.id ? " is-hit" : ""}`}>
-                    {x.render({ openVoice: () => setVoice(true), defs, status, reload: () => void load() })}
-                  </div>
-                ))}
+              ""
+            )}
+          </div>
+          <button type="button" className="st-link" disabled={toReset.length === 0} title={toReset.length ? "Alle Werte dieser Seite auf die Ebene darüber zurücksetzen" : undefined} onClick={() => page && setStaged((s) => stageResetAll(s, toReset, page.scope))}>
+            Zurücksetzen
+          </button>
+        </div>
+        <div className="st-scroll">
+          <div className="st-content">
+            {note && (
+              <div className="st-note" role="note">
+                {note.startsWith("Nur lesbar") ? <LockSimple size={14} aria-hidden /> : <Info size={14} aria-hidden />}
+                <span>{note}</span>
               </div>
             )}
+            {!page && <div className="st-empty">{hits ? "Nichts gefunden" : ""}</div>}
+            {page && groups(layout)}
           </div>
         </div>
       </div>
       {voice && <VoiceDialog onClose={() => setVoice(false)} />}
-      {asked && <EffectDialog label={asked.def.label} effect={asked.effect} busy={busy} error={err} onChoose={answer} onCancel={() => setAsked(null)} onJump={jump} />}
-    </Win>
+      {asked && <EffectDialog label={asked.p.def.label} effect={asked.effect} busy={false} error="" onChoose={(x) => asked.answer(x)} onCancel={() => asked.answer(null)} onJump={jump} />}
+      {discard && (
+        <div className="st-fx-scrim">
+          <div className="st-ask" role="alertdialog" aria-label="Änderungen verwerfen?" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setDiscard(false))}>
+            <div className="st-ask-head">Änderungen verwerfen?</div>
+            <div className="st-ask-text">{pending === 1 ? "Eine Änderung ist noch nicht übernommen." : `${pending} Änderungen sind noch nicht übernommen.`}</div>
+            <div className="st-fx-foot">
+              <Btn onClick={() => setDiscard(false)}>Zurück</Btn>
+              <button type="button" className="sg-btn sg-btn--primary" autoFocus onClick={closePanel}>
+                Verwerfen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>,
   );
 }

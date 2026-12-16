@@ -53,6 +53,7 @@ pub mod potentials;
 pub mod references;
 pub mod revision;
 pub mod rewire;
+pub mod scale;
 mod sheet;
 mod signal;
 pub mod sim;

@@ -6,7 +6,7 @@ use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
 use kxmodel::edit::{Edit, Turn};
 use kxsdk::geom::same;
-use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnectIssue};
+use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnUnit, ConnectIssue, End};
 use kxsdk::wiring::linemode::LineMode;
 use std::collections::BTreeSet;
 
@@ -63,6 +63,78 @@ pub fn transform(w: &mut Workspace, turn: Turn, what: &str) -> CommandOut {
         Err(e) => no(w, e.to_string()),
         Ok(done) if done.changed == 0 => no(w, "Die Auswahl lässt sich nicht so ändern."),
         Ok(done) => ok(w, format!("{what}: {} Objekte.", done.changed), page),
+    }
+}
+
+/// The size in percent a device is drawn at by the company standard: the entry of the first role its symbol serves, 100
+/// without one.
+pub(crate) fn standard_size(w: &mut Workspace, symbol: &str) -> u32 {
+    let scales = crate::base::settings::STANDARD_SYMBOL_SCALES.value();
+    w.doc.book.roles_served_by(symbol).iter().find_map(|r| scales.get(&r.key).copied()).unwrap_or(100)
+}
+
+/// Draws the selected devices at another size. `arg` is a step in percent (50, 100, 150, 200), `standard` the size the
+/// company standard gives the role of the symbol, none the next step the symbol offers. One undo step; a device that
+/// cannot take the step refuses it for all.
+pub fn scale(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    let page = w.view.sel_page();
+    if w.view.selection().is_empty() {
+        return no(w, "Nichts gewählt.");
+    }
+    let Some(m) = w.doc.model(page) else { return no(w, "Blatt nicht gefunden.") };
+    let mut devices: Vec<kxmodel::Placement> = Vec::new();
+    for id in w.sel_ids() {
+        if let Some(d) = m.device_of(id).filter(|d| !devices.iter().any(|x| x.id == d.id)) {
+            devices.push(d.clone());
+        }
+    }
+    if devices.is_empty() {
+        return no(w, "Die Auswahl hat kein Gerät.");
+    }
+    let wanted = match arg.map(str::trim).filter(|a| !a.is_empty()) {
+        Some("standard") => None,
+        Some(a) => match a.trim_end_matches('%').trim().parse::<u32>() {
+            Ok(p) if kxmodel::scale::STEPS.contains(&p) => Some(Some(p)),
+            _ => return no(w, format!("«{a}» ist keine Grösse. Möglich sind 50, 100, 150 und 200 %.")),
+        },
+        None => Some(None),
+    };
+    // a size for each device: the one asked for, the standard's, or the next step
+    let sizes: Vec<(kxmodel::ElementId, u32)> = devices
+        .iter()
+        .filter_map(|d| {
+            let percent = match wanted {
+                Some(Some(p)) => p,
+                Some(None) => {
+                    let ends: Vec<P> = d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect();
+                    kxmodel::scale::next_step(&kxmodel::scale::steps_placed(&ends, d.scale, kxmodel::scale::GRID), d.scale)?
+                }
+                None => standard_size(w, &d.symbol_name),
+            };
+            Some((d.symbol, percent)).filter(|_| percent != d.scale)
+        })
+        .collect();
+    if sizes.is_empty() {
+        return no(w, "Die Geräte haben diese Grösse schon.");
+    }
+    let done = w.doc.edit(page, |s| {
+        for (device, percent) in &sizes {
+            kxsdk::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent: *percent })?;
+        }
+        Ok(())
+    });
+    match done {
+        Err(e) => no(w, e.to_string()),
+        Ok(_) => {
+            // select the devices again: undo and redo clear the selection
+            let ids: Vec<kxmodel::ElementId> = sizes.iter().map(|(d, _)| *d).collect();
+            w.select_ids(page, ids);
+            let said = match (wanted, sizes.as_slice()) {
+                (_, [(_, p)]) => format!("Grösse {p} %."),
+                _ => format!("Grösse geändert: {} Geräte.", sizes.len()),
+            };
+            ok(w, said, page)
+        }
     }
 }
 
@@ -130,8 +202,18 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     w.select_ids(page, new);
     w.doc.touch(page);
     let n = paths.len();
-    let m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
+    let mut m = if n == 1 { "Verbunden.".to_string() } else { format!("{n} Verbindungen gezogen.") };
+    let left = free_pins_left(&units, &pairs);
+    if left > 0 {
+        m.push_str(&format!(" {left} freie Anschlüsse bleiben, «Alles anschliessen» schlägt sie vor."));
+    }
     ok(w, m, page)
+}
+
+/// Free pins of the selected devices that the new connections did not use.
+fn free_pins_left(units: &[ConnUnit], pairs: &[(End, End)]) -> usize {
+    let used = |p: &P| pairs.iter().any(|(a, b)| same(a.p, *p) || same(b.p, *p));
+    units.iter().map(|u| if let ConnUnit::Device { free, .. } = u { free.iter().filter(|p| !used(p)).count() } else { 0 }).sum()
 }
 
 /// Tidy wires: the selected wires, else all wires of the sheet.

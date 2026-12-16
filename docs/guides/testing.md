@@ -70,6 +70,7 @@ harm than good.
 | AI tool | `kxsdk/tests/it/tools/<topic>.rs`, `kxcore/tests/it/ki/<topic>.rs` | Mehrzweckhalle Nord (required) | always |
 | EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | always |
 | Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | every merge |
+| Budget | `kxcore/tests/it/tempo/`, name `budget_…`, `#[ignore = "budget: <why>"]` | generated project of about 50 sheets, kept in `kloxy/target/tempo/` | `cargo xtask check`, alone after the test pool |
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | `verify` only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
@@ -90,7 +91,7 @@ would be a binary of its own to build and start). Exception: `kxtest/tests/sperr
 
 | Crate | Areas under `tests/it/` |
 |---|---|
-| `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern` |
+| `kxcore` | `ki`, `zeichnen`, `geraete`, `projekt`, `listen`, `symbole`, `prinzip`, `sps`, `kern`, `tempo` |
 | `kxewf` | `korpus`, `netze`, `leitungen`, `geraete`, `blatt`, `listen`, `architektur`, `untrusted`; shared helpers in `common.rs` |
 | `kxsdk` | `tools` (helper `Fx` in `fx.rs`) |
 | `kxcatalog` | `catalog`, `types`, `import`, `search`; shared helpers in `common.rs` |
@@ -228,6 +229,17 @@ A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`
   doubled, dropped, huge numbers, deep nesting, invalid UTF-8) and runs the reader on a thread of its own; a panic or a
   run over the time limit fails the test and names the saved input. A few hundred inputs run in the check, the long run
   is a deep probe (`tief_…`, `KXFUZZ_CASES` and `KXFUZZ_SEED` change it). A new reader is added to these files.
+
+### Performance budget
+
+The core commands (open, place, move, undo, follow-up, nets, save, PDF …) have a budget each, in one table
+(`kxcore/tests/it/tempo/budget.rs`, debug build, which is what `check` builds). `cargo xtask check` runs the `budget_`
+tests alone after the test pool, because timings taken beside a parallel pool mean nothing; they fail the check when a
+command is over its budget. The same table with the 500-sheet column runs in `verify` (`tief_…`). The generated project
+is built once and kept in `kloxy/target/tempo/`; delete that folder to build it again. Run by hand:
+`cargo test -p kxcore --test it -- --ignored budget_ --nocapture --test-threads=1` (same two environment variables as in 4.5).
+A budget is raised only by editing the table in a commit that says why. Reasoning:
+[decision](../decisions/2026-12-15-performance-budget-runs-alone-after-the-tests.md).
 
 ## 6. Ratchets
 

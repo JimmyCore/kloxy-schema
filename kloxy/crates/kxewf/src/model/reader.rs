@@ -133,6 +133,7 @@ fn device(doc: &Doc, ids: &[ElementId], first: usize, last: usize, ewf: &mut Ewf
         members: (first..=last).map(id).collect(),
         symbol: id(symbol),
         symbol_name,
+        scale: 100,
         article,
         class,
         role,

@@ -191,6 +191,38 @@ fn a_terminal_joined_to_a_strip_is_joined_in_the_kloxy_copy() {
     linked_terminal(Rig::down("link-down"));
 }
 
+/// Devices drawn larger and smaller read the same on the other store after the sync, also back at their plain size.
+fn scaled_devices<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>) {
+    let sheet = r.sheet(PAGE);
+    let devices: Vec<Placement> = Store::sheet(&r.a, sheet).unwrap().devices.iter().filter(|d| d.pins.len() > 1 && d.placement.is_some()).cloned().collect();
+    let mut done = Vec::new();
+    for (device, percent) in devices.iter().zip([150, 200, 150, 200, 150, 200, 150, 200].into_iter().cycle()) {
+        if done.len() == 2 {
+            break;
+        }
+        if r.try_step(&Edit::Scale { sheet, device: device.symbol, percent }) {
+            done.push(device.clone());
+        }
+    }
+    assert_eq!(done.len(), 2, "two devices of the sheet can be scaled");
+    let report = r.sync();
+    assert_eq!(report.touched.len(), 1);
+    // one of them back at its plain size
+    let again = Store::sheet(&r.a, sheet).unwrap().devices.iter().find(|d| d.placement == done[0].placement).unwrap().symbol;
+    r.step(Edit::Scale { sheet, device: again, percent: 100 });
+    r.sync();
+}
+
+#[test]
+fn scaled_devices_are_scaled_in_the_ewf_original() {
+    scaled_devices(Rig::up("scale-up"));
+}
+
+#[test]
+fn scaled_devices_are_scaled_in_the_kloxy_copy() {
+    scaled_devices(Rig::down("scale-down"));
+}
+
 /// A device is drawn with another symbol of its kind, redrawn where it stands or swapped for it.
 fn redrawn_device<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>, swap: bool) {
     let sheet = r.sheet(101);

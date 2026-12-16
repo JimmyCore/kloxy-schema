@@ -1,13 +1,12 @@
-// One control per kind of value of the registry: switch, choice, number with unit, text, pattern with sample, path, list and
-// record. The window draws every setting with these; what a setting is comes from its definition.
+// One control per kind of value of the registry: checkbox, list box, number with unit, text, pattern with sample, path,
+// list and record. The window draws every setting with these; what a setting is comes from its definition.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Btn } from "../project/projectUi";
-import { Seg } from "./controls";
 import type { SettingDef, SettingKind } from "./ipc";
 import { pathRowText } from "./settingsLogic";
-import { choiceAsSwitches, choiceValue, jsonText, listLines, numberChoices, numberText, parseJson, parseLines, parseNumber, patternProblem, patternSample, rangeText, valueSummary } from "./windowLogic";
+import { choiceValue, jsonText, listLines, numberChoices, numberText, parseJson, parseLines, parseNumber, patternProblem, patternSample, rangeText, valueSummary } from "./windowLogic";
 
 /** What every control gets: the value shown, whether it can be changed, and how to hand a new value on. */
 export interface ControlProps {
@@ -17,25 +16,27 @@ export interface ControlProps {
   onChange: (value: unknown) => void;
   /** a value typed but not taken over yet (`null`: none), for the sample next to the control */
   onDraft?: (value: unknown | null) => void;
+  /** the label as drawn, with the hits of a search marked */
+  label?: ReactNode;
 }
 
 type Of<T extends SettingKind["type"]> = Extract<SettingKind, { type: T }>;
 
-function SwitchControl({ def, value, disabled, onChange }: ControlProps) {
+/** A checkbox with its label to the right of the box; the row draws no label of its own. */
+function SwitchControl({ def, value, disabled, onChange, label }: ControlProps) {
   return (
-    <label className="sg-cb" title={def.help}>
-      <input type="checkbox" checked={value === true} disabled={disabled} aria-label={def.label} onChange={(e) => onChange(e.target.checked)} />
+    <label className="st-check">
+      <input type="checkbox" checked={value === true} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label ?? def.label}</span>
     </label>
   );
 }
 
 function ChoiceControl({ def, kind, value, disabled, onChange }: ControlProps & { kind: Of<"choice"> }) {
   const code = String(value);
-  const options = kind.options.map((o) => ({ value: o.value, label: o.label }));
-  if (choiceAsSwitches(options)) return <Seg label={def.label} value={code} options={options} disabled={disabled} onChange={(c) => onChange(choiceValue(c, value))} />;
   return (
-    <select className="sg-input" aria-label={def.label} title={def.help} value={code} disabled={disabled} onChange={(e) => onChange(choiceValue(e.target.value, value))}>
-      {options.map((o) => (
+    <select className="sg-input st-choice" aria-label={def.label} value={code} disabled={disabled} onChange={(e) => onChange(choiceValue(e.target.value, value))}>
+      {kind.options.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
@@ -85,14 +86,14 @@ function NumberControl({ def, kind, value, disabled, onChange, onDraft }: Contro
   return (
     <div className="st-inline">
       <input
-        className={`sg-input sg-mono st-num${why ? " is-error" : ""}`}
+        className={`sg-input st-num${kind.automatic ? " is-auto" : ""}${why ? " is-error" : ""}`}
         list={list}
         inputMode="decimal"
         disabled={disabled}
         aria-label={def.label}
         aria-invalid={!!why}
         placeholder={kind.automatic?.label}
-        title={why || `${def.help} (${rangeText(kind, def.unit)})`}
+        title={why || rangeText(kind, def.unit)}
         {...field.props}
         onKeyDown={(e) => {
           field.props.onKeyDown(e);
@@ -124,7 +125,7 @@ function TextControl({ def, value, disabled, onChange }: ControlProps) {
     if (t.trim() !== current) onChange(t.trim());
     return true;
   });
-  return <input className="sg-input" disabled={disabled} aria-label={def.label} title={def.help} {...field.props} />;
+  return <input className="sg-input st-text" disabled={disabled} aria-label={def.label} {...field.props} />;
 }
 
 function PatternControl({ def, kind, value, disabled, onChange }: ControlProps & { kind: Of<"pattern"> }) {
@@ -138,7 +139,7 @@ function PatternControl({ def, kind, value, disabled, onChange }: ControlProps &
   const problem = patternProblem(field.text.trim(), kind.placeholders);
   return (
     <div className="st-inline">
-      <input className={`sg-input sg-mono${problem ? " is-error" : ""}`} disabled={disabled} aria-label={def.label} aria-invalid={!!problem} title={problem || `${def.help}: ${tokens}`} {...field.props} />
+      <input className={`sg-input sg-mono${problem ? " is-error" : ""}`} disabled={disabled} aria-label={def.label} aria-invalid={!!problem} title={problem || tokens} {...field.props} />
       <span className="st-sample sg-mono" title={`Beispiel: ${patternSample(field.text, kind.placeholders)}`}>
         {problem ? "" : patternSample(field.text, kind.placeholders)}
       </span>
@@ -183,7 +184,7 @@ function Popover({ anchor, onClose, children }: { anchor: HTMLElement | null; on
 }
 
 /** Text of a list or a record in a box with a button "Übernehmen": the core checks it, a reason stays in the box. */
-function EditBox({ def, text, hint, parse, onApply, children }: { def: SettingDef; text: string; hint: string; parse: (t: string) => { ok: true; value: unknown } | { ok: false; why: string }; onApply: (v: unknown) => void; children?: ReactNode }) {
+function EditBox({ def, text, hint, disabled, parse, onApply }: { def: SettingDef; text: string; hint: string; disabled: boolean; parse: (t: string) => { ok: true; value: unknown } | { ok: false; why: string }; onApply: (v: unknown) => void }) {
   const [openBox, setOpenBox] = useState(false);
   const [draft, setDraft] = useState(text);
   const [why, setWhy] = useState("");
@@ -200,7 +201,7 @@ function EditBox({ def, text, hint, parse, onApply, children }: { def: SettingDe
         ref={button}
         type="button"
         className="sg-btn sg-btn--secondary"
-        title={def.help}
+        disabled={disabled}
         onClick={() => {
           setDraft(text);
           setWhy("");
@@ -209,7 +210,6 @@ function EditBox({ def, text, hint, parse, onApply, children }: { def: SettingDe
       >
         Bearbeiten …
       </button>
-      {children}
       {openBox && (
         <Popover anchor={button.current} onClose={() => setOpenBox(false)}>
           <div className="st-pop-head">{def.label}</div>
@@ -218,7 +218,7 @@ function EditBox({ def, text, hint, parse, onApply, children }: { def: SettingDe
           <div className="st-pop-foot">
             <Btn onClick={() => setOpenBox(false)}>Abbrechen</Btn>
             <Btn primary onClick={apply}>
-              Übernehmen
+              OK
             </Btn>
           </div>
         </Popover>
@@ -231,10 +231,10 @@ function ListControl({ def, value, disabled, onChange }: ControlProps) {
   const items = listLines(value);
   return (
     <div className="st-inline">
+      <EditBox def={def} text={items.join("\n")} hint="Ein Eintrag je Zeile" disabled={disabled} parse={(t) => ({ ok: true, value: parseLines(t) })} onApply={onChange} />
       <span className="st-summary" title={items.join(", ")}>
         {items.length ? items.join(", ") : valueSummary(items)}
       </span>
-      {!disabled && <EditBox def={def} text={items.join("\n")} hint="Ein Eintrag je Zeile" parse={(t) => ({ ok: true, value: parseLines(t) })} onApply={onChange} />}
     </div>
   );
 }
@@ -248,14 +248,12 @@ export interface RecordEditor {
 function RecordControl({ def, value, disabled, onChange, editor }: ControlProps & { editor?: RecordEditor }) {
   return (
     <div className="st-inline">
-      <span className="st-summary">{valueSummary(value)}</span>
       {editor ? (
-        <Btn onClick={editor.open} title={def.help}>
-          {editor.label}
-        </Btn>
+        <Btn onClick={editor.open}>{editor.label}</Btn>
       ) : (
-        !disabled && <EditBox def={def} text={jsonText(value)} hint="Als JSON, der Kern prüft den Wert" parse={parseJson} onApply={onChange} />
+        <EditBox def={def} text={jsonText(value)} hint="Als JSON, der Kern prüft den Wert" disabled={disabled} parse={parseJson} onApply={onChange} />
       )}
+      <span className="st-summary">{valueSummary(value)}</span>
     </div>
   );
 }

@@ -153,6 +153,18 @@ fn double_use_and_missing_channels_are_found() {
 }
 
 #[test]
+fn a_card_with_fewer_free_channels_than_wanted_is_named() {
+    let mut st = pcd3(&[(0, "PCD3.E110"), (1, "PCD3.E110")]);
+    st.uses = (0..7).map(|i| use_(0, &format!("E{i}"), &format!("L01.PU0{i}.B01"), IoClass::Di, None)).collect();
+    let p = PlcProject { stations: vec![st] };
+    let f = check(cat(), &p, &CheckContext { spare_channels: Some(2), ..Default::default() });
+    let low: Vec<_> = f.iter().filter(|f| f.code == "PLC020").collect();
+    assert_eq!(low.len(), 1, "only the card in use: {f:?}");
+    assert_eq!(low[0].message, "-A1 Steckplatz 0: 7 von 8 Kanälen belegt, 2 sollen frei bleiben.");
+    assert!(check(cat(), &p, &CheckContext { spare_channels: Some(1), ..Default::default() }).iter().all(|f| f.code != "PLC020"));
+}
+
+#[test]
 fn a_channel_with_a_data_point_nobody_has_is_found_only_when_the_points_are_known() {
     let mut st = pcd3(&[(0, "PCD3.E110")]);
     st.uses = vec![use_(0, "E0", "L01.PU01.B01", IoClass::Di, None), use_(0, "E1", "L01.PU09.B01", IoClass::Di, None)];
@@ -273,9 +285,12 @@ fn automatic_assignment_sets_jumpers_and_keeps_the_reserve() {
     let (props, missing) = auto_assign(cat(), &p, 1, &many, &AutoOptions::default());
     assert_eq!(props.len(), 8);
     assert_eq!(missing.len(), 1);
-    // reserve: 50 % of 8 AI → only 4
-    let (props, _) = auto_assign(cat(), &p, 1, &many, &AutoOptions { reserve_pct: 50, set_config: true });
+    // four free channels on the 8-channel card leave four to assign; more spare channels than the card has leave none
+    let (props, missing) = auto_assign(cat(), &p, 1, &many, &AutoOptions { spare_channels: 4, set_config: true });
     assert_eq!(props.len(), 4);
+    assert!(missing[0].1.contains("4 je Karte bleiben frei"), "{missing:?}");
+    let (props, _) = auto_assign(cat(), &p, 1, &many, &AutoOptions { spare_channels: 32, set_config: true });
+    assert!(props.is_empty());
 }
 
 #[test]

@@ -331,6 +331,55 @@ fn a_device_redrawn_with_another_symbol_of_its_kind_gives_the_same_model_and_und
 }
 
 #[test]
+fn a_device_drawn_at_another_size_gives_the_same_model_and_undo_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("scale");
+    with_libraries(&mut s, &mut k);
+    let all = symbols(&s, &k);
+    let at = spot(&s, 0.0, 0.0);
+    let (ms, mk) = (s.mark(), k.mark());
+    let mut scaled = 0;
+    for (def, _) in all.iter().filter(|(_, kind)| kind.device && !kind.numbered && kind.role == Role::Main) {
+        let new = place(&mut s, &mut k, sheet, &Symbol::Defined(def.clone()), at, None);
+        let Some(device) = new.first().copied() else { continue };
+        let before = Store::sheet(&k, sheet).unwrap().device_of(device).cloned().unwrap();
+        // the device as it stands now: its parts get new ids when it is drawn again
+        let stands = |k: &kxkxp::store::Project| Store::sheet(k, sheet).unwrap().devices.iter().find(|d| d.at == before.at && d.symbol_name == before.symbol_name).cloned().unwrap();
+        let up = Edit::Scale { sheet, device, percent: 150 };
+        let (x, y) = (s.apply(&up), k.apply(&up));
+        assert_eq!(x.is_ok(), y.is_ok(), "{} at 150 %: {x:?} / {y:?}", def.name);
+        compare(&s, &k, sheet, &format!("{} at 150 %", def.name));
+        if y.is_ok() {
+            scaled += 1;
+            let now = stands(&k);
+            assert_eq!(now.scale, 150, "{}", def.name);
+            step(&mut s, &mut k, sheet, &Edit::Scale { sheet, device: now.symbol, percent: 100 });
+            assert_eq!(stands(&k).scale, 100, "{}", def.name);
+        }
+        let gone = stands(&k).id;
+        step(&mut s, &mut k, sheet, &Edit::Delete { sheet, ids: vec![gone] });
+    }
+    assert!(scaled > 0, "at least one symbol of the project offers 150 %");
+    let (ds, dk) = (s.since(&ms), k.since(&mk));
+    assert_eq!((ds.revert(&mut s), dk.revert(&mut k)), (0, 0));
+    compare(&s, &k, sheet, "undo of scaling");
+}
+
+#[test]
+fn a_step_a_symbol_does_not_offer_is_refused_with_the_same_answer_on_both_stores() {
+    let (mut s, mut k, sheet, _p) = both("scale-refuse");
+    with_libraries(&mut s, &mut k);
+    let all = symbols(&s, &k);
+    let coil = first(&all, |x| x.role == Role::Main && !x.numbered && x.letters.is_some());
+    let at = spot(&s, 0.0, 0.0);
+    let new = place(&mut s, &mut k, sheet, &coil, at, None);
+    let edit = Edit::Scale { sheet, device: new[0], percent: 175 };
+    let (a, b) = (s.apply(&edit), k.apply(&edit));
+    assert!(matches!(&a, Err(EditError::Refused(t)) if t.contains("nicht in 175 %")), "{a:?}");
+    assert_eq!(a, b, "the answers are the same");
+    compare(&s, &k, sheet, "the refused scale");
+}
+
+#[test]
 fn a_coil_with_a_contact_mirror_is_not_redrawn_in_place_with_the_same_answer_on_both_stores() {
     let (mut s, mut k, sheet, _p) = both("redraw-mirror");
     with_libraries(&mut s, &mut k);

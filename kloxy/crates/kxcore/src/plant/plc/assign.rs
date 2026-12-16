@@ -4,7 +4,7 @@ use super::args::{forced, slot_arg, station_id};
 use super::catalog::demands;
 use super::edit::edit;
 use crate::base::args::{get, parse_args, yes};
-use crate::base::settings::{PLC_RESERVE_PCT, PLC_SET_CONFIG};
+use crate::base::settings::{PLC_SET_CONFIG, PLC_SPARE_CHANNELS};
 use crate::commands::CommandOut;
 use crate::workspace::Workspace;
 use kxplc::check::Severity;
@@ -190,12 +190,12 @@ pub fn assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 /// `plc.auto`: distribute open data points of the plant model onto free, fitting channels of the station
-/// (`station=-A1;reserve=10`). Sets needed jumpers. Reports what found no channel.
+/// (`station=-A1;frei=2`: channels kept free on every card, else the setting). Sets needed jumpers. Reports what found no channel.
 pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let dem = demands(w);
-    let reserve = get(&args, &["reserve"]).and_then(|r| r.trim().trim_end_matches('%').parse().ok()).unwrap_or_else(|| PLC_RESERVE_PCT.value_in(&w.doc));
-    let options = AutoOptions { reserve_pct: reserve, set_config: PLC_SET_CONFIG.value_in(&w.doc) };
+    let spare = get(&args, &["frei"]).and_then(|r| r.trim().parse().ok()).unwrap_or_else(|| PLC_SPARE_CHANNELS.value_in(&w.doc));
+    let options = AutoOptions { spare_channels: spare, set_config: PLC_SET_CONFIG.value_in(&w.doc) };
     edit(w, |cat, proj| {
         if dem.is_empty() {
             return Err("Keine Datenpunkte im Anlagenmodell. Zuerst Aggregate anlegen (Prinzipschema oder Katalog).".into());

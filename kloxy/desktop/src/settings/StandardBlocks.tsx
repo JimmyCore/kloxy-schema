@@ -5,7 +5,7 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { changeSettings } from "../commands/settings";
-import { afterChange, Btn, Section } from "../project/projectUi";
+import { afterChange, Btn } from "../project/projectUi";
 import { store } from "../state";
 import { Seg } from "./controls";
 import { settingsIpc, type SettingDef, type StandardDiff, type StandardOverview, type StandardStatus } from "./ipc";
@@ -107,7 +107,6 @@ export function CompanyStandardBlock({ defs, reload }: { defs: readonly SettingD
   const manager = o?.manager ?? false;
   return (
     <>
-      <Section>Firmenstandard</Section>
       <div className="st-std">
         <div className="st-std-line" title={o?.dir}>
           {o ? overviewLine(o) : "Lädt …"}
@@ -209,7 +208,6 @@ export function ProjectStandardBlock({ status, reload }: { status: StandardStatu
     });
   return (
     <>
-      <Section>Firmenstandard des Projekts</Section>
       <div className="st-std">
         <div className={`st-std-line${s?.offered ? " is-offer" : ""}`} title={s ? followLine(s) : ""}>
           {s ? followLine(s) : "Lädt …"}
@@ -309,7 +307,7 @@ function SetupDialog({ manager, onDone, onCancel }: { manager: string; onDone: (
     setBusy(true);
     try {
       const created = await settingsIpc.companySetup(setupSpec(f));
-      await changeSettings(setupPatch(f, created));
+      await changeSettings(setupPatch(created));
       onDone(createdLine(created));
     } catch (e) {
       setErr(message(e));

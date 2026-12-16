@@ -16,7 +16,6 @@ export function ExpandHandles() {
   const left = useUi((s) => s.leftOpen);
   const right = useUi((s) => s.rightOpen);
   const ws = useUi((s) => s.workspace);
-  const hasLeft = useDock((s) => sideHasTabs(s, "left"));
   const hasRight = useDock((s) => sideHasTabs(s, "right"));
   const l1 = useDock((s) => activeTab(s, "left", ws));
   const l2 = useDock((s) => activeTab(s, "left2", ws));
@@ -27,7 +26,7 @@ export function ExpandHandles() {
   // unterer Bereich: öffnet der Zähler der Befunde in der Statusleiste (kein Knopf über dem Blatt)
   return (
     <>
-      {!left && hasLeft && (
+      {!left && (
         <button type="button" className="sg-handle" aria-label={`${leftLabel} einblenden (Strg+B)`} title={`${leftLabel} einblenden (Strg+B)`} style={{ ...base, left: 0, top: 12, flexDirection: "column", width: 24, padding: "10px 0", borderLeft: 0, borderRadius: "0 6px 6px 0" }} onClick={() => runCommand("view.left")}>
           <CaretRight size={14} />
           <span style={{ writingMode: "vertical-rl" }}>{leftLabel}</span>

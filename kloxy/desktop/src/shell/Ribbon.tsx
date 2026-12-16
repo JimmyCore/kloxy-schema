@@ -1,5 +1,5 @@
 // Tab row with the context tab, below it the ribbon (modelled on AutoCAD): dense groups, titles on a strip below, parts as
-// symbols (one click places, the arrow picks the variant). The workspace choice is in the title bar.
+// symbols (one click places, the arrow picks the variant).
 
 import { CaretDown, CaretUp } from "@phosphor-icons/react";
 import { runCommand } from "../commands/registry";
@@ -9,11 +9,11 @@ import { HScroll } from "./HScroll";
 import { tabsFor } from "./ribbonLayout";
 import { activeTabId, selectionLabel, SELECTION_GROUPS } from "./ribbonLogic";
 import { Groups } from "./ribbon/Groups";
+import { WorkspaceSwitcher } from "./ribbon/WorkspaceSwitcher";
 import "./ribbon.css";
 
 export { brief } from "./ribbonLogic";
 export { Thumb } from "./ribbon/Thumb";
-export { WorkspaceSwitcher } from "./ribbon/WorkspaceSwitcher";
 
 export function Ribbon() {
   const ws = useUi((s) => s.workspace);
@@ -30,8 +30,9 @@ export function Ribbon() {
   useUi((s) => s.autoWorkspace);
   const tabs = tabsFor(ws);
   const showSel = sel > 0;
-  const activeTab = activeTabId(tabId, showSel);
-  const tab = tabs.find((t) => t.id === activeTab) ?? tabs[1];
+  const requested = activeTabId(tabId, showSel);
+  const tab = tabs.find((t) => t.id === requested) ?? tabs.find((t) => t.id === "start")!;
+  const activeTab = requested === "auswahl" ? requested : tab.id;
   const pick = (id: string) => store.set({ ribbonTab: id, ribbonOpen: true });
   return (
     <>
@@ -51,6 +52,7 @@ export function Ribbon() {
             </div>
           )}
         </HScroll>
+        <WorkspaceSwitcher />
         <button type="button" className="sg-btn sg-btn--icon sg-rcollapse" aria-label={open ? "Menüband einklappen (Strg+F1)" : "Menüband anzeigen (Strg+F1)"} title={open ? "Menüband einklappen (Strg+F1)" : "Menüband anzeigen (Strg+F1)"} onClick={() => runCommand("view.ribbon")}>
           {open ? <CaretUp size={12} /> : <CaretDown size={12} />}
         </button>

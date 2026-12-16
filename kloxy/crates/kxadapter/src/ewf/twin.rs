@@ -263,10 +263,28 @@ fn symbol_for(r: &kxkxp::file::SymbolRec, lookup: Option<&SymbolLookupFn>) -> Op
     }
 }
 
+/// The symbol a record that is drawn at another size is placed with: its plain size, from the libraries when they know the
+/// symbol, else the definition scaled back.
+fn plain_symbol_for(r: &kxkxp::file::SymbolRec, lookup: Option<&SymbolLookupFn>) -> Option<SymbolDef> {
+    let (base, percent) = kxmodel::scale::split_name(&r.name);
+    if let Some(file) = lookup.and_then(|f| f(base)) {
+        return Some(kxewf::session::store::definition(&file, r.library.as_deref()));
+    }
+    let own = r.definition.as_ref()?;
+    Some(SymbolDef { name: base.to_string(), library: r.library.clone(), body: kxmodel::edit::SymbolBody::Own(Arc::new(kxmodel::scale::scaled(own, 1.0 / kxmodel::scale::factor(percent)))) })
+}
+
 /// What a sync needs of the twin besides the stores: the symbols it keeps and its form. `lookup` finds the symbols of the
-/// libraries the EWF project places with.
+/// libraries the EWF project places with. A symbol kept at another size is placed at its plain size and scaled after.
 pub(super) fn twin_options(project: &Project, lookup: Option<&SymbolLookupFn>) -> Options<'static> {
-    let symbols: HashMap<String, Arc<SymbolDef>> = project.folder.data.symbols.iter().filter_map(|r| Some((r.name.clone(), Arc::new(symbol_for(r, lookup)?)))).collect();
+    let mut symbols: HashMap<String, Arc<SymbolDef>> = HashMap::new();
+    for r in &project.folder.data.symbols {
+        let (base, percent) = kxmodel::scale::split_name(&r.name);
+        let def = if percent == 100 { symbol_for(r, lookup) } else { plain_symbol_for(r, lookup) };
+        if let Some(def) = def {
+            symbols.entry(base.to_string()).or_insert_with(|| Arc::new(def));
+        }
+    }
     let form: Option<Arc<FormDef>> = project.folder.data.forms.iter().find_map(|f| f.definition()).map(Arc::new);
     let mut options = Options::new().with_symbols(move |n| symbols.get(n).cloned().map(kxmodel::edit::Symbol::Defined));
     if let Some(f) = form {

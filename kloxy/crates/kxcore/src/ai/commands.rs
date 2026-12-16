@@ -55,6 +55,9 @@ pub(crate) struct RunCommand {
     /// Leiternummern entfernen statt setzen (cable.wirenums)
     #[serde(default)]
     pub remove: bool,
+    /// Grösse in Prozent der Bibliothek: 50, 100, 150 oder 200 (arr.scale)
+    #[serde(default)]
+    pub percent: Option<u32>,
 }
 
 impl RunCommand {
@@ -75,6 +78,7 @@ impl RunCommand {
         put(self.prefix.is_some(), "prefix");
         put(self.names.is_some(), "names");
         put(self.remove, "remove");
+        put(self.percent.is_some(), "percent");
         v
     }
 
@@ -86,6 +90,7 @@ impl RunCommand {
             "cable.wirenums" => &["prefix", "start", "names", "remove"],
             "insert.net" => &["target", "own"],
             "insert.kit" => &["target", "x"],
+            "arr.scale" => &["percent"],
             _ => &[],
         };
         let wrong: Vec<&str> = self.given().into_iter().filter(|g| !takes.contains(g)).collect();
@@ -144,6 +149,7 @@ impl RunCommand {
                     None => t.to_string(),
                 })
             }
+            "arr.scale" => Some(self.percent.ok_or("Die Grösse in 'percent' nennen: 50, 100, 150 oder 200.")?.to_string()),
             _ => None,
         })
     }

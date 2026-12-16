@@ -4,8 +4,8 @@
 .sg-titlebar, .sg-rtabs, .sg-ribbon {
   --rb-bg: var(--surface-2);
   --rb-band: color-mix(in srgb, var(--surface-2) 62%, var(--surface-0));
-  --rb-hover: color-mix(in srgb, var(--surface-2) 88%, var(--ink));
-  --rb-press: color-mix(in srgb, var(--surface-2) 80%, var(--ink));
+  --rb-hover: var(--control-hover);
+  --rb-press: color-mix(in srgb, var(--surface-2) 70%, var(--ink));
 }
 
 /* Reiterzeile (h-rtabs) */
@@ -21,10 +21,21 @@
 .sg-ctx .sg-rtab { color: var(--ink); box-shadow: inset 0 2px 0 var(--select); }
 .sg-rcollapse { margin-left: auto; align-self: center; margin-right: 4px; }
 
-/* Arbeitsbereich in der Titelleiste (wie die Arbeitsbereich-Wahl im Schnellzugriff von AutoCAD) */
-.sg-ws { font: inherit; color: var(--ink); height: 24px; align-self: center; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; margin: 0 6px 0 4px; border: 1px solid var(--line); border-radius: var(--radius-1); background: transparent; white-space: nowrap; }
-.sg-ws:hover { background: var(--surface-2); }
+/* Arbeitskontext bleibt rechts neben den horizontal scrollbaren Werkzeugreitern erreichbar. */
+.sg-workspace-picker { position: relative; display: flex; flex: none; margin: 0 var(--space-2); }
+.sg-ws {
+  display: flex; align-items: center; gap: var(--space-3); width: 9em; height: var(--h-rtabs);
+  padding: 0 var(--space-4); border: 0; border-radius: 0;
+  font: 600 14px/18px var(--font-ui); white-space: nowrap; color: var(--ink); background: transparent; cursor: pointer;
+}
+.sg-ws:hover, .sg-ws[aria-expanded="true"] { background: var(--selection-wash-hover); }
+.sg-ws:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
 .sg-ws svg { flex: none; }
+.sg-ws svg:last-child { margin-left: auto; }
+.sg-workspace-picker > .sg-menu { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 50; width: max-content; max-width: min(30em, 85vw); padding: var(--space-2); }
+.sg-workspace-options { display: grid; grid-auto-rows: 1fr; }
+.sg-workspace-picker .sg-mi { cursor: pointer; }
+.sg-workspace-picker .sg-mi small { font-weight: 400; }
 
 /* Band (h-ribbon) */
 .sg-ribbon { height: var(--h-ribbon); background: var(--rb-bg); border-bottom: 1px solid var(--line); overflow: hidden; }
@@ -34,20 +45,24 @@
 .sg-rgroup-label { height: 17px; display: flex; align-items: center; justify-content: center; padding: 0 6px; background: var(--rb-band); color: var(--ink-muted); font-size: 11px; line-height: 14px; white-space: nowrap; }
 .sg-rsep { width: 1px; background: var(--line); flex: none; }
 
+.sg-ribbon { font: var(--font-ribbon); }
 .sg-ribbon button { font: inherit; color: inherit; }
 .sg-rbig, .sg-rsmall, .sg-ricon, .sg-rpart > button { border: 0; border-radius: var(--radius-1); background: transparent; color: var(--ink); }
-.sg-rbig:hover, .sg-rsmall:hover, .sg-ricon:hover, .sg-rpart > button:hover, .sg-rbig.is-hover, .sg-rsmall.is-hover { background: var(--rb-hover); }
-.sg-rbig:active, .sg-rsmall:active, .sg-ricon:active, .sg-rpart > button:active { background: var(--rb-press); }
-.sg-rbig.is-active, .sg-rsmall.is-active, .sg-ricon.is-active, .sg-rpart.is-active { background: var(--on-bg); box-shadow: inset 0 0 0 1px var(--on-line); }
+.sg-rbig.is-hover, .sg-rsmall.is-hover { background: var(--rb-hover); }
+.sg-rbig.is-active, .sg-rsmall.is-active, .sg-ricon.is-active, .sg-rpart.is-active {
+  background: var(--tool-active-bg);
+  box-shadow: var(--tool-active-edge);
+  border-radius: var(--tool-active-radius);
+}
+.sg-ribbon button:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
 .sg-rbig.is-disabled { color: var(--ink-disabled); }
 
 /* grosser Knopf: Bild oben, Name unten (eine Zeile) */
-.sg-rbig { min-width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 0; font-size: 11px; line-height: 13px; text-align: center; white-space: nowrap; }
+.sg-rbig { min-width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 0; text-align: center; white-space: nowrap; }
 .sg-rbig.is-split { padding: 0; gap: 0; }
 .sg-rbig.is-split > button { border: 0; background: transparent; color: inherit; display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0 4px; cursor: pointer; border-radius: var(--radius-1); }
 .sg-rbig.is-split > button:first-child { flex: 1; justify-content: center; padding-top: 4px; }
-.sg-rbig.is-split > button:last-child { height: 26px; flex-direction: row; justify-content: center; gap: 2px; }
-.sg-rbig.is-split > button:hover { background: var(--rb-hover); }
+.sg-rbig.is-split > button[aria-haspopup] { height: 26px; flex-direction: row; justify-content: center; gap: 2px; border-top: 1px solid var(--on-line); }
 
 /* Dreierstapel: kleine Knöpfe mit Namen */
 .sg-rstack { display: flex; flex-direction: column; gap: 1px; }
@@ -58,7 +73,7 @@
 
 /* Symbolraster: kleine Knöpfe ohne Namen, drei Zeilen (Ändern, Ausrichten) */
 .sg-rgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 21px); gap: 1px; }
-.sg-ricon { width: 24px; height: 21px; display: grid; place-items: center; padding: 0; }
+.sg-ricon { width: 28px; height: 21px; display: grid; place-items: center; padding: 0; }
 .sg-ricon.is-disabled { color: var(--ink-disabled); }
 
 /* Bauteil: Schaltzeichen oben (ein Klick setzt), Name mit Pfeil unten (Varianten) */
@@ -67,13 +82,18 @@
 .sg-rpart > .pic { flex: 1; padding-top: 4px; position: relative; }
 .sg-rpart > .pic svg { display: block; }
 .sg-rpart > .pic .tag { position: absolute; right: 1px; bottom: 0; padding: 0 2px; font-family: var(--font-mono); font-size: 9.5px; line-height: 11px; color: var(--ink); background: var(--rb-bg); border-radius: 2px; }
-.sg-rpart > .name { height: 24px; gap: 2px; font-size: 11px; line-height: 13px; white-space: nowrap; }
-.sg-rpart.is-active > button:hover { background: transparent; }
+.sg-rpart > .name { height: 24px; gap: 4px; border-top: 1px solid var(--on-line); white-space: nowrap; }
+.sg-ribbon :is(button.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rbig.is-split > button, .sg-rpart > button):not([aria-disabled="true"]):not(:disabled):hover {
+  background: var(--rb-hover);
+  cursor: pointer;
+}
+.sg-ribbon :is(button.sg-rbig, .sg-rsmall, .sg-ricon, .sg-rbig.is-split > button, .sg-rpart > button):not([aria-disabled="true"]):not(:disabled):active {
+  background: var(--rb-press);
+}
 
 /* Menü der Varianten: Schaltzeichen links */
 .sg-pmenu .sg-mi { grid-template-columns: 28px 1fr auto; }
 .sg-pmenu canvas { width: 24px; height: 24px; display: block; }
-.sg-pmenu .sg-mi.is-checked { background: var(--on-bg); }
 
 /* Bauteil-Leiste: zusammenstellbar (Favoriten, Reihenfolge per Ziehen) */
 .sg-rparts { display: flex; align-items: flex-start; gap: 2px; min-width: 46px; height: 64px; border-radius: var(--radius-1); }

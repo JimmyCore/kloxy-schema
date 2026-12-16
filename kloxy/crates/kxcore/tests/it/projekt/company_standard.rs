@@ -3,17 +3,16 @@
 
 use kxcore::settings::admin::{self, Colours, Letters, NewCompany};
 use kxcore::settings::{self, Cx, Existing, Scope, SettingsHere};
+use kxcore::users::{Role, SignedIn, SignedInHere};
 use kxcore::{projdata::CompanyDirHere, Workspace};
 use kxsdk::standard::drawing::ChangeKind;
 use kxsdk::standard::forms::Paper;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-/// The person who maintains the standard, named Anna.
-fn manager() -> SettingsHere {
-    let here = SettingsHere::enter();
-    settings::apply_patch(&json!({ "paths": { "standard_manager": true, "manager_name": "Anna Muster" } })).unwrap();
-    here
+/// The person who maintains the standard, named Anna, signed in with settings of her own.
+fn manager() -> (SettingsHere, SignedInHere) {
+    (SettingsHere::enter(), SignedInHere::enter(SignedIn::named("anna", "Anna Muster", &[Role::Standard])))
 }
 
 struct Fx {
@@ -21,7 +20,7 @@ struct Fx {
     firma: kxtest::Temp,
     _company: CompanyDirHere,
     _p: kxtest::Projekt,
-    _here: SettingsHere,
+    _here: (SettingsHere, SignedInHere),
 }
 
 /// The sample project with a company folder of its own that already holds version 1 of a standard.
@@ -254,7 +253,7 @@ fn the_company_and_its_files_make_one_file_and_back_the_same_standard() {
     let target = file.join("Muster.kxstd");
     let manifest = {
         let _c = CompanyDirHere::enter(a.path());
-        settings::PLC_RESERVE_PCT.set_company(a.path(), Some(20), "Reserve").unwrap();
+        settings::PLC_SPARE_CHANNELS.set_company(a.path(), Some(2), "Freie Kanäle").unwrap();
         admin::export_to(&target).unwrap()
     };
     assert_eq!((manifest.company.as_str(), manifest.standard_version, manifest.author.as_str(), manifest.format.as_str()), ("Muster AG", 2, "Anna Muster", "kloxy-company-standard"));
@@ -269,7 +268,7 @@ fn the_company_and_its_files_make_one_file_and_back_the_same_standard() {
     assert_eq!((&sa.values, &sa.locks, sa.tag_profile.as_str(), sa.wire_width), (&sb.values, &sb.locks, sb.tag_profile.as_str(), sb.wire_width));
     assert_eq!(sb.log.len(), 1);
     assert_eq!((sb.log[0].note.clone(), sb.log[0].author.as_str()), (format!("importiert aus Muster AG, Version 2 vom {}", kxmodel::form::today()), "Anna Muster"));
-    assert!(sb.log[0].changes.iter().any(|c| c.key == "plc.reserve_pct" && c.new == Some(json!(20))), "{:?}", sb.log[0].changes);
+    assert!(sb.log[0].changes.iter().any(|c| c.key == "plc.spare_channels" && c.new == Some(json!(2))), "{:?}", sb.log[0].changes);
     // the same files; the profile names the form below its own folder
     let (fa, fb) = (admin::tracked_files(a.path()), admin::tracked_files(b.path()));
     let names = |m: &BTreeMap<String, String>| m.keys().cloned().collect::<Vec<_>>();
@@ -351,7 +350,7 @@ fn a_broken_or_foreign_standard_file_is_refused_before_anything_is_written() {
     assert!(refused(&rebuilt).contains("Format 9"), "{}", refused(&rebuilt));
     assert!(!b.path().join("Formulare").exists() && settings::company::standard_in(b.path()).is_none(), "nothing was written");
     // a person who does not maintain the standard does not import
-    let _no = SettingsHere::enter();
+    let _no = SignedInHere::enter(SignedIn::named("ben", "Ben Keller", &[Role::Draw]));
     let file = kxtest::Temp::new("cs-broken-file");
     std::fs::write(file.join("x.kxstd"), &good).unwrap();
     assert!(admin::import_from(&file.join("x.kxstd")).unwrap_err().contains("ändert nur, wer ihn pflegt"));
