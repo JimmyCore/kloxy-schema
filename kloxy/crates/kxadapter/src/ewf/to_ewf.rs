@@ -212,12 +212,40 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The definition `drawn` of a symbol at `percent` as plain size: the one the project keeps under `base`, else the drawn
+    /// one scaled back. A symbol that cannot be scaled back is placed as drawn (the size is lost).
+    fn plain_of(&mut self, base: &str, drawn: &Arc<SymbolDef>, percent: u32) -> Arc<SymbolDef> {
+        let plain = self.defs.get(base).cloned().or_else(|| match &drawn.body {
+            edit::SymbolBody::Own(own) => Some(Arc::new(SymbolDef {
+                name: base.to_string(),
+                library: drawn.library.clone(),
+                body: edit::SymbolBody::Own(Arc::new(kxmodel::scale::scaled(own, 1.0 / kxmodel::scale::factor(percent)))),
+            })),
+            edit::SymbolBody::Ewf(_) => None,
+        });
+        match plain.and_then(|p| kxewf::session::store::read_symbol(&p).ok().map(|f| (p, f))) {
+            Some((p, file)) => {
+                self.s.learn_symbol(base, &file);
+                self.s.learn_symbol(&file.id(), &file);
+                p
+            }
+            None => {
+                self.lost.add("Grösse eines Geräts, die EWF nicht nachbildet");
+                drawn.clone()
+            }
+        }
+    }
+
     /// Places a device with its tag, article, texts and the pose it has in the file.
     fn device(&mut self, num: i64, sheet: SheetId, d: &'a file::Device) -> Option<ElementId> {
-        let Some(def) = self.defs.get(d.symbol.as_str()).cloned() else {
+        let Some(drawn) = self.defs.get(d.symbol.as_str()).cloned() else {
             self.lost.add("Gerät ohne Symbolzeichnung");
             return None;
         };
+        // a symbol drawn at another size is placed plain and then scaled
+        let (base, percent) = kxmodel::scale::split_name(&d.symbol);
+        let def = if percent == 100 { drawn.clone() } else { self.plain_of(base, &drawn, percent) };
+        let scale_after = def.name != drawn.name;
         let tag = d.parts.iter().find_map(|p| match p {
             Part::Text { field, text, .. } if field == "tag" && !text.trim().is_empty() => Some(text.clone()),
             _ => None,
@@ -232,6 +260,10 @@ impl<'a> Builder<'a> {
         }
         if let (file::Role::Linked, Some(tag), false) = (d.role, self.tag_of_master(d), record.is_some_and(is_channel)) {
             self.links.push((sheet, first, tag));
+        }
+        if scale_after {
+            let scale = Edit::Scale { sheet, device: first, percent };
+            self.apply(scale);
         }
         self.pose(num, sheet, first, d);
 

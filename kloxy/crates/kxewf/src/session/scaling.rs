@@ -24,6 +24,13 @@ impl Session {
         found
     }
 
+    /// Tells the session the library symbol `id` (a session that has no libraries, such as the one a conversion builds, learns
+    /// the plain size of the symbols it places this way).
+    pub fn learn_symbol(&self, id: &str, file: &crate::library::SymbolFile) {
+        let plain = std::sync::Arc::new(Plain { ends: file.pins().iter().map(|p| p.1).collect() });
+        self.plain_sizes.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), Some(plain));
+    }
+
     /// The size a placed symbol is drawn at in percent of its library symbol; 100 when it has none or is no step.
     fn percent_placed(&self, d: &Placement) -> u32 {
         let Some(plain) = self.plain_of(&d.symbol_name) else { return 100 };

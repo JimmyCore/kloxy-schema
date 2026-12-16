@@ -59,9 +59,10 @@ fn digest(m: &Sheet) -> Digest {
             let texts: Vec<String> =
                 d.texts.iter().map(|t| format!("{:?}={:?}@{} size={} bold={} font={}", t.field, t.text, t.at.map(|a| corner(a, t.align)).unwrap_or_default(), r(t.size), t.bold, t.font)).collect();
             format!(
-                "{} sym={} article={:?} {:?}/{:?} at={} frame={} pins=[{}] texts=[{}]",
+                "{} sym={} scale={} article={:?} {:?}/{:?} at={} frame={} pins=[{}] texts=[{}]",
                 d.tag(),
                 d.symbol_name,
+                d.scale,
                 d.article,
                 d.class,
                 d.role,
@@ -493,4 +494,41 @@ fn turned_and_mirrored_devices_keep_their_pose() {
 "
         )
     );
+}
+
+#[test]
+fn devices_drawn_at_another_size_keep_their_size() {
+    use kxewf::library::{Library, SymbolFile};
+    let (mut s, p) = open("size");
+    s.ensure_loaded(102).expect("loaded");
+    let lib = kxtest::vendor("MacSchema_Data/Symbols.ewl");
+    let lookup: kxewf::session::SymbolLookupFn = std::sync::Arc::new(move |id: &str| Library::open(&lib).find(id).and_then(|f| SymbolFile::load(&f).ok()));
+    s.symbol_lookup = Some(lookup.clone());
+    // the first devices the libraries let scale, at 150 and 200 %
+    let candidates: Vec<kxmodel::ElementId> = s.model(102).expect("model").devices.iter().filter(|d| d.pins.len() > 1).map(|d| d.symbol).collect();
+    let mut sizes = [150, 200].into_iter();
+    let mut done = Vec::new();
+    for id in candidates {
+        let Some(percent) = sizes.clone().next() else { break };
+        if s.scale_device(102, id, percent).is_ok() {
+            done.push(percent);
+            sizes.next();
+        }
+    }
+    assert_eq!(done, [150, 200], "two devices of sheet 102 could be scaled");
+
+    let c1 = convert::to_kloxy(&mut s);
+    let names: Vec<&str> = c1.data.symbols.iter().map(|r| r.name.as_str()).collect();
+    assert!(names.iter().any(|n| n.ends_with("@150")) && names.iter().any(|n| n.ends_with("@200")), "scaled definitions are kept under their own names: {names:?}");
+    let target = p.dir().join("Sized.ewf");
+    let (mut back, report) = convert::to_ewf(&c1.data, &c1.sheets, p.path(), &form(), &target).expect("written");
+    assert!(!report.notes.iter().any(|n| n.contains("Grösse")), "{:?}", report.notes);
+    back.symbol_lookup = Some(lookup);
+    let c2 = convert::to_kloxy(&mut back);
+    let (f1, f2) = (c1.sheets.iter().find(|f| f.head.number == 102).unwrap(), c2.sheets.iter().find(|f| f.head.number == 102).unwrap());
+    let (m1, m2) = (model(f1, &c1.data), model(f2, &c2.data));
+    assert_eq!(m1.devices.iter().filter(|d| d.scale != 100).map(|d| d.scale).collect::<Vec<_>>(), [150, 200], "the kloxy model has the sizes");
+    let mut d = differences(&m1, &m2);
+    element_diff(f1, f2, &mut d);
+    assert!(d.is_empty(), "{}", d.join("\n"));
 }

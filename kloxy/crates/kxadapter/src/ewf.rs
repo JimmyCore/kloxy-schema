@@ -113,7 +113,7 @@ fn device(
         id: d.id.as_u32(),
         placement: d.placement.map(|p| p.as_i64()),
         master: d.master.map(|p| p.as_i64()),
-        symbol: d.symbol_name.clone(),
+        symbol: kxmodel::scale::scaled_name(&d.symbol_name, d.scale),
         article: d.article.clone(),
         class: map::class_rec(d.class),
         role: map::role_rec(d.role),
@@ -355,16 +355,18 @@ fn sheet_head(m: &Sheet, number: i64, settings: PageSettings, created: String) -
 fn symbol_rec(doc: &kxewf::doc::Doc, d: &Placement) -> Option<file::SymbolRec> {
     let body = kxewf::symio::symbol_definition(doc, d)?;
     let library = kxewf::symio::device_symbol(doc, d).map(|(lib, _)| lib).filter(|l| !l.is_empty());
+    // a symbol drawn at another size is a definition of its own
+    let name = kxmodel::scale::scaled_name(&d.symbol_name, d.scale);
     Some(match read_symbol(&body) {
-        Ok(def) => file::SymbolRec::of(&d.symbol_name, library, def),
-        Err(_) => file::SymbolRec::ewf(&d.symbol_name, library, &body),
+        Ok(def) => file::SymbolRec::of(&name, library, def),
+        Err(_) => file::SymbolRec::ewf(&name, library, &body),
     })
 }
 
 /// The pose of a placed symbol against the definition `defs` keeps of its symbol: the plain one when it has none.
 fn posed(doc: &kxewf::doc::Doc, defs: &HashMap<&str, kxewf::library::SymbolFile>, p: Posed) -> Option<(u8, bool)> {
     match p {
-        Posed::Device(d) => defs.get(d.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::placed_pose(doc, d, def)),
+        Posed::Device(d) => defs.get(kxmodel::scale::scaled_name(&d.symbol_name, d.scale).as_str()).map_or(Some((0, false)), |def| kxewf::symio::placed_pose(doc, d, def)),
         Posed::Graphic(g) => defs.get(g.symbol_name.as_str()).map_or(Some((0, false)), |def| kxewf::symio::graphic_pose(doc, g, def)),
     }
 }
@@ -386,12 +388,13 @@ fn symbols(s: &mut Session, pages: &[i64], lost: &mut Losses) -> Vec<file::Symbo
     for page in pages {
         let (Some(doc), Some(m)) = (s.doc(*page), s.model(*page)) else { continue };
         for d in m.devices.iter().chain(&m.locked_devices) {
-            if d.symbol_name.is_empty() || out.contains_key(&d.symbol_name) {
+            let name = kxmodel::scale::scaled_name(&d.symbol_name, d.scale);
+            if d.symbol_name.is_empty() || out.contains_key(&name) {
                 continue;
             }
             match symbol_rec(doc, d) {
                 Some(r) => {
-                    out.insert(d.symbol_name.clone(), r);
+                    out.insert(name, r);
                 }
                 None => lost.add("Symbol ohne lesbare Zeichnung"),
             }
@@ -592,8 +595,8 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
     let items = sheet_items(&m, doc, &app, &pose, &mut Vec::new(), &mut HashSet::new(), &mut lost);
     let f = SheetFile { head: sheet_head(&m, page, PageSettings::default(), String::new()), items };
     let (devices, cables, placements) = register(s, &HashMap::from([(page, m.id.as_u32())]), None);
-    let used: HashSet<&str> = m.devices.iter().map(|d| d.symbol_name.as_str()).chain(m.graphics.iter().map(|g| g.symbol_name.as_str())).collect();
-    symbols.retain(|r| used.contains(r.name.as_str()));
+    let used: HashSet<String> = m.devices.iter().map(|d| kxmodel::scale::scaled_name(&d.symbol_name, d.scale)).chain(m.graphics.iter().map(|g| g.symbol_name.clone())).collect();
+    symbols.retain(|r| used.contains(&r.name));
     let project = ProjectFile {
         format: file::FORMAT.into(),
         version: file::VERSION,

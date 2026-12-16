@@ -228,6 +228,9 @@ fn fit_device<T: SyncStore>(run: &mut Run<T>, sheet: SheetId, d: &Placement, la:
     if !near_pt(td.at, d.at) {
         run.apply(Tally::Move, Edit::Move { sheet, ids: vec![first], by: sub(d.at, td.at), wires: Wires::Stay });
     }
+    if device_at(run, sheet, first).is_some_and(|td| td.scale != d.scale) {
+        run.apply(Tally::Restyle, Edit::Scale { sheet, device: first, percent: d.scale });
+    }
     pose(run, sheet, d, first);
     let Some(td) = device_at(run, sheet, first) else { return };
     if td.article.trim() != d.article.trim() {
