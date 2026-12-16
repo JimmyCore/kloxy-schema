@@ -21,3 +21,5 @@
 .sg-eng-sheet-grid table { border-collapse: collapse; }
 .sg-eng-sheet-grid td, .sg-eng-sheet-grid th { padding: 2px 6px; border-right: 1px solid var(--line); white-space: nowrap; font-weight: normal; text-align: left; }
 .sg-eng-sheet-grid .sg-input { min-width: 120px; }
+.sg-eng-missing { flex: none; max-height: 150px; overflow-y: auto; border-top: 1px solid var(--line); }
+.sg-eng-missing-row { padding: 2px var(--form-pad); }

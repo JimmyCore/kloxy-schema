@@ -296,12 +296,14 @@ impl Project {
                             out.deltas.push(self.apply(&Edit::Add(Object::Consumer(c))).map_err(|e| e.to_string())?.delta);
                             out.consumers += 1;
                         }
-                        Some((cid, x)) if x.power_kw.is_none() || x.voltage.is_none() => {
-                            let filled = Consumer { power_kw: x.power_kw.or(c.power_kw), voltage: x.voltage.or(c.voltage), ..x };
-                            out.deltas.push(self.apply(&Edit::Set(ObjectId::Consumer(cid), Object::Consumer(filled))).map_err(|e| e.to_string())?.delta);
-                            out.consumers += 1;
+                        Some((cid, x)) => {
+                            // what the planner set stays; only a gap is filled
+                            let filled = Consumer { power_kw: x.power_kw.or(c.power_kw), voltage: x.voltage.or(c.voltage), ..x.clone() };
+                            if filled != x {
+                                out.deltas.push(self.apply(&Edit::Set(ObjectId::Consumer(cid), Object::Consumer(filled))).map_err(|e| e.to_string())?.delta);
+                                out.consumers += 1;
+                            }
                         }
-                        Some(_) => {}
                     }
                 }
             }
