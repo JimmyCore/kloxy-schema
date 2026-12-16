@@ -476,6 +476,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "mod.unlock.page" => crate::draw::protect::unlock_page(w),
         "mod.protect" => crate::draw::protect::toggle(w),
         "proj.plant.new" => crate::plant::structure::plant_new_cmd(w, arg),
+        "proj.aggregates.take" => crate::docs::engineering::aggregates_take(w),
         "proj.plant.change" => crate::plant::structure::plant_change_cmd(w, arg),
         "proj.levels" => crate::plant::structure::levels_cmd(w, arg),
         "sheet.props" => crate::plant::structure::sheet_props_cmd(w, arg),

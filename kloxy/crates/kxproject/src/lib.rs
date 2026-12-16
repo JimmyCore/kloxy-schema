@@ -64,7 +64,7 @@ mod structure;
 mod values;
 
 pub use attributes::{parse_value, value_text, AttributeDef, AttributeOf, CompanyAttributes, Followed};
-pub use automation::{Aggregate, BusDevice, BusKind, BusSegment, CableEnd, Connection, Consumer, FieldCable, Network, Port, PortMedium, StartKind, Station};
+pub use automation::{Aggregate, BusDevice, BusKind, BusSegment, CableEnd, Connection, Consumer, FieldCable, Network, Port, PortMedium, StartKind, Station, TakenAggregates};
 pub use commerce::{line_amount, Count, Counted, Offer, OfferPosition, OfferStatus, Order, OrderKind, OrderStatus, Price, Quantity, Totals};
 pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
 pub use edit::{Applied, Delta, Edit, EditError, Holder, Merged, User};

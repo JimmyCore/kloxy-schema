@@ -265,3 +265,33 @@ fn the_whole_engineering_model_is_saved_and_read_again_unchanged() {
     assert_eq!(back.objects().data_points.get(m.point).unwrap().device, Some(m.converter));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn aggregates_of_a_schematic_are_taken_by_plant_code_and_the_projects_own_stay() {
+    let mut s = sample();
+    let known = kxmodel::Aggregate {
+        id: 1,
+        anl: "H12".into(),
+        code: "PU".into(),
+        num: "001".into(),
+        name: "Umwälzpumpe".into(),
+        type_id: "pump".into(),
+        type_seen: 2,
+        product_id: Some("A1".into()),
+        params: [("drive".to_string(), "fu".to_string())].into(),
+    };
+    let new_plant = kxmodel::Aggregate { id: 2, anl: "L01".into(), code: "KL".into(), num: "001".into(), name: "Klappe".into(), ..known.clone() };
+    let taken = s.p.take_aggregates(None, &[known.clone(), new_plant.clone()]).unwrap();
+    assert_eq!((taken.added, taken.same, taken.differ.len()), (2, 0, 0));
+    invariants::check(&s.p).unwrap();
+    // H12 is the plant of the sample, L01 came with its aggregate
+    let a = s.p.objects().aggregates.iter().find(|(_, a)| a.tag() == "PU001").map(|(_, a)| a.clone()).unwrap();
+    assert_eq!((a.plant, a.article.as_str(), a.type_seen), (s.plant, "A1", 2));
+    assert!(s.p.objects().plants.iter().any(|(_, p)| p.code == "L01"));
+
+    // again: the same; changed in the schematic: the project's stay and the difference is named
+    let again = s.p.take_aggregates(None, &[known.clone(), kxmodel::Aggregate { name: "Pumpe neu".into(), ..new_plant }]).unwrap();
+    assert_eq!((again.added, again.same, again.differ.clone()), (0, 1, vec!["=L01 KL001 Pumpe neu".to_string()]));
+    assert!(again.deltas.is_empty());
+    assert_eq!(s.p.objects().aggregates.iter().filter(|(_, a)| a.name == "Klappe").count(), 1);
+}

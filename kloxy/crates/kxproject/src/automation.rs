@@ -323,6 +323,70 @@ impl Linked for FieldCable {
     }
 }
 
+/// What [`crate::Project::take_aggregates`] did.
+#[derive(Debug, Default)]
+pub struct TakenAggregates {
+    /// the changes of the project, in order
+    pub deltas: Vec<crate::Delta>,
+    pub added: usize,
+    /// aggregates the project already held the same way
+    pub same: usize,
+    /// aggregates the project holds with other values: the project's stay, these are named for the drafter
+    pub differ: Vec<String>,
+}
+
+impl crate::Project {
+    /// Takes the aggregates a schematic keeps of its plants into the project, as the schematic `schematic` of it. A
+    /// plant goes by its code; one the project lacks is added. An aggregate the project already has is left as it is.
+    pub fn take_aggregates(&mut self, schematic: Option<Id<crate::Schematic>>, aggregates: &[kxmodel::Aggregate]) -> Result<TakenAggregates, crate::EditError> {
+        use crate::{Edit, Object};
+        let mut out = TakenAggregates::default();
+        for a in aggregates {
+            let code = a.anl.trim().trim_start_matches('=');
+            let plant = match self.plant_of(code, schematic) {
+                Some(p) => p,
+                None => {
+                    let new = Plant { code: code.to_string(), schematic: self.plant_home(schematic), ..Plant::default() };
+                    let applied = self.apply(&Edit::Add(Object::Plant(new)))?;
+                    out.deltas.push(applied.delta);
+                    match applied.new {
+                        Some(ObjectId::Plant(p)) => p,
+                        _ => continue,
+                    }
+                }
+            };
+            let mine = Aggregate {
+                plant,
+                code: a.code.clone(),
+                number: a.num.clone(),
+                name: a.name.clone(),
+                aggregate_type: a.type_id.clone(),
+                type_seen: a.type_seen,
+                article: a.product_id.clone().unwrap_or_default(),
+                params: a.params.clone(),
+                ..Aggregate::default()
+            };
+            let key = mine.unique_key();
+            let there = self.objects().aggregates.iter().find(|(_, x)| x.unique_key() == key).map(|(_, x)| x.clone());
+            match there {
+                None => {
+                    out.deltas.push(self.apply(&Edit::Add(Object::Aggregate(mine)))?.delta);
+                    out.added += 1;
+                }
+                Some(x) if aggregate_equal(&x, &mine) => out.same += 1,
+                Some(_) => out.differ.push(format!("={code} {}", a.title())),
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// The facts a schematic knows of an aggregate agree with the project's: what only the project knows (location,
+/// connection) is not compared.
+fn aggregate_equal(project: &Aggregate, schematic: &Aggregate) -> bool {
+    project.name == schematic.name && project.aggregate_type == schematic.aggregate_type && project.article == schematic.article && project.params == schematic.params
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

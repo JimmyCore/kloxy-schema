@@ -166,6 +166,27 @@ impl Document {
         Ok((made, message))
     }
 
+    /// Takes the aggregates the schematic keeps into the project's engineering model, in one undo step. The ones the
+    /// project already has stay as they are; those that differ are named.
+    pub fn project_aggregates_take(&mut self) -> Result<String, String> {
+        let aggregates = self.plant_model().map(|m| m.aggregates.clone()).ok_or(NO_STORE)?;
+        if aggregates.is_empty() {
+            return Ok("Das Schema hat keine Aggregate.".into());
+        }
+        self.objects_commit(|p, schematic| {
+            let t = p.take_aggregates(schematic, &aggregates).map_err(|e| e.to_string())?;
+            let mut said = format!("{} von {} Aggregaten ins Projekt übernommen", t.added, aggregates.len());
+            if t.same > 0 {
+                said.push_str(&format!(", {} waren schon gleich da", t.same));
+            }
+            said.push('.');
+            if !t.differ.is_empty() {
+                said.push_str(&format!(" Im Projekt anders und unverändert: {}.", t.differ.join(", ")));
+            }
+            Ok((t.deltas, said))
+        })
+    }
+
     /// Removes project articles and data points in one undo step; a channel bound to a data point that goes is set free.
     pub fn project_objects_remove(&mut self, ids: &[ObjectId]) -> Result<String, String> {
         if let Some(id) = ids.iter().find(|i| !matches!(i.kind(), ObjectKind::ProjectArticle | ObjectKind::DataPoint)) {
@@ -375,4 +396,15 @@ pub(crate) fn own_text(p: &Project) -> String {
 fn next_number(p: &Project, d: &DataPoint, except: Option<ObjectId>) -> u32 {
     let taken = p.objects().data_points.iter().filter(|(i, x)| Some(ObjectId::from(*i)) != except && x.plant == d.plant && x.aggregate.trim() == d.aggregate.trim() && x.function == d.function);
     taken.map(|(_, x)| x.number).max().unwrap_or(0) + 1
+}
+
+/// `proj.aggregates.take`: the aggregates of the schematic go into the project.
+pub fn aggregates_take(w: &mut crate::workspace::Workspace) -> crate::commands::CommandOut {
+    if !w.doc.is_open() {
+        return crate::out::out_plain(w, false, "Kein Schema geöffnet.");
+    }
+    match w.doc.project_aggregates_take() {
+        Ok(said) => crate::out::out_plain(w, true, said),
+        Err(e) => crate::out::out_plain(w, false, e),
+    }
 }
