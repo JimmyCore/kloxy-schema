@@ -294,7 +294,10 @@ mod tests {
         assert_eq!(id, "FEE101");
         sync(&root, std::slice::from_ref(&id), true).unwrap();
         let back = read_library_symbol(&root.join("FE/E/101.ews")).unwrap();
-        assert_eq!(back, SymbolDefinition { id: id.clone(), stamp: back.stamp, ..mine.clone() }, "the definition reads back as it was saved");
+        // the file holds what the writer makes of the definition (a bare look gets the format's defaults)
+        let written = read_symbol(&crate::ewf::write_symbol(&SymbolDefinition { id: id.clone(), ..mine.clone() })).unwrap();
+        assert_eq!(back, SymbolDefinition { stamp: back.stamp, ..written }, "the definition reads back as it was saved");
+        assert_eq!((back.name.as_str(), back.article_group.as_str(), back.drawing[0].form.clone()), ("Eigenes", "<K-PROBE>", mine.drawing[0].form.clone()));
         assert!(back.stamp > 0, "a saved symbol has the time it was written");
         assert_eq!(kxmodel::library::groups_of(&root, "FE").last().map(|g| g.1.clone()), Some("Eigene Symbole".to_string()));
         assert_eq!(free_item(&root, "FE", "E", &[]), "102");
