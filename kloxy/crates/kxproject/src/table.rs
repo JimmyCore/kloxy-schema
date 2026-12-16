@@ -482,7 +482,7 @@ fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object
             "function" => {
                 // the hardware class follows the function, as long as no later cell says otherwise
                 x.function = parse_choice(text, PointFunction::ALL, PointFunction::label, PointFunction::code)?.unwrap_or_default();
-                x.io = x.function.io();
+                x.io = if x.device.is_some() { IoKind::Bus } else { x.function.io() };
             }
             "number" => x.number = parse_count(text)?,
             "io" => x.io = parse_choice(text, IoKind::ALL, IoKind::label, IoKind::code)?.unwrap_or_default(),
@@ -492,7 +492,15 @@ fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object
             "bacnet" => x.bacnet = parse_choice(text, BacnetObject::ALL, BacnetObject::label, BacnetObject::code)?.unwrap_or_default(),
             "bacnet_instance" => x.bacnet_instance = parse_count(text)?,
             "address" => x.address = text.trim().into(),
-            "device" => x.device = link!(BusDevice),
+            "device" => {
+                // a value on a bus device is a bus value; without the device it is wired again
+                x.device = link!(BusDevice);
+                x.io = match (x.device, x.io) {
+                    (Some(_), _) => IoKind::Bus,
+                    (None, IoKind::Bus) => x.function.io(),
+                    (None, io) => io,
+                };
+            }
             "plant" => x.plant = link!(Plant).ok_or("Die Anlage fehlt.")?,
             _ => return not_here(),
         },

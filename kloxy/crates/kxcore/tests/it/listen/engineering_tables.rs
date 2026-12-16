@@ -182,3 +182,18 @@ fn a_csv_with_its_own_headers_is_read_by_the_columns_chosen_once() {
     let again = w.doc.engineering_import_read(&csv).unwrap();
     assert_eq!(again.sheets[0].mapping, ["plant", "code", "number", "name", ""]);
 }
+
+#[test]
+fn a_plant_is_copied_in_one_undo_step_with_its_aggregates() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, file) = open("tables-copy");
+    let count = |file: &std::path::Path| Project::read(file).unwrap().objects().aggregates.iter().count();
+    let plant = w.doc.engineering_table("plant").unwrap().rows.iter().find(|r| r.cells[0] == "L01").unwrap().id;
+    let (copy, message) = w.doc.engineering_plant_copy(plant, "L02", "Lüftung Halle 2").unwrap();
+    assert!(message.contains("=L02 kopiert, 6 Aggregate"), "{message}");
+    assert_eq!(count(&file), 12);
+    assert!(w.doc.engineering_table("plant").unwrap().rows.iter().any(|r| r.id == copy && r.cells[0] == "L02"));
+    assert!(w.doc.engineering_plant_copy(plant, "L02", "").is_err(), "the code is taken");
+    assert!(w.undo());
+    assert_eq!(count(&file), 6, "one undo takes the whole copy back");
+}

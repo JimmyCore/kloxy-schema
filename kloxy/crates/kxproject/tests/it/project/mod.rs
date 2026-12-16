@@ -7,6 +7,7 @@ mod file;
 mod fixture;
 mod keys;
 mod offers;
+mod plant_copy;
 mod references;
 mod removal;
 mod scopes;

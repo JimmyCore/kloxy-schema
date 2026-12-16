@@ -257,6 +257,19 @@ impl Document {
         })
     }
 
+    /// Copies a plant with its aggregates, their bus devices and its data points in one undo step; gives the new plant.
+    pub fn engineering_plant_copy(&mut self, plant: ObjectId, code: &str, name: &str) -> Result<(ObjectId, String), String> {
+        let ObjectId::Plant(from) = plant else { return Err(format!("{} ist keine Anlage.", plant.code())) };
+        let mut made = None;
+        let message = self.objects_commit(|p, _| {
+            let (new, deltas) = p.copy_plant(from, code, name)?;
+            made = Some(ObjectId::from(new));
+            let aggregates = p.objects().aggregates.iter().filter(|(_, a)| a.plant == new).count();
+            Ok((deltas, format!("Anlage ={} kopiert, {aggregates} Aggregate.", code.trim().trim_start_matches('='))))
+        })?;
+        Ok((made.ok_or("Die Anlage wurde nicht kopiert.")?, message))
+    }
+
     /// The tables as the sheets of a workbook, or one table as CSV; the first column holds the id of each row.
     pub fn engineering_export(&self, file: &Path, only: Option<&str>) -> Result<String, String> {
         let kinds: Vec<ObjectKind> = match only {
