@@ -106,8 +106,7 @@ fn transcript(w: &Workspace, sid: u64) -> String {
 
 fn run_task(t: &Task, a: &Args, round: usize) -> Run {
     let dir = a.work.join(if a.repeat > 1 { format!("{}-{round}", t.id) } else { t.id.to_string() });
-    let warranted = reference::of(t.id).map_or(0, |r| r.questions);
-    let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { id: t.id.into(), warranted_questions: warranted, ..Outcome::default() }, ..Default::default() };
+    let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
     let (mut w, before) = match aufgaben::prepare(t, &dir) {
         Ok(x) => x,
         Err(e) => {
@@ -202,7 +201,8 @@ fn run_task(t: &Task, a: &Args, round: usize) -> Run {
     }
     // checked is what is on the sheet (also a proposal the gate blocks)
     r.checks = (t.checks)(&mut w, &before);
-    r.outcome.checks_ok = r.checks.iter().all(|c| c.ok);
+    // no check is no verified completion
+    r.outcome.checks_ok = !r.checks.is_empty() && r.checks.iter().all(|c| c.ok);
     let _ = std::fs::write(dir.join("verlauf.txt"), transcript(&w, sid));
     r
 }
@@ -284,7 +284,11 @@ fn markdown(runs: &[Run], a: &Args, model: &str, compared: Option<&Comparison>) 
 fn earlier(file: &PathBuf) -> Result<Vec<Outcome>, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-    report_outcomes(&v, |id| reference::of(id).map_or(0, |x| x.questions)).map_err(|e| format!("{}: {e}", file.display()))
+    let mut runs = report_outcomes(&v, |id| reference::of(id).map_or(0, |x| x.questions)).map_err(|e| format!("{}: {e}", file.display()))?;
+    for o in &mut runs {
+        o.faulty = reference::outcome(&o.id).faulty;
+    }
+    Ok(runs)
 }
 
 fn main() {
@@ -311,7 +315,7 @@ fn main() {
         for t in &tasks {
             if total >= a.max_cost {
                 let stopped = Some(format!("not started: total limit {:.2} $ reached", a.max_cost));
-                runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { id: t.id.into(), stopped, ..Outcome::default() }, ..Default::default() });
+                runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { stopped, ..reference::outcome(t.id) }, ..Default::default() });
                 continue;
             }
             eprintln!("== {} ({round}/{}) …", t.id, a.repeat);

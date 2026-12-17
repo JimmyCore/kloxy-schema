@@ -179,7 +179,8 @@ pub fn report_outcomes(v: &serde_json::Value, warranted: impl Fn(&str) -> usize)
                     id: id.into(),
                     model: r["model"].as_str().map(String::from).filter(|m| !m.is_empty()).unwrap_or_else(|| model.clone()),
                     accepted: r["accepted"].as_bool().unwrap_or(false),
-                    checks_ok: r["checks"].as_array().is_some_and(|c| c.iter().all(|c| c["ok"] == true)),
+                    // no check is no verified completion
+                    checks_ok: r["checks"].as_array().is_some_and(|c| !c.is_empty() && c.iter().all(|c| c["ok"] == true)),
                     gate: serde_json::from_value(r["gate"].clone()).unwrap_or_default(),
                     questions: n("questions") as usize,
                     warranted_questions: warranted(id),
@@ -299,6 +300,18 @@ mod tests {
         let runs = report_outcomes(&baseline, |_| 0).unwrap();
         assert!(runs.len() >= 8 && runs.iter().all(|r| !r.model.is_empty() && r.rounds > 0), "{runs:?}");
         println!("baseline: {:?}", Summary::of(&runs));
+    }
+
+    #[test]
+    fn an_old_report_without_checks_has_no_verified_run() {
+        let v = serde_json::json!({ "model": "m", "runs": [
+            { "id": "leer", "accepted": true, "checks": [] },
+            { "id": "ohne", "accepted": true },
+            { "id": "gut", "accepted": true, "checks": [{ "ok": true }] }
+        ] });
+        let runs = report_outcomes(&v, |_| 0).unwrap();
+        assert_eq!(runs.iter().map(|o| o.checks_ok).collect::<Vec<_>>(), [false, false, true]);
+        assert_eq!(Summary::of(&runs).verified, 1);
     }
 
     #[test]

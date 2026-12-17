@@ -130,3 +130,51 @@ fn an_aborted_script_takes_back_what_it_did_to_the_project_file() {
     w.discard_proposal().expect("a proposal");
     assert_eq!(saved(), on_disk);
 }
+
+#[test]
+fn rows_copies_and_derived_plants_go_through_the_agents_tools_into_its_proposal() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-engineering-rows");
+    let before = model(&w);
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let codes = |w: &mut Workspace| -> Vec<String> {
+        tool(w, t, "engineering_table", json!({ "kind": "plant" }))["items"].as_array().unwrap().iter().map(|r| r["cells"]["code"].as_str().unwrap().to_string()).collect()
+    };
+
+    // a row: a plant of its own
+    let added = tool(&mut w, t, "engineering_rows_add", json!({ "kind": "plant", "rows": [{ "code": "H20", "name": "Heizgruppe 2" }] }));
+    assert!(added["items"][0].as_str().unwrap().starts_with("plant:"), "{added}");
+    assert!(w.doc.proposal.current.is_some(), "the rows are a proposal");
+    assert!(codes(&mut w).contains(&"H20".to_string()));
+
+    // a copy of L01 with its aggregates
+    let table = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }));
+    let l01 = table["items"].as_array().unwrap().iter().find(|r| r["cells"]["code"] == "L01").unwrap()["id"].clone();
+    let copy = tool(&mut w, t, "engineering_plant_copy", json!({ "plant": l01, "code": "L02", "name": "Lüftung Halle 2" }));
+    assert_eq!(copy["items"][0]["source"], l01);
+    let aggregates = |w: &mut Workspace, code: &str| points_of(w, "aggregate", code);
+    assert_eq!(aggregates(&mut w, "L02").len(), aggregates(&mut w, "L01").len());
+    assert!(!aggregates(&mut w, "L01").is_empty());
+
+    // a plant of a type loses a data point and gets it back by deriving
+    let h01 = tool(&mut w, t, "engineering_plant_make", json!({ "plant_type": "plant.heating", "code": "H01", "options": { "pump": "wired" } }))["items"][0]["plant"].clone();
+    let points = points_of(&mut w, "data_point", "H01");
+    let removed = tool(&mut w, t, "engineering_rows_remove", json!({ "objects": [points[0].0] }));
+    assert!(removed["revision"]["project"].as_u64().is_some(), "{removed}");
+    assert_eq!(points_of(&mut w, "data_point", "H01").len(), points.len() - 1);
+    let derived = tool(&mut w, t, "engineering_plant_derive", json!({ "plant": h01 }));
+    assert_eq!(derived["items"][0]["plant"], h01);
+    assert_eq!(points_of(&mut w, "data_point", "H01").len(), points.len(), "{}", derived["items"][0]["message"]);
+
+    // discarding takes all of it back
+    w.discard_proposal().expect("a proposal to discard");
+    assert_eq!(model(&w), before);
+}
+
+/// The rows of table `kind` that belong to plant `code`: id and the row as the agent reads it.
+fn points_of(w: &mut Workspace, kind: &str, code: &str) -> Vec<(String, Value)> {
+    let t = w.ai.sessions.last().unwrap().id;
+    let table = tool(w, t, "engineering_table", json!({ "kind": kind }));
+    table["items"].as_array().unwrap().iter().filter(|r| r["cells"]["plant"] == code).map(|r| (r["id"].as_str().unwrap().to_string(), r.clone())).collect()
+}

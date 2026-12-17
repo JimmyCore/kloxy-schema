@@ -12,6 +12,11 @@ mod reference;
 fn every_task_has_a_reference_outcome() {
     let missing: Vec<&str> = aufgaben::tasks().iter().map(|t| t.id).filter(|id| reference::of(id).is_none()).collect();
     assert!(missing.is_empty(), "tasks without a reference outcome: {missing:?}");
+    // a run starts with what its reference says: the questions it may ask, and faulty when a correct run is blocked
+    for t in aufgaben::tasks() {
+        let (r, o) = (reference::of(t.id).unwrap(), reference::outcome(t.id));
+        assert_eq!((o.warranted_questions, o.faulty), (r.questions, !r.accepted), "{}", t.id);
+    }
 }
 
 #[test]

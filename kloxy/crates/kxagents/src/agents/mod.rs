@@ -422,6 +422,22 @@ mod tests {
     }
 
     #[test]
+    fn migrate_v13_gives_the_schematic_agents_engineering_work() {
+        let mut st = old(12);
+        for a in st.agents.iter_mut() {
+            a.work = Work::All;
+        }
+        let own = st.add(Scope::Global);
+        st.migrate();
+        assert_eq!(st.version, 13);
+        for id in [1, 2, 3, 6] {
+            assert_eq!(st.get(id).unwrap().work, Work::Engineering, "agent {id}");
+        }
+        assert_eq!(st.get(7).unwrap().work, Work::All, "the lead does every kind of work");
+        assert_eq!(st.get(own).unwrap().work, Work::All, "an own agent keeps its work");
+    }
+
+    #[test]
     fn migrate_v2_models_to_classes() {
         let mut st = old(2);
         st.agents[0].tier = None;

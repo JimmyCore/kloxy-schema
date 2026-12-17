@@ -178,18 +178,25 @@ fn every_fixture_has_a_test() {
 }
 
 /// A faulty variant stands next to a valid counterpart and is never accepted: blocked by the gate or left without a
-/// proposal.
+/// proposal. Only those that open a proposal show the gate at work; the others are counted apart.
 #[test]
 fn every_faulty_case_has_a_valid_counterpart() {
     on_kloxy_sample("replay-pairs", |w| {
         let all = cases::all();
+        let (mut gated, mut refused) = (Vec::new(), Vec::new());
         for f in all.iter().filter(|f| f.pair.is_some()) {
             let pair = all.iter().find(|g| Some(g.id) == f.pair).unwrap_or_else(|| panic!("{}: no fixture {:?}", f.id, f.pair));
             assert!(pair.pair.is_none(), "{}: its counterpart {} is faulty too", f.id, pair.id);
             let (_, e) = (f.run)(&w.doc.model(f.page).expect("sheet"));
-            assert!(e.no_proposal || matches!(e.verdict, Verdict::Blocks(_)), "{}: a faulty run the gate would pass", f.id);
+            if e.no_proposal {
+                refused.push(f.id);
+            } else {
+                assert!(matches!(e.verdict, Verdict::Blocks(_)), "{}: a faulty run the gate would pass", f.id);
+                gated.push(f.id);
+            }
         }
-        assert!(all.iter().filter(|f| f.pair.is_some()).count() >= 10);
+        assert!(gated.len() >= 7, "faulty runs with a proposal the gate blocks: {gated:?}");
+        assert!(refused.len() >= 3, "faulty runs refused without a proposal: {refused:?}");
     });
 }
 

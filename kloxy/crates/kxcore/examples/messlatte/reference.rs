@@ -2,7 +2,7 @@
 //! may ask, and whether a person reviewed this outcome. A run is measured against it (verified completion, false block,
 //! unnecessary questions); its checks are in `aufgaben.rs`.
 
-#![allow(dead_code)]
+use kxagents::eval::Outcome;
 
 /// What a correct run of a task ends in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +16,13 @@ pub struct Reference {
 }
 
 const PLAIN: Reference = Reference { accepted: true, questions: 0, reviewed: false };
+
+/// A run of task `id` before it starts: the questions it may ask, and whether it is meant to be blocked (a correct run is
+/// not accepted).
+pub fn outcome(id: &str) -> Outcome {
+    let r = of(id);
+    Outcome { id: id.into(), warranted_questions: r.map_or(0, |r| r.questions), faulty: r.is_some_and(|r| !r.accepted), ..Outcome::default() }
+}
 
 /// The reference outcome of task `id`; `None` for a task without one.
 pub fn of(id: &str) -> Option<Reference> {
