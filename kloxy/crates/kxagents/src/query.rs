@@ -316,9 +316,12 @@ fn pin_at(r: &Reader, sid: SheetId, page: i64, m: &Sheet, pin: ElementId) -> Pin
     PinAt { at: Ref::Element { sheet: sid, id: pin }, device, tag, pin: name, page, role: dev.map_or(EndRole::Device, |d| EndRole::of(d.class)) }
 }
 
-/// Follows the net of `start` over terminals, two-pin cable cores and references to other sheets.
+/// Follows the net of `start` over terminals, cable cores and references to other sheets; at most [`MAX_SHEETS`]
+/// sheets for this connection.
 fn trace(r: &mut Reader, page: i64, m: &Arc<Sheet>, start: ElementId, from: PinAt) -> (Connection, Vec<Boundary>) {
     let mut c = Connection { from, via: Vec::new(), ends: Vec::new(), pages: vec![page] };
+    // the sheets this connection goes to, also those still to follow
+    let mut sheets: BTreeSet<i64> = BTreeSet::from([page]);
     let mut open: Vec<Boundary> = Vec::new();
     let mut seen_nets: HashSet<(i64, usize)> = HashSet::new();
     let mut seen_pins: HashSet<(i64, ElementId)> = HashSet::from([(page, start)]);
@@ -363,10 +366,13 @@ fn trace(r: &mut Reader, page: i64, m: &Arc<Sheet>, start: ElementId, from: PinA
                 continue;
             };
             match dev.class {
-                // a terminal and a cable core lie on the way: on to their other side, if they have one
+                // a terminal and a cable core lie on the way: on to their other side, if they have one. A pin is named by
+                // its terminal number (the level of a terminal of several) or its core: only the pins of the same name
+                // are its other side
                 Class::Terminal | Class::Cable => {
+                    let level = here.pin.clone();
                     c.via.push(here);
-                    for other in dev.pins.iter().filter(|x| x.id != *p) {
+                    for other in dev.pins.iter().filter(|x| x.id != *p && x.name.trim() == level) {
                         seen_pins.insert((pg, other.id));
                         todo.push((pg, m.clone(), other.id));
                     }
@@ -381,12 +387,13 @@ fn trace(r: &mut Reader, page: i64, m: &Arc<Sheet>, start: ElementId, from: PinA
                         open.push(Boundary { at: here.at, what: format!("Verweis {}{} {what}", dev.tag(), if here.pin.is_empty() { String::new() } else { format!(" ({})", here.pin) }), kind });
                     }
                     for (tp, target) in targets {
-                        if tp != pg && !r.read.contains(&tp) && r.read.len() >= MAX_SHEETS {
+                        if !sheets.contains(&tp) && sheets.len() >= MAX_SHEETS {
                             open.push(Boundary { at: here.at, what: format!("nicht weiter verfolgt: geht auf Blatt {tp} weiter"), kind: BoundaryKind::Intended });
                             continue;
                         }
                         let Some((_, tm)) = r.sheet(tp) else { continue };
                         let Some(td) = tm.devices.iter().chain(&tm.locked_devices).find(|d| d.placement == Some(target)) else { continue };
+                        sheets.insert(tp);
                         // the wire goes on at the first pin of the counterpart
                         if let Some(first) = td.pins.first() {
                             if seen_pins.insert((tp, first.id)) {
@@ -523,5 +530,132 @@ mod tests {
         assert_eq!(bare("104R"), "104R");
         assert_eq!(plant_in("=L01+TZ01-104R2"), "L01");
         assert_eq!(plant_in("-104R2"), "");
+    }
+
+    /// Sheets built by hand and a register of placements.
+    struct Built {
+        sheets: Vec<(i64, Arc<Sheet>)>,
+        devices: Arc<Devices>,
+    }
+
+    impl Source for Built {
+        fn devices(&self) -> Arc<Devices> {
+            self.devices.clone()
+        }
+        fn sheet_id(&self, _page: i64) -> Option<SheetId> {
+            None
+        }
+        fn sheet(&self, page: i64) -> Option<Arc<Sheet>> {
+            self.sheets.iter().find(|(n, _)| *n == page).map(|(_, m)| m.clone())
+        }
+        fn sheet_plants(&self) -> Vec<(i64, String)> {
+            Vec::new()
+        }
+        fn objects(&self) -> Option<Cow<'_, kxproject::Project>> {
+            None
+        }
+        fn schematic(&self) -> Option<kxproject::Id<kxproject::Schematic>> {
+            None
+        }
+        fn revision(&self, _pages: &[i64]) -> Revision {
+            Revision::default()
+        }
+    }
+
+    fn e(n: u32) -> ElementId {
+        ElementId::from_u32(n)
+    }
+
+    /// A symbol with pins `(id, name)`; its id is the first pin's minus one.
+    fn symbol(class: Class, role: Role, placement: Option<i64>, pins: &[(u32, &str)]) -> kxmodel::Placement {
+        let id = e(pins[0].0 - 1);
+        kxmodel::Placement {
+            id,
+            members: std::iter::once(id).chain(pins.iter().map(|p| e(p.0))).collect(),
+            symbol: id,
+            symbol_name: String::new(),
+            scale: 100,
+            article: String::new(),
+            class,
+            role,
+            family: kxmodel::Family::new(""),
+            at: [0.0, 0.0],
+            bbox: None,
+            frame: None,
+            placement: placement.map(PlacementId::from_i64),
+            master: None,
+            pins: pins.iter().map(|(n, name)| kxmodel::Pin { id: e(*n), name: (*name).into(), at: [0.0, 0.0] }).collect(),
+            texts: Vec::new(),
+        }
+    }
+
+    /// A sheet of `devices` whose nets join the pins of each group.
+    fn sheet(devices: Vec<kxmodel::Placement>, nets: &[&[u32]]) -> Arc<Sheet> {
+        let mut m = Sheet { devices, ..Sheet::default() };
+        for (i, pins) in nets.iter().enumerate() {
+            m.nets.push(kxmodel::Net { pins: pins.iter().map(|n| e(*n)).collect(), ..kxmodel::Net::default() });
+            m.net_index.extend(pins.iter().map(|n| (e(*n), i)));
+        }
+        Arc::new(m)
+    }
+
+    fn info(n: i64, page: i64, class: Class, role: Role, master: Option<i64>) -> kxmodel::PlacementInfo {
+        kxmodel::PlacementInfo {
+            id: PlacementId::from_i64(n),
+            device: None,
+            cable: None,
+            page,
+            location: String::new(),
+            class,
+            role,
+            letter: String::new(),
+            symbol: String::new(),
+            name: String::new(),
+            article: String::new(),
+            pins: vec![],
+            master: master.map(PlacementId::from_i64),
+            partner: None,
+            slots: vec![],
+            texts: vec![],
+            card: None,
+            terminal: None,
+            channel: None,
+        }
+    }
+
+    fn ends(c: &Connection) -> Vec<u32> {
+        c.ends.iter().filter_map(|p| if let Ref::Element { id, .. } = p.at { Some(id.as_u32()) } else { None }).collect()
+    }
+
+    #[test]
+    fn a_terminal_passes_a_wire_on_at_its_own_level_only() {
+        // a terminal of two levels (1 and 2), each with a pin on both sides; a wire from A reaches level 1
+        let terminal = symbol(Class::Terminal, Role::Main, None, &[(11, "1"), (12, "1"), (13, "2"), (14, "2")]);
+        let a = symbol(Class::Equipment, Role::Main, None, &[(21, "1")]);
+        let (b, c, d) = (symbol(Class::Equipment, Role::Main, None, &[(31, "1")]), symbol(Class::Equipment, Role::Main, None, &[(41, "1")]), symbol(Class::Equipment, Role::Main, None, &[(51, "1")]));
+        let m = sheet(vec![terminal, a, b, c, d], &[&[21, 11], &[12, 31], &[13, 41], &[14, 51]]);
+        let src = Built { sheets: vec![(1, m.clone())], devices: Arc::new(Devices::new(vec![], vec![], vec![])) };
+        let mut r = Reader::new(&src);
+        let from = pin_at(&r, m.id, 1, &m, e(21));
+        let (conn, _) = trace(&mut r, 1, &m, e(21), from);
+        assert_eq!(ends(&conn), [31], "only the other side of level 1");
+    }
+
+    #[test]
+    fn the_sheet_limit_counts_the_sheets_of_one_connection() {
+        // a reference on sheet 1 leads to its counterpart on sheet 2, where device E is connected
+        let reference = symbol(Class::Break, Role::Linked, Some(1), &[(22, "")]);
+        let one = sheet(vec![symbol(Class::Equipment, Role::Main, None, &[(21, "1")]), reference], &[&[21, 22]]);
+        let two = sheet(vec![symbol(Class::Break, Role::Linked, Some(2), &[(61, "")]), symbol(Class::Equipment, Role::Main, None, &[(71, "1")])], &[&[61, 71]]);
+        let register = Devices::new(vec![], vec![], vec![info(1, 1, Class::Break, Role::Linked, Some(2)), info(2, 2, Class::Break, Role::Linked, None)]);
+        let src = Built { sheets: vec![(1, one.clone()), (2, two)], devices: Arc::new(register) };
+        let mut r = Reader::new(&src);
+        // earlier connections of the same question read as many sheets as one may
+        r.read.extend(100..100 + MAX_SHEETS as i64);
+        let from = pin_at(&r, one.id, 1, &one, e(21));
+        let (conn, open) = trace(&mut r, 1, &one, e(21), from);
+        assert!(open.iter().all(|b| !b.what.contains("nicht weiter verfolgt")), "{open:?}");
+        assert_eq!(ends(&conn), [71]);
+        assert!(conn.pages.contains(&2));
     }
 }
