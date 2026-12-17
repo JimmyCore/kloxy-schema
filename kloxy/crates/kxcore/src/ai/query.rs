@@ -32,6 +32,10 @@ impl Source for Document {
         self.objects_project()
     }
 
+    fn schematic(&self) -> Option<kxproject::Id<kxproject::Schematic>> {
+        self.project.as_ref().map(|l| l.schematic)
+    }
+
     fn revision(&self, pages: &[i64]) -> Revision {
         self.revision_of(pages)
     }

@@ -34,7 +34,7 @@ fn two_schematics(tag: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
 }
 
 /// [`two_schematics`] with plant codes unique in `scope`: `schema` or `projekt`.
-fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
+pub(crate) fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");
     kxtest::copy_dir(p.path(), &second);

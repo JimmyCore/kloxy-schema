@@ -107,3 +107,26 @@ fn a_plant_is_read_from_the_register_and_the_sheet_heads_alone() {
         assert!(e.contains("=H99"), "{e}");
     });
 }
+
+#[test]
+fn a_plant_code_used_in_two_schematics_is_the_open_schematics_own() {
+    // plant codes unique per schematic: both schematics have their own =L01
+    let (_p, second, file) = crate::projekt::solution::two_schematics_where("query-plant-scope", "schema");
+    let project = kxproject::Project::read(&file).unwrap();
+    assert_eq!(project.objects().plants.iter().filter(|(_, p)| p.code == "L01").count(), 2);
+    let mut w = Workspace::open(&second);
+    w.ai.agents = kxagents::agents::Store::default();
+    w.ai.store_path = None;
+    w.ai.tasks_dir = None;
+    let own = project.plant_of("L01", Some(w.doc.project.as_ref().unwrap().schematic)).expect("its own =L01");
+    let a = ask(&mut w, "find_plant", serde_json::json!({ "code": "L01" }));
+    assert!(a["ambiguous"].as_array().is_none_or(|x| x.is_empty()), "{a}");
+    assert_eq!(a["items"][0]["plant"], kxagents::answer::Ref::Object(own.into()).to_string());
+    let aggregates: BTreeSet<String> = project.objects().aggregates.iter().filter(|(_, x)| x.plant == own).map(|(id, _)| kxagents::answer::Ref::Object(id.into()).to_string()).collect();
+    let answered: BTreeSet<String> = a["items"][0]["aggregates"].as_array().unwrap().iter().map(|x| x["at"].as_str().unwrap().to_string()).collect();
+    assert_eq!(answered, aggregates, "the aggregates of its own plant");
+    // the context names the plant
+    let t = w.ai_new_task(1).unwrap();
+    let c = w.ai_message_context(t, 102).unwrap();
+    assert!(c.contains("=L01"), "{c}");
+}

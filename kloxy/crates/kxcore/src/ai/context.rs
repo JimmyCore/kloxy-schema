@@ -122,6 +122,10 @@ impl Workspace {
     /// One line on plant `code`: its name and type from the project, its sheets and how many devices and points.
     fn plant_line(&self, code: &str) -> Option<String> {
         let a = kxagents::query::plant(&self.doc, code).ok()?;
+        if let Some(amb) = a.ambiguous.first() {
+            let found: Vec<String> = amb.candidates.iter().map(|r| r.to_string()).collect();
+            return Some(format!("={} ist nicht eindeutig: {}", code.trim().trim_start_matches('='), found.join(", ")));
+        }
         let p = a.items.first()?;
         let mut line = format!("={}", p.code);
         if !p.name.is_empty() {

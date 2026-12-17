@@ -25,6 +25,8 @@ pub trait Source {
     fn sheet_plants(&self) -> Vec<(i64, String)>;
     /// The objects of the project file.
     fn objects(&self) -> Option<Cow<'_, kxproject::Project>>;
+    /// The open schematic in the project file; `None` without a project.
+    fn schematic(&self) -> Option<kxproject::Id<kxproject::Schematic>>;
     /// The revision of what was read, with the sheets `pages`.
     fn revision(&self, pages: &[i64]) -> Revision;
 }
@@ -436,7 +438,8 @@ fn reference_targets(r: &Reader, at: Option<PlacementId>) -> Vec<(i64, Placement
 }
 
 /// The plant `code` (with or without `=`): its object in the project file, the sheets that name it and its devices,
-/// aggregates and data points. No sheet is read. Several plants with this code (other schematics) give an ambiguity.
+/// aggregates and data points. No sheet is read. The plant is the one the open schematic sees (its own before one of
+/// the whole project); several it sees with this code give an ambiguity.
 pub fn plant(src: &dyn Source, code: &str) -> Result<Answer<PlantItem>, String> {
     let r = Reader::new(src);
     let want = code.trim().trim_start_matches('=').trim().to_uppercase();
@@ -445,8 +448,15 @@ pub fn plant(src: &dyn Source, code: &str) -> Result<Answer<PlantItem>, String> 
     }
     let mut out = r.answer();
     let objects = src.objects();
-    let plants: Vec<(kxproject::Id<kxproject::Plant>, &kxproject::Plant)> =
-        objects.as_ref().map(|p| p.objects().plants.iter().filter(|(_, pl)| pl.code.trim().eq_ignore_ascii_case(&want)).collect()).unwrap_or_default();
+    let schematic = src.schematic();
+    let mut plants: Vec<(kxproject::Id<kxproject::Plant>, &kxproject::Plant)> =
+        objects.as_ref().map(|p| p.plants_of(schematic).filter(|(_, pl)| pl.code.trim().eq_ignore_ascii_case(&want)).collect()).unwrap_or_default();
+    if plants.len() > 1 {
+        // the schematic's own before one of the whole project
+        if let Some(id) = objects.as_ref().and_then(|p| p.plant_of(&plants[0].1.code, schematic)) {
+            plants.retain(|(x, _)| *x == id);
+        }
+    }
     if plants.len() > 1 {
         out.ambiguous.push(Ambiguity { asked: code.trim().to_string(), candidates: plants.iter().map(|(id, _)| Ref::Object((*id).into())).collect() });
         return Ok(out);
