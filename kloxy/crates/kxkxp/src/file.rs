@@ -70,6 +70,10 @@ pub struct ProjectFile {
     /// of stations and cards, signal and field device of channels, the controllers of the I/O list; none = nothing
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plc: Option<kxmodel::PlcRecord>,
+    /// what the generator drew and where every part came from, so that a later generation can tell its own work from the
+    /// planner's; none = nothing was generated
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated: Option<GeneratedRec>,
     /// the sheets a list was written on (`devices`, `io`, `parts`: the key of the list), in order of the list
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tables: std::collections::BTreeMap<String, Vec<u32>>,
@@ -83,6 +87,29 @@ pub struct ProjectFile {
     /// the values of the project's own settings, by key (the layer between the company's settings and the sheet)
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// What the generator drew, part by part.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratedRec {
+    pub parts: Vec<GeneratedPart>,
+}
+
+/// One part of a typical the generator drew: the aggregate it was for, the typical with its version, the part, and the
+/// elements it made on the sheet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratedPart {
+    /// the aggregate as the project names it (`aggregate:12`)
+    pub aggregate: String,
+    pub typical: String,
+    pub version: u32,
+    pub part: String,
+    /// the sheet it is on
+    pub sheet: u32,
+    /// the elements of the part, in drawing order
+    pub elements: Vec<u32>,
 }
 
 /// The logo of the project. Bytes are written one character per byte.

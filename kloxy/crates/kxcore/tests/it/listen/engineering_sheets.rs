@@ -107,7 +107,10 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     assert!(made.iter().all(|n| !before.contains(n)) && made.iter().all(|n| w.doc.page_nums().contains(n)));
     assert!(got.skipped.is_empty(), "{:?}", got.skipped);
     assert_eq!(got.drawn.len(), 2, "the pump: its kit and its field feeder");
-    assert!(got.drawn.iter().all(|(o, ids)| o.typical == "pump" && !ids.is_empty()));
+    assert!(got.drawn.iter().all(|d| d.origin.typical == "pump" && !d.elements.is_empty() && made.contains(&d.sheet)));
+    // the origin is kept with the project, and goes with undo
+    let kept = |w: &kxcore::Workspace| w.doc.kloxy.as_ref().and_then(|k| k.generated().cloned()).map(|g| g.parts.len()).unwrap_or(0);
+    assert_eq!(kept(&w), 2);
 
     // the kit hangs on the power sheet, the feeder on the field sheet
     let tags = |w: &kxcore::Workspace| -> Vec<(i64, Vec<String>)> { made.iter().map(|n| (*n, w.doc.model(*n).unwrap().devices.iter().map(|d| d.tag()).collect())).collect() };
@@ -117,6 +120,7 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     // one undo step takes the sheets and everything on them back
     assert!(w.undo());
     assert_eq!(w.doc.page_nums(), before);
+    assert_eq!(kept(&w), 0, "the origin goes back with the step");
 
     // the same model gives the same drawing
     let (_p2, mut w2, _firm2) = generated_sample("generate-b");

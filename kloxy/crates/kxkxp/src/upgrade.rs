@@ -139,6 +139,7 @@ mod tests {
             received: None,
             logo: None,
             plc: None,
+            generated: None,
             tables: Default::default(),
             cabinets: None,
             header: None,

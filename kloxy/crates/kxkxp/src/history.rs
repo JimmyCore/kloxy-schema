@@ -6,7 +6,9 @@
 //! only this change goes, what both changed stays as it is now and is counted, and ids never come back for something
 //! new.
 
-use crate::file::{AttributeRec, CableRec, DeviceRec, FormRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, ProjectHeader, ReceivedRec, SheetEntry, SheetFile, SheetHead, SymbolRec};
+use crate::file::{
+    AttributeRec, CableRec, DeviceRec, FormRec, GeneratedRec, Item, Levels, LogoRec, Part, PathTags, PlacementRec, ProjectHeader, ReceivedRec, SheetEntry, SheetFile, SheetHead, SymbolRec,
+};
 use crate::model;
 use crate::store::Project;
 use kxmodel::edit::{merge_order, History, Undo};
@@ -62,6 +64,7 @@ pub struct Mark {
     received: Option<ReceivedRec>,
     logo: Option<LogoRec>,
     plc: Option<PlcRecord>,
+    generated: Option<GeneratedRec>,
     form_areas: FormAreas,
     tables: Tables,
     cabinets: Option<Cabinets>,
@@ -175,6 +178,8 @@ pub struct Step {
     logo: Option<Box<(Option<LogoRec>, Option<LogoRec>)>>,
     /// the PLC record before and after, when it changed
     plc: Option<Box<(Option<PlcRecord>, Option<PlcRecord>)>>,
+    /// what the generator drew, before and after, when it changed
+    generated: Option<Box<(Option<GeneratedRec>, Option<GeneratedRec>)>>,
     /// the list areas of the forms before and after, when they changed
     form_areas: Option<Box<(FormAreas, FormAreas)>>,
     /// the sheets of the lists written as tables before and after, when they changed
@@ -389,6 +394,14 @@ impl Project {
                 conflicts += 1;
             }
         }
+        if let Some(t) = &step.generated {
+            let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
+            if project.generated == *from {
+                project.generated = to.clone();
+            } else {
+                conflicts += 1;
+            }
+        }
         if let Some(t) = &step.plc {
             let (from, to) = if back { (&t.1, &t.0) } else { (&t.0, &t.1) };
             if project.plc == *from {
@@ -471,6 +484,7 @@ impl Mark {
             && self.received == other.received
             && self.logo == other.logo
             && self.plc == other.plc
+            && self.generated == other.generated
             && self.placements == other.placements
             && self.devices == other.devices
             && self.cables == other.cables
@@ -553,6 +567,7 @@ impl History for Project {
             received: data.project.received.clone(),
             logo: data.project.logo.clone(),
             plc: data.project.plc.clone(),
+            generated: data.project.generated.clone(),
             form_areas: form_areas(&data.forms),
             tables: data.project.tables.clone(),
             cabinets: data.project.cabinets.clone(),
@@ -632,6 +647,7 @@ impl History for Project {
         let received = (mark.received != project.received).then(|| Box::new((mark.received.clone(), project.received.clone())));
         let logo = (mark.logo != project.logo).then(|| Box::new((mark.logo.clone(), project.logo.clone())));
         let plc = (mark.plc != project.plc).then(|| Box::new((mark.plc.clone(), project.plc.clone())));
+        let generated = (mark.generated != project.generated).then(|| Box::new((mark.generated.clone(), project.generated.clone())));
         let areas = form_areas(&self.folder.data.forms);
         let form_areas = (mark.form_areas != areas).then(|| Box::new((mark.form_areas.clone(), areas)));
         let tables = (mark.tables != project.tables).then(|| Box::new((mark.tables.clone(), project.tables.clone())));
@@ -650,6 +666,7 @@ impl History for Project {
             received,
             logo,
             plc,
+            generated,
             form_areas,
             tables,
             cabinets,
@@ -714,6 +731,7 @@ impl Undo<Project> for Step {
             && self.received.is_none()
             && self.logo.is_none()
             && self.plc.is_none()
+            && self.generated.is_none()
             && self.form_areas.is_none()
             && self.tables.is_none()
             && self.cabinets.is_none()

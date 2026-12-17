@@ -3,9 +3,10 @@
 use super::kits::kit_symbols;
 use crate::workspace::Workspace;
 use kxcatalog::PartKind;
-use kxmodel::edit::{EditError, SheetEdit};
+use kxmodel::edit::{Book, Edit, EditError, SheetEdit, Store};
 use kxmodel::form::SheetType;
 use kxmodel::ElementId;
+use kxmodel::Field;
 use kxsdk::plant::generate::{Gap, Origin, Step};
 use kxsdk::standard::sheet_layout::Band;
 use kxsdk::standard::sheet_structure::SheetRole;
@@ -15,13 +16,22 @@ use kxsdk::wiring::kits::{BreakSyms, KitSyms, KITS};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// One part of a typical that was drawn.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Drawn {
+    pub origin: Origin,
+    /// number of the sheet it is on
+    pub sheet: i64,
+    pub elements: Vec<ElementId>,
+}
+
 /// What generating a plant drew.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct Generated {
     /// numbers of the sheets that were made
     pub sheets: Vec<i64>,
-    /// what was drawn: where it comes from and its objects
-    pub drawn: Vec<(Origin, Vec<ElementId>)>,
+    /// what was drawn, part by part
+    pub drawn: Vec<Drawn>,
     /// parts that cannot be drawn by the generator yet, one line each
     pub skipped: Vec<String>,
     /// placeholders the model could not fill
@@ -59,6 +69,51 @@ fn sheet_type(role: SheetRole) -> SheetType {
         SheetRole::Principle => SheetType::Principle,
         SheetRole::Power | SheetRole::Control | SheetRole::Field => SheetType::Circuit,
     }
+}
+
+/// The field of a device a typical text goes to.
+fn device_field(name: &str) -> Option<Field> {
+    Some(match name {
+        "desc" => Field::Desc,
+        "note" => Field::Note,
+        "place" => Field::Place,
+        "text1" => Field::Text(1),
+        "text2" => Field::Text(2),
+        "text3" => Field::Text(3),
+        _ => return None,
+    })
+}
+
+/// Writes the filled texts and the article of a part onto its device (the one with tag `tag`). A text for a field
+/// devices do not have is named, not dropped.
+fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
+    s: &mut S,
+    sheet: kxmodel::SheetId,
+    tag: &str,
+    texts: &BTreeMap<String, String>,
+    article: &str,
+    origin: &Origin,
+    skipped: &mut Vec<String>,
+) -> Result<(), EditError> {
+    if texts.is_empty() && article.is_empty() {
+        return Ok(());
+    }
+    let device = s.sheet(sheet).and_then(|m| m.devices.iter().find(|d| !tag.is_empty() && d.tag() == tag).map(|d| d.id));
+    let Some(device) = device else {
+        skipped.push(format!("{} {}: das Gerät für Texte und Artikel wurde nicht gefunden.", origin.aggregate.code(), origin.part));
+        return Ok(());
+    };
+    let mut apply = |e: Edit| s.apply(&e).map(|_| ()).map_err(|e| EditError::Refused(e.to_string()));
+    for (name, text) in texts {
+        match device_field(name) {
+            Some(field) => apply(Edit::SetDeviceText { sheet, device, field, text: text.clone() })?,
+            None => skipped.push(format!("{} {}: das Textfeld «{name}» gibt es am Gerät nicht.", origin.aggregate.code(), origin.part)),
+        }
+    }
+    if !article.is_empty() {
+        apply(Edit::SetArticle { sheet, device, article: article.to_string() })?;
+    }
+    Ok(())
 }
 
 impl Workspace {
@@ -115,7 +170,7 @@ impl Workspace {
         let first = script.steps.iter().find_map(|s| if let Step::Sheet { number, .. } = s { Some(*number) } else { None }).ok_or("Die Anlage hat nichts zu zeichnen.")?;
 
         let mut out = Generated { gaps: script.gaps.clone(), ..Default::default() };
-        let done = self.doc.edit_plant(first, false, |s, _| {
+        let done = self.doc.edit_kloxy(first, false, |s| {
             for step in &script.steps {
                 match step {
                     Step::Sheet { number, title, role, template, .. } => {
@@ -134,7 +189,7 @@ impl Workspace {
                         s.apply_sheet(&SheetEdit::Add { number: *number, title: title.clone(), form }).map_err(|e| EditError::Refused(String::from(e)))?;
                         out.sheets.push(*number);
                     }
-                    Step::Part { sheet, x, what, origin, .. } => {
+                    Step::Part { sheet, x, what, texts, article, origin, .. } => {
                         let part = match what {
                             PartKind::Kit { name } => Part::Kit(super::kit_index(name).ok_or_else(|| EditError::Refused(format!("Paket «{name}» gibt es nicht.")))?),
                             PartKind::Feeder { device } => Part::Feeder(device.clone()),
@@ -162,11 +217,29 @@ impl Workspace {
                         if !placed.no_room.is_empty() {
                             return Err(EditError::Refused(format!("Auf Blatt {sheet} ist bei {} kein Platz mehr.", origin.aggregate.code())));
                         }
+                        let tag = placed.placed.iter().flat_map(|(_, p)| p).map(|p| p.device_tag.clone()).find(|t| !t.is_empty()).unwrap_or_default();
                         let ids = placed.placed.into_iter().flat_map(|(_, p)| p).flat_map(|p| p.objects).collect();
-                        out.drawn.push((origin.clone(), ids));
+                        let sheet_id = id;
+                        set_device_texts(s, sheet_id, &tag, texts, article, origin, &mut out.skipped)?;
+                        out.drawn.push(Drawn { origin: origin.clone(), sheet: *sheet, elements: ids });
                     }
                 }
             }
+            // where every drawn part comes from, kept with the project; a part drawn again replaces the old record
+            let mut rec = s.generated().cloned().unwrap_or_default();
+            for Drawn { origin, sheet, elements: ids } in &out.drawn {
+                let sheet = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?.as_u32();
+                rec.parts.retain(|p| !(p.aggregate == origin.aggregate.code() && p.typical == origin.typical && p.part == origin.part));
+                rec.parts.push(kxkxp::file::GeneratedPart {
+                    aggregate: origin.aggregate.code(),
+                    typical: origin.typical.clone(),
+                    version: origin.version,
+                    part: origin.part.clone(),
+                    sheet,
+                    elements: ids.iter().map(|i| i.as_u32()).collect(),
+                });
+            }
+            s.set_generated(Some(rec));
             Ok(())
         });
         done.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?;
