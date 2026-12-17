@@ -13,7 +13,7 @@ fn point(function: Function, channel: Channel, text: &str, key: &str) -> Datapoi
     DatapointTemplate { function, channel, text: text.into(), required: true, when: None, key: key.into(), signal: String::new() }
 }
 
-fn write_catalog(dir: &std::path::Path) {
+pub(crate) fn write_catalog(dir: &std::path::Path) {
     let who = Author("Test".into());
     let mut c = Catalog::open(dir);
     let option = |key: &str, default: &str, choices: &[&str]| ParamDef {

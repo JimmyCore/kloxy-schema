@@ -213,7 +213,6 @@ impl crate::workspace::Document {
     pub(crate) fn install_project(&mut self, project: Project, deltas: Vec<Delta>, joined: bool) -> Result<(), String> {
         // an AI command works in its proposal: no step of the user, discarding takes the changes back
         let in_proposal = self.proposal.ai_command;
-        self.project_changed();
         let stepped = !in_proposal && (joined || self.begin_project_step());
         let before = self.project.as_mut().map(|l| std::mem::replace(&mut l.project, project));
         if let Err(e) = self.save_project() {

@@ -1,10 +1,13 @@
 //! What an agent's answer was read from: the objects of the project file, each sheet, the company catalogue and the
 //! company standard. The numbers are only compared for equality; a part that changed gets a new one.
 //!
-//! - project objects: a counter that rises with every change of the project file or the schematic's own objects (a
-//!   change of objects, undo, redo, discarding, rolling back)
+//! - project objects: a number that is new whenever the project file's objects or the schematic's own objects differ
+//!   from those seen before, whichever path changed them
 //! - sheet: a number per sheet that is new whenever its model differs from the one seen before; an unchanged sheet keeps
 //!   its number, also when its model was built again
+//!
+//! Numbers come from one counter for the whole program: a schematic opened again or a restored version never repeats a
+//! number an agent read before.
 //! - catalogue: the files of the catalogue folder (name, size, time)
 //! - rules: the version of the company standard the project is checked against
 //! - settings: the company and project values the project resolves to (rail sets, numbering, norms …)
@@ -14,18 +17,19 @@
 use super::Document;
 use kxagents::answer::Revision;
 use kxmodel::{Sheet, SheetId};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct Revisions {
-    project: u64,
+    /// the number of the project objects and what it was given for: the project file's objects, the own objects
+    project: RefCell<Option<(u64, Option<kxproject::Project>, String)>>,
     /// per sheet its number and the model it was given for
     sheets: RefCell<HashMap<SheetId, (u64, Arc<Sheet>)>>,
-    next: Cell<u64>,
     /// the last evaluation of a proposal's findings and what it depended on
     pub(crate) verified: Option<(Checked, Vec<String>)>,
     /// how many times a proposal's findings were evaluated
@@ -45,21 +49,27 @@ pub(crate) struct Checked {
     worked: bool,
 }
 
-impl Revisions {
-    pub(crate) fn project_changed(&mut self) {
-        self.project += 1;
-    }
+/// A revision number not given before in this program.
+fn next() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed) + 1
 }
 
 impl Document {
-    /// The revision of the objects of the project file (plants, data points, aggregates …).
+    /// The revision of the objects of the project file (plants, data points, aggregates …), or of the schematic's own
+    /// objects without a project.
     pub fn project_revision(&self) -> u64 {
-        self.revs.project
-    }
-
-    /// The objects of the project file changed.
-    pub(crate) fn project_changed(&mut self) {
-        self.revs.project_changed();
+        let project = self.project.as_ref().map(|l| &l.project);
+        let own = self.kloxy.as_ref().map_or("", |k| k.own_objects());
+        let mut seen = self.revs.project.borrow_mut();
+        match &*seen {
+            Some((rev, p, o)) if p.as_ref() == project && o == own => *rev,
+            _ => {
+                let rev = next();
+                *seen = Some((rev, project.cloned(), own.to_string()));
+                rev
+            }
+        }
     }
 
     /// The revision of sheet `num`; `None` for a sheet that does not exist.
@@ -74,8 +84,7 @@ impl Document {
                 *rev
             }
             _ => {
-                let rev = self.revs.next.get() + 1;
-                self.revs.next.set(rev);
+                let rev = next();
                 seen.insert(id, (rev, model));
                 rev
             }

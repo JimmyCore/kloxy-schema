@@ -133,6 +133,27 @@ fn a_plant_renamed_without_the_project_is_asked_for() {
 }
 
 #[test]
+fn a_plant_name_taken_into_the_project_makes_an_older_read_stale() {
+    let (_p, second, _file) = two_schematics("kxcore-solution-stale");
+    let mut w2 = open(&second);
+    w2.ai.agents = kxagents::agents::Store::default();
+    w2.ai.store_path = None;
+    w2.ai.tasks_dir = None;
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
+    let t = w2.ai_new_task(1).unwrap();
+    w2.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let table = w2.ai_tool(t, "engineering_table", &serde_json::json!({ "kind": "plant" })).unwrap().0;
+    let base = table["revision"]["project"].as_u64().unwrap();
+    let row = table["items"].as_array().unwrap().iter().find(|r| r["cells"]["code"] == "L01").expect("L01 in the table").clone();
+    assert_eq!(row["cells"]["name"], "Lüftung Halle");
+    let fact = w2.project_state().deviations[0].fact.clone();
+    assert!(w2.project_resolve(&fact, Choice::IntoProject).ok);
+    let cells = serde_json::json!({ "base": base, "cells": [{ "object": row["id"], "key": "name", "text": "Lüftung Nord", "was": "Lüftung Halle" }] });
+    let e = w2.ai_tool(t, "engineering_cells_set", &cells).expect_err("the name read was replaced");
+    assert!(e.contains("\"stale\""), "{e}");
+}
+
+#[test]
 fn a_project_field_edited_alone_is_said_to_differ() {
     let (p, _second, file) = two_schematics("kxcore-solution-alone");
     // the project is not there: the schematic opens on its own

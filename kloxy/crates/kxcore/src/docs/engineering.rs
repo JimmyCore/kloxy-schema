@@ -250,7 +250,6 @@ impl Document {
         if deltas.is_empty() {
             return Ok(message);
         }
-        self.project_changed();
         let bound = self.point_channels();
         let moved: Vec<MovedKey> = moved_keys(&before, &point_keys(&p)).into_iter().filter(|m| bound.contains_key(&m.old)).collect();
         let page = self.page_nums().first().copied().unwrap_or(1);

@@ -217,6 +217,8 @@ impl Workspace {
         }
         let mut ai = std::mem::take(&mut self.ai);
         ai.changed_pages.clear();
+        // what a task's last request carried describes the schematic that goes: the next one starts from the new one
+        ai.seen.clear();
         ai.bump();
         new.ai = ai;
         *self = new;
