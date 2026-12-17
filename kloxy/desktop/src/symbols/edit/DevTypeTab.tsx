@@ -1,3 +1,4 @@
+import { HardwareEditor } from "./HardwareEditor";
 import { useEffect, useState } from "react";
 import { Btn } from "../../project/projectUi";
 import { cell } from "../../shell/form";
@@ -109,6 +110,7 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
                 </Btn>
               )}
             </div>
+            <HardwareEditor t={t} busy={busy} change={dt.change} />
           </>
         )}
       </div>
@@ -152,7 +154,7 @@ export function DevTypeTab({ dt, busy, symbol, onDraw }: {
             </div>
             <div role="status" aria-label="Prüfung des Gerätetyps" style={{ display: "grid", gap: 4, padding: "0 var(--form-pad)" }}>
               {(v?.findings ?? []).map((f, i) => <div key={i} style={{ color: "var(--danger)", lineHeight: "16px" }}>{f}</div>)}
-              {v && v.findings.length === 0 && <div className="sg-muted">Jeder Anschluss ist genau einmal gezeigt.</div>}
+              {v && v.findings.length === 0 && <div className="sg-muted">Keine Beanstandungen am Gerätetyp.</div>}
             </div>
           </>
         )}

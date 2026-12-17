@@ -83,3 +83,12 @@ fn a_type_needs_a_designation_and_named_unique_connections() {
     assert_eq!(de::save_type(Some(&dir), t, true), Err("Jeder Anschluss braucht einen Namen.".into()));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ambiguous_slots_are_refused_before_writing() {
+    let dir = kxtest::Temp::new("ambiguous-slot");
+    let mut t = de::new_type("Maker", "CPU", "").unwrap();
+    t.slots = ["IO", " io "].map(|name| kxcatalog::SlotDef { name: name.into(), ..Default::default() }).into();
+    assert!(de::save_type(Some(dir.path()), t, true).unwrap_err().contains("zweimal"));
+    assert!(de::list_types(Some(dir.path())).is_empty());
+}

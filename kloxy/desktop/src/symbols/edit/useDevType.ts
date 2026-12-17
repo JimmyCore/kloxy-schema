@@ -29,13 +29,14 @@ export function useDevType(library: string | null, run: (f: () => Promise<void>)
   // the check follows every change of the type
   useEffect(() => {
     if (!t) return setView(null);
+    let active = true;
     const h = setTimeout(() => {
       devType
         .view(t, library)
-        .then(setView)
-        .catch((e) => setErr(String(e)));
+        .then(v => { if (active) setView(v); })
+        .catch(e => { if (active) setErr(String(e)); });
     }, 150);
-    return () => clearTimeout(h);
+    return () => { active = false; clearTimeout(h); };
   }, [t, library]);
 
   /** A change made in the tab. */
