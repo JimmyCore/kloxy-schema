@@ -14,8 +14,25 @@ impl Workspace {
         let s = &self.ai.sessions[si];
         let agent = |id: u64| self.ai.agents.get(id);
         let (perms, own) = agent(s.agent).map(|a| (a.perms, a.work)).unwrap_or_default();
-        let lead = s.parent.and_then(|p| self.ai.sessions.iter().find(|x| x.id == p)).and_then(|l| agent(l.agent)).map_or(Work::All, |a| a.work);
-        Rights { perms, work: own.and(lead), helper: s.parent.is_some() && s.area.is_some(), catalogue: crate::users::may(crate::users::Role::Catalog) }
+        let (perms, work) = match self.lead_of(si).map(|l| agent(l.agent)) {
+            Some(Some(l)) => (perms.and(l.perms), own.and(l.work)),
+            // a lead whose agent is gone leaves its subtask nothing beyond reading
+            Some(None) => (perms.and(kxagents::agents::Perms::default()), own),
+            None => (perms, own.and(Work::All)),
+        };
+        Rights { perms, work, helper: s.parent.is_some() && s.area.is_some(), catalogue: crate::users::may(crate::users::Role::Catalog) }
+    }
+
+    /// The lead's task of subtask `si`.
+    fn lead_of(&self, si: usize) -> Option<&kxagents::agents::ChatSession> {
+        let p = self.ai.sessions[si].parent?;
+        self.ai.sessions.iter().find(|x| x.id == p)
+    }
+
+    /// The mode task `si` works in: its own, for a subtask no more than its lead's.
+    pub(crate) fn mode_of(&self, si: usize) -> Mode {
+        let own = self.ai.sessions[si].mode;
+        self.lead_of(si).map_or(own, |l| own.min(l.mode))
     }
 
     /// May task `si` call the tool now (rights, mode, area)? Every call goes through here before it runs.
@@ -38,9 +55,10 @@ impl Workspace {
         }
         // asking and planning change nothing in the schematic
         let s = &self.ai.sessions[si];
-        if !s.mode.draws() && !info.reads() {
-            let hint = if s.mode == Mode::Plan { "Schreibe den Plan mit make_plan; nach der Freigabe darfst du zeichnen." } else { "Antworte nur; der Nutzer kann den Modus umstellen." };
-            return Err(format!("Im Modus „{}“ wird nichts gezeichnet. {hint}", s.mode.label()));
+        let mode = self.mode_of(si);
+        if !mode.draws() && !info.reads() {
+            let hint = if mode == Mode::Plan { "Schreibe den Plan mit make_plan; nach der Freigabe darfst du zeichnen." } else { "Antworte nur; der Nutzer kann den Modus umstellen." };
+            return Err(format!("Im Modus „{}“ wird nichts gezeichnet. {hint}", mode.label()));
         }
         if let (Some(area), Some(_)) = (s.area, s.parent) {
             super::team::check_area_call(area, name, input)?;

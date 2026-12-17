@@ -97,6 +97,37 @@ fn direct_script_and_delegated_calls_are_refused_alike() {
 }
 
 #[test]
+fn a_subtask_does_no_more_than_its_leads_mode_and_rights() {
+    on_sample("rights-lead", |mut w| {
+        let _who = person(&[Role::Draw]);
+        let text = json!({ "x": 600, "y": 300, "text": "Vom Unterauftrag" });
+
+        // a lead that only asks: its drawing subtask draws nothing
+        let lead = task_of(&mut w, LEAD, None);
+        let child = task_of(&mut w, DRAFTER, Some(lead));
+        w.ai.sessions.iter_mut().find(|s| s.id == lead).unwrap().mode = kxagents::flow::Mode::Ask;
+        let e = w.ai_tool(child, "add_text", &text).unwrap_err();
+        assert!(e.contains("Im Modus „"), "{e}");
+        assert!(w.doc.proposal.current.is_none(), "nothing was drawn");
+
+        // a lead that may not draw: neither may its subtask
+        let reader = w
+            .agent_create(kxagents::agents::Agent {
+                name: "Leser mit Team".into(),
+                prompt: "Lies und verteile.".into(),
+                perms: kxagents::agents::Perms { delegate: true, ..kxagents::agents::Perms::default() },
+                ..kxagents::agents::Agent::default()
+            })
+            .unwrap();
+        let lead = task_of(&mut w, reader, None);
+        let child = task_of(&mut w, DRAFTER, Some(lead));
+        let e = w.ai_tool(child, "add_text", &text).unwrap_err();
+        assert!(e.contains("braucht das Recht „Zeichnen“"), "{e}");
+        assert!(!w.ai_tool_names(child).iter().any(|n| n == "add_text"));
+    });
+}
+
+#[test]
 fn a_check_of_an_unchanged_proposal_is_evaluated_once() {
     on_sample("rights-check", |mut w| {
         let drafter = task_of(&mut w, DRAFTER, None);

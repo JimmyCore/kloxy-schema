@@ -49,6 +49,21 @@ pub struct Perms {
     pub dispatch: bool,
 }
 
+impl Perms {
+    /// Only what both may: a subtask's rights under its lead's.
+    pub fn and(self, o: Perms) -> Perms {
+        Perms {
+            read: self.read && o.read,
+            draw: self.draw && o.draw,
+            tag: self.tag && o.tag,
+            save: self.save && o.save,
+            web: self.web && o.web,
+            delegate: self.delegate && o.delegate,
+            dispatch: self.dispatch && o.dispatch,
+        }
+    }
+}
+
 impl Default for Perms {
     fn default() -> Self {
         Perms { read: true, draw: false, tag: false, save: false, web: true, delegate: false, dispatch: false }
