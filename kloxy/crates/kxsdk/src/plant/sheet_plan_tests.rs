@@ -19,7 +19,7 @@ fn aggregate_type(code: &str) -> AggregateType {
     }
 }
 
-fn catalog(pumps: u32) -> Catalog {
+pub(crate) fn catalog(pumps: u32) -> Catalog {
     let mut c = Catalog::open(std::path::Path::new("no such catalog folder"));
     c.types = vec![aggregate_type("PU"), aggregate_type("MV")];
     let agg = |code: &str, count: u32| TypeAggregate {
@@ -38,7 +38,7 @@ fn catalog(pumps: u32) -> Catalog {
     c
 }
 
-fn pump_typical() -> Typical {
+pub(crate) fn pump_typical() -> Typical {
     let part = |key: &str, what: PartKind| TypicalPart { key: key.into(), what, when: None, texts: BTreeMap::new(), article: String::new(), channel: None, signal: String::new() };
     Typical {
         meta: Meta::new("pump"),
@@ -54,7 +54,7 @@ fn pump_typical() -> Typical {
     }
 }
 
-fn project(cat: &Catalog, codes: &[&str]) -> Project {
+pub(crate) fn project(cat: &Catalog, codes: &[&str]) -> Project {
     let mut p = Project::new();
     for code in codes {
         p.make_plant(cat, &NewPlant { schematic: None, plant_type: "plant.pumps", code, name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();

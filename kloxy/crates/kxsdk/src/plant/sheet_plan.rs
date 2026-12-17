@@ -227,4 +227,4 @@ pub fn plan_sheets(project: &Project, typicals: &[Typical], st: &SheetStructure,
 
 #[cfg(test)]
 #[path = "sheet_plan_tests.rs"]
-mod tests;
+pub(crate) mod tests;
