@@ -153,3 +153,26 @@ fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() 
     assert!(again.actions.iter().any(|a| a.part == "field" && a.what == kxsdk::plant::regenerate::Do::StaysDeleted), "{:?}", again.actions);
     assert!(w.doc.model(feeder.sheet).unwrap().devices.iter().all(|d| !feeder.elements.contains(&d.id)), "still gone");
 }
+
+#[test]
+fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() {
+    use kxcore::insert::PlantState;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("project-run");
+    let rows = w.doc.engineering_plant_states();
+    let h30 = rows.iter().find(|r| r.code == "H30").expect("the sample plant is listed");
+    assert_eq!((h30.state, h30.parts), (PlantState::Complete, 0), "{:?}", w.doc.engineering_missing(h30.plant));
+
+    let run = w.engineering_generate_project().unwrap();
+    let got = run.plants.iter().find(|p| p.code == "H30").unwrap();
+    assert!(got.left.is_none(), "{got:?}");
+    assert_eq!(got.done.as_ref().unwrap().drawn.len(), 2);
+    assert!(w.doc.engineering_plant_states().iter().find(|r| r.code == "H30").is_some_and(|r| r.state == PlantState::Generated && r.parts == 2));
+
+    // the second run compares and draws nothing
+    let pages = w.doc.page_nums();
+    let again = w.engineering_generate_project().unwrap();
+    let calm = again.plants.iter().find(|p| p.code == "H30").unwrap().done.as_ref().unwrap();
+    assert!(calm.drawn.is_empty() && calm.sheets.is_empty(), "{calm:?}");
+    assert_eq!(w.doc.page_nums(), pages);
+}

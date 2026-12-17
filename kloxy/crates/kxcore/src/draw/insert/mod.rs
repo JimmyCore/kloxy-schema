@@ -8,6 +8,7 @@
 
 mod date;
 mod generate;
+mod generate_all;
 mod kits;
 mod macros;
 mod rails;
@@ -15,6 +16,7 @@ mod swap;
 
 pub use date::{date_text, insert_date};
 pub use generate::{Drawn, Generated};
+pub use generate_all::{PlantRow, PlantRun, PlantState, ProjectRun};
 pub use kits::{apply_kit_at, insert_kit, kit_index, kit_plan, kits, snap_kit_x, KitPlan};
 pub(crate) use macros::load_drawing;
 pub use macros::{apply_macro_at, insert_macro, save_objects, save_objects_with};
