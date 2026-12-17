@@ -10,7 +10,7 @@
 //!                                           delete idle build folders and merged, idle worktrees
 //!   testdata                                restore vendor/ and Schema_A3 from the public download
 //!   gate install | status                   main only moves to a commit that passed `check`
-//!   benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>]
+//!   benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>] [--repeat <n>] [--compare <report.json>]
 //!                                           AI benchmark with a real model (costs money)
 
 mod affected;
@@ -36,7 +36,7 @@ const USAGE: &str = "usage: cargo xtask <check|merge|verify|worktree|clean|testd
   clean [--dry-run] [--release] [--idle <minutes>] [--auto]
   testdata
   gate install | gate status
-  benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>]";
+  benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>] [--repeat <n>] [--compare <report.json>]";
 
 fn main() -> ExitCode {
     let mut args = Args::new(std::env::args().skip(1).collect());
@@ -66,6 +66,8 @@ fn benchmark(args: &mut Args) -> Result<(), String> {
     let only = args.value("--only");
     let limit = args.value("--limit").unwrap_or_else(|| "3".into());
     let max_cost = args.value("--max-cost").unwrap_or_else(|| "15".into());
+    let repeat = args.value("--repeat").unwrap_or_else(|| "1".into());
+    let compare = args.value("--compare");
     args.done()?;
     let repo = util::repo();
     let mut commit = util::git_out(&repo, &["rev-parse", "--short", "HEAD"])?;
@@ -74,9 +76,12 @@ fn benchmark(args: &mut Args) -> Result<(), String> {
     }
     let label = format!("{}_{commit}", util::now_label());
     let mut cmd = util::cmd("cargo");
-    cmd.current_dir(util::root()).args(["run", "-q", "-p", "kxcore", "--example", "messlatte", "--", "--stand", &label, "--grenze", &limit, "--max-kosten", &max_cost]);
+    cmd.current_dir(util::root()).args(["run", "-q", "-p", "kxcore", "--example", "messlatte", "--", "--label", &label, "--limit", &limit, "--max-cost", &max_cost, "--repeat", &repeat]);
     if let Some(only) = only {
-        cmd.args(["--nur", &only]);
+        cmd.args(["--only", &only]);
+    }
+    if let Some(compare) = compare {
+        cmd.args(["--compare", &compare]);
     }
     util::status(&mut cmd)
 }

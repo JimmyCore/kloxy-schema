@@ -163,6 +163,41 @@ impl Comparison {
     }
 }
 
+/// The runs of a benchmark report (its JSON). Reports written before the outcome fields existed are read from their
+/// old fields; `warranted` gives the questions a task may ask.
+pub fn report_outcomes(v: &serde_json::Value, warranted: impl Fn(&str) -> usize) -> Result<Vec<Outcome>, String> {
+    let model = v["model"].as_str().unwrap_or_default().to_string();
+    let runs = v["runs"].as_array().ok_or("the report has no runs")?;
+    Ok(runs
+        .iter()
+        .map(|r| match serde_json::from_value::<Outcome>(r["outcome"].clone()) {
+            Ok(o) if !o.id.is_empty() => o,
+            _ => {
+                let n = |k: &str| r[k].as_u64().unwrap_or(0);
+                let id = r["id"].as_str().unwrap_or_default();
+                Outcome {
+                    id: id.into(),
+                    model: r["model"].as_str().map(String::from).filter(|m| !m.is_empty()).unwrap_or_else(|| model.clone()),
+                    accepted: r["accepted"].as_bool().unwrap_or(false),
+                    checks_ok: r["checks"].as_array().is_some_and(|c| c.iter().all(|c| c["ok"] == true)),
+                    gate: serde_json::from_value(r["gate"].clone()).unwrap_or_default(),
+                    questions: n("questions") as usize,
+                    warranted_questions: warranted(id),
+                    rounds: n("rounds") as usize,
+                    tool_calls: n("tool_calls") as usize,
+                    tool_errors: n("tool_errors") as usize,
+                    tokens_in: n("tokens_in"),
+                    tokens_out: n("tokens_out"),
+                    seconds: r["seconds"].as_f64().unwrap_or(0.0),
+                    cost: r["cost"].as_f64().unwrap_or(0.0),
+                    stopped: r["stopped"].as_str().map(String::from),
+                    ..Outcome::default()
+                }
+            }
+        })
+        .collect())
+}
+
 /// The totals as a Markdown table row set (one line per field).
 pub fn summary_markdown(s: &Summary) -> String {
     let per = s.cost_per_verified().map_or("none verified".to_string(), |c| format!("{c:.2} $"));
@@ -245,6 +280,25 @@ mod tests {
         assert_eq!((s.runs, s.verified, s.false_blocks, s.unnecessary_questions, s.rounds), (3, 2, 1, 2, 6));
         assert_eq!(s.cost_per_verified(), Some(2.0));
         assert_eq!(Summary::of(&[]).cost_per_verified(), None);
+    }
+
+    #[test]
+    fn an_earlier_report_is_read_with_or_without_its_outcomes() {
+        let old = serde_json::json!({ "model": "m", "runs": [
+            { "id": "a", "accepted": true, "checks": [{ "ok": true }], "rounds": 4, "tokens_in": 100, "cost": 0.5, "questions": 2 },
+            { "id": "b", "accepted": false, "checks": [{ "ok": true }], "gate": ["Kurzschluss"] },
+            { "id": "c", "outcome": run("c", true, true, 1.0) }
+        ] });
+        let runs = report_outcomes(&old, |id| usize::from(id == "a")).unwrap();
+        assert_eq!((runs[0].model.as_str(), runs[0].rounds, runs[0].unnecessary_questions()), ("m", 4, 1));
+        assert!(runs[0].verified() && runs[1].false_block() && runs[2].verified());
+        assert!(report_outcomes(&serde_json::json!({}), |_| 0).is_err());
+        // the saved baseline reads as such
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/benchmarks/2026-12-08_0953_b95cdf5.json");
+        let baseline: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).expect("the saved baseline")).unwrap();
+        let runs = report_outcomes(&baseline, |_| 0).unwrap();
+        assert!(runs.len() >= 8 && runs.iter().all(|r| !r.model.is_empty() && r.rounds > 0), "{runs:?}");
+        println!("baseline: {:?}", Summary::of(&runs));
     }
 
     #[test]

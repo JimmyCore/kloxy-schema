@@ -4,6 +4,15 @@
 
 #[path = "../../../examples/messlatte/aufgaben.rs"]
 mod aufgaben;
+#[path = "../../../examples/messlatte/reference.rs"]
+mod reference;
+
+/// Every task has a reference outcome, so each run counts as verified, blocked or asking too much.
+#[test]
+fn every_task_has_a_reference_outcome() {
+    let missing: Vec<&str> = aufgaben::tasks().iter().map(|t| t.id).filter(|id| reference::of(id).is_none()).collect();
+    assert!(missing.is_empty(), "tasks without a reference outcome: {missing:?}");
+}
 
 #[test]
 fn every_reference_solution_passes_its_checks_and_the_gate() {
