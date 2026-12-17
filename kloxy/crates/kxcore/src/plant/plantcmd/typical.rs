@@ -45,10 +45,10 @@ pub fn typical_list(w: &Workspace) -> TypicalList {
         .map(|t| {
             let b = typical::preview(t).bounds;
             TypicalInfo {
-                id: t.id.to_string(),
-                name: t.name.to_string(),
-                description: t.description.to_string(),
-                aggregates: t.parts.iter().filter_map(|p| p.aggregate.map(|(c, n)| format!("{c} {n}"))).collect(),
+                id: t.meta.id.clone(),
+                name: t.name.clone(),
+                description: t.description.clone(),
+                aggregates: typical::aggregates_of(t).into_iter().map(|(c, n)| format!("{c} {n}")).collect(),
                 pipes: t.pipes.len(),
                 size: [(b[2] - b[0]).max(0.0), (b[3] - b[1]).max(0.0)],
             }
@@ -80,8 +80,8 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let args = parse_args(arg);
     let id = get(&args, &["typ", "typical", "id"]).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).or_else(|| crate::base::args::bare(&args).map(str::to_string)).unwrap_or_default();
-    let Some(t) = typical::all().into_iter().find(|t| t.id == id) else {
-        return out(w, false, format!("Das Typical „{id}“ gibt es nicht. Angeboten: {}.", typical::all().iter().map(|t| t.id).collect::<Vec<_>>().join(", ")), vec![]);
+    let Some(t) = typical::all().into_iter().find(|t| t.meta.id == id) else {
+        return out(w, false, format!("Das Typical „{id}“ gibt es nicht. Angeboten: {}.", typical::all().iter().map(|t| t.meta.id.as_str()).collect::<Vec<_>>().join(", ")), vec![]);
     };
     let page = match get(&args, &["blatt", "seite", "page"]).map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => match s.parse::<i64>() {
@@ -125,7 +125,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let cat = Catalog::open(&crate::base::settings::catalog_dir());
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let tpl = princ_templates().into_iter().next().unwrap_or_else(typical::default_template);
-    let name = t.name;
+    let name = t.name.clone();
     let mut placed: Option<Vec<kxmodel::ElementId>> = None;
     let r = plant_edit(w, |s, m| {
         let p = typical::place(s, page, origin, &t, &anlage, m, &cat, &table, &tpl).map_err(kxplant::principle::dirty)?;
@@ -158,8 +158,8 @@ pub fn tool_typical(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let args = parse_args(arg);
     let id = get(&args, &["typ", "typical", "id"]).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).or_else(|| crate::base::args::bare(&args).map(str::to_string)).unwrap_or_default();
-    let Some(t) = typical::all().into_iter().find(|t| t.id == id) else {
-        return out(w, false, format!("Das Typical „{id}“ gibt es nicht. Angeboten: {}.", typical::all().iter().map(|t| t.id).collect::<Vec<_>>().join(", ")), vec![]);
+    let Some(t) = typical::all().into_iter().find(|t| t.meta.id == id) else {
+        return out(w, false, format!("Das Typical „{id}“ gibt es nicht. Angeboten: {}.", typical::all().iter().map(|t| t.meta.id.as_str()).collect::<Vec<_>>().join(", ")), vec![]);
     };
     let anlage = get(&args, &["anlage", "anl"]).map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
     w.set_tool(crate::draw::tools::Tool::Typical);
@@ -182,7 +182,7 @@ impl Workspace {
     pub(crate) fn input_typical(&mut self, ev: &crate::draw::tools::InputEv, out: &mut crate::draw::tools::InputOut) {
         let Some(spec) = self.tool.typical().map(str::to_string) else { return };
         let id = spec.split(';').next().unwrap_or("").to_string();
-        let Some(t) = typical::all().into_iter().find(|t| t.id == id) else { return };
+        let Some(t) = typical::all().into_iter().find(|t| t.meta.id == id) else { return };
         let on_principle = self.doc.is_principle_sheet(ev.page);
         match ev.kind.as_str() {
             "move" => {
@@ -194,8 +194,8 @@ impl Workspace {
                 let p = typical::preview(&t);
                 out.snap = Some([ev.x, ev.y]);
                 let mut lines: Vec<[f64; 4]> = p.lines.iter().map(|(a, b)| [o[0] + a[0], o[1] + a[1], o[0] + b[0], o[1] + b[1]]).collect();
-                for part in &t.parts {
-                    let (x0, y0, x1, y1) = (o[0] + part.at[0] - 25.0, o[1] + part.at[1] - 25.0, o[0] + part.at[0] + 25.0, o[1] + part.at[1] + 25.0);
+                for at in typical::symbol_places(&t) {
+                    let (x0, y0, x1, y1) = (o[0] + at[0] - 25.0, o[1] + at[1] - 25.0, o[0] + at[0] + 25.0, o[1] + at[1] + 25.0);
                     lines.extend([[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]);
                 }
                 out.preview = lines;

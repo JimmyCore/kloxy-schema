@@ -29,6 +29,8 @@ fn pump_feeder() -> Typical {
         binds: vec![Bind { aggregate_type: "aggr.pu".into(), variant: String::new() }],
         options: vec![ParamDef { key: "service".into(), label: "Reparaturschalter".into(), unit: String::new(), default: Some("no".into()), choices: vec!["yes".into(), "no".into()] }],
         parts: vec![motor, field, service],
+        pipes: vec![],
+        notes: vec![],
         note: String::new(),
     }
 }

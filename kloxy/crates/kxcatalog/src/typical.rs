@@ -20,6 +20,19 @@ pub enum PartKind {
     Feeder { device: String },
     /// saved drawing of the company (`Makros/<file>`); an old `.ewd` macro too
     Macro { file: String },
+    /// symbol of the company's principle library at a place relative to the origin of the typical, optionally an
+    /// aggregate of the plant (AKS code and name; empty code: the part is no aggregate, like a shut-off valve)
+    Symbol {
+        symbol: String,
+        at: [f64; 2],
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        aggregate_code: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        aggregate_name: String,
+        /// where the text group stands (`above`, `below`, `left`, `right`); empty: the template decides
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        side: String,
+    },
 }
 
 impl PartKind {
@@ -29,6 +42,7 @@ impl PartKind {
             PartKind::Kit { name } => name,
             PartKind::Feeder { device } => device,
             PartKind::Macro { file } => file,
+            PartKind::Symbol { symbol, .. } => symbol,
         }
     }
 }
@@ -66,6 +80,40 @@ pub struct Bind {
     pub variant: String,
 }
 
+/// One end of a pipe: the connection point of a part (by its index) or a free point.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PipeEnd {
+    Port { part: String, port: usize },
+    At { at: [f64; 2] },
+}
+
+/// A pipe between two ends, drawn in the colour and style of its medium.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pipe {
+    pub from: PipeEnd,
+    pub to: PipeEnd,
+    /// name in the media table (`Heizung Vorlauf`)
+    pub medium: String,
+    /// a flow arrow in the direction from → to
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub arrow: bool,
+    /// the short code of the medium beside the pipe
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub label: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// A short text at a place relative to the origin of the typical.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub at: [f64; 2],
+    pub text: String,
+}
+
 /// A typical of the company.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Typical {
@@ -84,6 +132,11 @@ pub struct Typical {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<ParamDef>,
     pub parts: Vec<TypicalPart>,
+    /// pipes between the parts of a principle typical
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pipes: Vec<Pipe>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<Note>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
 }
@@ -241,6 +294,8 @@ impl Typical {
             binds: Vec::new(),
             options: Vec::new(),
             parts,
+            pipes: Vec::new(),
+            notes: Vec::new(),
             note: String::new(),
         })
     }
@@ -255,6 +310,8 @@ fn builtin_one(name: &str, description: &str, aliases: &[&str], kit: &str) -> Ty
         binds: Vec::new(),
         options: Vec::new(),
         parts: vec![TypicalPart { key: "t1".into(), what: PartKind::Kit { name: kit.into() }, when: None, texts: BTreeMap::new(), article: String::new(), channel: None, signal: String::new() }],
+        pipes: Vec::new(),
+        notes: Vec::new(),
         note: String::new(),
     }
 }

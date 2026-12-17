@@ -21,49 +21,105 @@ use kxmodel::edit::Edit;
 use kxmodel::symbol::SymbolDefinition;
 use std::collections::{BTreeMap, HashMap};
 
-/// A symbol of the company library at a place, with the aggregate it stands for (code, name).
-pub struct Part {
-    pub key: &'static str,
+pub use kxcatalog::Typical;
+use kxcatalog::{Note, PartKind, Pipe, PipeEnd, TypicalPart};
+
+/// A part of a principle typical: a company symbol at a place, optionally an aggregate.
+struct SymbolPart<'a> {
+    key: &'a str,
     /// symbol id in the company principle library (`FHP006`)
-    pub symbol: &'static str,
+    symbol: &'a str,
     /// insertion point relative to the origin of the typical
-    pub at: [f64; 2],
+    at: [f64; 2],
     /// AKS code and name of the aggregate this part is (none: a shut-off valve is no aggregate)
-    pub aggregate: Option<(&'static str, &'static str)>,
+    aggregate: Option<(&'a str, &'a str)>,
     /// where the text group stands (none: the template decides, clear of the pipes)
-    pub side: Option<Side>,
+    side: Option<Side>,
 }
 
-/// One end of a pipe: the port of a part (index of its connection point) or a free point.
-#[derive(Clone, Copy)]
-pub enum End {
-    Port(&'static str, usize),
-    At([f64; 2]),
+/// The symbol parts of a typical, in order.
+fn symbol_parts(t: &Typical) -> impl Iterator<Item = SymbolPart<'_>> {
+    t.parts.iter().filter_map(|p| match &p.what {
+        PartKind::Symbol { symbol, at, aggregate_code, aggregate_name, side } => Some(SymbolPart {
+            key: &p.key,
+            symbol,
+            at: *at,
+            aggregate: (!aggregate_code.is_empty()).then_some((aggregate_code.as_str(), aggregate_name.as_str())),
+            side: Side::ALL.iter().find(|(_, name)| name == side).map(|(s, _)| *s),
+        }),
+        _ => None,
+    })
 }
 
-pub struct Pipe {
-    pub from: End,
-    pub to: End,
-    /// name in the media table (`Heizung Vorlauf`)
-    pub medium: &'static str,
-    /// put a flow arrow in the direction from → to
-    pub arrow: bool,
-    /// put the short code of the medium beside the pipe
-    pub label: bool,
+/// Where the symbols of a principle typical stand, relative to its origin.
+pub fn symbol_places(t: &Typical) -> Vec<[f64; 2]> {
+    symbol_parts(t).map(|p| p.at).collect()
 }
 
-pub struct Note {
-    pub at: [f64; 2],
-    pub text: &'static str,
+/// The aggregates a principle typical makes: AKS code and name, in the order of the parts.
+pub fn aggregates_of(t: &Typical) -> Vec<(String, String)> {
+    symbol_parts(t).filter_map(|p| p.aggregate).map(|(c, n)| (c.to_string(), n.to_string())).collect()
 }
 
-pub struct Typical {
-    pub id: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub parts: Vec<Part>,
-    pub pipes: Vec<Pipe>,
-    pub notes: Vec<Note>,
+fn part(key: &str, symbol: &str, x: f64, y: f64, aggregate: Option<(&str, &str)>, side: Option<Side>) -> TypicalPart {
+    TypicalPart {
+        key: key.into(),
+        what: PartKind::Symbol {
+            symbol: symbol.into(),
+            at: [x, y],
+            aggregate_code: aggregate.map(|a| a.0.to_string()).unwrap_or_default(),
+            aggregate_name: aggregate.map(|a| a.1.to_string()).unwrap_or_default(),
+            side: side.and_then(|s| Side::ALL.iter().find(|(x, _)| *x == s)).map(|(_, name)| name.to_string()).unwrap_or_default(),
+        },
+        when: None,
+        texts: BTreeMap::new(),
+        article: String::new(),
+        channel: None,
+        signal: String::new(),
+    }
+}
+
+fn pipe(from: PipeEnd, to: PipeEnd, medium: &str, arrow: bool, label: bool) -> Pipe {
+    Pipe { from, to, medium: medium.into(), arrow, label }
+}
+
+fn at(p: [f64; 2]) -> PipeEnd {
+    PipeEnd::At { at: p }
+}
+
+fn port(part: &str, k: usize) -> PipeEnd {
+    PipeEnd::Port { part: part.into(), port: k }
+}
+
+fn note(at: [f64; 2], text: &str) -> Note {
+    Note { at, text: text.into() }
+}
+
+/// What a built-in typical is made of; becomes a catalog entry.
+struct Spec {
+    id: &'static str,
+    name: &'static str,
+    description: &'static str,
+    parts: Vec<TypicalPart>,
+    pipes: Vec<Pipe>,
+    notes: Vec<Note>,
+}
+
+impl From<Spec> for Typical {
+    fn from(s: Spec) -> Typical {
+        Typical {
+            meta: kxcatalog::Meta::new(s.id),
+            name: s.name.into(),
+            aliases: Vec::new(),
+            description: s.description.into(),
+            binds: Vec::new(),
+            options: Vec::new(),
+            parts: s.parts,
+            pipes: s.pipes,
+            notes: s.notes,
+            note: String::new(),
+        }
+    }
 }
 
 /// All typicals the program brings.
@@ -78,9 +134,8 @@ pub fn all() -> Vec<Typical> {
 pub fn heating_group_mixed() -> Typical {
     let vl = "Heizung Vorlauf";
     let rl = "Heizung Rücklauf";
-    let p = |key, symbol, x, y, aggregate| Part { key, symbol, at: [x, y], aggregate, side: None };
-    let pipe = |from, to, medium, arrow, label| Pipe { from, to, medium, arrow, label };
-    Typical {
+    let p = |key, symbol, x, y, aggregate| part(key, symbol, x, y, aggregate, None);
+    Spec {
         id: "heizgruppe-gemischt",
         name: "Heizgruppe gemischt",
         description: "Dreiwegmischer in Beimischschaltung mit Pumpe, Rückschlagventil, Absperrungen und Bypass",
@@ -95,44 +150,37 @@ pub fn heating_group_mixed() -> Typical {
         ],
         pipes: vec![
             // primary flow → shut-off valve → mixing valve A
-            pipe(End::At([20.0, 100.0]), End::Port("s1", 0), vl, true, true),
-            pipe(End::Port("s1", 1), End::Port("v", 0), vl, false, false),
+            pipe(at([20.0, 100.0]), port("s1", 0), vl, true, true),
+            pipe(port("s1", 1), port("v", 0), vl, false, false),
             // mixed flow: AB → pump → check valve → shut-off valve → consumer
-            pipe(End::Port("v", 2), End::Port("p", 0), vl, false, false),
-            pipe(End::Port("p", 1), End::Port("r", 0), vl, false, false),
-            pipe(End::Port("r", 1), End::Port("s2", 0), vl, false, false),
-            pipe(End::Port("s2", 1), End::At([450.0, 50.0]), vl, true, false),
+            pipe(port("v", 2), port("p", 0), vl, false, false),
+            pipe(port("p", 1), port("r", 0), vl, false, false),
+            pipe(port("r", 1), port("s2", 0), vl, false, false),
+            pipe(port("s2", 1), at([450.0, 50.0]), vl, true, false),
             // return: consumer → shut-off valve → tee → shut-off valve → primary return
-            pipe(End::At([450.0, -20.0]), End::Port("s3", 1), rl, true, true),
-            pipe(End::Port("s3", 0), End::At([160.0, -20.0]), rl, false, false),
-            pipe(End::At([160.0, -20.0]), End::Port("s4", 1), rl, false, false),
-            pipe(End::Port("s4", 0), End::At([20.0, -20.0]), rl, true, false),
+            pipe(at([450.0, -20.0]), port("s3", 1), rl, true, true),
+            pipe(port("s3", 0), at([160.0, -20.0]), rl, false, false),
+            pipe(at([160.0, -20.0]), port("s4", 1), rl, false, false),
+            pipe(port("s4", 0), at([20.0, -20.0]), rl, true, false),
             // bypass: valve B ← tee in the return
-            pipe(End::At([160.0, -20.0]), End::Port("v", 1), rl, true, false),
+            pipe(at([160.0, -20.0]), port("v", 1), rl, true, false),
         ],
-        notes: vec![
-            Note { at: [0.0, 86.0], text: "Vorlauf Primär" },
-            Note { at: [0.0, -36.0], text: "Rücklauf Primär" },
-            Note { at: [410.0, 34.0], text: "Vorlauf Verbraucher" },
-            Note { at: [410.0, -36.0], text: "Rücklauf Verbraucher" },
-        ],
+        notes: vec![note([0.0, 86.0], "Vorlauf Primär"), note([0.0, -36.0], "Rücklauf Primär"), note([410.0, 34.0], "Vorlauf Verbraucher"), note([410.0, -36.0], "Rücklauf Verbraucher")],
     }
+    .into()
 }
 
 /// Air handling unit with a plate heat exchanger: outside air through damper and filter into the
 /// exchanger, heated by a coil, supply fan to the rooms; extract air through filter and extract fan
 /// into the exchanger, exhaust through a damper. Supply on top flowing right, extract below flowing left.
 pub fn air_handling_unit() -> Typical {
-    let p = |key, symbol, x, y, aggregate| Part { key, symbol, at: [x, y], aggregate, side: None };
+    let p = |key, symbol, x, y, aggregate| part(key, symbol, x, y, aggregate, None);
     // sensors: the text above the head, clear of the pipe the stem stands on
-    let sensor = |key, x, y, name| Part { key, symbol: "FHP039", at: [x, y], aggregate: Some(("TF", name)), side: Some(Side::Above) };
-    let pipe = |from, to, medium, arrow, label| Pipe { from, to, medium, arrow, label };
-    let at = End::At;
-    let port = End::Port;
+    let sensor = |key, x, y, name| part(key, "FHP039", x, y, Some(("TF", name)), Some(Side::Above));
     let (aul, zul, abl, fol, hv) = ("Aussenluft", "Zuluft", "Abluft", "Fortluft", "Heizung Vorlauf");
     // supply row on top, extract row below, the exchanger between them
     let (top, bottom) = (140.0, 0.0);
-    Typical {
+    Spec {
         id: "lueftungsgeraet-wrg",
         name: "Lüftungsgerät Zu-/Abluft mit WRG",
         description: "Zu- und Abluft mit Klappen, Filtern, Plattenwärmetauscher, Lufterhitzer und Ventilatoren",
@@ -177,27 +225,25 @@ pub fn air_handling_unit() -> Typical {
             pipe(port("k2", 0), at([20.0, bottom]), fol, true, false),
         ],
         notes: vec![
-            Note { at: [0.0, top - 20.0], text: "Aussenluft" },
-            Note { at: [635.0, top - 20.0], text: "Zuluft" },
-            Note { at: [585.0, bottom - 22.0], text: "Abluft" },
-            Note { at: [0.0, bottom - 22.0], text: "Fortluft" },
-            Note { at: [372.0, top + 68.0], text: "Heizung VL" },
-            Note { at: [372.0, top - 62.0], text: "Heizung RL" },
+            note([0.0, top - 20.0], "Aussenluft"),
+            note([635.0, top - 20.0], "Zuluft"),
+            note([585.0, bottom - 22.0], "Abluft"),
+            note([0.0, bottom - 22.0], "Fortluft"),
+            note([372.0, top + 68.0], "Heizung VL"),
+            note([372.0, top - 62.0], "Heizung RL"),
         ],
     }
+    .into()
 }
 
 /// Boiler with a buffer tank: flow through shut-off valve and pump into the tank, return back through
 /// a shut-off valve; expansion vessel, safety valve and two temperature sensors at the boiler; the
 /// consumer side leaves through a heat meter and a shut-off valve.
 pub fn boiler_with_buffer() -> Typical {
-    let p = |key, symbol, x, y, aggregate| Part { key, symbol, at: [x, y], aggregate, side: None };
-    let sensor = |key, x, y, name| Part { key, symbol: "FHP039", at: [x, y], aggregate: Some(("TF", name)), side: Some(Side::Above) };
-    let pipe = |from, to, medium, arrow, label| Pipe { from, to, medium, arrow, label };
-    let at = End::At;
-    let port = End::Port;
+    let p = |key, symbol, x, y, aggregate| part(key, symbol, x, y, aggregate, None);
+    let sensor = |key, x, y, name| part(key, "FHP039", x, y, Some(("TF", name)), Some(Side::Above));
     let (vl, rl) = ("Heizung Vorlauf", "Heizung Rücklauf");
-    Typical {
+    Spec {
         id: "kessel-puffer",
         name: "Kessel mit Pufferspeicher",
         description: "Heizkessel, Kesselpumpe, Pufferspeicher, Ausdehnungsgefäss, Sicherheitsventil, Wärmezähler",
@@ -235,8 +281,9 @@ pub fn boiler_with_buffer() -> Typical {
             pipe(at([480.0, 45.0]), port("s4", 1), rl, true, false),
             pipe(port("s4", 0), port("b", 3), rl, false, false),
         ],
-        notes: vec![Note { at: [440.0, 93.0], text: "Vorlauf Verbraucher" }, Note { at: [440.0, 25.0], text: "Rücklauf Verbraucher" }],
+        notes: vec![note([440.0, 93.0], "Vorlauf Verbraucher"), note([440.0, 25.0], "Rücklauf Verbraucher")],
     }
+    .into()
 }
 
 /// What a typical looks like before it is placed: its symbols and pipes relative to its origin, for
@@ -253,18 +300,18 @@ pub struct Preview {
 pub fn preview(t: &Typical) -> Preview {
     let mut symbols = Vec::new();
     let mut points: Vec<[f64; 2]> = Vec::new();
-    for part in &t.parts {
+    for part in symbol_parts(t) {
         if let Some(f) = company_symbol(part.symbol) {
             symbols.push((f, part.at));
         }
         points.push([part.at[0] - 25.0, part.at[1] - 25.0]);
         points.push([part.at[0] + 25.0, part.at[1] + 25.0]);
     }
-    let point = |end: &End| -> Option<[f64; 2]> {
+    let point = |end: &PipeEnd| -> Option<[f64; 2]> {
         match end {
-            End::At(p) => Some(*p),
-            End::Port(key, k) => {
-                let part = t.parts.iter().find(|p| p.key == *key)?;
+            PipeEnd::At { at: p } => Some(*p),
+            PipeEnd::Port { part: key, port: k } => {
+                let part = symbol_parts(t).find(|p| p.key == key.as_str())?;
                 let port = ports_of(part.symbol).get(*k).copied()?;
                 Some([part.at[0] + port[0], part.at[1] + port[1]])
             }
@@ -341,7 +388,7 @@ pub fn place<S: SyncStore + ?Sized>(
     // symbols
     let mut syms: HashMap<&str, (kxmodel::PlacementId, [f64; 2])> = HashMap::new();
     let mut made: Vec<(kxmodel::PlacementId, String, Option<Side>)> = Vec::new();
-    for part in &t.parts {
+    for part in symbol_parts(t) {
         let file = company_symbol(part.symbol).ok_or_else(|| format!("Das Firmensymbol {} gibt es nicht.", part.symbol))?;
         let range = crate::ops::place(s, page, &file, at(part.at), None).map_err(|e| format!("{} konnte nicht gesetzt werden: {e}", part.symbol))?;
         let sym = range.first().and_then(|i| view::placement_of(s, page, *i)).ok_or("Symbol ohne Eintrag im Projekt.")?;
@@ -358,12 +405,12 @@ pub fn place<S: SyncStore + ?Sized>(
     }
 
     // pipes
-    let point = |end: &End| -> Result<[f64; 2], String> {
+    let point = |end: &PipeEnd| -> Result<[f64; 2], String> {
         match end {
-            End::At(p) => Ok(at(*p)),
-            End::Port(key, k) => {
-                let (_, origin) = syms.get(key).ok_or_else(|| format!("Teil {key} fehlt."))?;
-                let part = t.parts.iter().find(|p| p.key == *key).ok_or("Teil fehlt.")?;
+            PipeEnd::At { at: p } => Ok(at(*p)),
+            PipeEnd::Port { part: key, port: k } => {
+                let (_, origin) = syms.get(key.as_str()).ok_or_else(|| format!("Teil {key} fehlt."))?;
+                let part = symbol_parts(t).find(|p| p.key == key.as_str()).ok_or("Teil fehlt.")?;
                 let port = ports_of(part.symbol).get(*k).copied().ok_or_else(|| format!("{} hat keinen Anschluss {k}.", part.symbol))?;
                 Ok([origin[0] + port[0], origin[1] + port[1]])
             }

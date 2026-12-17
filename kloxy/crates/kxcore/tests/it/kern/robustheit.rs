@@ -78,7 +78,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     // Auswahl, damit Befehle, die eine brauchen, nicht schon daran scheitern
     let sym = w.doc.model(page).unwrap().devices.first().expect("a device").symbol;
     w.select_ids(page, [sym]);
-    let typ = kxsdk::principle::typical::all().first().expect("Typical").id;
+    let typ = kxsdk::principle::typical::all().first().expect("Typical").meta.id.clone();
     for bad in BAD {
         for (id, arg) in [
             ("edit.nudge", format!("dx={bad};dy=0")),

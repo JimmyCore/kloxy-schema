@@ -30,6 +30,8 @@ fn pump_feeder() -> Typical {
         binds: vec![Bind { aggregate_type: "aggr.pu".into(), variant: String::new() }],
         options: vec![option("service", "no", &["yes", "no"])],
         parts: vec![motor, device, service],
+        pipes: vec![],
+        notes: vec![],
         note: String::new(),
     }
 }
@@ -142,4 +144,30 @@ fn a_good_typical_has_no_findings() {
     let (_t, mut c) = seeded("typical-good");
     c.save_typical(pump_feeder(), None, &who(), "").unwrap();
     assert!(c.check().iter().all(|i| i.id != "pump-feeder"), "{:#?}", c.check());
+}
+
+#[test]
+fn a_principle_typical_with_pipes_is_checked_and_read_again() {
+    use kxcatalog::{Note, Pipe, PipeEnd};
+    let (t, mut c) = seeded("typical-pipes");
+    let symbol = |key: &str| part(key, PartKind::Symbol { symbol: "FHP001".into(), at: [10.0, 20.0], aggregate_code: "PU".into(), aggregate_name: "Pumpe".into(), side: "oben".into() });
+    let pipe = |from: PipeEnd, to: PipeEnd| Pipe { from, to, medium: "Heizung Vorlauf".into(), arrow: true, label: false };
+    let mut p = pump_feeder();
+    p.meta.id = "pipes".into();
+    p.parts = vec![symbol("p")];
+    p.options.clear();
+    p.binds.clear();
+    p.pipes = vec![pipe(PipeEnd::At { at: [0.0, 20.0] }, PipeEnd::Port { part: "p".into(), port: 0 })];
+    p.notes = vec![Note { at: [0.0, 6.0], text: "Vorlauf".into() }];
+    c.save_typical(p.clone(), None, &who(), "").unwrap();
+    assert_eq!(Catalog::open(t.path()).typical("pipes"), c.typical("pipes"));
+    assert_eq!(c.typical("pipes").unwrap().pipes.len(), 1);
+    assert!(c.check().iter().all(|i| i.id != "pipes"), "{:?}", c.check());
+
+    let mut bad = p;
+    bad.meta.id = "pipes-bad".into();
+    bad.pipes = vec![Pipe { medium: " ".into(), ..pipe(PipeEnd::Port { part: "nirgends".into(), port: 0 }, PipeEnd::At { at: [0.0, 0.0] }) }];
+    c.save_typical(bad, None, &who(), "").unwrap();
+    let texts: Vec<String> = c.check().into_iter().filter(|i| i.id == "pipes-bad").map(|i| i.text).collect();
+    assert!(texts.iter().any(|t| t.contains("das Medium fehlt")) && texts.iter().any(|t| t.contains("«nirgends» gibt es im Baustein nicht")), "{texts:?}");
 }

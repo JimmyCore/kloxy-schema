@@ -19,6 +19,8 @@ fn typical(id: &str, name: &str, kit: &str) -> Typical {
         binds: vec![Bind { aggregate_type: "aggr.pu".into(), variant: String::new() }],
         options: vec![],
         parts: vec![p],
+        pipes: vec![],
+        notes: vec![],
         note: String::new(),
     }
 }

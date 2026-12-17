@@ -48,4 +48,4 @@ pub use plant_type::{PlannedAggregate, PlantType, TypeAggregate};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use seats::{check_seats, BusUse, SeatProblem, SeatReport, Seating};
 pub use store::{Author, Catalog, Change, SaveError};
-pub use typical::{Bind, PartKind, Typical, TypicalPart};
+pub use typical::{Bind, Note, PartKind, Pipe, PipeEnd, Typical, TypicalPart};

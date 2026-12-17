@@ -90,7 +90,7 @@ fn every_typical_makes_a_clean_network() {
         principle_sheet(&mut s, 102, page, &format!("Prinzip {}", t.name));
         let mut plant = PlantModel::default();
         let placed = place(&mut s, page, [100.0, 300.0], &t, "L01", &mut plant, &cat, &table, &default_template()).unwrap_or_else(|e| panic!("{}: {e}", t.name));
-        let aggregates = t.parts.iter().filter(|p| p.aggregate.is_some()).count();
+        let aggregates = kxsdk::principle::typical::aggregates_of(&t).len();
         assert_eq!(placed.aggregates.len(), aggregates, "{}", t.name);
         assert_eq!(plant.princ_labels.len(), aggregates, "{}", t.name);
         let g = graph_of(&s, page, &table, &PortTable::default(), &|_| None);

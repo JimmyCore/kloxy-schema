@@ -4,7 +4,7 @@ use crate::device_profile::DeviceProfile;
 use crate::model::*;
 use crate::plant_type::PlantType;
 use crate::store::Catalog;
-use crate::typical::{placeholders, Typical};
+use crate::typical::{placeholders, PartKind, PipeEnd, Typical};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,6 +262,18 @@ impl Catalog {
                 if let Some(opt) = n.strip_prefix("option.") {
                     if !t.options.iter().any(|o| o.key == opt) {
                         add(Severity::Error, format!("{what}: die Option «{opt}» gibt es nicht"));
+                    }
+                }
+            }
+        }
+        for (i, pipe) in t.pipes.iter().enumerate() {
+            if pipe.medium.trim().is_empty() {
+                add(Severity::Error, format!("Rohr {}: das Medium fehlt", i + 1));
+            }
+            for end in [&pipe.from, &pipe.to] {
+                if let PipeEnd::Port { part, .. } = end {
+                    if !t.parts.iter().any(|p| &p.key == part && matches!(p.what, PartKind::Symbol { .. })) {
+                        add(Severity::Error, format!("Rohr {}: das Symbol «{part}» gibt es im Baustein nicht", i + 1));
                     }
                 }
             }
