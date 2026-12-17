@@ -9,15 +9,26 @@ use kxmodel::ElementId;
 use kxsdk::rules::Refusal;
 use kxsdk::tools::{Author, Gate, Proposal};
 
-/// The state of the open project before a tool ran.
-pub(crate) type ToolMark = Box<Mark>;
+/// The state of the open project before a tool ran: the schematic's store and how many project changes the proposal held.
+pub(crate) struct ToolMark {
+    store: Box<Mark>,
+    project: usize,
+}
+
+impl std::ops::Deref for ToolMark {
+    type Target = Mark;
+    fn deref(&self) -> &Mark {
+        &self.store
+    }
+}
 
 impl Document {
     /// The state before a tool; `None` without a project.
     pub(crate) fn tool_mark(&mut self) -> Option<ToolMark> {
         // the follow-up of texts starts from the state before the first change
         self.ensure_follow_base();
-        self.kloxy.as_ref().map(|k| Box::new(k.mark()))
+        let project = self.proposal.project.len();
+        self.kloxy.as_ref().map(|k| ToolMark { store: Box::new(k.mark()), project })
     }
 
     /// The rules of the schematic for what changed since `mark` (`kxsdk::rules`).
@@ -33,11 +44,14 @@ impl Document {
         self.kloxy.as_ref().map(|k| k.changes_since(mark)).unwrap_or_default()
     }
 
-    /// Takes back everything since `mark`; all sheets count as changed.
+    /// Takes back everything since `mark`, in the schematic and in the project file; the project changes leave the
+    /// proposal. All sheets count as changed.
     pub(crate) fn tool_rollback(&mut self, mark: ToolMark) {
         if let Some(k) = self.kloxy.as_mut() {
-            k.rewind(*mark);
+            k.rewind(*mark.store);
         }
+        let undone = self.proposal.project.split_off(mark.project.min(self.proposal.project.len()));
+        self.merge_project(&undone, false);
         self.touch_all();
     }
 

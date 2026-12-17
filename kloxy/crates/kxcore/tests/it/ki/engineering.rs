@@ -104,3 +104,29 @@ fn a_plant_made_by_the_tools_is_the_one_the_program_makes_and_discarding_restore
     w.discard_proposal().expect("a proposal to discard");
     assert_eq!(model(&w), before);
 }
+
+#[test]
+fn an_aborted_script_takes_back_what_it_did_to_the_project_file() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, file, _firm) = open("ai-engineering-script");
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let before = model(&w);
+    // the objects in the project file (ids given once stay given)
+    let saved = || {
+        let p = kxproject::Project::read(&file).unwrap();
+        let t = p.objects();
+        format!("{:?} {:?} {:?}", t.plants.iter().collect::<Vec<_>>(), t.aggregates.iter().collect::<Vec<_>>(), t.data_points.iter().collect::<Vec<_>>())
+    };
+    let on_disk = saved();
+    let code = "kx.engineering_plant_make({ plant_type: \"plant.heating\", code: \"H01\", options: { pump: \"wired\" } });\nthrow new Error(\"halt\");";
+    let e = w.ai_tool(t, "run_script", &json!({ "code": code })).unwrap_err();
+    assert!(e.starts_with("Skript abgebrochen, nichts geändert."), "{e}");
+    assert_eq!(model(&w), before, "the plant is gone from the model");
+    assert_eq!(saved(), on_disk, "and from the project file");
+    assert!(w.doc.proposal.current.is_none(), "no proposal");
+    // the next proposal takes over nothing of it: made and discarded, it leaves the project file as it was
+    tool(&mut w, t, "add_text", json!({ "x": 600, "y": 300, "text": "Danach" }));
+    w.discard_proposal().expect("a proposal");
+    assert_eq!(saved(), on_disk);
+}
