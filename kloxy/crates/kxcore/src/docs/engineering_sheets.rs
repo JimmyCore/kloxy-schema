@@ -1,0 +1,35 @@
+//! The sheets a project needs, planned from its engineering model, the typicals and the company's sheet structure.
+
+use super::engineering_typicals::{company_files_dir, typicals_in};
+use crate::base::settings::GENERATION_SHEET_STRUCTURE;
+use crate::plant::principle::catalog_dir;
+use crate::workspace::Document;
+use kxadapter::ewf::macro_drawing;
+use kxcatalog::{Catalog, PartKind, Typical};
+use kxkxp::drawing::Drawing;
+use kxsdk::plant::sheet_plan::{default_width, plan_sheets, Plan};
+
+/// Width of a drawn part: the box of its drawing, or the default when the drawing cannot be read.
+fn drawn_width(part: &PartKind) -> f64 {
+    let PartKind::Macro { file } = part else { return default_width(part) };
+    let folder = crate::base::settings::company_dir().join("Makros");
+    let drawing = ["kxd", "ewd"].iter().map(|e| folder.join(format!("{file}.{e}"))).find(|p| p.is_file()).and_then(|p| {
+        if p.extension().is_some_and(|e| e == "kxd") {
+            Drawing::load(&p).ok()
+        } else {
+            macro_drawing(&p).ok()
+        }
+    });
+    drawing.and_then(|d| d.bbox()).map(|b| (b[2] - b[0]).abs().max(1.0)).unwrap_or_else(|| default_width(part))
+}
+
+impl Document {
+    /// The sheets to make for the open project and where every part of every aggregate stands on them. Changes nothing.
+    pub fn engineering_sheet_plan(&self) -> Result<Plan, String> {
+        let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
+        let cat = Catalog::open(&catalog_dir());
+        let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
+        let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
+        plan_sheets(&project, &typicals, &structure, &self.page_nums(), &drawn_width)
+    }
+}

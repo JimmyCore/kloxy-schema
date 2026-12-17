@@ -11,6 +11,7 @@ pub(crate) mod devicescopes;
 pub mod documents;
 pub mod engineering;
 pub mod engineering_plants;
+pub mod engineering_sheets;
 pub mod engineering_tables;
 pub mod engineering_typicals;
 pub mod evaluations;
