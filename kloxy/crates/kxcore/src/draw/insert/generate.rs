@@ -45,10 +45,13 @@ pub struct Generated {
     pub actions: Vec<Action>,
 }
 
+/// What a field feeder needs: its pins with their offsets and its symbols.
+type FeederSyms = (Vec<(String, [f64; 2])>, FieldSyms);
+
 /// The library symbols the script needs, read before anything is drawn so that nothing is drawn halfway.
 struct Prepared {
     kits: BTreeMap<usize, KitSyms>,
-    feeders: BTreeMap<String, (Vec<(String, [f64; 2])>, FieldSyms)>,
+    feeders: BTreeMap<String, FeederSyms>,
     breaks: Option<BreakSyms>,
     rail_sets: Vec<kxsdk::wiring::kits::RailSet>,
 }
