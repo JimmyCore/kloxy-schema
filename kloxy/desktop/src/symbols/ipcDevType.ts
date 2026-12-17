@@ -34,7 +34,20 @@ export interface PartSymbol {
   pins: PinMap[];
 }
 
+export interface Place { name: string; count: number }
+export interface Mount { carriers: string[]; place: string }
+export interface Plug { name: string; typ: string; poles: number; coding?: string; mate?: string }
+export interface Slot { name: string; takes?: string[] }
+export interface BusAmount { bus: string; ma: number }
+
 export interface DeviceType {
+  places?: Place[];
+  mounts_on?: Mount;
+  plugs?: Plug[];
+  slots?: Slot[];
+  budgets?: BusAmount[];
+  bus_load?: BusAmount[];
+  card_kind?: string;
   id: string;
   version: number;
   maker: string;

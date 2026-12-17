@@ -35,7 +35,7 @@ pub struct BusUse<K> {
     /// what the carrier supplies; `None` when its type does not say
     pub budget: Option<u32>,
     /// the sum of what the cards with a known load draw
-    pub drawn: u32,
+    pub drawn: u64,
     /// cards with a known type whose load on this bus is not known
     pub unknown: usize,
 }
@@ -43,7 +43,7 @@ pub struct BusUse<K> {
 impl<K> BusUse<K> {
     /// The cards draw more than the carrier supplies.
     pub fn exceeded(&self) -> bool {
-        self.budget.is_some_and(|b| self.drawn > b)
+        self.budget.is_some_and(|b| self.drawn > u64::from(b))
     }
 }
 
@@ -91,7 +91,7 @@ pub fn check_seats<K: Clone + Ord + Hash>(seats: &[Seating<K>], types: &HashMap<
             let same = |x: &str| x.trim().eq_ignore_ascii_case(bus.trim());
             let budget = ct.budgets.iter().find(|b| same(&b.bus)).map(|b| b.ma);
             let loads = known.iter().map(|t| t.bus_load.iter().find(|l| same(&l.bus)).map(|l| l.ma));
-            let drawn = loads.clone().flatten().sum();
+            let drawn = loads.clone().flatten().map(u64::from).sum();
             let unknown = loads.filter(Option::is_none).count();
             out.push(BusUse { carrier: carrier.clone(), bus, budget, drawn, unknown });
         }

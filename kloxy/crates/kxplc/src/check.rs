@@ -257,7 +257,7 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
                 let u = &l.units[b.carrier.1];
                 let name = if b.bus == BUS_5V { "+5 V" } else { "V+" };
                 match b.budget {
-                    Some(max) if b.drawn > max => out.push(
+                    Some(max) if b.exceeded() => out.push(
                         Finding::new("PLC008", Severity::Error, format!("{} {}: Busstrom {name} {} mA, verfügbar {max} mA.", st.tag, u.typ, b.drawn))
                             .at(st.id, None, None)
                             .cite("27-600 ENG10, 5.1.2/5.1.3/6.1.2"),

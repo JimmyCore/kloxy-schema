@@ -127,7 +127,8 @@ pub fn type_view(w: &mut Workspace, t: &DeviceType, library: Option<&str>) -> Re
     }
     let pins_of = |s: &str| parts.iter().find(|v| v.symbol == s && v.found).map(|v| v.pins.clone());
     let label = |i: usize| parts.get(i).map(|v| if v.name.is_empty() { v.symbol.clone() } else { v.name.clone() }).unwrap_or_default();
-    let findings = t.check_parts(pins_of).iter().map(|f| f.text(label)).collect();
+    let mut findings = hardware_findings(t);
+    findings.extend(t.check_parts(pins_of).iter().map(|f| f.text(label)));
     let roles = ConnRole::ALL.iter().map(|&key| RoleRow { key, label: key.label() }).collect();
     Ok(TypeView { parts, findings, roles })
 }
@@ -146,6 +147,9 @@ pub fn save_type(dir: Option<&Path>, mut t: DeviceType, created: bool) -> Result
     if t.typ.is_empty() {
         return Err("Typ angeben.".into());
     }
+    if let Some(problem) = hardware_findings(&t).into_iter().next() {
+        return Err(problem);
+    }
     for c in t.connections.iter().chain(t.options.iter().flat_map(|o| o.connections.iter())) {
         let n = c.name.trim();
         if n.is_empty() {
@@ -162,4 +166,49 @@ pub fn save_type(dir: Option<&Path>, mut t: DeviceType, created: bool) -> Result
     let expected = (!created).then_some(t.meta.version);
     let note = if created { "angelegt (Gerätetyp)" } else { "geändert (Gerätetyp)" };
     cat.save_device_type(t, expected, &author(), note).map_err(|e| e.to_string())
+}
+
+fn check_names<'a>(findings: &mut Vec<String>, label: &str, names: impl Iterator<Item = &'a str>) {
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, name) in names.enumerate() {
+        let name = name.trim();
+        if name.is_empty() {
+            findings.push(format!("{label} {} braucht einen Namen.", i + 1));
+        } else if !seen.insert(name.to_ascii_lowercase()) {
+            findings.push(format!("{label} „{name}“ gibt es zweimal."));
+        }
+    }
+}
+
+/// Shared by the live editor and the save command. Referenced types may be created later.
+fn hardware_findings(t: &DeviceType) -> Vec<String> {
+    let mut out = Vec::new();
+    check_names(&mut out, "Montageplatz", t.places.iter().map(|p| p.name.as_str()));
+    for p in &t.places {
+        if p.count == 0 {
+            out.push(format!("Montageplatz „{}“ braucht mindestens einen Platz.", p.name));
+        }
+    }
+    if let Some(m) = &t.mounts_on {
+        if m.place.trim().is_empty() || m.carriers.is_empty() {
+            out.push("Für ein Anbauteil Träger und Montageplatz angeben.".into());
+        }
+        check_names(&mut out, "Träger", m.carriers.iter().map(String::as_str));
+    }
+    check_names(&mut out, "Stecker", t.plugs.iter().map(|p| p.name.as_str()));
+    for p in &t.plugs {
+        if p.typ.trim().is_empty() {
+            out.push(format!("Steckertyp für „{}“ angeben.", p.name));
+        }
+    }
+    check_names(&mut out, "Steckplatz", t.slots.iter().map(|s| s.name.as_str()));
+    for slot in &t.slots {
+        check_names(&mut out, &format!("Steckplatz „{}“, Kartenart", slot.name), slot.takes.iter().map(String::as_str));
+    }
+    check_names(&mut out, "Busbudget", t.budgets.iter().map(|b| b.bus.as_str()));
+    check_names(&mut out, "Buslast", t.bus_load.iter().map(|b| b.bus.as_str()));
+    if !t.bus_load.is_empty() && t.card_kind.trim().is_empty() {
+        out.push("Für eine Karte mit Buslast die Kartenart angeben.".into());
+    }
+    out
 }
