@@ -91,6 +91,15 @@ fn a_plant_made_by_the_tools_is_the_one_the_program_makes_and_discarding_restore
     assert!(e.contains(&format!("{plant} (name)")) && e.contains("\"stale\""), "{e}");
     assert!(tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }))["items"].as_array().unwrap().iter().any(|r| r["id"] == plant.as_str() && r["cells"]["function"] == ""), "nothing was set");
 
+    // without what was read, a cell is set only on the current revision
+    let blind = json!([{ "object": plant, "key": "function", "text": "Heizung" }]);
+    for input in [json!({ "base": base, "cells": blind }), json!({ "cells": blind })] {
+        let e = w.ai_tool(t, "engineering_cells_set", &input).expect_err("a cell without 'was' on an old or no revision");
+        assert!(e.contains(&format!("{plant} (function)")) && e.contains("was"), "{e}");
+    }
+    let now = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }))["revision"]["project"].clone();
+    tool(&mut w, t, "engineering_cells_set", json!({ "base": now, "cells": blind }));
+
     // discarding takes the AI's plants back and leaves the program's
     w.discard_proposal().expect("a proposal to discard");
     assert_eq!(model(&w), before);

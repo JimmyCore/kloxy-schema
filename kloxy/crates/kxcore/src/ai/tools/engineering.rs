@@ -224,20 +224,30 @@ impl Workspace {
         t.rows.into_iter().find(|r| r.id == id).and_then(|r| r.cells.into_iter().nth(col))
     }
 
-    /// Sets cells as the table does; when `base` is no longer the project's revision, every cell whose text differs from
-    /// what was read refuses the whole set with the fields that changed.
+    /// Sets cells as the table does; when `base` is missing or no longer the project's revision, every cell whose text
+    /// differs from what was read refuses the whole set with the fields that changed, and so does a cell without `was`.
     pub(crate) fn engineering_cells_checked(&mut self, si: usize, a: CellsSet) -> Result<String, CellsRefused> {
         let mut cells = Vec::new();
         let mut changed: BTreeMap<ObjectId, Vec<String>> = BTreeMap::new();
+        let mut blind = Vec::new();
         let fresh = a.base == Some(self.doc.project_revision());
         for c in a.cells {
             let id = object(&c.object).map_err(CellsRefused::Refused)?;
-            if let (false, Some(was)) = (fresh, &c.was) {
-                if self.cell_now(id, &c.key).as_deref() != Some(was.as_str()) {
-                    changed.entry(id).or_default().push(c.key.clone());
-                }
+            match (fresh, &c.was) {
+                (true, _) => {}
+                (false, Some(was)) if self.cell_now(id, &c.key).as_deref() != Some(was.as_str()) => changed.entry(id).or_default().push(c.key.clone()),
+                (false, Some(_)) => {}
+                // nothing to compare with: only on the revision it was read at
+                (false, None) => blind.push(format!("{} ({})", Ref::Object(id), c.key)),
             }
             cells.push(CellIn { object: id, key: c.key, text: c.text });
+        }
+        if !blind.is_empty() {
+            let why = if a.base.is_some() { "Seit deinem Lesen hat sich das Projekt geändert" } else { "Ohne 'base' ist unklar, was du gelesen hast" };
+            return Err(CellsRefused::Refused(format!(
+                "{why}, nichts gesetzt: {} ohne 'was'. Gib zu jeder Zelle 'was' an (der gelesene Text) oder lies die Tabelle neu (engineering_table) und setze mit ihrer 'revision'.",
+                blind.join("; ")
+            )));
         }
         if !changed.is_empty() {
             return Err(CellsRefused::Stale(Stale { changed: changed.into_iter().map(|(id, keys)| (Ref::Object(id), keys)).collect() }));
