@@ -22,7 +22,7 @@ mod view;
 pub use document::Document;
 pub(crate) use document::KloxyView;
 pub use proposal_slot::{ProposalSlot, PROPOSAL_OPEN};
-pub use twin::TwinLink;
+pub use twin::{TwinLink, WriteBackJob, WrittenBack};
 pub use view::View;
 
 /// Arrow key steps closer together than this stay one undo step (held key).
@@ -89,6 +89,9 @@ pub struct Workspace {
     pub view: View,
     pub(crate) tool: ToolState,
     pub ai: kxagents::runtime::AiRuntime,
+    /// saving leaves the write-back into an EWF project to a worker ([`Workspace::write_back_job`]) instead of doing it
+    /// before it returns
+    pub write_behind: bool,
 }
 
 impl Workspace {
@@ -254,6 +257,11 @@ impl Workspace {
 
     pub fn set_message(&mut self, m: impl Into<String>) {
         self.view.set_message(m);
+    }
+
+    /// The notes of the document, once (what a write-back or a side file had to say).
+    pub fn take_notes(&mut self) -> String {
+        self.doc.notes.drain(..).collect::<Vec<_>>().join(" ")
     }
 
     /// The message for the user, with the notes of the document after it.

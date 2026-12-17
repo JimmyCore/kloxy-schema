@@ -114,6 +114,8 @@ pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
         tauri::WindowEvent::CloseRequested { .. } if label == "main" => MAIN_CLOSING.store(true, Ordering::SeqCst),
         tauri::WindowEvent::Destroyed if label == "main" => {
             MAIN_CLOSING.store(true, Ordering::SeqCst);
+            // a saved project is written into its EWF project before the program ends
+            kern::wait_for_writes(std::time::Duration::from_secs(120));
             w.app_handle().exit(0);
         }
         tauri::WindowEvent::Destroyed if !MAIN_CLOSING.load(Ordering::SeqCst) => {

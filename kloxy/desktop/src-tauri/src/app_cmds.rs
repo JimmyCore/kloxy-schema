@@ -345,6 +345,12 @@ pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<kxcore::F
     core.call(|c| c.doc.take_followed()).await
 }
 
+/// What the write-back into the EWF project had to say (after the "written" event); empty when it went through silently.
+#[tauri::command]
+pub async fn take_written(core: State<'_, CoreHandle>) -> Result<String, String> {
+    core.call(|c| c.take_notes()).await
+}
+
 #[tauri::command]
 /// Pointer input. `have`: number of the last answer the UI has; unchanged large fields come
 /// empty then (`kxcore::draw::wire::InputWire`).

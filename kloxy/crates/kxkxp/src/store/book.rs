@@ -481,7 +481,7 @@ impl Book for Project {
 
     fn open_sheet(&mut self, number: i64) -> Option<SheetId> {
         let id = self.folder.data.project.sheets.iter().find(|s| s.number == number)?.id;
-        self.folder.sheet(id).ok()?;
+        self.folder.read(id).ok()?;
         Some(SheetId::from_u32(id))
     }
 

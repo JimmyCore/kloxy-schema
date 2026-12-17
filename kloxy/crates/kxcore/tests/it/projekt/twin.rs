@@ -108,6 +108,37 @@ fn one_moved_device_changes_its_page_and_the_main_file_and_reads_back_in_ewf() {
     assert_eq!(motor(&again), (id, [at[0] + 20.0, at[1]]));
 }
 
+/// With the write-back left to a worker, saving returns with the kloxy project written and the EWF project not yet; the
+/// job writes the state that was saved, and a save while it runs waits for it and goes after it.
+#[test]
+fn a_write_back_left_to_a_worker_writes_what_was_saved_and_the_next_one_waits_for_it() {
+    let _settings = SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("twin-behind");
+    let mut w = Workspace::open(p.path());
+    w.write_behind = true;
+    let (id, at) = motor(&w);
+    let before = snapshot(p.path());
+    move_motor(&mut w, [20.0, 0.0]);
+    w.save().expect("saved");
+    assert!(!w.info().dirty && w.write_back_busy());
+    assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new(), "the EWF project waits for the worker");
+    let job = w.write_back_job().expect("a write-back is due");
+    assert!(w.write_back_job().is_none(), "one at a time");
+    // the user goes on and saves again while it runs
+    move_motor(&mut w, [20.0, 0.0]);
+    w.save().expect("saved");
+    let done = std::thread::spawn(move || job.run()).join().expect("the worker");
+    w.take_write_back(done);
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]], "the state of the first save");
+    let job = w.write_back_job().expect("the second save follows");
+    w.take_write_back(job.run());
+    assert!(!w.write_back_busy());
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 40.0, at[1]]);
+    assert_eq!(w.take_notes(), "", "nothing EWF could not keep");
+    // the twin opens again in step
+    assert_eq!(Workspace::open(p.path()).doc.twin.as_ref().unwrap().state, kxadapter::ewf::TwinState::Reused);
+}
+
 #[test]
 fn what_ewf_cannot_keep_is_named_in_the_save_message() {
     let _settings = SettingsHere::enter();

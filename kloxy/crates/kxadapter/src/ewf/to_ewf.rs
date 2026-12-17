@@ -734,7 +734,7 @@ pub fn folder_to_ewf(folder: &mut Folder, template: &Path, form: &Path, target: 
     let ids: Vec<u32> = folder.data.project.sheets.iter().map(|e| e.id).collect();
     let mut sheets = Vec::new();
     for id in ids {
-        sheets.push(folder.sheet(id).map_err(|e| format!("Das Blatt {id} liess sich nicht lesen: {e}"))?.clone());
+        sheets.push(folder.read(id).map_err(|e| format!("Das Blatt {id} liess sich nicht lesen: {e}"))?.clone());
     }
     to_ewf(&folder.data, &sheets, template, form, target)
 }

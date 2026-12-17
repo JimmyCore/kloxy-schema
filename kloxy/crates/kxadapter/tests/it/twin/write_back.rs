@@ -1,5 +1,5 @@
 use super::{changed, snapshot};
-use kxadapter::ewf::{hash_files, open_twin, terminal_plan_stale, write_back, write_back_with, LossKind, LossList, Twin, WriteBack};
+use kxadapter::ewf::{changed_sheets, hash_files, open_twin, terminal_plan_stale, write_back, write_back_with, LossKind, LossList, Twin, WriteBack};
 use kxewf::session::Session;
 use kxmodel::edit::{Book, Edit, Schematic, Store, Wires};
 use kxmodel::{Class, ElementId, FieldKind, Role};
@@ -75,6 +75,31 @@ fn one_moved_device_changes_its_page_and_what_ewf_derives_and_nothing_else() {
     let again = write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(again, WriteBack::Done { saved: false, sheets: 0, losses: LossList::default() });
     assert_eq!(changed(&before, &snapshot(p.path())), Vec::<String>::new());
+}
+
+/// A write-back syncs the sheets that changed since the last one, not the project: a sheet whose file changed, the
+/// sheet of a placement that changed in the register; a change of the book or the symbols reaches every sheet.
+#[test]
+fn only_the_sheets_changed_since_the_last_write_back_are_synced() {
+    let p = kxtest::Projekt::mehrzweckhalle("twin-scope");
+    let mut t = open_twin(p.path(), None).unwrap();
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]), "a new twin is in step");
+    let (sheet, id, at) = motor(&mut t);
+    t.project.apply(&Edit::Move { sheet, ids: vec![id], by: [20.0, 0.0], wires: Wires::Follow }).expect("moved");
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![sheet]));
+    let WriteBack::Done { saved, sheets, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
+    assert!(saved && sheets == 1);
+    assert_eq!(place_in_ewf(p.path(), id), [at[0] + 20.0, at[1]]);
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]), "the link follows what was written");
+    // an article set in the register alone: the sheet of the placement
+    let pid = Store::sheet(&t.project, sheet).unwrap().devices.iter().find(|d| d.id == id).and_then(|d| d.placement).unwrap();
+    t.project.folder.data.placements.iter_mut().find(|r| r.id == pid.as_i64()).unwrap().article = "ART-1".into();
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![sheet]));
+    write_back(&mut t.project, &mut t.link, None).unwrap();
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]));
+    // the symbols the project keeps reach every sheet
+    t.project.folder.data.symbols.pop();
+    assert_eq!(changed_sheets(&t.project, &t.link), None);
 }
 
 #[test]

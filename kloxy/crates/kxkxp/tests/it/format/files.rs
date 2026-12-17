@@ -74,6 +74,29 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     assert!(!d.path().join("sheets/101.tmp").exists());
 }
 
+/// A save serializes only the sheets changed since the last save: a sheet it wrote and that was only read since (or shared
+/// with a read copy) is not even compared with its file again.
+#[test]
+fn a_sheet_the_last_save_wrote_and_nobody_changed_is_not_written_again() {
+    let d = Dir::new("unchanged");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    f.save().unwrap();
+    // the file of sheet 101 changes outside; the sheet in memory is only read and shared with a read copy
+    std::fs::write(d.path().join("sheets/101.jsonl"), "outside\n").unwrap();
+    assert_eq!(f.read(1).unwrap().head.number, 101);
+    let view = f.read_view();
+    f.sheet(2).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
+    let saved = f.save().unwrap();
+    assert_eq!(saved.written, vec!["sheets/102.jsonl".to_string()], "only the changed sheet");
+    assert_eq!(text_of(d.path(), "sheets/101.jsonl"), "outside\n", "the read sheet was not compared again");
+    assert_eq!(view.loaded(2).map(|s| s.items.len()), Some(6), "the read copy keeps the sheet as it was");
+    // a sheet changed after the save is written again
+    f.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
+    assert_eq!(f.save().unwrap().written, vec!["sheets/101.jsonl".to_string()]);
+}
+
 #[test]
 fn the_facts_of_the_forms_are_written_when_known_and_files_without_them_still_read() {
     let d = Dir::new("facts");

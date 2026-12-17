@@ -7,7 +7,7 @@ import { runBench } from "./bench";
 import { bindKernel, execKernel, runCommand } from "./commands/registry";
 import { showWorkspace } from "./commands/open";
 import { startAiSync } from "./ai/sync";
-import { startFollowSync } from "./project/projectUi";
+import { startFollowSync, startWrittenSync } from "./project/projectUi";
 import { core } from "./ipc";
 import { focusCommandLine } from "./shell/CommandLine";
 import { StatusBar } from "./shell/Panels";
@@ -59,6 +59,7 @@ function boot(c: SheetController): () => void {
     store.set({ ready: true });
     void startAiSync();
     void startFollowSync();
+    void startWrittenSync();
     // gelöste Fenster und Blatt-Tabs der letzten Sitzung wieder öffnen (Lage gemerkt) und dem Layout folgen; erst wenn das Hauptfenster
     // ihre Anmeldung hört. Im Messlauf (--bench) nicht: dort zählt nur das Hauptfenster.
     if (!bench)
