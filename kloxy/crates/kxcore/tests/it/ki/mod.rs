@@ -25,6 +25,7 @@ mod protokoll;
 mod queries;
 mod replay;
 mod revisions;
+mod rights;
 mod skripte;
 mod standard;
 mod stores;

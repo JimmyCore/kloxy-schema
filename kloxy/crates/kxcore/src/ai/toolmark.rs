@@ -109,7 +109,19 @@ impl Document {
     /// The findings the proposal `p` brought, as the gate before accepting counts them: those of the state now without
     /// the ones from the start. If the user worked next to the proposal, the state without the AI's changes is the
     /// comparison (taken back for a moment, then exactly the current state again).
+    /// Evaluated once per state: while nothing it depends on changed, the last result is reused.
     pub(crate) fn proposal_findings(&mut self, p: &Proposal) -> Vec<String> {
+        let key = self.checked(p);
+        if let Some((_, found)) = self.revs.verified.as_ref().filter(|(k, _)| *k == key) {
+            return found.clone();
+        }
+        let found = self.evaluate_proposal(p);
+        self.revs.evaluations += 1;
+        self.revs.verified = Some((key, found.clone()));
+        found
+    }
+
+    fn evaluate_proposal(&mut self, p: &Proposal) -> Vec<String> {
         let std = self.std_load();
         let with_std = std.is_some();
         let worked = self.kloxy.as_ref().is_some_and(|k| p.user_worked(k));

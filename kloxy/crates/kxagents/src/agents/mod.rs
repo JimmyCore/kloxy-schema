@@ -81,6 +81,30 @@ pub struct Agent {
     pub model: String,
     /// effort (low/medium/high/xhigh/max); empty = model default
     pub effort: String,
+    /// the kind of work its tasks do: they are offered only the tools of that work
+    pub work: Work,
+}
+
+/// The kind of work of an agent's tasks.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Work {
+    /// every tool its permissions allow
+    #[default]
+    All,
+    /// the schematic and the project: no article master, price lists, offers or library maintenance
+    Engineering,
+}
+
+impl Work {
+    /// The narrower of two (a subtask does no more than its lead's task).
+    pub fn and(self, other: Work) -> Work {
+        if self == Work::All {
+            other
+        } else {
+            self
+        }
+    }
 }
 
 impl Default for Agent {
@@ -101,6 +125,7 @@ impl Default for Agent {
             provider: String::new(),
             model: String::new(),
             effort: String::new(),
+            work: Work::All,
         }
     }
 }
@@ -275,6 +300,13 @@ impl Store {
             }
             self.version = 12;
         }
+        if self.version < 13 {
+            // drawer, checker, tagger and standard work on the schematic only
+            for a in self.agents.iter_mut().filter(|a| matches!(a.id, 1 | 2 | 3 | 6)) {
+                a.work = Work::Engineering;
+            }
+            self.version = 13;
+        }
     }
 }
 
@@ -325,7 +357,7 @@ mod tests {
         let own = st.add(Scope::Global);
         assert_eq!(own, 8);
         st.migrate();
-        assert_eq!(st.version, 12);
+        assert_eq!(st.version, 13);
         let d = &st.agents[0];
         assert_eq!(d.tier, Some(Tier::Balanced));
         assert!(d.perms.dispatch && !d.perms.draw && d.name == "kloxy");
@@ -344,7 +376,7 @@ mod tests {
         let mut st = old(5);
         st.agents.iter_mut().find(|a| a.id == 7).expect("Leiter").prompt = LEAD_V5.into();
         st.migrate();
-        assert_eq!(st.version, 12);
+        assert_eq!(st.version, 13);
         let l = st.get(7).expect("Leiter");
         assert!(!l.prompt.contains("delegate") && l.prompt.contains("Stand des Blatts") && l.prompt.contains("run_agents"));
         let mut st = old(5);
@@ -359,7 +391,7 @@ mod tests {
         st.agents.iter_mut().find(|a| a.id == 1).unwrap().prompt = ZEICHNER_V10.into();
         st.agents.iter_mut().find(|a| a.id == 7).unwrap().prompt = "Meine eigene Anweisung".into();
         st.migrate();
-        assert_eq!(st.version, 12);
+        assert_eq!(st.version, 13);
         let z = st.get(1).unwrap();
         assert!(z.prompt.contains("Blattaufbau") && z.prompt.contains("build_typicals") && !z.prompt.contains("check_standard"), "{}", z.prompt);
         assert_eq!(st.get(7).unwrap().prompt, "Meine eigene Anweisung", "eine geänderte Anweisung bleibt");
@@ -383,7 +415,7 @@ mod tests {
         st.agents[2].model = "claude-sonnet-5-5".into();
         st.agents[3].model = "claude-fable-5-2".into();
         st.migrate();
-        assert_eq!(st.version, 12);
+        assert_eq!(st.version, 13);
         let a = |id| st.get(id).expect("Agent");
         assert_eq!((a(1).tier, a(1).model.as_str()), (Some(Tier::Fast), ""));
         assert_eq!(a(2).tier, Some(Tier::Strong));
@@ -399,7 +431,7 @@ mod tests {
         st.next_id = 6;
         st.agents[0].prompt = ZEICHNER_V3.into();
         st.migrate();
-        assert_eq!(st.version, 12);
+        assert_eq!(st.version, 13);
         assert!(st.get(1).expect("Zeichner").prompt.contains("place_field_feeder"));
         let a = st.get(6).expect("Standard agent added");
         assert_eq!((a.name.as_str(), a.perms.draw, a.tier), ("Standard", true, Some(Tier::Fast)));

@@ -23,7 +23,9 @@ fn open(tag: &str) -> (kxtest::Projekt, Workspace) {
 fn a_pump_data_sheet_gives_a_draft_type_the_editor_confirms() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (_p, mut w) = open("devtype-sheet");
-    let z = w.ai_new_task(1).unwrap();
+    // every kind of work, signed in as someone who keeps the catalogue
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna Muster", &[kxcore::users::Role::Draw, kxcore::users::Role::Catalog]));
+    let z = w.ai_new_task(7).unwrap();
     // what the data sheet of the circulation pump says: supply L, N, PE at 230 V AC; fault contact 11/12/14 as option
     let sheet = json!({
         "maker": "Muster", "typ": "UP 25-60", "name": "Umwälzpumpe",
@@ -61,8 +63,7 @@ fn a_pump_data_sheet_gives_a_draft_type_the_editor_confirms() {
     save_type(None, t, false).unwrap();
     assert_eq!(kxcatalog::type_from::estimated(&load_type(None, "geraet.muster-up-25-60").unwrap()), 0);
 
-    let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
-    assert!(specs.iter().any(|s| s.name == "draft_device_type"));
+    assert!(w.ai_tool_names(z).iter().any(|s| s == "draft_device_type"));
 }
 
 #[test]

@@ -19,6 +19,7 @@ pub mod prompt;
 mod proposal;
 mod query;
 pub(crate) mod register;
+mod rights;
 pub mod runner;
 pub mod script;
 pub mod snapshot;

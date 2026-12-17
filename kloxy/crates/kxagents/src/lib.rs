@@ -14,6 +14,7 @@ pub mod plan;
 pub mod pointer;
 pub mod query;
 pub mod requests;
+pub mod rights;
 pub mod runtime;
 pub mod tasks;
 pub mod voice;

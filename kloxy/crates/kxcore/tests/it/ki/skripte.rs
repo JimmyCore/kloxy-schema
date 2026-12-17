@@ -132,8 +132,7 @@ fn a_script_only_has_tools_that_stay_in_the_proposal() {
     // in mode Fragen nothing is drawn, not even through a script
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().mode = Mode::Ask;
     assert!(w.ai_tool(z, "run_script", &json!({ "code": "return 1;" })).unwrap_err().contains("wird nichts gezeichnet"));
-    let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
-    assert!(specs.iter().any(|s| s.name == "run_script"));
+    assert!(w.ai_tool_names(z).iter().any(|s| s == "run_script"));
 }
 
 /// The type file of the scripts follows the registers. Write it anew with

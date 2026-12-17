@@ -4,7 +4,6 @@ use super::register::{self, tool_word};
 use super::toolmark::ToolMark;
 use crate::workspace::Workspace;
 use kxagents::agents::Item;
-use kxagents::flow::Mode;
 use kxai::Part;
 use kxsdk::tools::{self as tools, Author, ToolCtx};
 
@@ -87,27 +86,10 @@ impl Workspace {
     }
 
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
+        // rights, mode and area in one place, for direct calls, scripts and subtasks alike
+        self.may_call(si, name, input)?;
         if super::dispatch::is_tool(name) {
-            let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
-            if !may {
-                return Err("Dieses Werkzeug hat nur die Zentrale.".into());
-            }
             return self.dispatch_tool(si, name, input);
-        }
-        // flow (question, plan, reading typicals): in every mode and every area
-        if register::info(name).is_some_and(|i| i.need == kxsdk::tools::registry::Need::Any) {
-            if let Some(r) = register::run(self, si, name, input) {
-                return r;
-            }
-        }
-        // asking and planning change nothing in the schematic
-        let mode = self.ai.sessions[si].mode;
-        if !mode.draws() && !register::reads(name) {
-            let hint = if mode == Mode::Plan { "Schreibe den Plan mit make_plan; nach der Freigabe darfst du zeichnen." } else { "Antworte nur; der Nutzer kann den Modus umstellen." };
-            return Err(format!("Im Modus „{}“ wird nichts gezeichnet. {hint}", mode.label()));
-        }
-        if let (Some(area), Some(_)) = (self.ai.sessions[si].area, self.ai.sessions[si].parent) {
-            super::team::check_area_call(area, name, input)?;
         }
         // runtime tools (typicals, libraries, articles, lists), else those on the schematic
         if let Some(r) = register::run(self, si, name, input) {

@@ -7,6 +7,8 @@
 //!   its number, also when its model was built again
 //! - catalogue: the files of the catalogue folder (name, size, time)
 //! - rules: the version of the company standard the project is checked against
+//!
+//! The findings of an open proposal are evaluated once per state of these and of the proposal, then reused.
 
 use super::Document;
 use kxagents::answer::Revision;
@@ -23,6 +25,22 @@ pub(crate) struct Revisions {
     /// per sheet its number and the model it was given for
     sheets: RefCell<HashMap<SheetId, (u64, Arc<Sheet>)>>,
     next: Cell<u64>,
+    /// the last evaluation of a proposal's findings and what it depended on
+    pub(crate) verified: Option<(Checked, Vec<String>)>,
+    /// how many times a proposal's findings were evaluated
+    pub(crate) evaluations: u64,
+}
+
+/// What the findings of a proposal depend on: every sheet, the project objects, catalogue and rules, and the proposal
+/// itself (owner, baseline, its changes, whether the user worked next to it).
+#[derive(PartialEq, Eq)]
+pub(crate) struct Checked {
+    revision: Revision,
+    owner: u64,
+    baseline: (Vec<i64>, u64),
+    steps: usize,
+    copied: Vec<(i64, i64)>,
+    worked: bool,
 }
 
 impl Revisions {
@@ -71,6 +89,28 @@ impl Document {
     /// The revision of the rules the project is checked against: the version of its company standard, 0 without one.
     pub fn rules_revision(&self) -> u64 {
         self.std_load().map_or(0, |s| u64::from(s.version))
+    }
+
+    /// What the findings of proposal `p` depend on now.
+    pub(crate) fn checked(&self, p: &kxsdk::tools::Proposal) -> Checked {
+        let mut base: Vec<String> = p.base.findings.iter().cloned().collect();
+        base.extend(p.base.standard.iter().map(|(k, n)| format!("{k}:{n}")));
+        base.sort();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        base.hash(&mut h);
+        Checked {
+            revision: self.revision_of(&self.page_nums()),
+            owner: p.session_id,
+            baseline: (p.base_pages(), h.finish()),
+            steps: p.steps().len(),
+            copied: p.copied.clone(),
+            worked: self.kloxy.as_ref().is_some_and(|k| p.user_worked(k)),
+        }
+    }
+
+    /// How many times the findings of a proposal were evaluated (a repeated check of an unchanged one reuses the last).
+    pub fn proposal_evaluations(&self) -> u64 {
+        self.revs.evaluations
     }
 
     /// The revision of what an answer read: project objects, catalogue, rules and the sheets `pages`.

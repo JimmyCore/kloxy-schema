@@ -225,11 +225,12 @@ impl Workspace {
             (_, Some(t)) => super::prompt::Role::Lead { team: t },
             _ => super::prompt::Role::Solo,
         };
+        let rights = self.rights(i);
         let abilities = super::prompt::Abilities { web: web.any(), reads_pdf: access.provider.kind.reads_pdf(), draw: agent.perms.draw };
         let (system, tools) = if agent.perms.dispatch {
             (self.dispatch_prompt(i, &agent.prompt), super::dispatch::tool_specs())
         } else {
-            (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&agent.perms, role))
+            (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&rights, role))
         };
         let s = &self.ai.sessions[i];
         let req = kxai::ChatRequest { model: access.model.clone(), effort: agent.effort.clone(), system, tools, messages: s.conversation.clone(), max_tokens: 16000, web };

@@ -3,6 +3,8 @@
 //! they are here and not in `kxsdk::tools`. The registers are built alike (`kxsdk::tools::registry::Spec`):
 //! the AI's tool list, permission, name in the history, team and execution come from one place.
 //!
+//! Who may call which tool is decided in `rights.rs`, for the tool list and for every call.
+//!
 //! `run_command` is here, the commands themselves in the core's register (`crate::commands::COMMANDS`); which ones
 //! the AI may take is set there per command. The dispatcher's tools have their own register (`super::dispatch`);
 //! `run_agents` (lead only) is still outside.
@@ -20,7 +22,7 @@ use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
 use kxagents::plan::{MakePlan, PlanStep, StepStatus};
 use kxsdk::tools::args::SearchSymbols;
-use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
+use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult, Topic};
 use serde_json::json;
 use std::sync::OnceLock;
 
@@ -111,7 +113,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Read,
             |c: &mut Call, a: ImportSymbols| c.w.ai_preview_symbol_import(a),
         )
-        .word("Einlesen prüfen"),
+        .word("Einlesen prüfen")
+        .topic(Topic::Library),
         Spec::new(
             "import_symbols",
             "Liest Symbole in eine Bibliothek ein und schreibt sie gleich (kein Vorschlag im Blatt, nicht verwerfbar). Ohne Angabe bekommt ein Symbol mit besetzter Kennung die nächste freie Nummer ab 101, gleiche Symbole werden übersprungen, nichts wird ersetzt. Danach sind die Symbole in search_symbols und place_symbol da. Melde dem Nutzer, welche Symbole eine neue Nummer bekamen.",
@@ -119,7 +122,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ImportSymbols| c.w.ai_import_symbols(a),
         )
         .reach(Reach::Lasting)
-        .word("Symbole einlesen"),
+        .word("Symbole einlesen")
+        .topic(Topic::Library)
+        .catalogue(),
         Spec::new(
             "export_symbols",
             "Gibt Symbole aus: eine ganze Bibliothek oder darin einen Sektor, eine Gruppe oder ein Symbol. 'to' auf .kloxysym = Paket (eine Datei zum Weitergeben, mit Anschlüssen und Prüfsummen), sonst ein Ordner, in den der .ewl-Bibliotheksordner kommt (den EWF so liest). Überschreibt nie.",
@@ -127,7 +132,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ExportSymbols| c.w.ai_export_symbols(a),
         )
         .reach(Reach::Lasting)
-        .word("Symbole ausgeben"),
+        .word("Symbole ausgeben")
+        .topic(Topic::Library),
         // article master: writes at once, no proposal
         Spec::new(
             "search_article_master",
@@ -143,7 +149,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: AddArticle| c.w.ai_add_article(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel anlegen"),
+        .word("Artikel anlegen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "draft_device_type",
             "Legt aus einem Datenblatt (PDF-Anhang oder Text) einen Gerätetyp als Entwurf im Firmenkatalog an: alle Anschlüsse in der Reihenfolge des Datenblatts mit Rolle, Spannung, Strom und Signalen, Optionen (z. B. Störmeldung) mit ihren Klemmen. Nur übernehmen, was im Datenblatt steht; alle Werte gelten als geschätzt, bis der Nutzer sie im Symbol-Editor (Reiter Gerätetyp) bestätigt. Ändert keinen bestehenden Gerätetyp.",
@@ -151,7 +159,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: DraftDeviceType| c.w.ai_draft_device_type(a),
         )
         .reach(Reach::Lasting)
-        .word("Gerätetyp anlegen"),
+        .word("Gerätetyp anlegen")
+        .topic(Topic::Library)
+        .catalogue(),
         Spec::new(
             "edit_article",
             "Ändert Felder eines Artikels (Preis, Bezeichnung, Artikelnummer, Lieferant, Status …) und schreibt gleich. Ein Artikel der Artikeldaten wird dabei in den Katalog übernommen.",
@@ -159,7 +169,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: EditArticle| c.w.ai_edit_article(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel ändern"),
+        .word("Artikel ändern")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "delete_articles",
             "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Schema verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
@@ -167,7 +179,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: DeleteArticles| c.w.doc.ai_delete_articles(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel löschen"),
+        .word("Artikel löschen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "take_project_articles",
             "Übernimmt die Typen der Geräte im offenen Schema, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
@@ -175,7 +189,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, _: NoArgs| c.w.doc.ai_take_project_articles(),
         )
         .reach(Reach::Lasting)
-        .word("Artikel aus Projekt"),
+        .word("Artikel aus Projekt")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "export_articles",
             "Gibt Artikel des Katalogs aus: Endung von 'to' .xlsx (Excel), .csv oder .xml (BMEcat). Ohne 'ids' alle. Überschreibt nie.",
@@ -183,14 +199,16 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ExportArticles| c.w.ai_export_articles(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel ausgeben"),
+        .word("Artikel ausgeben")
+        .topic(Topic::Commercial),
         Spec::new(
             "preview_price_list",
             "Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.",
             Need::Read,
             |c: &mut Call, a: PriceList| c.w.ai_preview_price_list(a),
         )
-        .word("Preisliste ansehen"),
+        .word("Preisliste ansehen")
+        .topic(Topic::Commercial),
         Spec::new(
             "import_price_list",
             "Übernimmt eine Preisliste in den Artikelstamm, mit denselben Angaben wie die letzte preview_price_list. Neue Artikel werden angelegt, vorhandene ergänzt (neuer Preis mit Preisstand); leere Zellen löschen nie etwas. Schreibt gleich (kein Vorschlag im Blatt). Die Zuordnung der Spalten gilt beim nächsten Mal für dieselbe Kopfzeile.",
@@ -198,7 +216,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: PriceList| c.w.ai_import_price_list(a),
         )
         .reach(Reach::Lasting)
-        .word("Preisliste einlesen"),
+        .word("Preisliste einlesen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
@@ -282,7 +302,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: AddParty| c.w.ai_add_party(c.si, a),
         )
-        .word("Beteiligten aufnehmen"),
+        .word("Beteiligten aufnehmen")
+        .topic(Topic::Commercial),
         Spec::new(
             "set_plant",
             "Legt eine Anlage des Projekts an oder ändert sie: 'code' (H12), 'name', 'function' (übergeordnete Funktion) und 'progress' (planned, in-progress, commissioned). Was nicht genannt ist, bleibt. Geht in den Vorschlag.",
@@ -303,7 +324,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: CreateOffer| c.w.ai_create_offer(c.si, a),
         )
-        .word("Offerte anlegen"),
+        .word("Offerte anlegen")
+        .topic(Topic::Commercial),
         // commands of the program; description and allowed ids per permission are set by `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
         // scripts: many similar steps in one call
@@ -362,6 +384,7 @@ pub(crate) fn reads(name: &str) -> bool {
 }
 
 /// May helpers of a team take it?
+#[cfg(test)]
 pub(crate) fn for_helpers(name: &str) -> bool {
     info(name).is_some_and(|i| i.team != Team::No)
 }
@@ -411,13 +434,16 @@ mod tests {
             "read_form",
             "read_list",
             "read_project",
+            "find_plant",
+            "find_point",
+            "trace_connection",
         ]
         .into();
         assert_eq!(read, old_read);
         let add: BTreeSet<&str> = infos().iter().filter(|i| i.team == Team::Add).map(|i| i.name).collect();
         assert_eq!(add, ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"].into());
         let helpers: BTreeSet<&str> = infos().iter().filter(|i| for_helpers(i.name)).map(|i| i.name).collect();
-        assert_eq!(helpers.len(), 13);
+        assert_eq!(helpers.len(), 16);
         assert!(helpers.contains("check_standard") && !helpers.contains("delete_objects") && !helpers.contains("make_plan"));
         assert!(in_area("get_page") && in_area("connect") && !in_area("move_objects") && !in_area("run_command"));
     }
