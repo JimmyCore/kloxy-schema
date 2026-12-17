@@ -429,6 +429,118 @@ declare const kx: {
     tag: string;
   }): any;
   /**
+   * Listet die Anlagentypen des Firmenkatalogs: 'id', Name, Optionen (Schlüssel, Wahl, Vorgabe) und woraus eine Anlage des Typs besteht. Vor engineering_plant_make.
+   */
+  engineering_plant_types(args?: Record<string, unknown>): any;
+  /**
+   * Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.
+   */
+  engineering_plant_make(args: {
+    /**
+     * Kennzeichen der neuen Anlage ohne '=', z. B. H01
+     */
+    code: string;
+    /**
+     * Bezeichnung, z. B. Heizgruppe Halle
+     */
+    name?: string;
+    /**
+     * Optionen des Typs (Schlüssel und Wahl aus engineering_plant_types), z. B. {"pump": "bus"}; fehlende = Vorgabe
+     */
+    options?: Record<string, string>;
+    /**
+     * Anlagentyp des Firmenkatalogs ('id' aus engineering_plant_types)
+     */
+    plant_type: string;
+  }): any;
+  /**
+   * Leitet für eine Anlage ab, was ihre Aggregate brauchen und dem Projekt fehlt (Datenpunkte, Busgeräte); was da ist, bleibt. Antwort mit dem, was danach noch fehlt. Geht in den Vorschlag.
+   */
+  engineering_plant_derive(args: {
+    /**
+     * die Anlage, z. B. plant:3
+     */
+    plant: string;
+  }): any;
+  /**
+   * Was einer Anlage noch fehlt, je Objekt unter 'open'. Ändert nichts.
+   */
+  engineering_missing(args: {
+    /**
+     * die Anlage, z. B. plant:3
+     */
+    plant: string;
+  }): any;
+  /**
+   * Liest eine Tabelle des Engineering-Modells (plant, aggregate, data_point, bus_segment, bus_device, station): je Zeile 'id' (z. B. data_point:12) und die Texte der Spalten, dazu 'columns' (Schlüssel, Typ, Auswahl, schreibbar) und 'revision'.
+   */
+  engineering_table(args: {
+    /**
+     * A table of the engineering model.
+     */
+    kind: "plant" | "aggregate" | "data_point" | "bus_segment" | "bus_device" | "station";
+  }): any;
+  /**
+   * Setzt Zellen der Tabellen wie die Tabelle im Programm, alle in einem Schritt; wird eine abgelehnt, ändert sich nichts. Gib 'base' (revision.project deiner Lesung) und je Zelle 'was' (den gelesenen Text): hat jemand seither eine dieser Zellen geändert, setzt das Werkzeug nichts und nennt die Felder. Geht in den Vorschlag.
+   */
+  engineering_cells_set(args: {
+    /**
+     * 'revision.project' der Antwort, aus der du gelesen hast; stimmt sie noch, wird nichts verglichen
+     */
+    base?: number;
+    cells: {
+      /**
+       * Spalte ('key' aus engineering_table)
+       */
+      key: string;
+      /**
+       * die Zeile, z. B. data_point:12
+       */
+      object: string;
+      /**
+       * der neue Text
+       */
+      text: string;
+      /**
+       * der Text, den du gelesen hast: hat er sich seither geändert, wird nichts gesetzt und die Antwort nennt die Felder
+       */
+      was?: string;
+    }[];
+  }): any;
+  /**
+   * Legt Zeilen einer Tabelle an, je Zeile ein Objekt mit den Spalten als Schlüssel → Text. Gibt die neuen 'items'. Geht in den Vorschlag.
+   */
+  engineering_rows_add(args: {
+    /**
+     * A table of the engineering model.
+     */
+    kind: "plant" | "aggregate" | "data_point" | "bus_segment" | "bus_device" | "station";
+    /**
+     * je Zeile Spalte ('key') → Text
+     */
+    rows: (Record<string, string>)[];
+  }): any;
+  /**
+   * Löscht Objekte der Tabellen; was an einem anderen hängt, geht zuerst, ein noch verwendetes wird mit seinen Nutzern abgelehnt. Geht in den Vorschlag.
+   */
+  engineering_rows_remove(args: {
+    objects: string[];
+  }): any;
+  /**
+   * Kopiert eine Anlage mit Aggregaten, Busgeräten und Datenpunkten unter neuem Kennzeichen. Antwort mit der Kopie und dem, was ihr fehlt. Geht in den Vorschlag.
+   */
+  engineering_plant_copy(args: {
+    /**
+     * Kennzeichen der Kopie ohne '='
+     */
+    code: string;
+    name?: string;
+    /**
+     * Referenz wie plant:3, el:7:318 (Blatt-Id:Handle), dev:44 oder cab:7
+     */
+    plant: string;
+  }): any;
+  /**
    * Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').
    */
   search_symbols(args?: {

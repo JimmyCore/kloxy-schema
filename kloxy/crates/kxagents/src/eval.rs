@@ -148,7 +148,7 @@ impl Comparison {
     pub fn of(before: &[Outcome], now: &[Outcome]) -> Comparison {
         let (b, n) = (by_id(before), by_id(now));
         let (mb, mn) = (model_of(before), model_of(now));
-        let models = (mb != mn).then(|| (mb, mn));
+        let models = (mb != mn).then_some((mb, mn));
         let common: Vec<Pair> = b.iter().filter_map(|(id, rb)| n.get(id).map(|rn| Pair { id: id.to_string(), before: Summary::of(rb), now: Summary::of(rn) })).collect();
         let pick = |m: &BTreeMap<&str, Vec<Outcome>>| -> Vec<Outcome> { common.iter().flat_map(|p| m[p.id.as_str()].clone()).collect() };
         let (cb, cn) = (pick(&b), pick(&n));

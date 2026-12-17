@@ -17,6 +17,7 @@ use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetP
 use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
+use super::tools::engineering::{CellsSet, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
 use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
@@ -92,6 +93,68 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             .word("Verbindung verfolgen")
             .team(Team::Read),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
+        // the engineering model: plants from plant types and the tables of the project's objects
+        Spec::new(
+            "engineering_plant_types",
+            "Listet die Anlagentypen des Firmenkatalogs: 'id', Name, Optionen (Schlüssel, Wahl, Vorgabe) und woraus eine Anlage des Typs besteht. Vor engineering_plant_make.",
+            Need::Read,
+            |c: &mut Call, _: NoArgs| c.w.ai_engineering_plant_types(),
+        )
+        .word("Anlagentypen")
+        .team(Team::Read),
+        Spec::new(
+            "engineering_plant_make",
+            "Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: PlantMake| c.w.ai_engineering_plant_make(c.si, a),
+        )
+        .word("Anlage aus Typ"),
+        Spec::new(
+            "engineering_plant_derive",
+            "Leitet für eine Anlage ab, was ihre Aggregate brauchen und dem Projekt fehlt (Datenpunkte, Busgeräte); was da ist, bleibt. Antwort mit dem, was danach noch fehlt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: OnPlant| c.w.ai_engineering_plant_derive(c.si, a),
+        )
+        .word("Anlage ableiten"),
+        Spec::new("engineering_missing", "Was einer Anlage noch fehlt, je Objekt unter 'open'. Ändert nichts.", Need::Read, |c: &mut Call, a: OnPlant| c.w.ai_engineering_missing(a))
+            .word("Fehlendes")
+            .team(Team::Read),
+        Spec::new(
+            "engineering_table",
+            "Liest eine Tabelle des Engineering-Modells (plant, aggregate, data_point, bus_segment, bus_device, station): je Zeile 'id' (z. B. data_point:12) und die Texte der Spalten, dazu 'columns' (Schlüssel, Typ, Auswahl, schreibbar) und 'revision'.",
+            Need::Read,
+            |c: &mut Call, a: ReadTable| c.w.ai_engineering_table(a),
+        )
+        .word("Tabelle lesen")
+        .team(Team::Read),
+        Spec::new(
+            "engineering_cells_set",
+            "Setzt Zellen der Tabellen wie die Tabelle im Programm, alle in einem Schritt; wird eine abgelehnt, ändert sich nichts. Gib 'base' (revision.project deiner Lesung) und je Zelle 'was' (den gelesenen Text): hat jemand seither eine dieser Zellen geändert, setzt das Werkzeug nichts und nennt die Felder. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: CellsSet| c.w.ai_engineering_cells_set(c.si, a),
+        )
+        .word("Zellen setzen"),
+        Spec::new(
+            "engineering_rows_add",
+            "Legt Zeilen einer Tabelle an, je Zeile ein Objekt mit den Spalten als Schlüssel → Text. Gibt die neuen 'items'. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RowsAdd| c.w.ai_engineering_rows_add(c.si, a),
+        )
+        .word("Zeilen anlegen"),
+        Spec::new(
+            "engineering_rows_remove",
+            "Löscht Objekte der Tabellen; was an einem anderen hängt, geht zuerst, ein noch verwendetes wird mit seinen Nutzern abgelehnt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RowsRemove| c.w.ai_engineering_rows_remove(c.si, a),
+        )
+        .word("Zeilen löschen"),
+        Spec::new(
+            "engineering_plant_copy",
+            "Kopiert eine Anlage mit Aggregaten, Busgeräten und Datenpunkten unter neuem Kennzeichen. Antwort mit der Kopie und dem, was ihr fehlt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: PlantCopy| c.w.ai_engineering_plant_copy(c.si, a),
+        )
+        .word("Anlage kopieren"),
         Spec::new(
             "search_symbols",
             "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
@@ -437,13 +500,16 @@ mod tests {
             "find_plant",
             "find_point",
             "trace_connection",
+            "engineering_plant_types",
+            "engineering_missing",
+            "engineering_table",
         ]
         .into();
         assert_eq!(read, old_read);
         let add: BTreeSet<&str> = infos().iter().filter(|i| i.team == Team::Add).map(|i| i.name).collect();
         assert_eq!(add, ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"].into());
         let helpers: BTreeSet<&str> = infos().iter().filter(|i| for_helpers(i.name)).map(|i| i.name).collect();
-        assert_eq!(helpers.len(), 16);
+        assert_eq!(helpers.len(), 19);
         assert!(helpers.contains("check_standard") && !helpers.contains("delete_objects") && !helpers.contains("make_plan"));
         assert!(in_area("get_page") && in_area("connect") && !in_area("move_objects") && !in_area("run_command"));
     }
