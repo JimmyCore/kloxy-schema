@@ -18,6 +18,45 @@ pub struct TwinLink {
     pub pending: Vec<Conflict>,
     /// the terminal plan of the EWF project is rebuilt from the wiring with the next write-back
     pub plan_due: bool,
+    /// the kloxy project was saved and waits to be written into the EWF project
+    pub write_due: bool,
+    /// how many write-backs came back since the twin was opened
+    pub written: u64,
+    /// a write-back runs on a worker ([`WriteBackJob`]); the next one waits for it
+    pub writing: bool,
+}
+
+/// A write-back of the twin into its EWF project for a worker thread: a read copy of the twin as it was saved, and the
+/// link as it was then. What it did comes back to the core thread as [`WrittenBack`].
+pub struct WriteBackJob {
+    project: kxkxp::store::Project,
+    link: EwfLink,
+    lookup: Option<kxadapter::ewf::SymbolLookupFn>,
+    plan: bool,
+}
+
+/// What a write-back did, for [`Workspace::take_write_back`].
+pub struct WrittenBack {
+    /// the twin it was made for
+    kxs: PathBuf,
+    /// the link as the write-back left it on disk
+    link: EwfLink,
+    plan: bool,
+    result: Result<WriteBack, String>,
+}
+
+impl WriteBackJob {
+    /// Writes the EWF project; runs on any thread.
+    pub fn run(mut self) -> WrittenBack {
+        let kxs = self.project.folder.dir().to_path_buf();
+        let result = kxadapter::ewf::write_back_with(&mut self.project, &mut self.link, self.lookup, self.plan);
+        WrittenBack { kxs, link: self.link, plan: self.plan, result }
+    }
+
+    /// The twin it writes.
+    pub fn kxs(&self) -> &Path {
+        self.project.folder.dir()
+    }
 }
 
 /// How many things EWF cannot keep a message names before it counts the rest.
@@ -97,7 +136,7 @@ impl Workspace {
         let twin = kxadapter::ewf::open_sheet_twin(ewd, Some(w.doc.book.lookup()))?;
         w.doc.kloxy = Some(twin.project);
         w.doc.path = Some(twin.kxs);
-        w.doc.twin = Some(TwinLink { ewf: ewd.to_path_buf(), link: twin.link, state: twin.state, pending: Vec::new(), plan_due: false });
+        w.doc.twin = Some(TwinLink { ewf: ewd.to_path_buf(), link: twin.link, state: twin.state, pending: Vec::new(), plan_due: false, write_due: false, written: 0, writing: false });
         w.link_project();
         crate::plant::structure::recent_add(ewd);
         w.doc.open_ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -129,7 +168,7 @@ impl Workspace {
         }
         w.doc.kloxy = Some(twin.project);
         w.doc.path = Some(twin.kxs);
-        w.doc.twin = Some(TwinLink { ewf: ewf.to_path_buf(), link: twin.link, state: twin.state, pending, plan_due: false });
+        w.doc.twin = Some(TwinLink { ewf: ewf.to_path_buf(), link: twin.link, state: twin.state, pending, plan_due: false, write_due: false, written: 0, writing: false });
         // what came over is not on disk yet
         w.doc.kloxy_steps.dirty = unsaved;
         w.link_project();
@@ -154,27 +193,82 @@ impl Workspace {
         }
     }
 
-    /// After the kloxy project was saved: writes it into the EWF project it is the twin of. What EWF cannot keep, or
-    /// could not be written, goes to the notes of the document; the saved kloxy project stays in every case.
+    /// After the kloxy project was saved: it is to be written into the EWF project it is the twin of. With
+    /// [`Workspace::write_behind`] a worker does that ([`Workspace::write_back_job`]), else it is written here. What EWF
+    /// cannot keep, or could not be written, goes to the notes of the document; the saved kloxy project stays in every case.
     pub(super) fn write_back_twin(&mut self) {
-        let lookup = Some(self.doc.book.lookup());
-        let (Some(k), Some(t)) = (self.doc.kloxy.as_mut(), self.doc.twin.as_mut()) else { return };
+        let Some(t) = self.doc.twin.as_mut() else { return };
         if !t.pending.is_empty() {
             let sheets: Vec<String> = t.pending.iter().map(|c| c.number.to_string()).collect();
             self.doc.notes.push(format!("Das EWF-Schema bleibt unverändert, bis die Blätter {} gewählt sind (in MacSchema und in KXS geändert).", sheets.join(", ")));
             return;
         }
-        let note = match kxadapter::ewf::write_back_with(k, &mut t.link, lookup, t.plan_due) {
-            Ok(WriteBack::Done { losses, .. }) => {
-                t.plan_due = false;
-                left_note(&losses.lines())
-            }
+        t.write_due = true;
+        if self.write_behind {
+            return;
+        }
+        if let Some(job) = self.write_back_job() {
+            let done = job.run();
+            self.take_write_back(done);
+        }
+    }
+
+    /// The write-back that is due, for a worker: none while another one runs. The twin must be saved as it is now, the
+    /// job reads that state.
+    pub fn write_back_job(&mut self) -> Option<WriteBackJob> {
+        let lookup = Some(self.doc.book.lookup());
+        let (Some(k), Some(t)) = (self.doc.kloxy.as_ref(), self.doc.twin.as_mut()) else { return None };
+        if !t.write_due || t.writing || !t.pending.is_empty() {
+            return None;
+        }
+        (t.write_due, t.writing) = (false, true);
+        let plan = std::mem::take(&mut t.plan_due);
+        Some(WriteBackJob { project: k.read_view(), link: t.link.clone(), lookup, plan })
+    }
+
+    /// Takes what a write-back did: the link it left, and a note for the user. A result for another schematic than the open
+    /// one is dropped (it was opened again or saved as something else meanwhile).
+    pub fn take_write_back(&mut self, done: WrittenBack) {
+        if self.doc.path.as_deref() != Some(done.kxs.as_path()) {
+            return;
+        }
+        let Some(t) = self.doc.twin.as_mut() else { return };
+        t.writing = false;
+        t.written += 1;
+        t.link = done.link;
+        let note = match done.result {
+            Ok(WriteBack::Done { losses, .. }) => left_note(&losses.lines()),
             Ok(WriteBack::Outside) => {
+                t.plan_due |= done.plan;
                 Some("Das EWF-Schema wurde seit dem letzten Abgleich ausserhalb geändert (z. B. in MacSchema) und bleibt unverändert; gespeichert ist nur das KXS-Schema.".into())
             }
-            Err(e) => Some(format!("Das KXS-Schema ist gespeichert, das EWF-Schema liess sich aber nicht schreiben: {e}")),
+            Err(e) => {
+                t.plan_due |= done.plan;
+                Some(format!("Das KXS-Schema ist gespeichert, das EWF-Schema liess sich aber nicht schreiben: {e}"))
+            }
         };
         self.doc.notes.extend(note);
+    }
+
+    /// A write-back that ended without a result (the worker failed): the next save writes again.
+    pub fn write_back_lost(&mut self, kxs: &Path) {
+        if self.doc.path.as_deref() != Some(kxs) {
+            return;
+        }
+        if let Some(t) = self.doc.twin.as_mut() {
+            (t.writing, t.write_due) = (false, true);
+            self.doc.notes.push("Das KXS-Schema ist gespeichert, das EWF-Schema liess sich aber nicht schreiben.".into());
+        }
+    }
+
+    /// How many write-backs into the EWF project came back since it was opened: a new value means tell the UI.
+    pub fn write_backs_done(&self) -> u64 {
+        self.doc.twin.as_ref().map_or(0, |t| t.written)
+    }
+
+    /// Is a write-back into the EWF project due or under way?
+    pub fn write_back_busy(&self) -> bool {
+        self.doc.twin.as_ref().is_some_and(|t| t.writing || t.write_due)
     }
 
     /// When the terminal plan the EWF project keeps is behind the wiring of the twin as it stands: has the next save rebuild

@@ -6,7 +6,7 @@ use super::sheet::{items, move_of_text, paired, same_pose, same_shape, shape_shi
 use super::{IdMap, SheetLink, SyncStore};
 use kxmodel::edit::{Appearance, Fill};
 use kxmodel::{norm_tag, Devices, ElementId, Field, Known, Origin, PlacementId, PlacementInfo, Sheet, SheetId, Tagged};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// What differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -91,11 +91,17 @@ type LookMap = HashMap<ElementId, Appearance>;
 /// What differs between the models of `source` and `target`, elements paired as `map` says: sheets, heads, the elements
 /// of every sheet, the register. Empty when the target reads like the source.
 pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: &IdMap) -> Vec<Difference> {
+    differences_in(source, target, map, None)
+}
+
+/// [`differences`] on the sheets numbered in `pages` only (all with `None`): the rest of both stores is not read.
+pub fn differences_in<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: &IdMap, pages: Option<&HashSet<i64>>) -> Vec<Difference> {
+    let wanted = |n: i64| pages.is_none_or(|p| p.contains(&n));
     let mut o = Out { sheet: None, list: Vec::new() };
     // a target without a register (a sheet file of its own) has no placements to compare
     let registered = !target.devices().placements().is_empty();
     let tgt: Vec<(i64, SheetId)> = target.sheets().iter().filter_map(|i| target.open_sheet(i.number).map(|id| (i.number, id))).collect();
-    for info in source.sheets() {
+    for info in source.sheets().into_iter().filter(|i| wanted(i.number)) {
         o.sheet = Some(info.number);
         let Some(sid) = source.open_sheet(info.number) else { continue };
         let Some(link) = map.sheet(sid) else {
@@ -119,16 +125,17 @@ pub fn differences<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, m
         }
     }
     o.sheet = None;
-    for (number, t) in &tgt {
+    for (number, t) in tgt.iter().filter(|(n, _)| wanted(*n)) {
         if map.source_of(*t).is_none() {
             o.sheet = Some(*number);
             o.add(DifferenceKind::SheetExtra, None, "Das Blatt gibt es nur im Ziel.");
         }
     }
     o.sheet = None;
-    register(&mut o, source, target, map);
+    register(&mut o, source, target, map, pages);
     o.sheet = None;
     cabinets(&mut o, source, target, map);
+    o.list.retain(|d| d.sheet.is_none_or(wanted));
     o.list
 }
 
@@ -404,9 +411,9 @@ fn cabinets<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mu
 }
 
 /// Devices and cables of the register: tags, plant, place, numbered texts, views and attributes of the placements.
-fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mut T, map: &IdMap) {
+fn register<S: SyncStore, T: SyncStore>(o: &mut Out, source: &mut S, target: &mut T, map: &IdMap, pages: Option<&HashSet<i64>>) {
     let (src, tgt) = (source.devices(), target.devices());
-    for sp in src.placements() {
+    for sp in src.placements().iter().filter(|p| pages.is_none_or(|n| n.contains(&p.page))) {
         let Some(tp) = map.placements.to_target(sp.id).and_then(|t| tgt.placement(t)) else { continue };
         o.sheet = Some(sp.page);
         // the device on its sheet, for whoever wants to select it

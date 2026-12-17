@@ -11,7 +11,7 @@ use kxkxp::io;
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError, FormDef, SymbolDef};
 use kxmodel::{DeviceId, PlacementId};
-use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report};
+use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -52,6 +52,10 @@ pub struct EwfLink {
     /// the attributes and the logo as both stores held them at the last sync
     #[serde(default)]
     pub wide: WidePrints,
+    /// what the register, the book and the rest of the project file of the twin were at the last sync, record by
+    /// record ([`record_prints`]); a link without them syncs every sheet the next time
+    #[serde(default)]
+    pub twin_records: BTreeMap<String, String>,
 }
 
 /// Where the twin of the EWF project at `ewf` lies.
@@ -113,6 +117,87 @@ pub fn hash_twin(kxs: &Path) -> BTreeMap<String, String> {
     out
 }
 
+/// The hash of every sheet of the twin as it would be written now, by file name as [`hash_twin`] names them; a sheet not
+/// read yet is hashed from its file. Right after the twin was saved this is what [`hash_twin`] reads from the disk.
+pub fn hash_twin_sheets(project: &Project) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for s in &project.folder.data.project.sheets {
+        let name = io::sheet_file(s.number);
+        let h = match project.folder.loaded(s.id) {
+            Some(f) => Some(hash(io::sheet_text(f).as_bytes())),
+            None => std::fs::read(project.folder.dir().join(&name)).ok().map(|b| hash(&b)),
+        };
+        if let Some(h) = h {
+            out.insert(name, h);
+        }
+    }
+    out
+}
+
+/// Keys of [`record_prints`] whose change reaches every sheet: then a write-back syncs all of them.
+const WHOLE: [&str; 6] = ["book", "project", "symbols", "forms", "potentials", "plant"];
+
+/// What the project-wide data of the twin read like: the book, the rest of the project file, the symbols, forms,
+/// potentials and the plant model one hash each; every device (`d<id>`), cable (`c<id>`) and placement (`p<id>`, with
+/// the sheet it lies on after an `@`) one hash each.
+pub fn record_prints(data: &kxkxp::file::ProjectData) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut project = data.project.clone();
+    let book = std::mem::take(&mut project.sheets);
+    // the counters move with every new element and say nothing about what the sheets show
+    (project.next_sheet, project.next_placement, project.next_device, project.next_potential) = (0, 0, 0, 0);
+    out.insert("book".into(), hash(io::canonical(&book).as_bytes()));
+    out.insert("project".into(), hash(io::canonical(&project).as_bytes()));
+    out.insert("symbols".into(), hash(io::lines(&data.symbols).as_bytes()));
+    out.insert("forms".into(), hash(io::lines(&data.forms).as_bytes()));
+    out.insert("potentials".into(), hash(io::lines(&data.potentials).as_bytes()));
+    out.insert("plant".into(), hash(io::canonical(&data.plant).as_bytes()));
+    for d in &data.devices {
+        out.insert(format!("d{}", d.id), hash(io::canonical(d).as_bytes()));
+    }
+    for c in &data.cables {
+        out.insert(format!("c{}", c.id), hash(io::canonical(c).as_bytes()));
+    }
+    for p in &data.placements {
+        out.insert(format!("p{}", p.id), format!("{}@{}", hash(io::canonical(p).as_bytes()), p.sheet));
+    }
+    out
+}
+
+/// The sheets of the twin that changed since the last sync: the file of the sheet reads differently, or a device, cable
+/// or placement on it changed in the register (a placement counts on the sheet it lay on and on the one it lies on).
+/// `None` when every sheet has to be synced: the link knows no earlier state, or the book or project-wide data changed.
+pub fn changed_sheets(project: &Project, link: &EwfLink) -> Option<Vec<kxmodel::SheetId>> {
+    if link.twin_hashes.is_empty() || link.twin_records.is_empty() {
+        return None;
+    }
+    let now = record_prints(&project.folder.data);
+    if WHOLE.iter().any(|k| now.get(*k) != link.twin_records.get(*k)) {
+        return None;
+    }
+    let sheets = hash_twin_sheets(project);
+    let book = &project.folder.data.project.sheets;
+    let mut ids: std::collections::BTreeSet<u32> = book.iter().filter(|s| sheets.get(&io::sheet_file(s.number)) != link.twin_hashes.get(&io::sheet_file(s.number))).map(|s| s.id).collect();
+    // what changed in the register, by device, cable and placement
+    let on_sheet = |v: &String| v.rsplit_once('@').and_then(|(_, n)| n.parse::<u32>().ok());
+    let mut owners: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    let keys: std::collections::BTreeSet<&String> = now.keys().chain(link.twin_records.keys()).filter(|k| !WHOLE.contains(&k.as_str())).collect();
+    for k in keys {
+        let (a, b) = (link.twin_records.get(k), now.get(k));
+        if a == b {
+            continue;
+        }
+        match k.split_at(1) {
+            ("p", _) => ids.extend(a.into_iter().chain(b).filter_map(on_sheet)),
+            (_, id) => owners.extend(id.parse::<i64>().ok()),
+        }
+    }
+    let placements = &project.folder.data.placements;
+    ids.extend(placements.iter().filter(|p| p.device.or(p.cable).is_some_and(|o| owners.contains(&o))).map(|p| p.sheet));
+    // a placement on no sheet (0) is on none of the book
+    Some(ids.into_iter().filter(|id| book.iter().any(|s| s.id == *id)).map(kxmodel::SheetId::from_u32).collect())
+}
+
 impl EwfLink {
     /// The link of a twin whose EWF project is `ewf`: the files as they are now.
     fn new(ewf: &Path, ids: IdMap) -> Result<EwfLink, String> {
@@ -128,6 +213,7 @@ impl EwfLink {
             backed_up: false,
             plant: true,
             wide: WidePrints::default(),
+            twin_records: BTreeMap::new(),
         })
     }
 
@@ -192,6 +278,7 @@ pub fn open_twin(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twin, Str
         link.twin_hashes = hash_twin(&kxs);
         link.ewf_prints = fingerprints(&mut s);
         link.wide = WidePrints::of(&project);
+        link.twin_records = record_prints(&project.folder.data);
         link.write(&kxs)?;
         return Ok(Twin { project, kxs, link, state: TwinState::Made });
     }
@@ -229,6 +316,7 @@ pub fn open_sheet_twin(ewd: &Path, lookup: Option<SymbolLookupFn>) -> Result<Twi
     link.twin_hashes = hash_twin(&kxs);
     link.ewf_prints = fingerprints(&mut s);
     link.wide = WidePrints::of(&project);
+    link.twin_records = record_prints(&project.folder.data);
     link.write(&kxs)?;
     Ok(Twin { project, kxs, link, state: TwinState::Made })
 }
@@ -294,10 +382,14 @@ pub(super) fn twin_options(project: &Project, lookup: Option<&SymbolLookupFn>) -
     options
 }
 
-/// Syncs the twin into the session; the pairs are made again first, the ids of the EWF project do not last.
-fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap) -> (IdMap, Report) {
+/// Syncs the twin into the session; the pairs are made again first, the ids of the EWF project do not last. With `only`
+/// the sheets are limited to those of the twin named there.
+fn sync_into(project: &mut Project, s: &mut Session, hint: &IdMap, only: Option<Vec<kxmodel::SheetId>>) -> (IdMap, Report) {
     let map = rematch(project, s, hint);
-    let options = twin_options(project, s.symbol_lookup.as_ref());
+    let mut options = twin_options(project, s.symbol_lookup.as_ref());
+    if let Some(take) = only {
+        options = options.with_scope(Scope { take, drop: Vec::new() });
+    }
     let (map, mut report) = sync(project, s, map, &options);
     // the three project texts, which the fields of every sheet show
     for (i, text) in project.project_texts().iter().enumerate() {
@@ -340,7 +432,10 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     let mut s = open_session(&ewf, lookup.clone())?;
     // the attributes are read before the project texts of the twin are set
     let sidecar = sidecar_for(&Wide::of_project(project), &s);
-    let (ids, report) = sync_into(project, &mut s, &link.ids);
+    // the twin as it is now: what the sync is made from and what the link keeps afterwards
+    let (twin_sheets, twin_records) = (hash_twin_sheets(project), record_prints(&project.folder.data));
+    let only = changed_sheets(project, link);
+    let (ids, report) = sync_into(project, &mut s, &link.ids, only);
     link.ids = ids;
     let sidecar = with_plc(sidecar, project, &s, &link.ids);
     if let Some(w) = &sidecar {
@@ -384,7 +479,8 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
         return Err(e);
     }
     link.plant = true;
-    link.twin_hashes = hash_twin(&kxs);
+    link.twin_hashes = twin_sheets;
+    link.twin_records = twin_records;
     link.wide = WidePrints::of(project);
     link.write(&kxs)?;
     Ok(WriteBack::Done { saved, sheets: report.touched.len(), losses })
@@ -394,7 +490,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
 pub fn terminal_plan_stale(project: &mut Project, link: &EwfLink, lookup: Option<SymbolLookupFn>) -> Result<bool, String> {
     let ewf = link.ewf_of(project.folder.dir());
     let mut s = open_session(&ewf, lookup)?;
-    sync_into(project, &mut s, &link.ids);
+    sync_into(project, &mut s, &link.ids, None);
     let changed = s.rebuild_terminal_plan().map_err(|e| format!("Der Klemmenplan liess sich nicht aufbauen: {e}"))?;
     Ok(changed > 0)
 }
@@ -404,7 +500,7 @@ pub fn terminal_plan_stale(project: &mut Project, link: &EwfLink, lookup: Option
 pub fn losses(project: &mut Project, link: &EwfLink, lookup: Option<SymbolLookupFn>) -> Result<LossList, String> {
     let ewf = link.ewf_of(project.folder.dir());
     let mut s = open_session(&ewf, lookup)?;
-    let (map, report) = sync_into(project, &mut s, &link.ids);
+    let (map, report) = sync_into(project, &mut s, &link.ids, None);
     let mut list = losses_of(&report, &s);
     list.extend(plant_for(project, &map, &s).1);
     Ok(list)

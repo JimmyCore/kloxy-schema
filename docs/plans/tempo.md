@@ -30,6 +30,7 @@ from the format. Measured on the reference schematic (173 sheets) and a generate
 | TEMPO-P5 | Lean bridge: binary input channel, answers with changed parts only | pointer to answer p95 < 4 ms | done |
 | TEMPO-P6 | Open and save: read sheets in parallel, model on first access, save changed sheets in the background | open < 1 s; saving never blocks | open |
 | TEMPO-P7 | Generated UI interface: the commands between core and UI and their types generated from the Rust side instead of written twice; derived data of the project (lists, offer quantities, links) per revision like the sheet facts | a changed command signature fails the TypeScript check; a list after a change on one sheet recomputes only that sheet | open |
+| TEMPO-P8 | Drawing a kit and the EWF sync as one batched edit: one model rebuild and one tagging pass per batch, undo one step, ids stable | placing a kit < 100 ms on the reference; the write-back after new kits syncs only their sheets | open |
 
 ## Notes
 

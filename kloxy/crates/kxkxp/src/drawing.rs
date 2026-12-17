@@ -87,7 +87,7 @@ impl Drawing {
 
     /// The elements `ids` of sheet `sheet` of project `p`; `None` when the sheet is not there.
     pub fn capture(p: &mut Project, sheet: SheetId, ids: &[ElementId]) -> Option<Drawing> {
-        p.folder.sheet(sheet.as_u32()).ok()?;
+        p.folder.read(sheet.as_u32()).ok()?;
         Some(Drawing::of(p.folder.loaded(sheet.as_u32())?, &p.folder.data, ids))
     }
 

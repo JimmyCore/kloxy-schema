@@ -23,38 +23,48 @@ pub struct Folder {
     sheets: BTreeMap<u32, Arc<SheetFile>>,
     /// file of each sheet as it is on disk now, by sheet id
     on_disk: BTreeMap<u32, String>,
+    /// each sheet as the last save wrote it or found it on disk already, by sheet id: a sheet that is still this one (the
+    /// same shared copy; a change makes a copy of its own) is not written again
+    saved: BTreeMap<u32, Arc<SheetFile>>,
 }
 
 impl Folder {
     /// A new project at `dir`; nothing is on disk until it is saved.
     pub fn create(dir: &Path, data: ProjectData) -> Folder {
-        Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new() }
+        Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new(), saved: BTreeMap::new() }
     }
 
     /// Opens a project folder; sheets are read when first asked.
     pub fn open(dir: &Path) -> Result<Folder, ReadError> {
         let data = io::read_project(dir)?;
         let on_disk = data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
-        Ok(Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk })
+        Ok(Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk, saved: BTreeMap::new() })
     }
 
     /// A copy to read from another thread: the sheets are shared, the project-wide data are copied.
     pub fn read_view(&self) -> Folder {
-        Folder { dir: self.dir.clone(), data: self.data.clone(), sheets: self.sheets.clone(), on_disk: self.on_disk.clone() }
+        Folder { dir: self.dir.clone(), data: self.data.clone(), sheets: self.sheets.clone(), on_disk: self.on_disk.clone(), saved: BTreeMap::new() }
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
-    /// The sheet `id`, read from disk the first time.
+    /// The sheet `id` to change, read from disk the first time. A sheet shared with a read copy or with what the last
+    /// save wrote is copied first; to only read it, take [`Folder::read`].
     pub fn sheet(&mut self, id: u32) -> Result<&mut SheetFile, ReadError> {
+        self.read(id)?;
+        Ok(Arc::make_mut(self.sheets.get_mut(&id).expect("just read")))
+    }
+
+    /// The sheet `id` to read, read from disk the first time.
+    pub fn read(&mut self, id: u32) -> Result<&SheetFile, ReadError> {
         if !self.sheets.contains_key(&id) {
             let name = self.on_disk.get(&id).cloned().ok_or_else(|| ReadError::NotKloxy(format!("Das Blatt {id} gibt es im Projekt nicht.")))?;
             let sheet = io::read_sheet_file(&self.dir, &name)?;
             self.sheets.insert(id, Arc::new(sheet));
         }
-        Ok(Arc::make_mut(self.sheets.get_mut(&id).expect("just read")))
+        Ok(&self.sheets[&id])
     }
 
     /// The sheet `id`, read from disk the first time, together with the project-wide data.
@@ -71,6 +81,17 @@ impl Folder {
     /// The sheets read so far.
     pub fn loaded_sheets(&self) -> impl Iterator<Item = &SheetFile> {
         self.sheets.values().map(|s| &**s)
+    }
+
+    /// The sheets read so far as the project shares them, by sheet id: a copy kept of one stays the same copy until the
+    /// sheet changes.
+    pub(crate) fn shared_sheets(&self) -> impl Iterator<Item = (u32, &Arc<SheetFile>)> {
+        self.sheets.iter().map(|(id, s)| (*id, s))
+    }
+
+    /// The sheet `id` as the project shares it, if it is read.
+    pub(crate) fn shared(&self, id: u32) -> Option<&Arc<SheetFile>> {
+        self.sheets.get(&id)
     }
 
     /// The sheet `id` as its file is on disk now, read again; `None` if it has no file.
@@ -104,10 +125,11 @@ impl Folder {
         for id in ids {
             self.sheet(id).map_err(std::io::Error::other)?;
         }
-        let (old_dir, old_files) = (std::mem::replace(&mut self.dir, dir.to_path_buf()), std::mem::take(&mut self.on_disk));
+        let (old_dir, old_files, old_saved) = (std::mem::replace(&mut self.dir, dir.to_path_buf()), std::mem::take(&mut self.on_disk), std::mem::take(&mut self.saved));
         self.save().inspect_err(|_| {
             self.dir = old_dir;
             self.on_disk = old_files;
+            self.saved = old_saved;
         })
     }
 
@@ -145,12 +167,18 @@ impl Folder {
         }
         for (id, sheet) in self.sheets.iter_mut() {
             let Some(to) = targets.get(id) else { continue };
+            // the same sheet the last save wrote, in the same file: nothing to write
+            let unchanged = self.saved.get(id).is_some_and(|s| Arc::ptr_eq(s, sheet)) && self.on_disk.get(id) == Some(to) && sheet.head.number == numbers[id];
+            if unchanged {
+                continue;
+            }
             if sheet.head.number != numbers[id] {
                 Arc::make_mut(sheet).head.number = numbers[id];
             }
             if io::write_if_changed(&self.dir.join(to), &io::sheet_text(sheet))? {
                 saved.written.push(to.clone());
             }
+            self.saved.insert(*id, sheet.clone());
         }
         for (name, text) in io::project_texts(&self.data).into_iter().rev() {
             if io::write_if_changed(&self.dir.join(name), &text)? {
@@ -180,6 +208,7 @@ impl Folder {
             }
         }
         self.sheets.retain(|id, _| targets.contains_key(id));
+        self.saved.retain(|id, _| targets.contains_key(id));
         self.on_disk = targets;
         Ok(saved)
     }

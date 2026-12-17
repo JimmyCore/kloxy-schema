@@ -100,6 +100,16 @@ export async function startFollowSync() {
   });
 }
 
+/** The write-back into the EWF project after saving ran beside the core (event "written"): show what it had to say. */
+export async function startWrittenSync() {
+  await listen("written", () => {
+    void core
+      .takeWritten()
+      .then((m) => store.set({ message: m || "EWF-Schema geschrieben." }))
+      .catch(() => undefined);
+  });
+}
+
 /** Das Blatt, auf das sich Befehle ohne Auswahl beziehen, dem Kern melden (Projektdaten: freie Felder dieses Blatts). */
 export async function syncPage() {
   const pg = store.get().page || store.get().pages[0]?.num || 0;

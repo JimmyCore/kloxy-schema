@@ -500,7 +500,7 @@ impl Project {
         if home == sheet {
             return None;
         }
-        let (f, _) = self.folder.sheet_and_data(home).ok()?;
+        let f = self.folder.read(home).ok()?;
         f.items.iter().find_map(|i| if let Item::Device(d) = i { d.placement.filter(|p| *p == main).map(|_| d.clone()) } else { None })
     }
 
@@ -581,7 +581,7 @@ impl Project {
     pub fn load_all(&mut self) -> Result<(), crate::io::ReadError> {
         let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();
         for id in ids {
-            self.folder.sheet(id)?;
+            self.folder.read(id)?;
         }
         Ok(())
     }
@@ -925,7 +925,7 @@ impl Store for Project {
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError> {
         let sheet = edit.sheet();
         let id = sheet.as_u32();
-        self.folder.sheet_and_data(id).map_err(|_| EditError::NoSheet(sheet))?;
+        self.folder.read(id).map_err(|_| EditError::NoSheet(sheet))?;
         if let Edit::Swap { device, symbol, .. } = edit {
             return self.swap(sheet, *device, symbol);
         }

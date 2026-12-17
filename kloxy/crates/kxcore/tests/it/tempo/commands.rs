@@ -22,6 +22,8 @@ pub enum Cmd {
     FirstModel,
     /// the press of the symbol tool
     Place,
+    /// a kit placed below the rails (`insert.kit`): devices, terminals, cable and wires in one step
+    Kit,
     /// release of a drag of a device, up to the answer
     MoveRelease,
     /// the picture of the sheet after the release
@@ -42,8 +44,12 @@ pub enum Cmd {
     Search,
     /// save a kloxy project
     SaveKloxy,
+    /// save a twin as the app does: the kloxy project, the write-back into the EWF project left to a worker
+    SaveBehind,
     /// save a twin: the kloxy project and the write-back into the EWF project
     SaveWriteBack,
+    /// save a twin after a sheet of new kits: the write-back of several hundred new elements
+    SaveKits,
     /// the first save of a twin, which also copies the EWF project once
     SaveFirstWriteBack,
     /// one sheet as PDF
@@ -60,12 +66,13 @@ pub enum Cmd {
 
 impl Cmd {
     /// Every command, in the order of the table.
-    pub const ALL: [Cmd; 25] = [
+    pub const ALL: [Cmd; 28] = [
         Cmd::OpenKloxy,
         Cmd::OpenTwinCold,
         Cmd::OpenTwinWarm,
         Cmd::FirstModel,
         Cmd::Place,
+        Cmd::Kit,
         Cmd::MoveRelease,
         Cmd::Picture,
         Cmd::Connect,
@@ -77,7 +84,9 @@ impl Cmd {
         Cmd::ListTables,
         Cmd::Search,
         Cmd::SaveKloxy,
+        Cmd::SaveBehind,
         Cmd::SaveWriteBack,
+        Cmd::SaveKits,
         Cmd::SaveFirstWriteBack,
         Cmd::PdfSheet,
         Cmd::ReplayMove,
@@ -95,6 +104,7 @@ impl Cmd {
             Cmd::OpenTwinWarm => "open EWF project, twin in step",
             Cmd::FirstModel => "first model access",
             Cmd::Place => "place a symbol (the press)",
+            Cmd::Kit => "place a kit",
             Cmd::MoveRelease => "release of a drag, to the answer",
             Cmd::Picture => "picture of the sheet after a change",
             Cmd::Connect => "connect two devices",
@@ -106,7 +116,9 @@ impl Cmd {
             Cmd::ListTables => "rebuild list sheets",
             Cmd::Search => "search all sheets",
             Cmd::SaveKloxy => "save kloxy",
+            Cmd::SaveBehind => "save, write-back on a worker",
             Cmd::SaveWriteBack => "save with EWF write-back",
+            Cmd::SaveKits => "save with EWF write-back of new kits",
             Cmd::SaveFirstWriteBack => "first save with EWF write-back",
             Cmd::PdfSheet => "PDF of one sheet",
             Cmd::ReplayMove => "replay: pointer move",
@@ -205,6 +217,28 @@ fn paper(w: &Workspace, page: i64) -> [f64; 4] {
     w.info().pages.iter().find(|p| p.num == page).unwrap_or_else(|| panic!("sheet {page}")).paper
 }
 
+/// The empty sheet the kits are placed on, made in the working copy.
+const KIT_SHEET: i64 = 9001;
+/// The kit placed, and how far apart its places are.
+const KIT: &str = "Abgang 1~";
+const KIT_STEP: f64 = 100.0;
+
+/// Adds the empty kit sheet to the open project.
+fn add_kit_sheet(w: &mut Workspace) {
+    let form = w.doc.structure_info().default_form;
+    w.page_new(KIT_SHEET, "Pakete", &form).unwrap_or_else(|e| panic!("kit sheet: {e}"));
+    w.set_view_page(KIT_SHEET);
+    w.view.set_sel_page(KIT_SHEET);
+}
+
+/// Places kit number `k` on the kit sheet, left to right; the milliseconds of the command.
+fn put_kit(w: &mut Workspace, k: usize) -> f64 {
+    let x = paper(w, KIT_SHEET)[0] + 150.0 + KIT_STEP * k as f64;
+    let (r, t) = timed(|| exec_arg(w, "insert.kit", Some(&format!("{KIT}@{x}"))));
+    assert!(r.ok, "kit {k} at {x}: {}", r.message);
+    t
+}
+
 /// A device of the sample plant that moves by path when dragged to the right: its place on sheet 101.
 const DRAG_FROM: [f64; 2] = [120.0, 1080.0];
 const DRAG_BY: f64 = 200.0;
@@ -294,6 +328,14 @@ fn working(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
         }
         lists.push(ms(t.elapsed()));
     }
+    // kits below the rails of an empty sheet, one step each
+    add_kit_sheet(&mut w);
+    settle(&mut w);
+    let mut kits = Vec::new();
+    for k in 0..reps.work {
+        kits.push(put_kit(&mut w, k));
+        settle(&mut w);
+    }
     let query = SearchQuery { text: "Q1".into(), ..Default::default() };
     let search = repeat(reps.work, |_| {
         let (r, t) = timed(|| w.doc.search(&query));
@@ -310,6 +352,7 @@ fn working(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
 
     vec![
         (Cmd::Place, Stat::of(places)),
+        (Cmd::Kit, Stat::of(kits)),
         (Cmd::MoveRelease, Stat::of(releases)),
         (Cmd::Picture, Stat::of(pictures)),
         (Cmd::Connect, Stat::of(connects)),
@@ -328,6 +371,9 @@ fn working(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
 fn touch(w: &mut Workspace, k: usize) {
     w.doc.edit(SCRATCH_SHEET, |s| kxsdk::ops::apply(s, SCRATCH_SHEET, |sheet| Edit::AddText { sheet, at: [100.0 + k as f64 * 7.0, 100.0], text: format!("Messung {k}"), size: 9.0 })).expect("a text");
 }
+
+/// How many kits the sheet has that [`Cmd::SaveKits`] writes into the EWF project.
+const KITS_SAVED: usize = 8;
 
 /// Saving a kloxy project, a twin, and the first save of a twin.
 fn saving(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
@@ -366,7 +412,35 @@ fn saving(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
         r.unwrap_or_else(|e| panic!("save: {e}"));
         t
     });
-    vec![(Cmd::SaveKloxy, kloxy), (Cmd::SaveWriteBack, twin), (Cmd::SaveFirstWriteBack, first)]
+    // as the app saves: the write-back goes to a worker, the core waits only for the kloxy project
+    let behind = repeat(reps.save, |k| {
+        touch(&mut w, k + 100);
+        settle(&mut w);
+        w.write_behind = true;
+        let (r, t) = timed(|| w.save());
+        r.unwrap_or_else(|e| panic!("save: {e}"));
+        let job = w.write_back_job().expect("the write-back is left to the worker");
+        w.take_write_back(job.run());
+        w.write_behind = false;
+        t
+    });
+    // a sheet of new kits written into the EWF project
+    let kits = repeat(reps.save, |_| {
+        let p = g.working_copy("tempo-save-kits");
+        let mut w = Workspace::open(&p.ewf());
+        assert!(w.doc.twin.is_some(), "{:?}", w.doc.error);
+        touch(&mut w, 0);
+        w.save().unwrap_or_else(|e| panic!("save: {e}"));
+        add_kit_sheet(&mut w);
+        for k in 0..KITS_SAVED {
+            put_kit(&mut w, k);
+        }
+        settle(&mut w);
+        let (r, t) = timed(|| w.save());
+        r.unwrap_or_else(|e| panic!("save: {e}"));
+        t
+    });
+    vec![(Cmd::SaveKloxy, kloxy), (Cmd::SaveBehind, behind), (Cmd::SaveWriteBack, twin), (Cmd::SaveKits, kits), (Cmd::SaveFirstWriteBack, first)]
 }
 
 /// The recorded everyday input, played on the project a few times; the cost of its steps by kind.

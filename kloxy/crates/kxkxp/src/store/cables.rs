@@ -75,7 +75,7 @@ impl Project {
         }
         for (sheet, pids) in views {
             let sheet = SheetId::from_u32(sheet);
-            self.folder.sheet(sheet.as_u32()).map_err(|_| EditError::NoSheet(sheet))?;
+            self.folder.read(sheet.as_u32()).map_err(|_| EditError::NoSheet(sheet))?;
             let model = Store::sheet(self, sheet).ok_or(EditError::NoSheet(sheet))?;
             let ids: Vec<ElementId> = pids.iter().filter_map(|p| model.group_by_placement(*p)).flat_map(|g| g.members.iter().copied()).collect();
             if !ids.is_empty() {

@@ -19,7 +19,7 @@ mod pair;
 mod register;
 mod sheet;
 
-pub use compare::{differences, Difference, DifferenceKind};
+pub use compare::{differences, differences_in, Difference, DifferenceKind};
 pub use idmap::{IdMap, Pairs, SheetLink};
 pub use pair::{fingerprints, rematch};
 
@@ -293,10 +293,7 @@ pub fn sync<S: SyncStore, T: SyncStore>(source: &mut S, target: &mut T, map: IdM
     }
     let mut report = run.r;
     prune(&mut map, run.t);
-    report.remaining = differences(source, run.t, &map);
-    if let Some(pages) = pages {
-        report.remaining.retain(|d| d.sheet.is_none_or(|n| pages.contains(&n)));
-    }
+    report.remaining = differences_in(source, run.t, &map, pages);
     (map, report)
 }
 

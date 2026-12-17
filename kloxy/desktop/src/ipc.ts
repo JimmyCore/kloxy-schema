@@ -337,6 +337,8 @@ export const core = {
   workspace: () => invoke<Workspace>("workspace"),
   /** Result of the follow-up after the "follow" event (linked texts, references on other sheets). */
   takeFollow: () => quick<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow", {}),
+  /** What the write-back into the EWF project had to say, after the "written" event; empty when nothing. */
+  takeWritten: () => quick<string>("take_written", {}),
   page: pageBytes,
   input,
   exec: (id: string) => invoke<CommandOut>("exec", { id }),

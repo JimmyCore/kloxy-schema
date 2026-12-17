@@ -403,6 +403,7 @@ fn main() {
             app_cmds::page,
             app_cmds::input,
             app_cmds::take_follow,
+            app_cmds::take_written,
             // ai_cmds: KI
             ai_cmds::ai_providers,
             ai_cmds::ai_set_key,
