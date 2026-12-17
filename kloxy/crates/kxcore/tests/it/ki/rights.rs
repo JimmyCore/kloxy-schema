@@ -116,9 +116,19 @@ fn a_check_of_an_unchanged_proposal_is_evaluated_once() {
         let _ = w.gate_state();
         assert_eq!(runs(&w), before + 3, "a changed catalogue forces a new check");
 
+        // a company value kept in the profile alone: the standard and its version stay as they are
+        let rules = w.doc.rules_revision();
+        let lines = kxcore::settings::find("company.logo_lines").unwrap();
+        lines.set_company_json(&kxcore::settings::company_dir(), Some(&json!(["Muster AG"])), "").unwrap();
+        assert_eq!(w.doc.rules_revision(), rules);
+        let _ = w.gate_state();
+        assert_eq!(runs(&w), before + 4, "a changed setting forces a new check");
+        let _ = w.gate_state();
+        assert_eq!(runs(&w), before + 4);
+
         // the proposal itself
         w.ai_tool(drafter, "add_text", &json!({ "x": 700, "y": 300, "text": "Noch einer" })).unwrap_or_else(|e| panic!("{e}"));
         let _ = w.gate_state();
-        assert_eq!(runs(&w), before + 4, "a changed proposal forces a new check");
+        assert_eq!(runs(&w), before + 5, "a changed proposal forces a new check");
     });
 }

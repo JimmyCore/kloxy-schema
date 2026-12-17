@@ -7,6 +7,7 @@
 //!   its number, also when its model was built again
 //! - catalogue: the files of the catalogue folder (name, size, time)
 //! - rules: the version of the company standard the project is checked against
+//! - settings: the company and project values the project resolves to (rail sets, numbering, norms …)
 //!
 //! The findings of an open proposal are evaluated once per state of these and of the proposal, then reused.
 
@@ -31,11 +32,12 @@ pub(crate) struct Revisions {
     pub(crate) evaluations: u64,
 }
 
-/// What the findings of a proposal depend on: every sheet, the project objects, catalogue and rules, and the proposal
-/// itself (owner, baseline, its changes, whether the user worked next to it).
+/// What the findings of a proposal depend on: every sheet, the project objects, catalogue, rules and settings, and the
+/// proposal itself (owner, baseline, its changes, whether the user worked next to it).
 #[derive(PartialEq, Eq)]
 pub(crate) struct Checked {
     revision: Revision,
+    settings: u64,
     owner: u64,
     baseline: (Vec<i64>, u64),
     steps: usize,
@@ -100,6 +102,7 @@ impl Document {
         base.hash(&mut h);
         Checked {
             revision: self.revision_of(&self.page_nums()),
+            settings: self.settings_revision(),
             owner: p.session_id,
             baseline: (p.base_pages(), h.finish()),
             steps: p.steps().len(),
@@ -111,6 +114,18 @@ impl Document {
     /// How many times the findings of a proposal were evaluated (a repeated check of an unchanged one reuses the last).
     pub fn proposal_evaluations(&self) -> u64 {
         self.revs.evaluations
+    }
+
+    /// The revision of the settings the project resolves to: a number for the effective value of every company and
+    /// project setting, through the same resolver the rules read them with.
+    pub fn settings_revision(&self) -> u64 {
+        use crate::base::settings::{Cx, Scope, ALL};
+        let cx = Cx::of(self);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for d in ALL.iter().filter(|d| d.has_scope(Scope::Company) || d.has_scope(Scope::Project)) {
+            (d.meta().key, d.resolve_json(&cx).value.to_string()).hash(&mut h);
+        }
+        h.finish()
     }
 
     /// The revision of what an answer read: project objects, catalogue, rules and the sheets `pages`.
