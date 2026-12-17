@@ -126,7 +126,7 @@ fn the_tools_offer_commands_by_permission() {
     // the tool list names only the allowed commands per right, with typed arguments instead of a text argument
     let perms = |draw| kxagents::agents::Perms { read: true, draw, tag: true, ..Default::default() };
     for (draw, n) in [(true, all.len()), (false, tag.len())] {
-        let specs = kxcore::ai::prompt::tool_specs(&perms(draw), kxcore::ai::prompt::Role::Solo);
+        let specs = kxcore::ai::prompt::tool_specs(&kxagents::rights::Rights::of(perms(draw), kxagents::agents::Work::All), kxcore::ai::prompt::Role::Solo);
         let t = specs.iter().find(|t| t.name == "run_command").expect("run_command");
         assert_eq!(t.parameters["properties"]["id"]["enum"].as_array().map(|a| a.len()), Some(n));
         assert!(t.parameters["properties"]["target"].is_object() && t.parameters["properties"].get("arg").is_none(), "{}", t.parameters);

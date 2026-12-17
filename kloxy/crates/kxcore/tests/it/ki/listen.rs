@@ -158,9 +158,9 @@ fn the_agent_reads_and_edits_lists_in_its_proposal_and_exports_them() {
     assert!(w.ai_tool(z, "set_list_cells", &json!({ "field": "typ", "syms": row["syms"], "value": "X" })).unwrap_err().contains("wird nichts gezeichnet"));
     assert!(w.ai_tool(z, "add_list_sheets", &json!({ "fill": true })).is_err());
 
-    let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
+    let specs = w.ai_tool_names(z);
     for t in ["read_list", "set_list_cells", "add_list_sheets", "export_lists"] {
-        assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
+        assert!(specs.iter().any(|s| s == t), "{t} fehlt");
     }
 }
 

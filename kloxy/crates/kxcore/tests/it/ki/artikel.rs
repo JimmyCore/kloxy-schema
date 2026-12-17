@@ -40,7 +40,9 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
-    let z = w.ai_new_task(1).unwrap();
+    // every kind of work, signed in as someone who keeps the catalogue
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna Muster", &[kxcore::users::Role::Draw, kxcore::users::Role::Catalog]));
+    let z = w.ai_new_task(7).unwrap();
 
     // the project's types as articles
     let (r, _) = w.ai_tool(z, "take_project_articles", &json!({})).unwrap();
@@ -120,9 +122,9 @@ fn the_agent_keeps_the_article_master_take_search_edit_add_delete_and_export() {
     assert!(w.ai_tool(z, "preview_price_list", &json!({ "file": pl.display().to_string() })).is_ok());
     assert!(w.ai_tool(z, "import_price_list", &json!({ "file": pl.display().to_string() })).is_err());
 
-    let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
+    let specs = w.ai_tool_names(z);
     for t in ["search_article_master", "add_article", "edit_article", "delete_articles", "take_project_articles", "export_articles", "preview_price_list", "import_price_list"] {
-        assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
+        assert!(specs.iter().any(|s| s == t), "{t} fehlt");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

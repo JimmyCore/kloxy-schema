@@ -13,7 +13,7 @@ fn point(function: Function, channel: Channel, text: &str, key: &str) -> Datapoi
     DatapointTemplate { function, channel, text: text.into(), required: true, when: None, key: key.into(), signal: String::new() }
 }
 
-fn write_catalog(dir: &std::path::Path) {
+pub(crate) fn write_catalog(dir: &std::path::Path) {
     let who = Author("Test".into());
     let mut c = Catalog::open(dir);
     let option = |key: &str, default: &str, choices: &[&str]| ParamDef {
@@ -102,7 +102,8 @@ fn write_catalog(dir: &std::path::Path) {
     .unwrap();
 }
 
-fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::projdata::CompanyDirHere) {
+/// A working copy of the sample in a project with the plant type of `write_catalog`; hold all four.
+pub(crate) fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::projdata::CompanyDirHere) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
     write_catalog(&p.firma().join("Katalog"));

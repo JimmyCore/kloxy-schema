@@ -138,6 +138,8 @@ pub struct ChatSession {
     pub ctx_page: i64,
     /// total tokens (input, output) of this session
     pub tokens: (u64, u64),
+    /// of the input tokens, those read from the provider's cache
+    pub tokens_cached: u64,
     /// estimated cost of this session in USD
     pub cost: f64,
     /// at least one request had no known price (cost is a lower bound)
@@ -223,6 +225,7 @@ impl ChatSession {
             rounds: 0,
             ctx_page: 0,
             tokens: (0, 0),
+            tokens_cached: 0,
             cost: 0.0,
             cost_unknown: false,
             worker: None,

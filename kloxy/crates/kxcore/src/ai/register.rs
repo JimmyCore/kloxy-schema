@@ -3,6 +3,8 @@
 //! they are here and not in `kxsdk::tools`. The registers are built alike (`kxsdk::tools::registry::Spec`):
 //! the AI's tool list, permission, name in the history, team and execution come from one place.
 //!
+//! Who may call which tool is decided in `rights.rs`, for the tool list and for every call.
+//!
 //! `run_command` is here, the commands themselves in the core's register (`crate::commands::COMMANDS`); which ones
 //! the AI may take is set there per command. The dispatcher's tools have their own register (`super::dispatch`);
 //! `run_agents` (lead only) is still outside.
@@ -12,14 +14,16 @@ use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
 use super::lists::{AddCables, AddDataPoints, AddListSheets, AddProjectArticles, DeleteCables, DeleteProjectObjects, ExportLists, ReadList, RenameCable, SetListCells};
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
+use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
+use super::tools::engineering::{CellsSet, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
 use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
 use kxagents::plan::{MakePlan, PlanStep, StepStatus};
 use kxsdk::tools::args::SearchSymbols;
-use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult};
+use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult, Topic};
 use serde_json::json;
 use std::sync::OnceLock;
 
@@ -73,7 +77,84 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Talk)
         .word("Anfrage streichen"),
+        // focused questions on the project: answer with stable references, the revision read, what is open and what is ambiguous
+        Spec::new("find_plant", "Zeigt eine Anlage nach Kennzeichen: ihr Objekt im Projekt (Typ, Aggregate, Datenpunkte), die Blätter, die sie nennen, und ihre Geräte mit Blättern. Liest kein Blatt.", Need::Read, |c: &mut Call, a: FindPlant| c.w.ai_find_plant(a))
+            .word("Anlage lesen")
+            .team(Team::Read),
+        Spec::new(
+            "find_point",
+            "Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.",
+            Need::Read,
+            |c: &mut Call, a: FindPoint| c.w.ai_find_point(a),
+        )
+        .word("Gerät verfolgen")
+        .team(Team::Read),
+        Spec::new("trace_connection", "Wie find_point, aber nur für einen Anschluss eines Geräts (z. B. -103A2 Anschluss 2): wohin die Leitung führt, über welche Klemmen, Adern und Blätter.", Need::Read, |c: &mut Call, a: TraceConnection| c.w.ai_trace_connection(a))
+            .word("Verbindung verfolgen")
+            .team(Team::Read),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
+        // the engineering model: plants from plant types and the tables of the project's objects
+        Spec::new(
+            "engineering_plant_types",
+            "Listet die Anlagentypen des Firmenkatalogs: 'id', Name, Optionen (Schlüssel, Wahl, Vorgabe) und woraus eine Anlage des Typs besteht. Vor engineering_plant_make.",
+            Need::Read,
+            |c: &mut Call, _: NoArgs| c.w.ai_engineering_plant_types(),
+        )
+        .word("Anlagentypen")
+        .team(Team::Read),
+        Spec::new(
+            "engineering_plant_make",
+            "Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: PlantMake| c.w.ai_engineering_plant_make(c.si, a),
+        )
+        .word("Anlage aus Typ"),
+        Spec::new(
+            "engineering_plant_derive",
+            "Leitet für eine Anlage ab, was ihre Aggregate brauchen und dem Projekt fehlt (Datenpunkte, Busgeräte); was da ist, bleibt. Antwort mit dem, was danach noch fehlt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: OnPlant| c.w.ai_engineering_plant_derive(c.si, a),
+        )
+        .word("Anlage ableiten"),
+        Spec::new("engineering_missing", "Was einer Anlage noch fehlt, je Objekt unter 'open'. Ändert nichts.", Need::Read, |c: &mut Call, a: OnPlant| c.w.ai_engineering_missing(a))
+            .word("Fehlendes")
+            .team(Team::Read),
+        Spec::new(
+            "engineering_table",
+            "Liest eine Tabelle des Engineering-Modells (plant, aggregate, data_point, bus_segment, bus_device, station): je Zeile 'id' (z. B. data_point:12) und die Texte der Spalten, dazu 'columns' (Schlüssel, Typ, Auswahl, schreibbar) und 'revision'.",
+            Need::Read,
+            |c: &mut Call, a: ReadTable| c.w.ai_engineering_table(a),
+        )
+        .word("Tabelle lesen")
+        .team(Team::Read),
+        Spec::new(
+            "engineering_cells_set",
+            "Setzt Zellen der Tabellen wie die Tabelle im Programm, alle in einem Schritt; wird eine abgelehnt, ändert sich nichts. Gib 'base' (revision.project deiner Lesung) und je Zelle 'was' (den gelesenen Text): hat jemand seither eine dieser Zellen geändert, setzt das Werkzeug nichts und nennt die Felder. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: CellsSet| c.w.ai_engineering_cells_set(c.si, a),
+        )
+        .word("Zellen setzen"),
+        Spec::new(
+            "engineering_rows_add",
+            "Legt Zeilen einer Tabelle an, je Zeile ein Objekt mit den Spalten als Schlüssel → Text. Gibt die neuen 'items'. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RowsAdd| c.w.ai_engineering_rows_add(c.si, a),
+        )
+        .word("Zeilen anlegen"),
+        Spec::new(
+            "engineering_rows_remove",
+            "Löscht Objekte der Tabellen; was an einem anderen hängt, geht zuerst, ein noch verwendetes wird mit seinen Nutzern abgelehnt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: RowsRemove| c.w.ai_engineering_rows_remove(c.si, a),
+        )
+        .word("Zeilen löschen"),
+        Spec::new(
+            "engineering_plant_copy",
+            "Kopiert eine Anlage mit Aggregaten, Busgeräten und Datenpunkten unter neuem Kennzeichen. Antwort mit der Kopie und dem, was ihr fehlt. Geht in den Vorschlag.",
+            Need::Draw,
+            |c: &mut Call, a: PlantCopy| c.w.ai_engineering_plant_copy(c.si, a),
+        )
+        .word("Anlage kopieren"),
         Spec::new(
             "search_symbols",
             "Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').",
@@ -95,7 +176,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Read,
             |c: &mut Call, a: ImportSymbols| c.w.ai_preview_symbol_import(a),
         )
-        .word("Einlesen prüfen"),
+        .word("Einlesen prüfen")
+        .topic(Topic::Library),
         Spec::new(
             "import_symbols",
             "Liest Symbole in eine Bibliothek ein und schreibt sie gleich (kein Vorschlag im Blatt, nicht verwerfbar). Ohne Angabe bekommt ein Symbol mit besetzter Kennung die nächste freie Nummer ab 101, gleiche Symbole werden übersprungen, nichts wird ersetzt. Danach sind die Symbole in search_symbols und place_symbol da. Melde dem Nutzer, welche Symbole eine neue Nummer bekamen.",
@@ -103,7 +185,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ImportSymbols| c.w.ai_import_symbols(a),
         )
         .reach(Reach::Lasting)
-        .word("Symbole einlesen"),
+        .word("Symbole einlesen")
+        .topic(Topic::Library)
+        .catalogue(),
         Spec::new(
             "export_symbols",
             "Gibt Symbole aus: eine ganze Bibliothek oder darin einen Sektor, eine Gruppe oder ein Symbol. 'to' auf .kloxysym = Paket (eine Datei zum Weitergeben, mit Anschlüssen und Prüfsummen), sonst ein Ordner, in den der .ewl-Bibliotheksordner kommt (den EWF so liest). Überschreibt nie.",
@@ -111,7 +195,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ExportSymbols| c.w.ai_export_symbols(a),
         )
         .reach(Reach::Lasting)
-        .word("Symbole ausgeben"),
+        .word("Symbole ausgeben")
+        .topic(Topic::Library),
         // article master: writes at once, no proposal
         Spec::new(
             "search_article_master",
@@ -127,7 +212,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: AddArticle| c.w.ai_add_article(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel anlegen"),
+        .word("Artikel anlegen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "draft_device_type",
             "Legt aus einem Datenblatt (PDF-Anhang oder Text) einen Gerätetyp als Entwurf im Firmenkatalog an: alle Anschlüsse in der Reihenfolge des Datenblatts mit Rolle, Spannung, Strom und Signalen, Optionen (z. B. Störmeldung) mit ihren Klemmen. Nur übernehmen, was im Datenblatt steht; alle Werte gelten als geschätzt, bis der Nutzer sie im Symbol-Editor (Reiter Gerätetyp) bestätigt. Ändert keinen bestehenden Gerätetyp.",
@@ -135,7 +222,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: DraftDeviceType| c.w.ai_draft_device_type(a),
         )
         .reach(Reach::Lasting)
-        .word("Gerätetyp anlegen"),
+        .word("Gerätetyp anlegen")
+        .topic(Topic::Library)
+        .catalogue(),
         Spec::new(
             "edit_article",
             "Ändert Felder eines Artikels (Preis, Bezeichnung, Artikelnummer, Lieferant, Status …) und schreibt gleich. Ein Artikel der Artikeldaten wird dabei in den Katalog übernommen.",
@@ -143,7 +232,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: EditArticle| c.w.ai_edit_article(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel ändern"),
+        .word("Artikel ändern")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "delete_articles",
             "Löscht Artikel aus dem Artikelstamm. Artikel, die im offenen Schema verwendet werden, werden nur abgekündigt. Nur, wenn der Nutzer das Löschen ausdrücklich verlangt; nenne vorher, was gelöscht wird.",
@@ -151,7 +242,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: DeleteArticles| c.w.doc.ai_delete_articles(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel löschen"),
+        .word("Artikel löschen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "take_project_articles",
             "Übernimmt die Typen der Geräte im offenen Schema, die der Artikelstamm noch nicht kennt, als Artikel (mit dem, was die Artikeldaten wissen).",
@@ -159,7 +252,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, _: NoArgs| c.w.doc.ai_take_project_articles(),
         )
         .reach(Reach::Lasting)
-        .word("Artikel aus Projekt"),
+        .word("Artikel aus Projekt")
+        .topic(Topic::Commercial)
+        .catalogue(),
         Spec::new(
             "export_articles",
             "Gibt Artikel des Katalogs aus: Endung von 'to' .xlsx (Excel), .csv oder .xml (BMEcat). Ohne 'ids' alle. Überschreibt nie.",
@@ -167,14 +262,16 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: ExportArticles| c.w.ai_export_articles(a),
         )
         .reach(Reach::Lasting)
-        .word("Artikel ausgeben"),
+        .word("Artikel ausgeben")
+        .topic(Topic::Commercial),
         Spec::new(
             "preview_price_list",
             "Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.",
             Need::Read,
             |c: &mut Call, a: PriceList| c.w.ai_preview_price_list(a),
         )
-        .word("Preisliste ansehen"),
+        .word("Preisliste ansehen")
+        .topic(Topic::Commercial),
         Spec::new(
             "import_price_list",
             "Übernimmt eine Preisliste in den Artikelstamm, mit denselben Angaben wie die letzte preview_price_list. Neue Artikel werden angelegt, vorhandene ergänzt (neuer Preis mit Preisstand); leere Zellen löschen nie etwas. Schreibt gleich (kein Vorschlag im Blatt). Die Zuordnung der Spalten gilt beim nächsten Mal für dieselbe Kopfzeile.",
@@ -182,7 +279,9 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             |c: &mut Call, a: PriceList| c.w.ai_import_price_list(a),
         )
         .reach(Reach::Lasting)
-        .word("Preisliste einlesen"),
+        .word("Preisliste einlesen")
+        .topic(Topic::Commercial)
+        .catalogue(),
         // lists: what changes the schematic goes into the proposal
         Spec::new(
             "read_list",
@@ -266,7 +365,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: AddParty| c.w.ai_add_party(c.si, a),
         )
-        .word("Beteiligten aufnehmen"),
+        .word("Beteiligten aufnehmen")
+        .topic(Topic::Commercial),
         Spec::new(
             "set_plant",
             "Legt eine Anlage des Projekts an oder ändert sie: 'code' (H12), 'name', 'function' (übergeordnete Funktion) und 'progress' (planned, in-progress, commissioned). Was nicht genannt ist, bleibt. Geht in den Vorschlag.",
@@ -287,7 +387,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             Need::Draw,
             |c: &mut Call, a: CreateOffer| c.w.ai_create_offer(c.si, a),
         )
-        .word("Offerte anlegen"),
+        .word("Offerte anlegen")
+        .topic(Topic::Commercial),
         // commands of the program; description and allowed ids per permission are set by `prompt::tool_specs`
         Spec::new("run_command", "Führt einen Befehl des Programms aus.", Need::DrawOrTag, |c: &mut Call, a: RunCommand| c.w.ai_run_command(c.si, a)).word("Befehl"),
         // scripts: many similar steps in one call
@@ -346,6 +447,7 @@ pub(crate) fn reads(name: &str) -> bool {
 }
 
 /// May helpers of a team take it?
+#[cfg(test)]
 pub(crate) fn for_helpers(name: &str) -> bool {
     info(name).is_some_and(|i| i.team != Team::No)
 }
@@ -395,13 +497,19 @@ mod tests {
             "read_form",
             "read_list",
             "read_project",
+            "find_plant",
+            "find_point",
+            "trace_connection",
+            "engineering_plant_types",
+            "engineering_missing",
+            "engineering_table",
         ]
         .into();
         assert_eq!(read, old_read);
         let add: BTreeSet<&str> = infos().iter().filter(|i| i.team == Team::Add).map(|i| i.name).collect();
         assert_eq!(add, ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"].into());
         let helpers: BTreeSet<&str> = infos().iter().filter(|i| for_helpers(i.name)).map(|i| i.name).collect();
-        assert_eq!(helpers.len(), 13);
+        assert_eq!(helpers.len(), 19);
         assert!(helpers.contains("check_standard") && !helpers.contains("delete_objects") && !helpers.contains("make_plan"));
         assert!(in_area("get_page") && in_area("connect") && !in_area("move_objects") && !in_area("run_command"));
     }

@@ -9,15 +9,26 @@ use kxmodel::ElementId;
 use kxsdk::rules::Refusal;
 use kxsdk::tools::{Author, Gate, Proposal};
 
-/// The state of the open project before a tool ran.
-pub(crate) type ToolMark = Box<Mark>;
+/// The state of the open project before a tool ran: the schematic's store and how many project changes the proposal held.
+pub(crate) struct ToolMark {
+    store: Box<Mark>,
+    project: usize,
+}
+
+impl std::ops::Deref for ToolMark {
+    type Target = Mark;
+    fn deref(&self) -> &Mark {
+        &self.store
+    }
+}
 
 impl Document {
     /// The state before a tool; `None` without a project.
     pub(crate) fn tool_mark(&mut self) -> Option<ToolMark> {
         // the follow-up of texts starts from the state before the first change
         self.ensure_follow_base();
-        self.kloxy.as_ref().map(|k| Box::new(k.mark()))
+        let project = self.proposal.project.len();
+        self.kloxy.as_ref().map(|k| ToolMark { store: Box::new(k.mark()), project })
     }
 
     /// The rules of the schematic for what changed since `mark` (`kxsdk::rules`).
@@ -33,11 +44,14 @@ impl Document {
         self.kloxy.as_ref().map(|k| k.changes_since(mark)).unwrap_or_default()
     }
 
-    /// Takes back everything since `mark`; all sheets count as changed.
+    /// Takes back everything since `mark`, in the schematic and in the project file; the project changes leave the
+    /// proposal. All sheets count as changed.
     pub(crate) fn tool_rollback(&mut self, mark: ToolMark) {
         if let Some(k) = self.kloxy.as_mut() {
-            k.rewind(*mark);
+            k.rewind(*mark.store);
         }
+        let undone = self.proposal.project.split_off(mark.project.min(self.proposal.project.len()));
+        self.merge_project(&undone, false);
         self.touch_all();
     }
 
@@ -109,7 +123,19 @@ impl Document {
     /// The findings the proposal `p` brought, as the gate before accepting counts them: those of the state now without
     /// the ones from the start. If the user worked next to the proposal, the state without the AI's changes is the
     /// comparison (taken back for a moment, then exactly the current state again).
+    /// Evaluated once per state: while nothing it depends on changed, the last result is reused.
     pub(crate) fn proposal_findings(&mut self, p: &Proposal) -> Vec<String> {
+        let key = self.checked(p);
+        if let Some((_, found)) = self.revs.verified.as_ref().filter(|(k, _)| *k == key) {
+            return found.clone();
+        }
+        let found = self.evaluate_proposal(p);
+        self.revs.evaluations += 1;
+        self.revs.verified = Some((key, found.clone()));
+        found
+    }
+
+    fn evaluate_proposal(&mut self, p: &Proposal) -> Vec<String> {
         let std = self.std_load();
         let with_std = std.is_some();
         let worked = self.kloxy.as_ref().is_some_and(|k| p.user_worked(k));

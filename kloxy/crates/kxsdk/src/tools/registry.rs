@@ -29,6 +29,18 @@ pub enum Need {
     DrawOrTag,
 }
 
+impl Need {
+    /// Do these permissions meet it?
+    pub fn met(self, read: bool, draw: bool, tag: bool) -> bool {
+        match self {
+            Need::Any => true,
+            Need::Read => read,
+            Need::Draw => draw,
+            Need::DrawOrTag => draw || tag,
+        }
+    }
+}
+
 /// What helpers of a team (`run_agents`) may do with a tool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Team {
@@ -41,6 +53,18 @@ pub enum Team {
     Add,
 }
 
+/// What kind of work a tool belongs to: a task of one kind is offered only its tools.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Topic {
+    /// drawing, project objects, lists, checks
+    #[default]
+    Engineering,
+    /// article master, price lists, offers, parties
+    Commercial,
+    /// symbol libraries and device types of the company
+    Library,
+}
+
 /// A tool in the register.
 pub struct Spec<'c, C: ?Sized> {
     pub name: &'static str,
@@ -51,6 +75,9 @@ pub struct Spec<'c, C: ?Sized> {
     pub word: &'static str,
     pub team: Team,
     pub reach: Reach,
+    pub topic: Topic,
+    /// changes the company catalogue (articles, device types, libraries): only for whoever keeps it
+    pub catalogue: bool,
     schema: fn() -> Value,
     run: Run<'c, C>,
 }
@@ -61,7 +88,18 @@ type Run<'c, C> = Box<dyn Fn(&mut C, &Value) -> ToolResult + 'c>;
 impl<'c, C: ?Sized + 'c> Spec<'c, C> {
     /// A tool with argument type `A`: schema and reading of the arguments come from the type.
     pub fn new<A: DeserializeOwned + JsonSchema + 'static>(name: &'static str, doc: impl Into<String>, need: Need, run: fn(&mut C, A) -> ToolResult) -> Self {
-        Spec { name, doc: doc.into(), need, word: name, team: Team::No, reach: Reach::Sheet, schema: schema_of::<A>, run: Box::new(move |c, v| run(c, read_args::<A>(v)?)) }
+        Spec {
+            name,
+            doc: doc.into(),
+            need,
+            word: name,
+            team: Team::No,
+            reach: Reach::Sheet,
+            topic: Topic::Engineering,
+            catalogue: false,
+            schema: schema_of::<A>,
+            run: Box::new(move |c, v| run(c, read_args::<A>(v)?)),
+        }
     }
 
     /// Name in the history.
@@ -82,6 +120,18 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
         self
     }
 
+    /// The kind of work it belongs to.
+    pub fn topic(mut self, topic: Topic) -> Self {
+        self.topic = topic;
+        self
+    }
+
+    /// It changes the company catalogue.
+    pub fn catalogue(mut self) -> Self {
+        self.catalogue = true;
+        self
+    }
+
     /// Does it only read (or steer the flow)? Then it needs no proposal and works in the ask mode too.
     pub fn reads(&self) -> bool {
         matches!(self.need, Need::Any | Need::Read)
@@ -89,7 +139,7 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
 
     /// The essentials without execution, for lists that only look up.
     pub fn info(&self) -> Info {
-        Info { name: self.name, need: self.need, word: self.word, team: self.team, reach: self.reach }
+        Info { name: self.name, need: self.need, word: self.word, team: self.team, reach: self.reach, topic: self.topic, catalogue: self.catalogue }
     }
 
     /// Properties and required fields of the arguments, as the providers expect them (`properties`, `required`).
@@ -104,16 +154,11 @@ impl<'c, C: ?Sized + 'c> Spec<'c, C> {
 
     /// May an agent with these permissions take it?
     pub fn allowed(&self, read: bool, draw: bool, tag: bool) -> bool {
-        match self.need {
-            Need::Any => true,
-            Need::Read => read,
-            Need::Draw => draw,
-            Need::DrawOrTag => draw || tag,
-        }
+        self.need.met(read, draw, tag)
     }
 }
 
-/// Name, permission, word and team of a tool (without execution, `'static`).
+/// Name, permission, word, team, reach and topic of a tool (without execution, `'static`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Info {
     pub name: &'static str,
@@ -121,6 +166,8 @@ pub struct Info {
     pub word: &'static str,
     pub team: Team,
     pub reach: Reach,
+    pub topic: Topic,
+    pub catalogue: bool,
 }
 
 /// Where a tool acts (scripts take only what stays in the proposal).

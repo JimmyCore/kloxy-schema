@@ -48,6 +48,7 @@ impl std::fmt::Display for ElementId {
 /// change (moving a sheet); the id stays. A copy of a sheet is a new sheet with a new id. 0: a sheet outside a project.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SheetId(u32);
 
 impl SheetId {

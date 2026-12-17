@@ -274,17 +274,17 @@ impl Workspace {
                     let req = Requirement::of(want, asked.signal, asked.variant);
                     // a named typical stands for a group: of its words only the technical ones bind its field device
                     let req = if typical.is_some() && article.is_none() { Requirement { role: None, ..req } } else { req };
-                    let unmet = match device {
+                    let (unmet, evidence) = match device {
                         Some(d) if req.is_technical() || req.role.is_some() || article.is_some() => {
                             let kind = kinds.iter().find(|(n, _)| n == d).map(|(_, k)| k.as_str()).unwrap_or("");
                             let c = match (&article, &cat) {
                                 (Some(p), Some(cat)) => binding::article_candidate(cat, p, d, kind),
                                 _ => binding::symbol_candidate(d, kind),
                             };
-                            binding::shortfall(&req, &c)
+                            (binding::shortfall(&req, &c), kxagents::fit::evidence(&req, &c))
                         }
-                        None if req.is_technical() || article.is_some() => Some(format!("{want} hat kein Feldgerät, das belegt, was verlangt ist")),
-                        _ => None,
+                        None if req.is_technical() || article.is_some() => (Some(format!("{want} hat kein Feldgerät, das belegt, was verlangt ist")), Vec::new()),
+                        _ => (None, Vec::new()),
                     };
                     let chosen = match (&article, drawn_as) {
                         (Some(p), _) => format!(" → Artikel {}", p.typ),
@@ -298,6 +298,7 @@ impl Workspace {
                         steps,
                         article,
                         unmet,
+                        evidence,
                     })
                 }
                 None => unknown.push(want.clone()),
@@ -403,6 +404,7 @@ impl Workspace {
             match self.build_item(si, page, x, &it) {
                 Ok((done, ids)) => {
                     self.ai.sessions[owner].requests.set(&it.key, ItemState::Placed { page, ids });
+                    self.ai.sessions[owner].requests.cite(&it.key, it.evidence.clone());
                     placed.push(json!({ "key": it.key, "typical": it.name, "done": done }));
                     x += need;
                 }
@@ -550,6 +552,8 @@ struct Item {
     article: Option<Product>,
     /// what the candidate does not satisfy of the request; such an item is not drawn
     unmet: Option<String>,
+    /// what proves the candidate satisfies what the request names
+    evidence: Vec<String>,
 }
 
 /// One item as the request writes it.

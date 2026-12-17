@@ -154,12 +154,12 @@ impl Workspace {
         if !handles.is_empty() {
             ctx.push_str(&format!(" Ausgewählte Geräte (Handles): {handles:?}."));
         }
-        // task folder: the state of the page goes with every message, the page layout once into the system prompt
-        // (both save the agent reading rounds, and it knows from the start what goes where)
+        // the page layout goes once into the system prompt; with every message what changed since the task's last
+        // request, its plant, rules and open items (both save the agent reading rounds)
         let draws = (agent.perms.draw || agent.perms.tag) && !agent.perms.dispatch;
         if draws {
-            let state = self.page_state_line(page);
-            ctx.push_str(&state);
+            let c = self.message_context(i, page);
+            ctx.push_str(&c);
         }
         let brief = if self.ai.sessions[i].conversation.is_empty() && agent.perms.draw && !agent.perms.dispatch { Some(self.agent_brief(i, page)) } else { None };
         let web = self.ai_access(&agent).ok().map(|a| self.ai.config.web.tools(agent.perms.web && a.provider.kind.has_web()));
@@ -224,11 +224,12 @@ impl Workspace {
             (_, Some(t)) => super::prompt::Role::Lead { team: t },
             _ => super::prompt::Role::Solo,
         };
+        let rights = self.rights(i);
         let abilities = super::prompt::Abilities { web: web.any(), reads_pdf: access.provider.kind.reads_pdf(), draw: agent.perms.draw };
         let (system, tools) = if agent.perms.dispatch {
             (self.dispatch_prompt(i, &agent.prompt), super::dispatch::tool_specs())
         } else {
-            (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&agent.perms, role))
+            (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&rights, role))
         };
         let s = &self.ai.sessions[i];
         let req = kxai::ChatRequest { model: access.model.clone(), effort: agent.effort.clone(), system, tools, messages: s.conversation.clone(), max_tokens: 16000, web };
@@ -320,6 +321,8 @@ impl Workspace {
         self.ai.sessions[i].pending = None;
         self.ai.sessions[i].stream_rx = None;
         self.ai.sessions[i].reset(&name);
+        // a new conversation knows nothing: the next request carries everything again
+        self.ai.seen.remove(&session_id);
         self.ai.bump();
     }
 
@@ -338,6 +341,7 @@ impl Workspace {
         {
             let s = &mut self.ai.sessions[i];
             s.tokens.0 += reply.usage.input_total();
+            s.tokens_cached += reply.usage.cache_read;
             s.tokens.1 += reply.usage.output;
             let c = access.and_then(|(p, m)| kxai::pricing::cost(&p, &m, &reply.usage));
             match c {
@@ -384,15 +388,14 @@ impl Workspace {
                 let (id, name, input) = calls[k].clone();
                 k += 1;
                 if name == "run_agents" {
-                    let may = !is_child && self.ai.agents.get(self.ai.sessions[i].agent).is_some_and(|a| a.perms.delegate);
-                    match (may, card.is_none(), self.parse_subs(i, &input)) {
-                        (false, _, _) => results.push(Part::ToolResult { id, content: "Du darfst keine Unteraufträge vergeben.".into(), is_error: true }),
-                        (true, false, _) => results.push(Part::ToolResult { id, content: "run_agents allein in einer Antwort aufrufen (es wartet schon etwas).".into(), is_error: true }),
-                        (true, true, Err(e)) => {
+                    match (self.may_call(i, &name, &input), card.is_none(), self.parse_subs(i, &input)) {
+                        (Err(e), _, _) => results.push(Part::ToolResult { id, content: e, is_error: true }),
+                        (Ok(()), false, _) => results.push(Part::ToolResult { id, content: "run_agents allein in einer Antwort aufrufen (es wartet schon etwas).".into(), is_error: true }),
+                        (Ok(()), true, Err(e)) => {
                             items.push(Item { warn: true, text: format!("{}: {e}", tool_word("run_agents")) });
                             results.push(Part::ToolResult { id, content: e, is_error: true });
                         }
-                        (true, true, Ok(v)) => {
+                        (Ok(()), true, Ok(v)) => {
                             items.push(Item { warn: false, text: format!("{} Unteraufträge vergeben", v.len()) });
                             subs = Some(v);
                             card = Some(Card::Children { id, children: Vec::new() });

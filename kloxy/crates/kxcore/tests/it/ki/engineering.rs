@@ -1,0 +1,180 @@
+//! The engineering model through the agent's tools, on the sample in a project with the plant type «Heizgruppe gemischt»:
+//! a plant made, read and changed by the tools matches what the program's own operations make, a stale edit names its
+//! fields, and discarding restores the model.
+
+use crate::listen::engineering_plants::open;
+use kxcore::engineering_plants::NewPlantIn;
+use kxcore::Workspace;
+use serde_json::{json, Value};
+
+/// The drafter: engineering work.
+const DRAFTER: u64 = 1;
+
+fn tool(w: &mut Workspace, task: u64, name: &str, input: Value) -> Value {
+    w.ai_tool(task, name, &input).unwrap_or_else(|e| panic!("{name}: {e}")).0
+}
+
+/// The data points of plant `code` as the table shows them, without the plant.
+fn points(w: &Workspace, code: &str) -> Vec<String> {
+    let t = w.doc.engineering_table("data_point").unwrap();
+    let col = |k: &str| t.columns.iter().position(|c| c.key == k).unwrap();
+    let mut v: Vec<String> = t
+        .rows
+        .iter()
+        .filter(|r| r.cells[col("plant")].trim_start_matches('=') == code)
+        .map(|r| ["aggregate", "function", "number", "io", "address"].iter().map(|k| r.cells[col(k)].clone()).collect::<Vec<_>>().join(" "))
+        .collect();
+    v.sort();
+    v
+}
+
+/// What a plant lacks, with its code taken out.
+fn lacks(open: &Value, code: &str) -> Vec<String> {
+    let mut v: Vec<String> = open.as_array().unwrap().iter().inspect(|b| assert_eq!(b["kind"], "missing")).map(|b| b["what"].as_str().unwrap().replace(code, "…")).collect();
+    v.sort();
+    v
+}
+
+fn made(input: &str, code: &str) -> NewPlantIn {
+    NewPlantIn { plant_type: "plant.heating".into(), code: code.into(), name: String::new(), options: [("pump".to_string(), input.to_string())].into() }
+}
+
+/// Everything of the engineering model, table by table.
+fn model(w: &Workspace) -> Vec<String> {
+    ["plant", "aggregate", "data_point", "bus_segment", "bus_device", "station"].iter().map(|k| format!("{:?}", w.doc.engineering_table(k).unwrap().rows)).collect()
+}
+
+#[test]
+fn a_plant_made_by_the_tools_is_the_one_the_program_makes_and_discarding_restores_the_model() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-engineering");
+    // the program's own operation, conventional and on a bus
+    let (ui_wired, _) = w.doc.engineering_plant_make(&made("wired", "H03")).unwrap();
+    let (ui_bus, _) = w.doc.engineering_plant_make(&made("bus", "H04")).unwrap();
+    let before = model(&w);
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+
+    let types = tool(&mut w, t, "engineering_plant_types", json!({}));
+    assert_eq!(types["items"][0]["id"], "plant.heating");
+    let h01 = tool(&mut w, t, "engineering_plant_make", json!({ "plant_type": "plant.heating", "code": "H01", "name": "Heizgruppe Halle", "options": { "pump": "wired" } }));
+    let h02 = tool(&mut w, t, "engineering_plant_make", json!({ "plant_type": "plant.heating", "code": "H02", "options": { "pump": "bus" } }));
+    assert!(h01["items"][0]["plant"].as_str().unwrap().starts_with("plant:"), "{h01}");
+    assert_eq!(h01["items"][0]["source"], "plant.heating");
+    assert!(w.doc.proposal.current.is_some(), "the plants are a proposal");
+
+    // the same data points and the same gaps as the program's plants
+    assert_eq!(points(&w, "H01"), points(&w, "H03"));
+    assert_eq!(points(&w, "H02"), points(&w, "H04"));
+    // the bus pump answers at its profile's addresses, the wired one at inputs and outputs
+    assert_eq!(points(&w, "H02"), ["PU001 Rückmeldung 1 Buswert 30001", "PU001 Schaltbefehl 1 Buswert 40001", "TF001 Messwert 1 Analoger Eingang "]);
+    assert_eq!(points(&w, "H01"), ["PU001 Rückmeldung 1 Digitaler Eingang ", "PU001 Schaltbefehl 1 Digitaler Ausgang ", "TF001 Messwert 1 Analoger Eingang "]);
+    let missing_of = |w: &mut Workspace, id: kxproject::ObjectId| tool(w, t, "engineering_missing", json!({ "plant": id.code() }))["open"].clone();
+    assert_eq!(lacks(&h01["open"], "H01"), lacks(&missing_of(&mut w, ui_wired), "H03"));
+    assert_eq!(lacks(&h02["open"], "H02"), lacks(&missing_of(&mut w, ui_bus), "H04"));
+    assert!(lacks(&h02["open"], "H02").iter().any(|m| m.contains("Busadresse")), "the bus variant lacks its address: {}", h02["open"]);
+
+    // inspected and changed through the table
+    let plant = h01["items"][0]["plant"].as_str().unwrap().to_string();
+    let table = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }));
+    let row = table["items"].as_array().unwrap().iter().find(|r| r["id"] == plant.as_str()).expect("H01 in the table").clone();
+    assert_eq!(row["cells"]["name"], "Heizgruppe Halle");
+    let base = table["revision"]["project"].as_u64().unwrap();
+    tool(&mut w, t, "engineering_cells_set", json!({ "base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Turnhalle", "was": "Heizgruppe Halle" }] }));
+    let again = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }));
+    assert!(again["items"].as_array().unwrap().iter().any(|r| r["id"] == plant.as_str() && r["cells"]["name"] == "Heizgruppe Turnhalle"));
+
+    // a stale edit: what was read is no longer there; nothing is set and the field is named
+    let e = w
+        .ai_tool(t, "engineering_cells_set", &json!({ "base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Foyer", "was": "Heizgruppe Halle" }, { "object": plant, "key": "function", "text": "Heizung", "was": "" }] }))
+        .unwrap_err();
+    assert!(e.contains(&format!("{plant} (name)")) && e.contains("\"stale\""), "{e}");
+    assert!(tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }))["items"].as_array().unwrap().iter().any(|r| r["id"] == plant.as_str() && r["cells"]["function"] == ""), "nothing was set");
+
+    // without what was read, a cell is set only on the current revision
+    let blind = json!([{ "object": plant, "key": "function", "text": "Heizung" }]);
+    for input in [json!({ "base": base, "cells": blind }), json!({ "cells": blind })] {
+        let e = w.ai_tool(t, "engineering_cells_set", &input).expect_err("a cell without 'was' on an old or no revision");
+        assert!(e.contains(&format!("{plant} (function)")) && e.contains("was"), "{e}");
+    }
+    let now = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }))["revision"]["project"].clone();
+    tool(&mut w, t, "engineering_cells_set", json!({ "base": now, "cells": blind }));
+
+    // discarding takes the AI's plants back and leaves the program's
+    w.discard_proposal().expect("a proposal to discard");
+    assert_eq!(model(&w), before);
+}
+
+#[test]
+fn an_aborted_script_takes_back_what_it_did_to_the_project_file() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, file, _firm) = open("ai-engineering-script");
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let before = model(&w);
+    // the objects in the project file (ids given once stay given)
+    let saved = || {
+        let p = kxproject::Project::read(&file).unwrap();
+        let t = p.objects();
+        format!("{:?} {:?} {:?}", t.plants.iter().collect::<Vec<_>>(), t.aggregates.iter().collect::<Vec<_>>(), t.data_points.iter().collect::<Vec<_>>())
+    };
+    let on_disk = saved();
+    let code = "kx.engineering_plant_make({ plant_type: \"plant.heating\", code: \"H01\", options: { pump: \"wired\" } });\nthrow new Error(\"halt\");";
+    let e = w.ai_tool(t, "run_script", &json!({ "code": code })).unwrap_err();
+    assert!(e.starts_with("Skript abgebrochen, nichts geändert."), "{e}");
+    assert_eq!(model(&w), before, "the plant is gone from the model");
+    assert_eq!(saved(), on_disk, "and from the project file");
+    assert!(w.doc.proposal.current.is_none(), "no proposal");
+    // the next proposal takes over nothing of it: made and discarded, it leaves the project file as it was
+    tool(&mut w, t, "add_text", json!({ "x": 600, "y": 300, "text": "Danach" }));
+    w.discard_proposal().expect("a proposal");
+    assert_eq!(saved(), on_disk);
+}
+
+#[test]
+fn rows_copies_and_derived_plants_go_through_the_agents_tools_into_its_proposal() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-engineering-rows");
+    let before = model(&w);
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let codes = |w: &mut Workspace| -> Vec<String> {
+        tool(w, t, "engineering_table", json!({ "kind": "plant" }))["items"].as_array().unwrap().iter().map(|r| r["cells"]["code"].as_str().unwrap().to_string()).collect()
+    };
+
+    // a row: a plant of its own
+    let added = tool(&mut w, t, "engineering_rows_add", json!({ "kind": "plant", "rows": [{ "code": "H20", "name": "Heizgruppe 2" }] }));
+    assert!(added["items"][0].as_str().unwrap().starts_with("plant:"), "{added}");
+    assert!(w.doc.proposal.current.is_some(), "the rows are a proposal");
+    assert!(codes(&mut w).contains(&"H20".to_string()));
+
+    // a copy of L01 with its aggregates
+    let table = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }));
+    let l01 = table["items"].as_array().unwrap().iter().find(|r| r["cells"]["code"] == "L01").unwrap()["id"].clone();
+    let copy = tool(&mut w, t, "engineering_plant_copy", json!({ "plant": l01, "code": "L02", "name": "Lüftung Halle 2" }));
+    assert_eq!(copy["items"][0]["source"], l01);
+    let aggregates = |w: &mut Workspace, code: &str| points_of(w, "aggregate", code);
+    assert_eq!(aggregates(&mut w, "L02").len(), aggregates(&mut w, "L01").len());
+    assert!(!aggregates(&mut w, "L01").is_empty());
+
+    // a plant of a type loses a data point and gets it back by deriving
+    let h01 = tool(&mut w, t, "engineering_plant_make", json!({ "plant_type": "plant.heating", "code": "H01", "options": { "pump": "wired" } }))["items"][0]["plant"].clone();
+    let points = points_of(&mut w, "data_point", "H01");
+    let removed = tool(&mut w, t, "engineering_rows_remove", json!({ "objects": [points[0].0] }));
+    assert!(removed["revision"]["project"].as_u64().is_some(), "{removed}");
+    assert_eq!(points_of(&mut w, "data_point", "H01").len(), points.len() - 1);
+    let derived = tool(&mut w, t, "engineering_plant_derive", json!({ "plant": h01 }));
+    assert_eq!(derived["items"][0]["plant"], h01);
+    assert_eq!(points_of(&mut w, "data_point", "H01").len(), points.len(), "{}", derived["items"][0]["message"]);
+
+    // discarding takes all of it back
+    w.discard_proposal().expect("a proposal to discard");
+    assert_eq!(model(&w), before);
+}
+
+/// The rows of table `kind` that belong to plant `code`: id and the row as the agent reads it.
+fn points_of(w: &mut Workspace, kind: &str, code: &str) -> Vec<(String, Value)> {
+    let t = w.ai.sessions.last().unwrap().id;
+    let table = tool(w, t, "engineering_table", json!({ "kind": kind }));
+    table["items"].as_array().unwrap().iter().filter(|r| r["cells"]["plant"] == code).map(|r| (r["id"].as_str().unwrap().to_string(), r.clone())).collect()
+}

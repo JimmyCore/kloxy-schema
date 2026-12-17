@@ -47,7 +47,7 @@ mod setting_effect;
 mod settings_ratchet;
 mod sheet_forms;
 mod sheet_layout;
-mod solution;
+pub(crate) mod solution;
 mod struktur;
 mod suche;
 mod templates;

@@ -1,0 +1,296 @@
+//! The engineering model for the agents: plant types, plants made and derived from them, what a plant lacks, and the
+//! tables of plants, aggregates, data points, bus segments, bus devices and stations. Every tool calls the operation the
+//! dialogs and tables of the program call; a change goes into the task's proposal. Answers carry the revision they read,
+//! objects by their stable ids (`plant:3`) and what is missing as open boundaries.
+
+use crate::docs::engineering_plants::{MissingOut, NewPlantIn, PlantTypeOut};
+use crate::docs::engineering_tables::CellIn;
+use crate::workspace::Workspace;
+use kxagents::answer::{Answer, Boundary, BoundaryKind, Ref, Stale};
+use kxproject::{ObjectId, ObjectKind};
+use kxsdk::tools::registry::ToolResult;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+/// A table of the engineering model.
+#[derive(Deserialize, JsonSchema, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Table {
+    Plant,
+    Aggregate,
+    DataPoint,
+    BusSegment,
+    BusDevice,
+    Station,
+}
+
+impl Table {
+    fn kind(self) -> ObjectKind {
+        match self {
+            Table::Plant => ObjectKind::Plant,
+            Table::Aggregate => ObjectKind::Aggregate,
+            Table::DataPoint => ObjectKind::DataPoint,
+            Table::BusSegment => ObjectKind::BusSegment,
+            Table::BusDevice => ObjectKind::BusDevice,
+            Table::Station => ObjectKind::Station,
+        }
+    }
+}
+
+/// Input of `engineering_plant_make`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PlantMake {
+    /// Anlagentyp des Firmenkatalogs ('id' aus engineering_plant_types)
+    pub plant_type: String,
+    /// Kennzeichen der neuen Anlage ohne '=', z. B. H01
+    pub code: String,
+    /// Bezeichnung, z. B. Heizgruppe Halle
+    #[serde(default)]
+    pub name: String,
+    /// Optionen des Typs (Schlüssel und Wahl aus engineering_plant_types), z. B. {"pump": "bus"}; fehlende = Vorgabe
+    #[serde(default)]
+    pub options: BTreeMap<String, String>,
+}
+
+/// Input of the tools on one plant.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct OnPlant {
+    /// die Anlage, z. B. plant:3
+    pub plant: Ref,
+}
+
+/// Input of `engineering_table`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadTable {
+    pub kind: Table,
+}
+
+/// One cell of `engineering_cells_set`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CellSet {
+    /// die Zeile, z. B. data_point:12
+    pub object: Ref,
+    /// Spalte ('key' aus engineering_table)
+    pub key: String,
+    /// der neue Text
+    pub text: String,
+    /// der Text, den du gelesen hast: hat er sich seither geändert, wird nichts gesetzt und die Antwort nennt die Felder
+    #[serde(default)]
+    pub was: Option<String>,
+}
+
+/// Input of `engineering_cells_set`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct CellsSet {
+    /// 'revision.project' der Antwort, aus der du gelesen hast; stimmt sie noch, wird nichts verglichen
+    #[serde(default)]
+    pub base: Option<u64>,
+    #[schemars(length(min = 1))]
+    pub cells: Vec<CellSet>,
+}
+
+/// Input of `engineering_rows_add`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct RowsAdd {
+    pub kind: Table,
+    /// je Zeile Spalte ('key') → Text
+    #[schemars(length(min = 1))]
+    pub rows: Vec<BTreeMap<String, String>>,
+}
+
+/// Input of `engineering_rows_remove`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct RowsRemove {
+    #[schemars(length(min = 1))]
+    pub objects: Vec<Ref>,
+}
+
+/// Input of `engineering_plant_copy`.
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct PlantCopy {
+    pub plant: Ref,
+    /// Kennzeichen der Kopie ohne '='
+    pub code: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// A plant a tool made, copied or derived.
+#[derive(Serialize)]
+struct PlantDone {
+    plant: Ref,
+    /// where it comes from: the plant type of the catalogue or the plant it copies
+    source: String,
+    message: String,
+}
+
+/// A row of a table: its object and the text of each column.
+#[derive(Serialize)]
+struct Row {
+    id: Ref,
+    cells: BTreeMap<String, String>,
+}
+
+fn object(r: &Ref) -> Result<ObjectId, String> {
+    match r {
+        Ref::Object(o) => Ok(*o),
+        other => Err(format!("{other} ist kein Objekt des Projekts (erwartet z. B. plant:3).")),
+    }
+}
+
+fn missing(m: MissingOut) -> Boundary {
+    Boundary { at: Ref::Object(m.object), what: m.text, kind: BoundaryKind::Missing }
+}
+
+fn answered<T: Serialize>(a: &Answer<T>, line: String) -> ToolResult {
+    Ok((serde_json::to_value(a).map_err(|e| e.to_string())?, line))
+}
+
+/// Why `engineering_cells_set` set nothing.
+pub(crate) enum CellsRefused {
+    /// cells changed since they were read
+    Stale(Stale),
+    Refused(String),
+}
+
+impl Workspace {
+    fn model_answer<T>(&self) -> Answer<T> {
+        Answer::new(self.doc.revision_of(&[]))
+    }
+
+    /// `engineering_plant_types`: the plant types of the company catalogue with their options.
+    pub(crate) fn ai_engineering_plant_types(&mut self) -> ToolResult {
+        let mut a: Answer<PlantTypeOut> = self.model_answer();
+        a.items = self.doc.engineering_plant_types();
+        let n = a.items.len();
+        answered(&a, format!("{n} Anlagentypen"))
+    }
+
+    /// `engineering_plant_make`: a plant of a type with its aggregates and data points, in the proposal; the answer names
+    /// what it still lacks.
+    pub(crate) fn ai_engineering_plant_make(&mut self, si: usize, a: PlantMake) -> ToolResult {
+        let input = NewPlantIn { plant_type: a.plant_type.trim().into(), code: a.code.trim().into(), name: a.name.trim().into(), options: a.options };
+        let (plant, message) = self.ai_in_proposal(si, "Anlage anlegen", |w| w.doc.engineering_plant_make(&input))?;
+        self.plant_answer(plant, input.plant_type, message)
+    }
+
+    /// `engineering_plant_derive`: what the aggregates of a plant need and the project lacks, in the proposal.
+    pub(crate) fn ai_engineering_plant_derive(&mut self, si: usize, a: OnPlant) -> ToolResult {
+        let plant = object(&a.plant)?;
+        let message = self.ai_in_proposal(si, "Anlage ableiten", |w| w.doc.engineering_plant_derive(plant))?;
+        self.plant_answer(plant, String::new(), message)
+    }
+
+    /// `engineering_plant_copy`: a copy of a plant with its aggregates, bus devices and data points, in the proposal.
+    pub(crate) fn ai_engineering_plant_copy(&mut self, si: usize, a: PlantCopy) -> ToolResult {
+        let from = object(&a.plant)?;
+        let (plant, message) = self.ai_in_proposal(si, "Anlage kopieren", |w| w.doc.engineering_plant_copy(from, &a.code, &a.name))?;
+        self.plant_answer(plant, from.code(), message)
+    }
+
+    fn plant_answer(&mut self, plant: ObjectId, source: String, message: String) -> ToolResult {
+        let mut a: Answer<PlantDone> = self.model_answer();
+        a.open = self.doc.engineering_missing(plant)?.into_iter().map(missing).collect();
+        a.items.push(PlantDone { plant: Ref::Object(plant), source, message: message.clone() });
+        answered(&a, message)
+    }
+
+    /// `engineering_missing`: what a plant still lacks, as open boundaries.
+    pub(crate) fn ai_engineering_missing(&mut self, a: OnPlant) -> ToolResult {
+        let plant = object(&a.plant)?;
+        let mut ans: Answer<Ref> = self.model_answer();
+        ans.open = self.doc.engineering_missing(plant)?.into_iter().map(missing).collect();
+        let n = ans.open.len();
+        answered(&ans, format!("{}: {n} offen", plant.code()))
+    }
+
+    /// `engineering_table`: the rows of a table by object, with the columns that can be set.
+    pub(crate) fn ai_engineering_table(&mut self, a: ReadTable) -> ToolResult {
+        let t = self.doc.engineering_table(a.kind.kind().code())?;
+        let mut ans: Answer<Row> = self.model_answer();
+        ans.items = t.rows.into_iter().map(|r| Row { id: Ref::Object(r.id), cells: t.columns.iter().map(|c| c.key.clone()).zip(r.cells).collect() }).collect();
+        let mut v = serde_json::to_value(&ans).map_err(|e| e.to_string())?;
+        v["columns"] = json!(t.columns.iter().map(|c| json!({ "key": c.key, "label": c.label, "type": c.ty, "choices": c.choices, "writable": c.writable })).collect::<Vec<Value>>());
+        let line = format!("Tabelle {}: {} Zeilen", t.title, ans.items.len());
+        Ok((v, line))
+    }
+
+    /// The text of a cell now; `None` when the object or the column is not there.
+    fn cell_now(&self, id: ObjectId, key: &str) -> Option<String> {
+        let t = self.doc.engineering_table(id.kind().code()).ok()?;
+        let col = t.columns.iter().position(|c| c.key == key)?;
+        t.rows.into_iter().find(|r| r.id == id).and_then(|r| r.cells.into_iter().nth(col))
+    }
+
+    /// Sets cells as the table does; when `base` is missing or no longer the project's revision, every cell whose text
+    /// differs from what was read refuses the whole set with the fields that changed, and so does a cell without `was`.
+    pub(crate) fn engineering_cells_checked(&mut self, si: usize, a: CellsSet) -> Result<String, CellsRefused> {
+        let mut cells = Vec::new();
+        let mut changed: BTreeMap<ObjectId, Vec<String>> = BTreeMap::new();
+        let mut blind = Vec::new();
+        let fresh = a.base == Some(self.doc.project_revision());
+        for c in a.cells {
+            let id = object(&c.object).map_err(CellsRefused::Refused)?;
+            match (fresh, &c.was) {
+                (true, _) => {}
+                (false, Some(was)) if self.cell_now(id, &c.key).as_deref() != Some(was.as_str()) => changed.entry(id).or_default().push(c.key.clone()),
+                (false, Some(_)) => {}
+                // nothing to compare with: only on the revision it was read at
+                (false, None) => blind.push(format!("{} ({})", Ref::Object(id), c.key)),
+            }
+            cells.push(CellIn { object: id, key: c.key, text: c.text });
+        }
+        if !blind.is_empty() {
+            let why = if a.base.is_some() { "Seit deinem Lesen hat sich das Projekt geändert" } else { "Ohne 'base' ist unklar, was du gelesen hast" };
+            return Err(CellsRefused::Refused(format!(
+                "{why}, nichts gesetzt: {} ohne 'was'. Gib zu jeder Zelle 'was' an (der gelesene Text) oder lies die Tabelle neu (engineering_table) und setze mit ihrer 'revision'.",
+                blind.join("; ")
+            )));
+        }
+        if !changed.is_empty() {
+            return Err(CellsRefused::Stale(Stale { changed: changed.into_iter().map(|(id, keys)| (Ref::Object(id), keys)).collect() }));
+        }
+        self.ai_in_proposal(si, "Zellen setzen", |w| w.doc.engineering_cells_set(cells)).map_err(CellsRefused::Refused)
+    }
+
+    /// `engineering_cells_set`.
+    pub(crate) fn ai_engineering_cells_set(&mut self, si: usize, a: CellsSet) -> ToolResult {
+        match self.engineering_cells_checked(si, a) {
+            Ok(message) => {
+                let ans: Answer<Ref> = self.model_answer();
+                let mut v = serde_json::to_value(&ans).map_err(|e| e.to_string())?;
+                v["message"] = json!(message);
+                Ok((v, message))
+            }
+            Err(CellsRefused::Refused(e)) => Err(e),
+            Err(CellsRefused::Stale(s)) => {
+                let fields: Vec<String> = s.changed.iter().map(|(r, keys)| format!("{r} ({})", keys.join(", "))).collect();
+                Err(format!(
+                    "Seit deinem Lesen geändert, nichts gesetzt: {}. Lies die Tabelle neu (engineering_table) und setze mit den neuen Werten. {}",
+                    fields.join("; "),
+                    serde_json::to_string(&json!({ "stale": s })).unwrap_or_default()
+                ))
+            }
+        }
+    }
+
+    /// `engineering_rows_add`: one object per row, in the proposal.
+    pub(crate) fn ai_engineering_rows_add(&mut self, si: usize, a: RowsAdd) -> ToolResult {
+        let rows: Vec<Vec<(String, String)>> = a.rows.into_iter().map(|r| r.into_iter().collect()).collect();
+        let code = a.kind.kind().code();
+        let (ids, message) = self.ai_in_proposal(si, "Zeilen anlegen", |w| w.doc.engineering_rows_add(code, rows))?;
+        let mut ans: Answer<Ref> = self.model_answer();
+        ans.items = ids.into_iter().map(Ref::Object).collect();
+        answered(&ans, message)
+    }
+
+    /// `engineering_rows_remove`: objects of the tables, in the proposal.
+    pub(crate) fn ai_engineering_rows_remove(&mut self, si: usize, a: RowsRemove) -> ToolResult {
+        let ids = a.objects.iter().map(object).collect::<Result<Vec<_>, _>>()?;
+        let message = self.ai_in_proposal(si, "Zeilen löschen", |w| w.doc.engineering_rows_remove(&ids))?;
+        let ans: Answer<Ref> = self.model_answer();
+        answered(&ans, message)
+    }
+}

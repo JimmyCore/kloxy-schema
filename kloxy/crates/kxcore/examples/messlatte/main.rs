@@ -1,27 +1,33 @@
-//! Messlatte der KI mit echtem Modell: jeder Auftrag aus `aufgaben.rs` auf
-//! einer frischen Kopie des Beispielprojekts, an den Hauptagenten im Modus «Automatisch», wie ihn die Zentrale startet.
-//! Gemessen werden Runden, Werkzeugaufrufe, Fehler, Rückfragen, Token, Kosten, Zeit und ob das Ergebnis die Prüfungen
-//! besteht. Ergebnis als Markdown und JSON nach `docs/benchmarks/`, Verläufe in den Arbeitsordner.
+//! The AI benchmark with a real model: every task of `aufgaben.rs` on a fresh copy of the sample project, given to the
+//! main agent in mode «Automatisch» as the dispatcher starts it. It measures rounds, tool calls and errors, questions,
+//! tokens (with those read from the provider's cache), cost and time, checks the result, and counts each run against
+//! the task's reference outcome (`reference.rs`) with the definitions of `kxagents::eval`. Report as Markdown and JSON in
+//! `docs/benchmarks/`, transcripts in the work folder.
 //!
-//! Nutzt die KI-Anbieter und Schlüssel des Nutzers (echtes Profil), schreibt aber nichts hinein: Agenten sind die
-//! mitgelieferten, Aufträge und Tageskosten liegen im Arbeitsordner.
+//! The comparison protocol: the same tasks on the same model, each `--repeat` times; compared with an earlier report
+//! (`--compare file.json`) only on the tasks both have; new tasks are listed apart.
 //!
-//! `cargo run -p kxcore --example messlatte -- [--nur id,id] [--grenze 3] [--max-kosten 15] [--stand TEXT] [--ausgabe DIR] [--arbeit DIR]`
-//! Bequemer: `cargo xtask benchmark`.
+//! Uses the user's AI providers and keys (real profile) but writes nothing into it: the agents are the bundled ones,
+//! tasks and daily costs stay in the work folder.
+//!
+//! `cargo run -p kxcore --example messlatte -- [--only id,id] [--limit 3] [--max-cost 15] [--repeat 1] [--compare FILE]
+//! [--label TEXT] [--out DIR] [--work DIR]`. Easier: `cargo xtask benchmark`.
 
 mod aufgaben;
+mod reference;
 
 use aufgaben::{Check, Task};
 use kxagents::agents::{Status, Who};
+use kxagents::eval::{comparison_markdown, report_outcomes, summary_markdown, Comparison, Outcome, Summary};
 use kxagents::flow::{Answer, Card, Mode};
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-/// Antwort auf Rückfragen: der Nutzer ist bei der Messlatte nicht da.
+/// The answer to questions: the user is not there during the benchmark.
 const REPLY: &str = "Entscheide selbst, wie es im Projekt und im Elektroschema üblich ist. Ich bin gerade nicht erreichbar.";
-/// Längste Zeit je Auftrag.
+/// Longest time per task.
 const TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Default)]
@@ -29,34 +35,21 @@ struct Run {
     id: String,
     prompt: String,
     checks: Vec<Check>,
-    accepted: bool,
-    gate: Vec<String>,
-    rounds: usize,
-    tool_calls: usize,
-    tool_errors: usize,
-    questions: usize,
     plans: usize,
     sub_tasks: usize,
-    tokens: (u64, u64),
-    cost: f64,
-    seconds: f64,
-    model: String,
     tools: Vec<String>,
     report: String,
-    stopped: Option<String>,
-}
-
-impl Run {
-    fn passed(&self) -> bool {
-        self.stopped.is_none() && self.accepted && self.checks.iter().all(|c| c.ok)
-    }
+    /// what is counted, by the definitions every report shares
+    outcome: Outcome,
 }
 
 struct Args {
     only: Vec<String>,
     limit: f64,
     max_cost: f64,
-    stand: String,
+    repeat: usize,
+    compare: Option<PathBuf>,
+    label: String,
     out: PathBuf,
     work: PathBuf,
 }
@@ -66,16 +59,18 @@ fn args() -> Args {
     let get = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).cloned();
     let root = aufgaben::repo_root();
     Args {
-        only: get("--nur").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
-        limit: get("--grenze").and_then(|v| v.parse().ok()).unwrap_or(3.0),
-        max_cost: get("--max-kosten").and_then(|v| v.parse().ok()).unwrap_or(15.0),
-        stand: get("--stand").unwrap_or_else(|| "ohne Angabe".into()),
-        out: get("--ausgabe").map(PathBuf::from).unwrap_or_else(|| root.join("docs").join("benchmarks")),
-        work: get("--arbeit").map(PathBuf::from).unwrap_or_else(|| root.join("kloxy").join("target").join("messlatte")),
+        only: get("--only").map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
+        limit: get("--limit").and_then(|v| v.parse().ok()).unwrap_or(3.0),
+        max_cost: get("--max-cost").and_then(|v| v.parse().ok()).unwrap_or(15.0),
+        repeat: get("--repeat").and_then(|v| v.parse().ok()).unwrap_or(1).max(1),
+        compare: get("--compare").map(PathBuf::from),
+        label: get("--label").unwrap_or_else(|| "unlabelled".into()),
+        out: get("--out").map(PathBuf::from).unwrap_or_else(|| root.join("docs").join("benchmarks")),
+        work: get("--work").map(PathBuf::from).unwrap_or_else(|| root.join("kloxy").join("target").join("messlatte")),
     }
 }
 
-/// Der Auftrag und seine Unteraufträge.
+/// The task and its subtasks.
 fn tree(w: &Workspace, sid: u64) -> Vec<usize> {
     w.ai.sessions.iter().enumerate().filter(|(_, s)| s.id == sid || s.parent == Some(sid)).map(|(i, _)| i).collect()
 }
@@ -89,7 +84,7 @@ fn cut(s: &str, n: usize) -> String {
     }
 }
 
-/// Verlauf eines Auftrags als Text (zum Nachvollziehen, nicht im Bericht).
+/// The course of a task as text (to follow it, not in the report).
 fn transcript(w: &Workspace, sid: u64) -> String {
     let mut out = String::new();
     for i in tree(w, sid) {
@@ -100,7 +95,7 @@ fn transcript(w: &Workspace, sid: u64) -> String {
                 match p {
                     kxai::Part::Text(t) => out.push_str(&format!("[{:?}] {}\n", m.role, cut(t, 600))),
                     kxai::Part::ToolCall { name, input, .. } => out.push_str(&format!("  -> {name} {}\n", cut(&input.to_string(), 400))),
-                    kxai::Part::ToolResult { content, is_error, .. } => out.push_str(&format!("  <- {}{}\n", if *is_error { "FEHLER " } else { "" }, cut(content, 400))),
+                    kxai::Part::ToolResult { content, is_error, .. } => out.push_str(&format!("  <- {}{}\n", if *is_error { "ERROR " } else { "" }, cut(content, 400))),
                     _ => {}
                 }
             }
@@ -109,38 +104,38 @@ fn transcript(w: &Workspace, sid: u64) -> String {
     out
 }
 
-fn run_task(t: &Task, a: &Args) -> Run {
-    let dir = a.work.join(t.id);
-    let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), ..Default::default() };
+fn run_task(t: &Task, a: &Args, round: usize) -> Run {
+    let dir = a.work.join(if a.repeat > 1 { format!("{}-{round}", t.id) } else { t.id.to_string() });
+    let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
     let (mut w, before) = match aufgaben::prepare(t, &dir) {
         Ok(x) => x,
         Err(e) => {
-            r.stopped = Some(format!("Vorbereitung: {e}"));
+            r.outcome.stopped = Some(format!("setup: {e}"));
             return r;
         }
     };
     let Some(main) = w.main_agent() else {
-        r.stopped = Some("kein Hauptagent".into());
+        r.outcome.stopped = Some("no main agent".into());
         return r;
     };
-    let sid = w.ai_new_task(main.id).expect("Auftrag anlegen");
+    let sid = w.ai_new_task(main.id).expect("a task");
     if let Some(s) = w.ai.sessions.iter_mut().find(|s| s.id == sid) {
         s.mode = Mode::Auto;
         s.limit = a.limit;
     }
     let started = Instant::now();
     if let Err(e) = w.ai_send(sid, t.prompt, t.page) {
-        r.stopped = Some(format!("nicht gestartet: {e}"));
+        r.outcome.stopped = Some(format!("not started: {e}"));
         return r;
     }
-    // bis der Auftrag fertig ist: Rückfragen beantworten, Pläne freigeben, an der Kostengrenze anhalten
+    // until the task is done: answer questions, release plans, stop at the cost limit
     let mut quiet = 0;
     loop {
         w.poll_ai();
         let Some(i) = w.ai.sessions.iter().position(|s| s.id == sid) else { break };
         match w.ai.sessions[i].card.clone() {
             Some(Card::Question { .. }) => {
-                r.questions += 1;
+                r.outcome.questions += 1;
                 let _ = w.ai_answer(sid, Answer::Reply { text: REPLY.into() }, t.page);
             }
             Some(Card::Plan { .. }) => {
@@ -148,7 +143,7 @@ fn run_task(t: &Task, a: &Args) -> Run {
                 let _ = w.ai_answer(sid, Answer::Run, t.page);
             }
             Some(Card::Budget { limit, .. }) => {
-                r.stopped = Some(format!("Kostengrenze {limit:.2} $ erreicht"));
+                r.outcome.stopped = Some(format!("cost limit {limit:.2} $ reached"));
                 let _ = w.ai_answer(sid, Answer::Stop, t.page);
                 break;
             }
@@ -161,175 +156,200 @@ fn run_task(t: &Task, a: &Args) -> Run {
             break;
         }
         if started.elapsed() > TIMEOUT {
-            r.stopped = Some(format!("nach {} s abgebrochen", TIMEOUT.as_secs()));
+            r.outcome.stopped = Some(format!("stopped after {} s", TIMEOUT.as_secs()));
             break;
         }
         std::thread::sleep(Duration::from_millis(40));
     }
-    r.seconds = started.elapsed().as_secs_f64();
+    let o = &mut r.outcome;
+    o.seconds = started.elapsed().as_secs_f64();
 
-    // Messwerte über den Auftrag und seine Unteraufträge
+    // measured over the task and its subtasks
     for i in tree(&w, sid) {
         let s = &w.ai.sessions[i];
-        r.cost += s.cost;
-        r.tokens.0 += s.tokens.0;
-        r.tokens.1 += s.tokens.1;
+        o.cost += s.cost;
+        o.tokens_in += s.tokens.0.saturating_sub(s.tokens_cached);
+        o.tokens_cached += s.tokens_cached;
+        o.tokens_out += s.tokens.1;
         if s.parent == Some(sid) {
             r.sub_tasks += 1;
         }
         for m in &s.conversation {
             if m.role == kxai::Role::Assistant {
-                r.rounds += 1;
+                o.rounds += 1;
             }
             for p in &m.parts {
                 match p {
                     kxai::Part::ToolCall { name, .. } => {
-                        r.tool_calls += 1;
+                        o.tool_calls += 1;
                         r.tools.push(name.clone());
                     }
-                    kxai::Part::ToolResult { is_error: true, .. } => r.tool_errors += 1,
+                    kxai::Part::ToolResult { is_error: true, .. } => o.tool_errors += 1,
                     _ => {}
                 }
             }
         }
     }
     if let Some(s) = w.ai.sessions.iter().find(|s| s.id == sid) {
-        r.model = s.used_model.clone();
+        o.model = s.used_model.clone();
         r.report = s.msgs.iter().rev().find(|m| m.who == Who::Agent && !m.text.trim().is_empty()).map(|m| m.text.trim().to_string()).unwrap_or_default();
         let open = w.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == sid);
-        r.accepted = !open && s.msgs.iter().any(|m| m.who == Who::System && m.text.contains("übernommen") && !m.text.contains("nicht"));
+        o.accepted = !open && s.msgs.iter().any(|m| m.who == Who::System && m.text.contains("übernommen") && !m.text.contains("nicht"));
         if open {
-            r.gate = w.gate_state().err().unwrap_or_default();
+            o.gate = w.gate_state().err().unwrap_or_default();
         }
     }
-    // geprüft wird, was im Blatt steht (auch ein Vorschlag, den das Prüf-Tor sperrt)
+    // checked is what is on the sheet (also a proposal the gate blocks)
     r.checks = (t.checks)(&mut w, &before);
+    // no check is no verified completion
+    r.outcome.checks_ok = !r.checks.is_empty() && r.checks.iter().all(|c| c.ok);
     let _ = std::fs::write(dir.join("verlauf.txt"), transcript(&w, sid));
     r
 }
 
-fn markdown(runs: &[Run], a: &Args, model: &str) -> String {
+fn result_of(o: &Outcome) -> String {
+    if o.verified() {
+        "verified".to_string()
+    } else if let Some(x) = &o.stopped {
+        format!("stopped: {x}")
+    } else if o.false_block() {
+        "false block".to_string()
+    } else if !o.accepted {
+        "not accepted".to_string()
+    } else {
+        "check missed".to_string()
+    }
+}
+
+fn markdown(runs: &[Run], a: &Args, model: &str, compared: Option<&Comparison>) -> String {
     let mut s = format!(
-        "# Messlatte {}\n\nBeispielprojekt Mehrzweckhalle Nord (stand-3), Hauptagent im Modus «Automatisch», Modell {model}.\nRückfragen beantwortet die Messlatte mit «entscheide selbst». Bestanden = übernommen (Prüf-Tor frei) und alle Prüfungen erfüllt.\n\n",
-        a.stand
+        "# Benchmark {}\n\nSample project Mehrzweckhalle Nord (stand-3), main agent in mode «Automatisch», model {model}, each task {} time(s).\nThe benchmark answers questions with «decide yourself». Verified = accepted (gate free) and every check held.\n\n",
+        a.label, a.repeat
     );
-    s.push_str("| Auftrag | Ergebnis | Prüfungen | Runden | Werkzeuge | davon Fehler | Rückfragen | Token ein / aus | Kosten | Zeit |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    let outcomes: Vec<Outcome> = runs.iter().map(|r| r.outcome.clone()).collect();
+    s.push_str("## Summary\n\n");
+    s.push_str(&summary_markdown(&Summary::of(&outcomes)));
+    let waiting: std::collections::BTreeSet<&str> = runs.iter().map(|r| r.id.as_str()).filter(|id| reference::of(id).is_none_or(|x| !x.reviewed)).collect();
+    if !waiting.is_empty() {
+        s.push_str(&format!("\nReference outcomes not yet reviewed by a person: {}.\n", waiting.into_iter().collect::<Vec<_>>().join(", ")));
+    }
+    if let Some(c) = compared {
+        s.push('\n');
+        s.push_str(&comparison_markdown(c));
+    }
+    s.push_str("\n## Runs\n\n| Task | Result | Checks | Rounds | Tools | Errors | Questions (allowed) | Tokens in / cached / out | Cost | Time |\n|---|---|---|---|---|---|---|---|---|---|\n");
     for r in runs {
+        let o = &r.outcome;
         let ok = r.checks.iter().filter(|c| c.ok).count();
-        let res = if r.passed() {
-            "bestanden".to_string()
-        } else if let Some(x) = &r.stopped {
-            format!("abgebrochen: {x}")
-        } else if !r.accepted {
-            "nicht übernommen".to_string()
-        } else {
-            "Prüfung verfehlt".to_string()
-        };
         s.push_str(&format!(
-            "| {} | {} | {}/{} | {} | {} | {} | {} | {}k / {}k | {:.2} $ | {:.0} s |\n",
+            "| {} | {} | {}/{} | {} | {} | {} | {} ({}) | {}k / {}k / {}k | {:.2} $ | {:.0} s |\n",
             r.id,
-            res,
+            result_of(o),
             ok,
             r.checks.len(),
-            r.rounds,
-            r.tool_calls,
-            r.tool_errors,
-            r.questions,
-            r.tokens.0 / 1000,
-            r.tokens.1 / 1000,
-            r.cost,
-            r.seconds
+            o.rounds,
+            o.tool_calls,
+            o.tool_errors,
+            o.questions,
+            o.warranted_questions,
+            o.tokens_in / 1000,
+            o.tokens_cached / 1000,
+            o.tokens_out / 1000,
+            o.cost,
+            o.seconds
         ));
     }
-    let n = runs.len();
-    let passed = runs.iter().filter(|r| r.passed()).count();
-    let sum = |f: &dyn Fn(&Run) -> f64| runs.iter().map(f).sum::<f64>();
-    s.push_str(&format!(
-        "| **Summe** | **{passed} von {n}** | | {} | {} | {} | {} | {}k / {}k | {:.2} $ | {:.0} s |\n\n",
-        sum(&|r| r.rounds as f64),
-        sum(&|r| r.tool_calls as f64),
-        sum(&|r| r.tool_errors as f64),
-        sum(&|r| r.questions as f64),
-        sum(&|r| r.tokens.0 as f64) as u64 / 1000,
-        sum(&|r| r.tokens.1 as f64) as u64 / 1000,
-        sum(&|r| r.cost),
-        sum(&|r| r.seconds)
-    ));
-    s.push_str("## Einzelheiten\n");
+    s.push_str("\n## Details\n");
     for r in runs {
-        s.push_str(&format!("\n### {}\n\nAuftrag: «{}»\n\n", r.id, r.prompt));
+        s.push_str(&format!("\n### {}\n\nTask: «{}»\n\n", r.id, r.prompt));
         for c in &r.checks {
-            s.push_str(&format!("- {} {}: {}\n", if c.ok { "ja" } else { "**nein**" }, c.name, c.detail));
+            s.push_str(&format!("- {} {}: {}\n", if c.ok { "yes" } else { "**no**" }, c.name, c.detail));
         }
-        if !r.accepted {
-            s.push_str(&format!(
-                "- **nicht übernommen**{}\n",
-                if r.gate.is_empty() { String::new() } else { format!(", Prüf-Tor: {}", r.gate.iter().take(3).cloned().collect::<Vec<_>>().join("; ")) }
-            ));
+        if !r.outcome.accepted {
+            let gate = &r.outcome.gate;
+            s.push_str(&format!("- **not accepted**{}\n", if gate.is_empty() { String::new() } else { format!(", gate: {}", gate.iter().take(3).cloned().collect::<Vec<_>>().join("; ")) }));
         }
-        if let Some(x) = &r.stopped {
-            s.push_str(&format!("- **abgebrochen:** {x}\n"));
+        if let Some(x) = &r.outcome.stopped {
+            s.push_str(&format!("- **stopped:** {x}\n"));
         }
         if r.sub_tasks > 0 || r.plans > 0 {
-            s.push_str(&format!("- {} Unteraufträge, {} Pläne\n", r.sub_tasks, r.plans));
+            s.push_str(&format!("- {} subtasks, {} plans\n", r.sub_tasks, r.plans));
         }
-        s.push_str(&format!("\nWerkzeuge: {}\n\nBericht des Agenten: «{}»\n", if r.tools.is_empty() { "keine".to_string() } else { r.tools.join(", ") }, cut(&r.report, 700)));
+        s.push_str(&format!("\nTools: {}\n\nReport of the agent: «{}»\n", if r.tools.is_empty() { "none".to_string() } else { r.tools.join(", ") }, cut(&r.report, 700)));
     }
     s
 }
 
+/// The runs of an earlier report.
+fn earlier(file: &PathBuf) -> Result<Vec<Outcome>, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut runs = report_outcomes(&v, |id| reference::of(id).map_or(0, |x| x.questions)).map_err(|e| format!("{}: {e}", file.display()))?;
+    for o in &mut runs {
+        o.faulty = reference::outcome(&o.id).faulty;
+    }
+    Ok(runs)
+}
+
 fn main() {
     let a = args();
-    // Einstellungen und Bibliotheken wie in der App (echtes Profil, nur lesen)
+    // settings and libraries as in the app (real profile, read only)
     kxcore::settings::init();
     let all = aufgaben::tasks();
     let tasks: Vec<&Task> = all.iter().filter(|t| a.only.is_empty() || a.only.iter().any(|o| o == t.id)).collect();
     if tasks.is_empty() {
-        eprintln!("Keine Aufträge. Vorhanden: {}", all.iter().map(|t| t.id).collect::<Vec<_>>().join(", "));
+        eprintln!("No tasks. There are: {}", all.iter().map(|t| t.id).collect::<Vec<_>>().join(", "));
         std::process::exit(2);
     }
+    let before = match a.compare.as_ref().map(earlier).transpose() {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
     let _ = std::fs::create_dir_all(&a.work);
     let mut runs: Vec<Run> = Vec::new();
     let mut total = 0.0;
-    for t in tasks {
-        if total >= a.max_cost {
-            runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), stopped: Some(format!("nicht gestartet: Gesamtgrenze {:.2} $ erreicht", a.max_cost)), ..Default::default() });
-            continue;
+    for round in 1..=a.repeat {
+        for t in &tasks {
+            if total >= a.max_cost {
+                let stopped = Some(format!("not started: total limit {:.2} $ reached", a.max_cost));
+                runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { stopped, ..reference::outcome(t.id) }, ..Default::default() });
+                continue;
+            }
+            eprintln!("== {} ({round}/{}) …", t.id, a.repeat);
+            let r = run_task(t, &a, round);
+            let o = &r.outcome;
+            total += o.cost;
+            eprintln!("   {} in {:.0} s, {} rounds, {} tools, {:.2} $ (total {:.2} $)", result_of(o), o.seconds, o.rounds, o.tool_calls, o.cost, total);
+            runs.push(r);
         }
-        eprintln!("== {} …", t.id);
-        let r = run_task(t, &a);
-        total += r.cost;
-        eprintln!(
-            "   {} in {:.0} s, {} Runden, {} Werkzeuge, {:.2} $ (gesamt {:.2} $){}",
-            if r.passed() { "bestanden" } else { "NICHT bestanden" },
-            r.seconds,
-            r.rounds,
-            r.tool_calls,
-            r.cost,
-            total,
-            r.stopped.as_ref().map(|x| format!(", {x}")).unwrap_or_default()
-        );
-        runs.push(r);
     }
-    let model = runs.iter().map(|r| r.model.clone()).find(|m| !m.is_empty()).unwrap_or_else(|| "?".into());
-    let md = markdown(&runs, &a, &model);
+    let model = runs.iter().map(|r| r.outcome.model.clone()).find(|m| !m.is_empty()).unwrap_or_else(|| "?".into());
+    let outcomes: Vec<Outcome> = runs.iter().map(|r| r.outcome.clone()).collect();
+    let compared = before.as_ref().map(|b| Comparison::of(b, &outcomes));
+    let md = markdown(&runs, &a, &model, compared.as_ref());
     let data: Vec<Value> = runs
         .iter()
         .map(|r| {
+            let o = &r.outcome;
             json!({
-                "id": r.id, "passed": r.passed(), "accepted": r.accepted, "stopped": r.stopped,
+                "id": r.id, "passed": o.verified(), "accepted": o.accepted, "stopped": o.stopped,
                 "checks": r.checks.iter().map(|c| json!({"name": c.name, "ok": c.ok, "detail": c.detail})).collect::<Vec<_>>(),
-                "gate": r.gate, "rounds": r.rounds, "tool_calls": r.tool_calls, "tool_errors": r.tool_errors, "questions": r.questions,
-                "plans": r.plans, "sub_tasks": r.sub_tasks, "tokens_in": r.tokens.0, "tokens_out": r.tokens.1, "cost": r.cost,
-                "seconds": r.seconds, "model": r.model, "tools": r.tools, "report": r.report,
+                "gate": o.gate, "rounds": o.rounds, "tool_calls": o.tool_calls, "tool_errors": o.tool_errors, "questions": o.questions,
+                "plans": r.plans, "sub_tasks": r.sub_tasks, "tokens_in": o.tokens_in, "tokens_out": o.tokens_out, "cost": o.cost,
+                "seconds": o.seconds, "model": o.model, "tools": r.tools, "report": r.report, "outcome": o,
             })
         })
         .collect();
-    let file = a.stand.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>();
+    let summary = Summary::of(&outcomes);
+    let file = a.label.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>();
     let _ = std::fs::create_dir_all(&a.out);
     let md_path = a.out.join(format!("{file}.md"));
     let _ = std::fs::write(&md_path, &md);
-    let _ = std::fs::write(a.out.join(format!("{file}.json")), serde_json::to_string_pretty(&json!({"stand": a.stand, "model": model, "runs": data})).unwrap_or_default());
+    let report = json!({ "stand": a.label, "model": model, "repeat": a.repeat, "summary": summary, "cost_per_verified": summary.cost_per_verified(), "comparison": compared, "runs": data });
+    let _ = std::fs::write(a.out.join(format!("{file}.json")), serde_json::to_string_pretty(&report).unwrap_or_default());
     println!("{md}");
-    eprintln!("Bericht: {}\nVerläufe: {}", md_path.display(), a.work.display());
+    eprintln!("Report: {}\nTranscripts: {}", md_path.display(), a.work.display());
 }

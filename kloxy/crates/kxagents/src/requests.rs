@@ -32,6 +32,9 @@ pub struct Requested {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
     pub state: ItemState,
+    /// what proves that the placed device is what was asked for (`Pt1000: Artikel X`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
 }
 
 impl Requested {
@@ -90,7 +93,7 @@ impl Requests {
     /// Notes an item of a request: a new key starts pending, a known one keeps its state.
     pub fn ask(&mut self, key: &str, what: &str, label: &str) {
         if self.get(key).is_none() {
-            self.items.push(Requested { key: key.into(), what: what.into(), label: label.into(), state: ItemState::Pending { reason: String::new() } });
+            self.items.push(Requested { key: key.into(), what: what.into(), label: label.into(), state: ItemState::Pending { reason: String::new() }, evidence: Vec::new() });
         }
     }
 
@@ -98,6 +101,18 @@ impl Requests {
         if let Some(i) = self.items.iter_mut().find(|i| i.key == key) {
             i.state = state;
         }
+    }
+
+    /// Notes what proves the item `key` (replaces what was noted before).
+    pub fn cite(&mut self, key: &str, evidence: Vec<String>) {
+        if let Some(i) = self.items.iter_mut().find(|i| i.key == key) {
+            i.evidence = evidence;
+        }
+    }
+
+    /// The evidence of the placed items, each as `name: evidence`.
+    pub fn citations(&self) -> Vec<String> {
+        self.items.iter().filter(|i| i.is_placed() && !i.evidence.is_empty()).map(|i| format!("{}: {}", i.name(), i.evidence.join(", "))).collect()
     }
 
     /// Items still to be placed (pending or failed).
@@ -245,7 +260,9 @@ mod tests {
         assert_eq!(r.drop_open(&[], "Nutzer").unwrap(), ["Pumpe 3~ #2", "Pumpe 3~ #3"]);
         assert_eq!((r.placed(), r.open().count()), (1, 0));
         assert!(r.items.iter().all(|i| i.open_line().is_none()));
-        // the ledger is kept in the task file
+        // the ledger is kept in the task file, with what proves a placed item
+        r.cite("p#1", vec!["Pt1000: Artikel X".into()]);
+        assert_eq!(r.citations(), ["Pumpe 3~: Pt1000: Artikel X"]);
         let back: Requests = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         assert_eq!(r.restore(&["p#2".into()]).unwrap(), ["Pumpe 3~ #2"]);

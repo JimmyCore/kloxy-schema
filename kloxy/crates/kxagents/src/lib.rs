@@ -4,13 +4,18 @@
 
 pub mod access;
 pub mod agents;
+pub mod answer;
 pub mod chat;
+pub mod context;
 pub mod day;
+pub mod eval;
 pub mod fit;
 pub mod flow;
 pub mod plan;
 pub mod pointer;
+pub mod query;
 pub mod requests;
+pub mod rights;
 pub mod runtime;
 pub mod tasks;
 pub mod voice;
