@@ -83,6 +83,17 @@ impl Folder {
         self.sheets.values().map(|s| &**s)
     }
 
+    /// The sheets read so far as the project shares them, by sheet id: a copy kept of one stays the same copy until the
+    /// sheet changes.
+    pub(crate) fn shared_sheets(&self) -> impl Iterator<Item = (u32, &Arc<SheetFile>)> {
+        self.sheets.iter().map(|(id, s)| (*id, s))
+    }
+
+    /// The sheet `id` as the project shares it, if it is read.
+    pub(crate) fn shared(&self, id: u32) -> Option<&Arc<SheetFile>> {
+        self.sheets.get(&id)
+    }
+
     /// The sheet `id` as its file is on disk now, read again; `None` if it has no file.
     pub fn stored(&self, id: u32) -> Option<SheetFile> {
         io::read_sheet_file(&self.dir, self.on_disk.get(&id)?).ok()

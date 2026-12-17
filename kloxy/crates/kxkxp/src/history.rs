@@ -15,6 +15,7 @@ use kxmodel::op::{self, CableAct, Change};
 use kxmodel::{Aggregate, Cabinets, DpMarks, ElementId, PlantModel, PlcRecord, PrincipleLabel, Sheet};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
+use std::sync::Arc;
 
 /// The attributes a project keeps besides its three texts.
 type Attributes = Option<Vec<AttributeRec>>;
@@ -65,7 +66,8 @@ pub struct Mark {
     form_areas: FormAreas,
     tables: Tables,
     cabinets: Option<Cabinets>,
-    sheets: BTreeMap<u32, SheetFile>,
+    /// the sheets read at the mark, shared with the project: a sheet still the same copy did not change since
+    sheets: BTreeMap<u32, Arc<SheetFile>>,
     placements: Vec<PlacementRec>,
     devices: Vec<DeviceRec>,
     cables: Vec<CableRec>,
@@ -477,14 +479,19 @@ impl Mark {
             && self.symbols == other.symbols
             && self.plant == other.plant
             && self.objects == other.objects
-            && self.sheets.iter().all(|(id, a)| other.sheets.get(id).is_none_or(|b| a == b))
+            && self.sheets.iter().all(|(id, a)| other.sheets.get(id).is_none_or(|b| Arc::ptr_eq(a, b) || a == b))
     }
 }
 
 impl Project {
     /// The sheet `id` as it was at `mark`: the one kept then, else as it is stored.
     fn sheet_at(&self, mark: &Mark, id: u32) -> Option<SheetFile> {
-        mark.sheets.get(&id).cloned().or_else(|| self.folder.stored(id))
+        mark.sheets.get(&id).map(|f| (**f).clone()).or_else(|| self.folder.stored(id))
+    }
+
+    /// Is the sheet `id` the very copy the mark keeps (unchanged since)?
+    fn kept_at(&self, mark: &Mark, id: u32) -> bool {
+        matches!((mark.sheets.get(&id), self.folder.shared(id)), (Some(a), Some(b)) if Arc::ptr_eq(a, b))
     }
 }
 
@@ -529,6 +536,7 @@ impl History for Project {
             .sheets
             .iter()
             .filter(|e| match self.folder.loaded(e.id) {
+                Some(_) if self.kept_at(mark, e.id) => false,
                 Some(b) if was.contains(&e.id) => self.sheet_at(mark, e.id).is_none_or(|a| sheet_step(&a, b).is_some()),
                 Some(_) => true,
                 None => false,
@@ -556,7 +564,7 @@ impl History for Project {
             form_areas: form_areas(&data.forms),
             tables: data.project.tables.clone(),
             cabinets: data.project.cabinets.clone(),
-            sheets: self.folder.loaded_sheets().map(|f| (f.head.id, f.clone())).collect(),
+            sheets: self.folder.shared_sheets().map(|(id, f)| (id, f.clone())).collect(),
             placements: data.placements.clone(),
             devices: data.devices.clone(),
             cables: data.cables.clone(),
@@ -571,20 +579,14 @@ impl History for Project {
         let was: HashMap<u32, &SheetEntry> = mark.book.iter().map(|s| (s.id, s)).collect();
         let is: HashMap<u32, &SheetEntry> = project.sheets.iter().map(|s| (s.id, s)).collect();
         let came: Vec<SheetFile> = project.sheets.iter().filter(|s| !was.contains_key(&s.id)).filter_map(|s| self.folder.loaded(s.id).cloned()).collect();
-        let gone: Vec<SheetFile> = mark.book.iter().filter(|s| !is.contains_key(&s.id)).filter_map(|s| mark.sheets.get(&s.id).cloned().or_else(|| self.folder.stored(s.id))).collect();
+        let gone: Vec<SheetFile> = mark.book.iter().filter(|s| !is.contains_key(&s.id)).filter_map(|s| self.sheet_at(mark, s.id)).collect();
         let mut changes: Vec<Change> = Vec::new();
         changes.extend(gone.iter().map(|f| Change::RemovePage { page: was[&f.head.id].number, title: f.head.title.clone() }));
         let mut sheets = Vec::new();
         let mut pairs: Vec<(SheetFile, &SheetFile)> = Vec::new();
-        for b in self.folder.loaded_sheets().filter(|b| was.contains_key(&b.head.id)) {
+        for b in self.folder.loaded_sheets().filter(|b| was.contains_key(&b.head.id) && !self.kept_at(mark, b.head.id)) {
             // read after the mark: compare with the file as it is stored
-            let a = match mark.sheets.get(&b.head.id) {
-                Some(a) => a.clone(),
-                None => match self.folder.stored(b.head.id) {
-                    Some(a) => a,
-                    None => continue,
-                },
-            };
+            let Some(a) = self.sheet_at(mark, b.head.id) else { continue };
             if let Some(s) = sheet_step(&a, b) {
                 sheets.push(s);
                 pairs.push((a, b));
