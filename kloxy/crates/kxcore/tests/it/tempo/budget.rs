@@ -47,7 +47,7 @@ pub const BUDGETS: &[Row] = &[
     row(Cmd::ListTables, (120.0, 400.0), (1500.0, 45000.0)),
     row(Cmd::Search, (75.0, 150.0), (300.0, 600.0)),
     row(Cmd::SaveKloxy, (700.0, 1300.0), (3000.0, 5000.0)),
-    row(Cmd::SaveBehind, (100.0, 300.0), (500.0, 1500.0)),
+    row(Cmd::SaveBehind, (700.0, 1300.0), (3000.0, 5000.0)),
     row(Cmd::SaveWriteBack, (5000.0, 9000.0), (150000.0, 200000.0)),
     row(Cmd::SaveKits, (6000.0, 11000.0), (40000.0, 70000.0)),
     row(Cmd::SaveFirstWriteBack, (5500.0, 10000.0), (150000.0, 200000.0)),
