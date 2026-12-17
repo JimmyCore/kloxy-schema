@@ -7,6 +7,7 @@
 //! - [`model`] entries, parameters, data point templates
 //! - [`plant_type`] plant types: aggregates and options of a kind of plant
 //! - [`device_profile`] device profiles: the values of a bus device
+//! - [`typical`] typicals: ready circuits with parts, options and placeholders
 //! - [`device_type`] device types: connections, groups and options of the real hardware
 //! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
 //! - [`check`] consistency check of the whole catalog
@@ -34,6 +35,7 @@ pub mod seats;
 pub mod seed;
 pub mod store;
 pub mod type_from;
+pub mod typical;
 pub mod xlsx;
 pub mod xlsx_write;
 pub mod zip;
@@ -46,3 +48,4 @@ pub use plant_type::{PlannedAggregate, PlantType, TypeAggregate};
 pub use search::{Hit, HitKind, SearchOptions};
 pub use seats::{check_seats, BusUse, SeatProblem, SeatReport, Seating};
 pub use store::{Author, Catalog, Change, SaveError};
+pub use typical::{Bind, PartKind, Typical, TypicalPart};

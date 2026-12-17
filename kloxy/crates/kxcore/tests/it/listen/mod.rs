@@ -8,6 +8,7 @@ mod eigene;
 mod engineering_model;
 mod engineering_plants;
 mod engineering_tables;
+mod engineering_typicals;
 mod golden;
 mod grid;
 mod listenblaetter;

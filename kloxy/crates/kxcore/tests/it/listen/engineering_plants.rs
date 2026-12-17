@@ -13,7 +13,7 @@ fn point(function: Function, channel: Channel, text: &str, key: &str) -> Datapoi
     DatapointTemplate { function, channel, text: text.into(), required: true, when: None, key: key.into(), signal: String::new() }
 }
 
-fn write_catalog(dir: &std::path::Path) {
+pub(super) fn write_catalog(dir: &std::path::Path) {
     let who = Author("Test".into());
     let mut c = Catalog::open(dir);
     let option = |key: &str, default: &str, choices: &[&str]| ParamDef {
@@ -102,7 +102,7 @@ fn write_catalog(dir: &std::path::Path) {
     .unwrap();
 }
 
-fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::projdata::CompanyDirHere) {
+pub(super) fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::projdata::CompanyDirHere) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
     write_catalog(&p.firma().join("Katalog"));
@@ -114,7 +114,7 @@ fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::projdata::Co
     (p, w, file, firm)
 }
 
-fn new_plant(code: &str, pump: &str) -> NewPlantIn {
+pub(super) fn new_plant(code: &str, pump: &str) -> NewPlantIn {
     NewPlantIn { plant_type: "plant.heating".into(), code: code.into(), name: String::new(), options: [("pump".to_string(), pump.to_string())].into() }
 }
 

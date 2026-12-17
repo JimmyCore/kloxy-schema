@@ -171,7 +171,7 @@ impl Project {
         rows
     }
 
-    fn cells_of(&self, object: ObjectRef<'_>, cols: &[Column]) -> Vec<String> {
+    pub(crate) fn cells_of(&self, object: ObjectRef<'_>, cols: &[Column]) -> Vec<String> {
         let values: BTreeMap<&str, Option<Value>> = fields::project::object_values(object).into_iter().collect();
         cols.iter()
             .map(|c| match values.get(c.key).cloned().flatten() {

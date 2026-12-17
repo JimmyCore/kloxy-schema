@@ -14,4 +14,5 @@ mod removal;
 mod scopes;
 mod structure;
 mod table;
+mod typical;
 mod undo;
