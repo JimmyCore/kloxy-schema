@@ -67,6 +67,7 @@ pub(super) fn write_catalog(dir: &std::path::Path) {
                 ProfileValue { key: "start".into(), function: Function::S, text: "Ein".into(), address: "40001".into(), data_type: String::new(), scale: String::new() },
                 ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: String::new(), scale: String::new() },
             ],
+            supply_ma: 0,
             note: String::new(),
         },
         None,

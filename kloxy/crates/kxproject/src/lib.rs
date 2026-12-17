@@ -45,6 +45,7 @@ macro_rules! choice {
 pub mod addressbook;
 mod attributes;
 mod automation;
+pub mod bus;
 mod commerce;
 pub mod derive;
 mod documents;

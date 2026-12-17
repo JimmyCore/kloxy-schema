@@ -32,8 +32,15 @@ pub struct DeviceProfile {
     pub bus: String,
     #[serde(default)]
     pub values: Vec<ProfileValue>,
+    /// what the device takes from the bus supply in mA; 0: nothing or not known
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub supply_ma: u32,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl Entry for DeviceProfile {

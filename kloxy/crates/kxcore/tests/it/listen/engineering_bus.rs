@@ -1,0 +1,35 @@
+//! Buses of the project: the limits of the bus kind are findings, and the addresses are given by rule in one undo step.
+
+use kxproject::bus::BusProblem;
+
+fn row(cells: &[(&str, &str)]) -> Vec<(String, String)> {
+    cells.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn a_bus_breaks_its_limits_and_gets_its_addresses_by_rule() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("bus-rules");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+
+    let (segments, _) = w.doc.engineering_rows_add("bus_segment", vec![row(&[("name", "Modbus Lüftung"), ("kind", "Modbus RTU"), ("terminated_first", "ja")])]).unwrap();
+    let segment = segments[0];
+    let devices: Vec<Vec<(String, String)>> = ["FU Zuluft", "FU Abluft"].iter().map(|n| vec![("name".to_string(), n.to_string()), ("segment".to_string(), "Modbus Lüftung".to_string())]).collect();
+    w.doc.engineering_rows_add("bus_device", devices).unwrap();
+
+    let found = w.doc.engineering_bus_check().unwrap();
+    let kinds: Vec<BusProblem> = found.iter().map(|f| f.problem).collect();
+    assert!(kinds.contains(&BusProblem::NotTerminated), "the last device has no termination: {found:?}");
+    assert_eq!(kinds.iter().filter(|k| **k == BusProblem::NoAddress).count(), 2, "{found:?}");
+
+    let message = w.doc.engineering_bus_assign(segment).unwrap();
+    assert!(message.contains("2 Geräte"), "{message}");
+    assert!(w.doc.engineering_bus_check().unwrap().iter().all(|f| f.problem != BusProblem::NoAddress));
+    assert!(w.doc.engineering_bus_assign(segment).unwrap().contains("schon eine Adresse"), "the second run changes nothing");
+
+    // one undo step takes the addresses back
+    assert!(w.undo());
+    assert_eq!(w.doc.engineering_bus_check().unwrap().iter().filter(|f| f.problem == BusProblem::NoAddress).count(), 2);
+    assert!(w.doc.engineering_bus_assign(kxproject::ObjectId::Plant(kxproject::Id::from_u32(1))).unwrap_err().contains("kein Bussegment"));
+}

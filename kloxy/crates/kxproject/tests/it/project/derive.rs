@@ -65,6 +65,7 @@ pub(super) fn catalog() -> Catalog {
             ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: "uint16".into(), scale: String::new() },
             ProfileValue { key: "fault".into(), function: Function::A, text: "Störung".into(), address: "30002".into(), data_type: "uint16".into(), scale: String::new() },
         ],
+        supply_ma: 0,
         note: String::new(),
     }];
     c.plant_types = vec![PlantType {
