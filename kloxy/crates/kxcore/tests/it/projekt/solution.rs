@@ -34,7 +34,7 @@ fn two_schematics(tag: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
 }
 
 /// [`two_schematics`] with plant codes unique in `scope`: `schema` or `projekt`.
-fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
+pub(crate) fn two_schematics_where(tag: &str, scope: &str) -> (kxtest::Projekt, PathBuf, PathBuf) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let second = p.dir().join("Schrank 2").join("Halle_Sued.ewf");
     kxtest::copy_dir(p.path(), &second);
@@ -130,6 +130,27 @@ fn a_plant_renamed_without_the_project_is_asked_for() {
     assert!(w2.project_state().deviations.is_empty());
     let project = kxproject::Project::read(&file).unwrap();
     assert!(project.objects().plants.iter().any(|(_, x)| x.code == "L01" && x.name == "Lüftung Turnhalle"), "saved in the project file");
+}
+
+#[test]
+fn a_plant_name_taken_into_the_project_makes_an_older_read_stale() {
+    let (_p, second, _file) = two_schematics("kxcore-solution-stale");
+    let mut w2 = open(&second);
+    w2.ai.agents = kxagents::agents::Store::default();
+    w2.ai.store_path = None;
+    w2.ai.tasks_dir = None;
+    rename_plant(&mut w2, "L01", "Lüftung Turnhalle");
+    let t = w2.ai_new_task(1).unwrap();
+    w2.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let table = w2.ai_tool(t, "engineering_table", &serde_json::json!({ "kind": "plant" })).unwrap().0;
+    let base = table["revision"]["project"].as_u64().unwrap();
+    let row = table["items"].as_array().unwrap().iter().find(|r| r["cells"]["code"] == "L01").expect("L01 in the table").clone();
+    assert_eq!(row["cells"]["name"], "Lüftung Halle");
+    let fact = w2.project_state().deviations[0].fact.clone();
+    assert!(w2.project_resolve(&fact, Choice::IntoProject).ok);
+    let cells = serde_json::json!({ "base": base, "cells": [{ "object": row["id"], "key": "name", "text": "Lüftung Nord", "was": "Lüftung Halle" }] });
+    let e = w2.ai_tool(t, "engineering_cells_set", &cells).expect_err("the name read was replaced");
+    assert!(e.contains("\"stale\""), "{e}");
 }
 
 #[test]

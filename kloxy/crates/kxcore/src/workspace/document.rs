@@ -90,6 +90,8 @@ pub struct Document {
     pub(crate) notes: Vec<String>,
     /// the open AI proposal and the guard for project-wide work
     pub proposal: super::proposal_slot::ProposalSlot,
+    /// what agents' answers are read from (`project_revision`, `sheet_revision` …)
+    pub(crate) revs: super::revision::Revisions,
 }
 
 /// What a worker thread reads from a kloxy document: a read copy of the project and the records beside it.

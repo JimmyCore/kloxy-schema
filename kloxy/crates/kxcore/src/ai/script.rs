@@ -44,16 +44,15 @@ pub fn script_types() -> String {
 }
 
 impl Workspace {
-    /// Names of the tools a script of this task can call: the agent's, those that stay in the proposal.
-    fn script_tools(&self, si: usize) -> Vec<String> {
-        let Some(a) = self.ai.agents.get(self.ai.sessions[si].agent) else { return vec![] };
-        super::prompt::tool_specs(&a.perms, super::prompt::Role::Solo).into_iter().map(|t| t.name).filter(|n| in_scripts(n)).collect()
+    /// Names of the tools a script can call: those that stay in the proposal. Whether this task may take one is decided per
+    /// call, as for a direct call (`may_call`).
+    fn script_tools(&self) -> Vec<&'static str> {
+        register::infos().iter().map(|i| i.name).filter(|n| in_scripts(n)).collect()
     }
 
     /// `run_script`: the script as one step; if it aborts, it takes everything back.
     pub(crate) fn ai_run_script(&mut self, si: usize, a: RunScript) -> ToolResult {
-        let names = self.script_tools(si);
-        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let refs = self.script_tools();
         let tx = self.doc.tool_mark();
         let had_proposal = self.doc.proposal.current.is_some();
         // an aborted script also leaves the task on its sheet (open_page, add_page)

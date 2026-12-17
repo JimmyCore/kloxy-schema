@@ -1,7 +1,7 @@
 //! What the agents know and may do: system prompt and tool list.
 //! Provider neutral (`kxai::ToolSpec`); each adapter translates it itself.
 
-use kxagents::agents::Perms;
+use kxagents::rights::Rights;
 use kxai::ToolSpec;
 use serde_json::{json, Value};
 
@@ -96,12 +96,11 @@ fn tool(name: &str, desc: &str, props: Value, required: &[&str]) -> ToolSpec {
     ToolSpec::new(name, desc, props, required)
 }
 
-/// Tools the agent may use, by permission and role.
-pub fn tool_specs(p: &Perms, role: Role) -> Vec<ToolSpec> {
-    let v = base_tool_specs(p);
+/// Tools a task with these rights is offered; a lead also gets `run_agents`.
+pub fn tool_specs(r: &Rights, role: Role) -> Vec<ToolSpec> {
+    let v = base_tool_specs(r);
     match role {
-        Role::Solo => v,
-        Role::Helper { .. } => v.into_iter().filter(|t| super::register::for_helpers(&t.name)).collect(),
+        Role::Solo | Role::Helper { .. } => v,
         Role::Lead { .. } => {
             let mut v = v;
             v.push(tool(
@@ -130,10 +129,11 @@ pub fn tool_specs(p: &Perms, role: Role) -> Vec<ToolSpec> {
     }
 }
 
-fn base_tool_specs(p: &Perms) -> Vec<ToolSpec> {
+fn base_tool_specs(r: &Rights) -> Vec<ToolSpec> {
     // tools on the schematic and the runtime: name, description, permission and arguments from the registers
-    let mut v: Vec<ToolSpec> = kxsdk::tools::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered).collect();
-    v.extend(super::register::tools().iter().filter(|t| t.allowed(p.read, p.draw, p.tag)).map(registered));
+    let p = &r.perms;
+    let mut v: Vec<ToolSpec> = kxsdk::tools::tools().iter().filter(|t| r.check(&t.info()).is_ok()).map(registered).collect();
+    v.extend(super::register::tools().iter().filter(|t| r.check(&t.info()).is_ok()).map(registered));
     // commands: which ones depends on the permission (draw or numbers only)
     if let Some(t) = v.iter_mut().find(|t| t.name == "run_command") {
         t.description = super::commands::tool_description(p.draw);

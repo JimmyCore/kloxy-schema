@@ -81,7 +81,7 @@ impl Document {
     }
 
     /// Takes back the last step of a kloxy project as if it never happened, without a redo entry: a later part of the
-    /// command that made it failed. The project counts as changed, as the disk may have gone back to an older state.
+    /// command that made it failed.
     pub(crate) fn rollback_kloxy(&mut self) {
         let (Some(k), Some((_, step))) = (self.kloxy.as_mut(), self.kloxy_steps.undo.pop()) else { return };
         step.revert(k);

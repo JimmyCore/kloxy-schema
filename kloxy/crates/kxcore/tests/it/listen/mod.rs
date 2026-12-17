@@ -7,7 +7,7 @@ mod core_cells;
 mod eigene;
 mod engineering_bus;
 mod engineering_model;
-mod engineering_plants;
+pub(crate) mod engineering_plants;
 mod engineering_sheets;
 mod engineering_tables;
 mod engineering_typicals;

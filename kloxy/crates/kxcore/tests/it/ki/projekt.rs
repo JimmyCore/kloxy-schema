@@ -31,7 +31,8 @@ fn the_agent_changes_the_project_file_in_its_proposal() {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
-    let z = w.ai_new_task(1).unwrap();
+    // the lead does every kind of work, parties and offers too
+    let z = w.ai_new_task(7).unwrap();
     let (pages, _) = w.ai_tool(z, "list_pages", &json!({})).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = pages[0]["page"].as_i64().unwrap();
 

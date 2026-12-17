@@ -36,6 +36,8 @@ export interface Agent {
   provider: string;
   model: string;
   effort: string;
+  /** kind of work: "engineering" gets no tools for the article master, prices, offers and libraries */
+  work: "all" | "engineering";
 }
 
 export interface AgentRow {
@@ -96,4 +98,5 @@ export const newAgent = (): Agent => ({
   provider: "",
   model: "",
   effort: "",
+  work: "all",
 });

@@ -36,7 +36,9 @@ fn the_agent_takes_project_symbols_into_a_library_exports_a_group_and_reads_it_b
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = Some(dir.join("auftraege"));
-    let z = w.ai_new_task(1).unwrap();
+    // every kind of work, signed in as someone who keeps the catalogue
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna Muster", &[kxcore::users::Role::Draw, kxcore::users::Role::Catalog]));
+    let z = w.ai_new_task(7).unwrap();
 
     // paths must be whole
     assert!(w.ai_tool(z, "import_symbols", &json!({ "source": "Kunde.ewl" })).unwrap_err().contains("ganzen Pfad"));
@@ -92,9 +94,9 @@ fn the_agent_takes_project_symbols_into_a_library_exports_a_group_and_reads_it_b
     assert!(w.ai_tool(z, "export_symbols", &out).is_err());
 
     // the tools are in the drawer's list
-    let specs = kxcore::ai::prompt::tool_specs(&w.ai.agents.get(1).unwrap().perms, kxcore::ai::prompt::Role::Solo);
+    let specs = w.ai_tool_names(z);
     for t in ["list_symbol_libraries", "preview_symbol_import", "import_symbols", "export_symbols"] {
-        assert!(specs.iter().any(|s| s.name == t), "{t} fehlt");
+        assert!(specs.iter().any(|s| s == t), "{t} fehlt");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

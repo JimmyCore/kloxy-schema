@@ -225,7 +225,7 @@ impl Workspace {
     /// message, with the frame (who commissions, area, do not ask back, report at the end).
     pub(crate) fn start_children(&mut self, lead_i: usize, subs: Vec<Sub>) -> Vec<u64> {
         let lead = &self.ai.sessions[lead_i];
-        let (lead_id, lead_page, project, project_title) = (lead.id, lead.ctx_page, lead.project.clone(), lead.project_title.clone());
+        let (lead_id, lead_page, project, project_title, lead_mode) = (lead.id, lead.ctx_page, lead.project.clone(), lead.project_title.clone(), self.mode_of(lead_i));
         let lead_name = self.ai.agents.get(lead.agent).map(|a| a.name.clone()).unwrap_or_else(|| "Auftraggeber".into());
         let mut ids = Vec::new();
         for sub in subs {
@@ -236,7 +236,8 @@ impl Workspace {
             s.parent = Some(lead_id);
             s.area = sub.area;
             s.limit = 0.0;
-            s.mode = if agent.perms.draw || agent.perms.tag { Mode::Approve } else { Mode::Ask };
+            // a subtask proposes and never takes over by itself, and does no more than its lead's mode allows
+            s.mode = if agent.perms.draw || agent.perms.tag { Mode::Approve.min(lead_mode) } else { Mode::Ask };
             s.title = format!("{}: {}", agent.name, kxagents::tasks::title_from(&sub.task));
             self.ai.sessions.push(s);
             ids.push(id);

@@ -172,6 +172,24 @@ pub fn check(r: &Requirement, c: &Candidate) -> Result<(), Vec<Unmet>> {
     }
 }
 
+/// What proves each property `r` names in `c`, as `Pt1000: Artikel X`; empty when `c` does not satisfy `r`.
+pub fn evidence(r: &Requirement, c: &Candidate) -> Vec<String> {
+    if check(r, c).is_err() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if let (Some(_), Some(f)) = (r.role, &c.role) {
+        out.push(format!("{}: {}", role_label(f.value), f.source));
+    }
+    if let (Some(_), Some(f)) = (r.signal, &c.signal) {
+        out.push(format!("{}: {}", f.value.label(), f.source));
+    }
+    if let (Some(_), Some(f)) = (r.variant, &c.variant) {
+        out.push(format!("{}: {}", f.value.label(), f.source));
+    }
+    out
+}
+
 /// The unmet properties as one sentence.
 pub fn text(unmet: &[Unmet]) -> String {
     unmet.iter().map(|u| u.to_string()).collect::<Vec<_>>().join("; ")
@@ -199,6 +217,8 @@ mod tests {
         assert!(matches!(check(&r, &sensor(Some(Fact::unconfirmed(Signal::Pt1000, "Artikel X (Entwurf)")))).unwrap_err()[..], [Unmet::Unconfirmed { .. }]));
         assert!(matches!(check(&r, &sensor(None)).unwrap_err()[..], [Unmet::Unknown { .. }]));
         assert_eq!(check(&r, &sensor(Some(Fact::confirmed(Signal::Pt1000, "Artikel X")))), Ok(()));
+        assert_eq!(evidence(&r, &sensor(Some(Fact::confirmed(Signal::Pt1000, "Artikel X")))), ["Fühler: Symbol „Fühler“", "Pt1000: Artikel X"]);
+        assert!(evidence(&r, &sensor(None)).is_empty(), "no evidence for what does not satisfy");
     }
 
     #[test]
