@@ -28,7 +28,7 @@ Principles:
   same I/O box.
 - **EWF stays compatible.** Views map onto EWF's part symbols and device numbers; old projects open unchanged.
 
-What a device type describes (stored with the master data, see [DATA](master-data.md)):
+What a device type describes (stored with the master data, see [DATA](../archive/master-data.md)):
 
 | Part | Holds |
 |---|---|
@@ -62,7 +62,7 @@ confirmed one an error.
 
 ## Notes
 
-- Device types and articles are master data: [DATA](master-data.md), stage DATA-1.
+- Device types and articles are master data: [DATA](../archive/master-data.md), stage DATA-1.
 - Generated schematics place views of devices the same way: [GEN](generation.md).
 - A device with a contact mirror, a symbol outside the libraries and a device whose pins touch another device's pins
   directly are not scaled; the mirror is drawn from the symbol and the touch would break or join nets.

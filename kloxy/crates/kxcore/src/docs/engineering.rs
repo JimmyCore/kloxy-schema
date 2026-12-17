@@ -137,6 +137,7 @@ impl Document {
         }
         let known = self.schematic_plant_codes();
         let mut made = Vec::new();
+        let catalog = objects.iter().any(|o| o.object.kind() == ObjectKind::ProjectArticle).then(article_source);
         let message = self.objects_commit(|p, schematic| {
             let mut deltas = Vec::new();
             let mut names = Vec::new();
@@ -146,7 +147,12 @@ impl Document {
                     None => None,
                 };
                 match &mut object {
-                    Object::ProjectArticle(a) => a.plant = plant.or(a.plant),
+                    Object::ProjectArticle(a) => {
+                        a.plant = plant.or(a.plant);
+                        if let Some(source) = &catalog {
+                            a.bind_article(source);
+                        }
+                    }
                     Object::DataPoint(d) => {
                         d.plant = plant.or_else(|| p.objects().plants.contains(d.plant).then_some(d.plant)).ok_or("Ein Datenpunkt braucht seine Anlage (z. B. H12).")?;
                         if d.number == 0 {
@@ -197,6 +203,7 @@ impl Document {
     /// refused; when one is refused nothing changes, with `valid_only` the others are set.
     pub(crate) fn project_cells(&mut self, cells: &[CellSet], valid_only: bool) -> Result<CellsOut, String> {
         let known = self.schematic_plant_codes();
+        let catalog = cells.iter().any(|c| c.field.project_key() == Some("article")).then(article_source);
         let mut result = CellsOut { message: String::new(), set: 0, refused: Vec::new() };
         let message = self.objects_commit(|p, schematic| {
             let mut deltas = Vec::new();
@@ -204,7 +211,7 @@ impl Document {
             for (index, c) in cells.iter().enumerate() {
                 // each cell on a copy: a refused one leaves nothing behind
                 let mut trial = p.clone();
-                match set_cell(&mut trial, schematic, &known, c) {
+                match set_cell(&mut trial, schematic, &known, c, catalog.as_ref().map(|c| c as &dyn kxcatalog::repository::Articles)) {
                     Ok(ds) => {
                         *p = trial;
                         deltas.extend(ds);
@@ -321,7 +328,7 @@ fn cabinet_named(p: &Project, name: &str) -> Result<Id<Cabinet>, String> {
 }
 
 /// Writes one cell into the objects of its row; the deltas, with a plant it adds first.
-fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<String>, c: &CellSet) -> Result<Vec<Delta>, String> {
+fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<String>, c: &CellSet, catalog: Option<&dyn kxcatalog::repository::Articles>) -> Result<Vec<Delta>, String> {
     let label = c.field.label();
     let key = c.field.project_key().ok_or_else(|| format!("{label}: diese Spalte steht nicht in der Projektdatei."))?;
     if c.objects.is_empty() {
@@ -341,7 +348,14 @@ fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<
             (Object::DataPoint(_), "plant") if value.is_empty() => return Err("Ein Datenpunkt braucht seine Anlage.".into()),
             (Object::DataPoint(d), "plant") => d.plant = plant_for(p, schematic, plant_code(value), known, &mut deltas)?,
             (Object::ProjectArticle(a), "cabinet") => a.cabinet = if value.is_empty() { None } else { Some(cabinet_named(p, value)?) },
-            (Object::ProjectArticle(a), k) => a.set(k, value)?,
+            (Object::ProjectArticle(a), k) => {
+                a.set(k, value)?;
+                if k == "article" {
+                    if let Some(source) = catalog {
+                        a.bind_article(source);
+                    }
+                }
+            }
             (Object::DataPoint(d), k) => {
                 d.set(k, value)?;
                 // a new key without a number takes the next free one
@@ -405,4 +419,8 @@ pub fn aggregates_take(w: &mut crate::workspace::Workspace) -> crate::commands::
         Ok(said) => crate::out::out_plain(w, true, said),
         Err(e) => crate::out::out_plain(w, false, e),
     }
+}
+
+pub(super) fn article_source() -> impl kxcatalog::repository::Articles {
+    kxcatalog::store::company(&crate::base::settings::catalog_dir())
 }

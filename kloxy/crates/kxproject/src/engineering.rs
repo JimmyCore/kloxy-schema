@@ -22,6 +22,8 @@ choice! {
 pub struct ProjectArticle {
     /// article number of the article master
     pub article: String,
+    #[serde(skip_serializing_if = "kxcatalog::identity::ArticleKey::is_empty")]
+    pub article_key: kxcatalog::identity::ArticleKey,
     pub quantity: f64,
     /// unit of the quantity (`Stk`, `m`); empty: pieces
     pub unit: String,
@@ -40,6 +42,18 @@ pub fn in_pieces(unit: &str) -> bool {
 }
 
 impl ProjectArticle {
+    pub fn bind_article(&mut self, source: &dyn kxcatalog::repository::Articles) {
+        if !self.article_key.is_empty() || self.article.trim().is_empty() {
+            return;
+        }
+        if let Some(p) = source.unique_article(&self.article) {
+            let key = p.article_key();
+            if !key.is_empty() {
+                self.article_key = key;
+            }
+        }
+    }
+
     /// The unit as lists and offers show it: `St` for pieces, else its own (`m`).
     pub fn unit_shown(&self) -> &str {
         if in_pieces(&self.unit) {
@@ -200,7 +214,12 @@ impl ProjectArticle {
     pub fn set(&mut self, key: &str, input: &str) -> Result<(), String> {
         let v = input.trim();
         match key {
-            "article" => self.article = v.to_string(),
+            "article" => {
+                if self.article != v {
+                    self.article = v.to_string();
+                    self.article_key = Default::default();
+                }
+            }
             "quantity" => self.quantity = number(v)?,
             "unit" => self.unit = v.to_string(),
             "text" => self.text = v.to_string(),

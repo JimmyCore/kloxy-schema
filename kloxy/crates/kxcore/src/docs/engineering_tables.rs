@@ -211,7 +211,8 @@ impl Document {
         }
         let cells: Vec<Cell> = cells.into_iter().map(|c| Cell { object: c.object, key: c.key, text: c.text }).collect();
         self.objects_commit(|p, schematic| {
-            let deltas = p.set_cells(schematic, &cells)?;
+            let articles = cells.iter().any(|c| c.key == "article" && c.object.kind() == ObjectKind::Aggregate).then(super::engineering::article_source);
+            let deltas = p.set_cells_with_articles(schematic, &cells, articles.as_ref().map(|a| a as &dyn kxcatalog::repository::Articles))?;
             let message = match (cells.len(), deltas.len()) {
                 (_, 0) => "Nichts geändert.".to_string(),
                 (1, _) => "Zelle gesetzt.".to_string(),
@@ -226,7 +227,8 @@ impl Document {
         let kind = kind_of(kind)?;
         let mut made = Vec::new();
         let message = self.objects_commit(|p, schematic| {
-            let added = p.add_rows(schematic, kind, &rows)?;
+            let articles = (kind == ObjectKind::Aggregate).then(super::engineering::article_source);
+            let added = p.add_rows_with_articles(schematic, kind, &rows, articles.as_ref().map(|a| a as &dyn kxcatalog::repository::Articles))?;
             made = added.ids;
             Ok((added.deltas, if made.len() == 1 { format!("{} angelegt.", kind.label()) } else { format!("{} {} angelegt.", made.len(), title_of(kind)) }))
         })?;
@@ -372,7 +374,8 @@ impl Document {
             let mut deltas: Vec<Delta> = Vec::new();
             let (mut added, mut changed, mut same) = (0, 0, 0);
             for (kind, sheet, _, inputs, _) in &work {
-                let done = p.upsert_rows(schematic, *kind, inputs).map_err(|e| format!("{sheet}: {e}"))?;
+                let articles = (*kind == ObjectKind::Aggregate).then(super::engineering::article_source);
+                let done = p.upsert_rows_with_articles(schematic, *kind, inputs, articles.as_ref().map(|a| a as &dyn kxcatalog::repository::Articles)).map_err(|e| format!("{sheet}: {e}"))?;
                 added += done.added.len();
                 changed += done.changed;
                 same += done.same;

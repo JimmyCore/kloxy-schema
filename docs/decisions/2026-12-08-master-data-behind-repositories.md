@@ -17,4 +17,4 @@ master data by domain key (manufacturer plus order number, GTIN, symbol role), n
 
 ## Consequences
 A second database or an ERP is a new adapter, not a change of the domain. Every adapter needs a local copy for offline
-work. Plan: [master data](../plans/master-data.md).
+work. Plan: [master data](../archive/master-data.md).

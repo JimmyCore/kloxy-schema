@@ -36,16 +36,17 @@ impl Workspace {
 
     /// Switches the place tool on with this symbol.
     pub fn start_place(&mut self, id: &str) -> Result<String, String> {
-        let info = self.doc.book.find(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
+        use kxsdk::symbols::SymbolLibrary;
+        let info = self.doc.book.placement_symbol(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
         self.tool.cancel();
         self.tool.tool = Tool::Place;
-        self.tool.place = Some(info.id.clone());
+        self.tool.place = Some(info.id);
         // every symbol starts unturned
         self.tool.place_rot = 0;
         self.tool.place_mirror = false;
         self.tool.place_geom = None;
         self.tool.place_auto = None;
-        let n = self.doc.book.variants(&info.id).len();
+        let n = info.variants;
         let tab = if n > 1 { format!(", Tab: Variante (eine von {n})") } else { String::new() };
         Ok(format!("SYMBOL {}, Position angeben{tab}, R dreht, Umschalt+R spiegelt, Alt: ohne Fang (Esc beendet)", info.name))
     }

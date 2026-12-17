@@ -1,6 +1,7 @@
 //! An article on a device: setting its type, what a product would change, symbol and group for placing.
 
 use super::*;
+use kxcatalog::repository::Articles;
 use kxmodel::edit::{Edit, EditError, Schematic};
 
 /// What assigning a product to the device would change.
@@ -45,7 +46,7 @@ pub fn plan_for(d: &kxmodel::Placement, product: &str, src: &ArtPaths) -> Result
 pub fn symbol_and_group(typ: &str, src: &ArtPaths) -> Result<(String, String), String> {
     let typ = typ.trim();
     let cat = catalog_of(src);
-    let product = cat.products.iter().find(|p| p.typ.trim() == typ).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(typ)));
+    let product = cat.products().iter().find(|p| p.typ.trim() == typ).or_else(|| cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(typ)));
     let symbol = product.and_then(|p| p.connection.as_ref()).map(|c| c.symbol.trim().to_string()).unwrap_or_default();
     let group = product
         .map(|p| p.group.trim().to_string())

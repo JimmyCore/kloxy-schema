@@ -142,8 +142,6 @@ pub struct Typical {
 }
 
 impl Entry for Typical {
-    const DIR: &'static str = "bausteine";
-    const KIND: &'static str = "baustein";
     fn meta(&self) -> &Meta {
         &self.meta
     }

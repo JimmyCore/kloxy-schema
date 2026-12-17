@@ -18,6 +18,7 @@ const FILE_FILTERS = [
 export function ImportWizard({ onBack }: { onBack: (message?: string) => void }) {
   const [req, setReq] = useState<ImportRequest | null>(null);
   const [prev, setPrev] = useState<ImportPreview | null>(null);
+  const [previewed, setPreviewed] = useState<ImportRequest | null>(null);
   const [tab, setTab] = useState<"spalten" | "vorschau">("spalten");
   const { err, setErr, busy, run } = useAction();
 
@@ -36,7 +37,7 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
   useEffect(() => {
     if (!req) return;
     let live = true;
-    cat.importPreview(req).then((p) => live && (setErr(""), setPrev(p))).catch((e) => live && (setPrev(null), setErr(String(e))));
+    cat.importPreview(req).then((p) => live && (setErr(""), setPrev(p), setPreviewed(req))).catch((e) => live && (setPrev(null), setErr(String(e))));
     return () => {
       live = false;
     };
@@ -51,8 +52,8 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
   const total = importTotal(prev, req?.skip_rows ?? []);
   const apply = () =>
     run(async () => {
-      if (!req) return;
-      const d = await cat.importApply({ ...req, type_id: typeId });
+      if (!req || !prev || previewed !== req) return;
+      const d = await cat.importApply({ ...req, type_id: typeId, preview_id: prev.preview_id });
       onBack(importDoneMessage(d));
     });
   const codes = typeCodes(prev?.types);
@@ -67,10 +68,11 @@ export function ImportWizard({ onBack }: { onBack: (message?: string) => void })
       onClose={() => onBack()}
       footer={
         <>
+          {err && req && <Btn onClick={() => setReq({ ...req })}>Vorschau aktualisieren</Btn>}
           <Btn onClick={() => void pick()}>Andere Datei …</Btn>
           <span style={{ marginRight: "auto" }} />
           <Btn onClick={() => onBack()}>Abbrechen</Btn>
-          <Btn primary disabled={busy || !prev || total === 0} onClick={() => void apply()}>{total > 0 ? `${total} Artikel einlesen` : "Einlesen"}</Btn>
+          <Btn primary disabled={busy || !prev || previewed !== req || total === 0} onClick={() => void apply()}>{total > 0 ? `${total} Artikel einlesen` : "Einlesen"}</Btn>
         </>
       }
     >

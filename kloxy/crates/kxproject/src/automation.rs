@@ -35,6 +35,8 @@ pub struct Aggregate {
     pub type_seen: u32,
     /// article number of the device the aggregate is built with
     pub article: String,
+    #[serde(skip_serializing_if = "kxcatalog::identity::ArticleKey::is_empty")]
+    pub article_key: kxcatalog::identity::ArticleKey,
     /// values of the parameters of the aggregate type (`drive` → `fu`); missing: the default of the type
     pub params: BTreeMap<String, String>,
     pub location: Option<Id<Location>>,
@@ -396,6 +398,9 @@ impl crate::Project {
                     Some(_) => {
                         let id = Id::from_u32(a.id);
                         let now = self.objects().aggregates.get(id).cloned().unwrap_or_default();
+                        if mine.article == now.article {
+                            mine.article_key = now.article_key.clone();
+                        }
                         mine.location = now.location;
                         mine.connection = now.connection;
                         if mine != now {

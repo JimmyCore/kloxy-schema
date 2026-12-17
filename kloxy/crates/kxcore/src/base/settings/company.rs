@@ -5,6 +5,7 @@
 
 use super::cx::CompanyData;
 use kxsdk::standard::company::CompanyProfile;
+use kxsdk::standard::drawing::repository::{CompanyFolder, Revision, StandardRepository};
 use kxsdk::standard::drawing::Standard;
 use std::path::Path;
 
@@ -12,17 +13,21 @@ use std::path::Path;
 /// missing standard must not be replaced by a default while locks may be hiding in the file.
 pub fn standard() -> Result<Standard, String> {
     let dir = crate::docs::projdata::company_dir();
-    Ok(Standard::try_load(&dir).map_err(|e| format!("Der Firmenstandard ist nicht lesbar: {e}"))?.unwrap_or_default())
+    load_standard(&CompanyFolder(&dir))
+}
+
+fn load_standard(repo: &dyn StandardRepository) -> Result<Standard, String> {
+    Ok(repo.load().map_err(|e| format!("Der Firmenstandard ist nicht lesbar: {e}"))?.unwrap_or_default())
 }
 
 /// The company standard when there is one.
 pub fn standard_if_any() -> Option<Standard> {
-    Standard::load(&crate::docs::projdata::company_dir())
+    standard_in(&crate::docs::projdata::company_dir())
 }
 
 /// The company standard of `dir` when there is one.
 pub fn standard_in(dir: &Path) -> Option<Standard> {
-    Standard::load(dir)
+    CompanyFolder(dir).load().ok().flatten()
 }
 
 /// The page layout the company set, `None` while it set none.
@@ -68,7 +73,7 @@ pub fn save_standard(std: &mut Standard, expected: u32, note: &str) -> Result<u3
     let after = CompanyData { dir: dir.clone(), standard: Some(std.clone()), profile, error: None };
     let changes = super::admin::company_changes(&before, &after);
     std.files = super::admin::tracked_files(&dir);
-    std.save_logged(&dir, expected, note, &kxmodel::form::today(), &super::admin::author(), changes).map_err(|e| e.to_string())
+    CompanyFolder(&dir).save(std, Revision { expected, note, date: &kxmodel::form::today(), author: &super::admin::author(), changes }).map_err(|e| e.to_string())
 }
 
 /// Changes standard and profile of the company folder `dir` in one go, and writes what changed. A missing standard or
@@ -94,7 +99,7 @@ pub(super) fn edit_company(dir: &Path, note: &str, f: impl FnOnce(&mut Standard,
         let after = CompanyData { dir: dir.to_path_buf(), standard: Some(standard.clone()), profile: Some(profile), error: None };
         let changes = super::admin::company_changes(&data, &after);
         standard.files = super::admin::tracked_files(dir);
-        standard.save_logged(dir, expected, note, &kxmodel::form::today(), &super::admin::author(), changes).map_err(|e| e.to_string())?;
+        CompanyFolder(dir).save(&mut standard, Revision { expected, note, date: &kxmodel::form::today(), author: &super::admin::author(), changes }).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

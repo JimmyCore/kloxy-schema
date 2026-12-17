@@ -46,6 +46,7 @@ const type = (id: string, status: CatType["status"]): CatType => ({ id, code: id
 const product = (o: Partial<ProductInput> = {}): ProductInput => ({ id: "", version: null, maker: "Belimo", typ: "LM24A", aggregate_type: "", article_no: "", supplier: "", price: null, etim: "", datasheet: "", data: {}, signal: "", supply: "", va: null, range: "", symbol: "", terminals: "", status: null, ...o });
 
 const preview = (o: Partial<ImportPreview> = {}): ImportPreview => ({
+  preview_id: "test",
   kind: "tabelle",
   file: "liste.xlsx",
   sheets: ["A"],

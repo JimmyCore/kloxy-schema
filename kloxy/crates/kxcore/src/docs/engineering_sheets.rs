@@ -5,7 +5,7 @@ use crate::base::settings::GENERATION_SHEET_STRUCTURE;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Document;
 use kxadapter::ewf::macro_drawing;
-use kxcatalog::{Catalog, PartKind, Typical};
+use kxcatalog::{PartKind, Typical};
 use kxkxp::drawing::Drawing;
 use kxsdk::plant::generate::{script, Script};
 use kxsdk::plant::sheet_plan::{default_width, plan_sheets, Plan};
@@ -28,7 +28,7 @@ impl Document {
     /// The sheets to make for the open project and where every part of every aggregate stands on them. Changes nothing.
     pub fn engineering_sheet_plan(&self) -> Result<Plan, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         plan_sheets(&project, &typicals, &structure, &self.page_nums(), &drawn_width)
@@ -44,7 +44,7 @@ impl Document {
     /// had, and they are not made again.
     pub fn engineering_script_with(&self, plant: &str, keep: &[i64]) -> Result<Script, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         let taken = self.page_nums();

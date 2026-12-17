@@ -76,6 +76,8 @@ export function ProductForm({ data, initial, onBack }: { data: CatList | null; i
           </select>
         </Row>
         <Row label="Artikel-Nr."><input className="sg-input sg-mono" value={f.article_no} aria-label="Artikelnummer" onChange={(e) => set({ article_no: e.target.value })} /></Row>
+        <Row label="Herstellerbestellnummer"><input className="sg-input sg-mono" value={f.order_number ?? ""} aria-label="Herstellerbestellnummer" onChange={(e) => set({ order_number: e.target.value })} /></Row>
+        <Row label="GTIN"><input className="sg-input sg-mono" inputMode="numeric" value={f.gtin ?? ""} aria-label="GTIN" onChange={(e) => set({ gtin: e.target.value })} /></Row>
         <Row label="Lieferant"><input className="sg-input" value={f.supplier} aria-label="Lieferant" onChange={(e) => set({ supplier: e.target.value })} /></Row>
         <Row label="Preis"><input className="sg-input sg-mono" value={price} inputMode="decimal" aria-label="Preis" onChange={(e) => setPrice(e.target.value)} /></Row>
         <Row label="ETIM-Klasse"><input className="sg-input sg-mono" value={f.etim} placeholder="EC000000" aria-label="ETIM-Klasse" onChange={(e) => set({ etim: e.target.value })} /></Row>

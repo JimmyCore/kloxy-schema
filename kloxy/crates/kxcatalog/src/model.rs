@@ -232,6 +232,11 @@ pub struct Product {
     pub note: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub article_no: String,
+    /// Order number assigned by the manufacturer, independent of company and supplier.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub order_number: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub gtin: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub supplier: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,19 +350,13 @@ impl Connection {
     }
 }
 
-/// What the store needs to know about an entry kind.
-pub trait Entry: Serialize + for<'de> Deserialize<'de> + Clone {
-    /// folder below the catalog root
-    const DIR: &'static str;
-    /// word for the change log
-    const KIND: &'static str;
+/// Metadata shared by catalog entries.
+pub trait Entry {
     fn meta(&self) -> &Meta;
     fn meta_mut(&mut self) -> &mut Meta;
 }
 
 impl Entry for AggregateType {
-    const DIR: &'static str = "aggregattypen";
-    const KIND: &'static str = "aggregattyp";
     fn meta(&self) -> &Meta {
         &self.meta
     }
@@ -367,8 +366,6 @@ impl Entry for AggregateType {
 }
 
 impl Entry for Product {
-    const DIR: &'static str = "produkte";
-    const KIND: &'static str = "produkt";
     fn meta(&self) -> &Meta {
         &self.meta
     }

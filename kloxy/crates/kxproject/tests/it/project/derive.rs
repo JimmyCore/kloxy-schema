@@ -247,3 +247,39 @@ fn a_plant_that_cannot_be_made_leaves_the_project_as_it_was() {
         .contains("nicht möglich"));
     assert_eq!(p, before);
 }
+
+#[test]
+fn a_new_supplier_keeps_the_pump_and_suggests_a_released_successor() {
+    let mut source = catalog();
+    let pump = source.products.iter_mut().find(|p| p.article_no == "PU-MB").unwrap();
+    pump.gtin = "00123456789012".into();
+    let mut project = Project::new();
+    let (made, _) =
+        project.make_plant(&source, &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H21", name: "", options: &options(&[("pump", "bus")]) }, &DeriveRules::default()).unwrap();
+    let pump = source.products.iter_mut().find(|p| p.article_no == "PU-MB").unwrap();
+    pump.meta.id = "replacement-source".into();
+    pump.article_no = "OTHER".into();
+    pump.meta.status = kxcatalog::Status::Deprecated;
+    pump.meta.successor = Some("prod.pump".into());
+    source.products.iter_mut().find(|p| p.meta.id == "prod.pump").unwrap().meta.status = kxcatalog::Status::Released;
+    let findings = project.missing(&source, made.plant);
+    assert!(findings.iter().any(|m| m.kind == MissingKind::Article && m.text.contains("PU-STD") && m.text.contains("PU-MB")), "{findings:#?}");
+}
+
+#[test]
+fn editing_and_importing_a_pump_rebinds_the_article_before_commit() {
+    let mut source = catalog();
+    for p in &mut source.products {
+        p.order_number = p.article_no.clone();
+        p.maker = "Maker".into();
+    }
+    let mut project = Project::new();
+    project.make_plant(&source, &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H21", name: "", options: &options(&[("pump", "bus")]) }, &DeriveRules::default()).unwrap();
+    let id = project.objects().aggregates.iter().find(|(_, a)| a.article == "PU-MB").unwrap().0;
+    let cell = table::Cell { object: id.into(), key: "article".into(), text: "PU-STD".into() };
+    project.set_cells_with_articles(None, &[cell], Some(&source)).unwrap();
+    assert_eq!(project.objects().aggregates.get(id).unwrap().article_key.order_number, "PU-STD");
+    let row = table::Input { id: Some(id.into()), cells: vec![("article".into(), "PU-MB".into())] };
+    project.upsert_rows_with_articles(None, ObjectKind::Aggregate, &[row], Some(&source)).unwrap();
+    assert_eq!(project.objects().aggregates.get(id).unwrap().article_key.order_number, "PU-MB");
+}

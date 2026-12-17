@@ -87,6 +87,11 @@ impl SymbolBook {
         kxsdk::tools::cached_symbol(&mut self.cache, Self::READ, path)
     }
 
+    pub fn named_definition(&mut self, id: &str) -> Option<Rc<SymbolDefinition>> {
+        use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+        self.definition(SymbolRef::Named(id))
+    }
+
     pub fn find(&mut self, id: &str) -> Option<SymInfo> {
         self.index().iter().find(|s| s.id.eq_ignore_ascii_case(id)).cloned()
     }
@@ -162,6 +167,23 @@ impl SymbolBook {
         self.prep = None;
         bump_rev();
         Ok(())
+    }
+}
+
+impl kxsdk::symbols::SymbolLibrary for SymbolBook {
+    fn placement_symbol(&mut self, id: &str) -> Option<kxsdk::symbols::PlacementSymbol> {
+        let info = self.find(id)?;
+        let variants = self.variants(&info.id).len();
+        Some(kxsdk::symbols::PlacementSymbol { id: info.id, name: info.name, variants })
+    }
+
+    fn definition(&mut self, reference: kxsdk::symbols::SymbolRef<'_>) -> Option<Rc<SymbolDefinition>> {
+        use kxsdk::symbols::SymbolRef;
+        let info = match reference {
+            SymbolRef::Role(key) => self.role(key),
+            SymbolRef::Named(id) => self.find(id),
+        }?;
+        self.symbol(&info.path)
     }
 }
 

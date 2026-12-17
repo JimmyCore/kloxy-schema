@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::{Document, Workspace};
-use kxcatalog::Catalog;
+use kxcatalog::repository::{AggregateTypes, EngineeringCatalog};
 use kxproject::derive::{DeriveRules, Missing, NewPlant};
 use kxproject::ObjectId;
 use serde::{Deserialize, Serialize};
@@ -63,7 +63,7 @@ impl Document {
 
     /// The plant types of the company catalog that are offered for new work.
     pub fn engineering_plant_types(&self) -> Vec<PlantTypeOut> {
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         cat.offered_plant_types()
             .into_iter()
             .map(|t| PlantTypeOut {
@@ -99,7 +99,7 @@ impl Document {
     /// Makes a plant of a plant type with its options: the plant, its aggregates, their data points, bus devices and
     /// consumers, in one undo step. Gives the new plant.
     pub fn engineering_plant_make(&mut self, input: &NewPlantIn) -> Result<(ObjectId, String), String> {
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let rules = self.derive_rules();
         let mut made = None;
         let message = self.objects_commit(|p, schematic| {
@@ -115,7 +115,7 @@ impl Document {
     /// Derives what the aggregates of a plant need and the project lacks; what is there stays. One undo step.
     pub fn engineering_plant_derive(&mut self, plant: ObjectId) -> Result<String, String> {
         let ObjectId::Plant(id) = plant else { return Err(format!("{} ist keine Anlage.", plant.code())) };
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let rules = self.derive_rules();
         self.objects_commit(|p, _| {
             let derived = p.derive_plant(&cat, id, &rules)?;
@@ -128,7 +128,7 @@ impl Document {
     pub fn engineering_missing(&self, plant: ObjectId) -> Result<Vec<MissingOut>, String> {
         let ObjectId::Plant(id) = plant else { return Err(format!("{} ist keine Anlage.", plant.code())) };
         let p = self.objects_project().ok_or("Kein Schema geöffnet.")?;
-        Ok(p.missing(&Catalog::open(&catalog_dir()), id).into_iter().map(MissingOut::from).collect())
+        Ok(p.missing(&kxcatalog::store::company(&catalog_dir()), id).into_iter().map(MissingOut::from).collect())
     }
 }
 

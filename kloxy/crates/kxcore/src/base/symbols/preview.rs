@@ -2,13 +2,13 @@
 
 use super::book::SymbolBook;
 use kxmodel::draw::Item;
+use kxsdk::symbols::{SymbolLibrary, SymbolRef};
 
 impl SymbolBook {
     /// Like `items`, with the symbol rotated and mirrored (`kxmodel::transform::ops_of`): the shadow image of the symbol tool.
     /// The frame is the bounding frame of the rotated corners.
     pub fn items_ops(&mut self, id: &str, ops: &[kxmodel::transform::Transform]) -> Option<(Vec<Item>, [f64; 4])> {
-        let info = self.find(id)?;
-        let sym = self.symbol(&info.path)?;
+        let sym = self.definition(SymbolRef::Named(id))?;
         let items = kxadapter::ewf::symbol_prims(&sym, [0.0, 0.0], ops).into_iter().map(|prim| Item { prim, obj: None }).collect();
         let f = sym.frame;
         let mut bb = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -21,8 +21,7 @@ impl SymbolBook {
 
     /// Drawing list of the symbol around the insertion point (0, 0), for preview and shadow image.
     pub fn items(&mut self, id: &str) -> Option<(Vec<Item>, [f64; 4])> {
-        let info = self.find(id)?;
-        let sym = self.symbol(&info.path)?;
+        let sym = self.definition(SymbolRef::Named(id))?;
         let items = kxadapter::ewf::symbol_prims(&sym, [0.0, 0.0], &[]).into_iter().map(|prim| Item { prim, obj: None }).collect();
         Some((items, sym.frame))
     }

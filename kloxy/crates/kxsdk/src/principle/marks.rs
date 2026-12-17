@@ -16,7 +16,7 @@ use crate::plant::aggregates::PlantModel;
 use crate::principle::label::{aggregate_for, symb_geometry};
 use crate::principle::view;
 use crate::sync::SyncStore;
-use kxcatalog::Catalog;
+use kxcatalog::repository::AggregateTypes;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke, Wires};
 pub use kxmodel::plant::DpMarks;
 use kxmodel::text_width;
@@ -60,7 +60,7 @@ fn slot(rect: [f64; 4], i: usize) -> [f64; 2] {
 
 /// The target data points of the aggregate with this AKS: code and name, in catalog order. Empty if
 /// there is no aggregate, no catalog type or the type has no data points.
-pub fn wanted(plant: &PlantModel, cat: &Catalog, aks: &str) -> Vec<(String, String)> {
+pub fn wanted(plant: &PlantModel, cat: &dyn AggregateTypes, aks: &str) -> Vec<(String, String)> {
     let Some(a) = aggregate_for(plant, aks) else { return vec![] };
     let Some(t) = cat.aggregate_type(&a.type_id) else { return vec![] };
     t.expected_points(&a.params).into_iter().map(|p| (p.code, p.template.text.clone())).collect()

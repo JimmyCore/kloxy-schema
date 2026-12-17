@@ -39,6 +39,11 @@ pub fn write(products: &[&Product], company: &str) -> String {
         tag(&mut o, "      ", "SUPPLIER_PID", pid);
         o.push_str("      <PRODUCT_DETAILS>\n");
         tag(&mut o, "        ", "DESCRIPTION_SHORT", if p.name.trim().is_empty() { p.typ.trim() } else { p.name.trim() });
+        if !p.gtin.is_empty() {
+            o.push_str(&format!(r#"        <INTERNATIONAL_PID type="gtin">{}</INTERNATIONAL_PID>"#, esc(&p.gtin)));
+            o.push('\n');
+        }
+        tag(&mut o, "        ", "MANUFACTURER_AID", &p.order_number);
         tag(&mut o, "        ", "MANUFACTURER_NAME", &p.maker);
         tag(&mut o, "        ", "MANUFACTURER_TYPE_DESCR", &p.typ);
         tag(&mut o, "        ", "REMARKS", &p.note);

@@ -201,7 +201,7 @@ pub fn refresh(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
     }
     let cat = plc_catalog();
     let Some(d) = derived(w, &cat) else { return out(w, false, "Kein Schema geöffnet.", vec![]) };
-    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let slot_ref = w.doc.book.named_definition(ps::SLOT_REF);
     let plan = crate::plant::plc::plan(w, &d, None, &[]);
     let page = w.doc.page_nums().first().copied().unwrap_or(1);
     let done = crate::plant::plc::run(w, page, &plan, &[], |s, plan| {

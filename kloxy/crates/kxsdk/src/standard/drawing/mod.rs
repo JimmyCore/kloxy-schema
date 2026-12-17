@@ -20,6 +20,7 @@ mod config;
 mod findings;
 mod fix;
 mod learn;
+pub mod repository;
 #[cfg(test)]
 mod standard_tests;
 mod store;

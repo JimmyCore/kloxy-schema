@@ -5,17 +5,25 @@
 
 use crate::workspace::Workspace;
 use kxagents::fit::{self, Candidate, Fact, Requirement, Variant};
-use kxcatalog::{Catalog, Origin, Product, Status};
+use kxcatalog::{
+    repository::{Articles, DeviceTypeRepository},
+    Origin, Product, Status,
+};
 use kxmodel::edit::Edit;
 use kxmodel::{Class, ElementId, FieldKind, Signal};
 
 /// The article for an id of the catalogue, else for its type.
-pub(crate) fn article(cat: &Catalog, key: &str) -> Result<Product, String> {
+pub(crate) fn article(cat: &dyn Articles, key: &str) -> Result<Product, String> {
     let k = key.trim();
-    cat.product(k)
-        .or_else(|| cat.products.iter().find(|p| p.typ.eq_ignore_ascii_case(k)))
-        .cloned()
-        .ok_or_else(|| format!("Artikel „{k}“ gibt es im Katalog nicht. Suche ihn mit search_article_master und nenne seine 'id'."))
+    if let Some(product) = cat.product(k) {
+        return Ok(product.clone());
+    }
+    let mut matches = cat.products().iter().filter(|p| p.typ.eq_ignore_ascii_case(k));
+    match (matches.next(), matches.next()) {
+        (Some(product), None) => Ok(product.clone()),
+        (None, _) => Err(format!("Artikel „{k}“ gibt es im Katalog nicht. Suche ihn mit search_article_master und nenne seine 'id'.")),
+        _ => Err(format!("Typ „{k}“ ist mehrdeutig. Wähle mit search_article_master die eindeutige Artikel-ID.")),
+    }
 }
 
 /// The role of a library symbol of kind `kind` (a field device), as the library states it.
@@ -40,7 +48,7 @@ pub(crate) fn symbol_candidate(name: &str, kind: &str) -> Candidate {
 /// What an article says, drawn with the symbol `name` of kind `kind`: its signal from the connection picture, else from
 /// its device type; confirmed only for a released article and a value entered or read from a data sheet. The role
 /// comes from the symbol.
-pub(crate) fn article_candidate(cat: &Catalog, p: &Product, name: &str, kind: &str) -> Candidate {
+pub(crate) fn article_candidate(cat: &dyn DeviceTypeRepository, p: &Product, name: &str, kind: &str) -> Candidate {
     let released = p.meta.status == Status::Released;
     let source = format!("Artikel {}{}", p.typ, if released { String::new() } else { format!(" ({})", p.meta.status.label()) });
     let from_picture = p.connection.as_ref().and_then(|c| Signal::parse_loose(&c.signal)).map(|s| (s, released));

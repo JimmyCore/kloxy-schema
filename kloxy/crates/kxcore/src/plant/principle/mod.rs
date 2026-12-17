@@ -19,6 +19,7 @@ pub(crate) use datapoint::xy_pair;
 pub use datapoint::{aks_levels, datapoint, datapoint_targets};
 
 use catalog::choices_of;
+use kxcatalog::repository::Articles;
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
@@ -249,8 +250,15 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             } else {
                 id.to_string()
             };
-            let Some(info) = w.doc.book.find(&id) else { return out(w, false, format!("Symbol „{id}“ gibt es in den Bibliotheken nicht."), vec![]) };
-            let Some(file) = w.doc.book.symbol(&info.path) else { return out(w, false, format!("Symbol „{id}“ lässt sich nicht lesen."), vec![]) };
+            use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+            let reference = if kxsdk::symbols::roles::def(&id).is_some() { SymbolRef::Role(&id) } else { SymbolRef::Named(&id) };
+            let Some(file) = w.doc.book.definition(reference) else {
+                let message = match reference {
+                    SymbolRef::Named(key) if w.doc.book.placement_symbol(key).is_some() => format!("Symbol „{id}“ lässt sich nicht lesen."),
+                    _ => format!("Symbol „{id}“ gibt es in den Bibliotheken nicht."),
+                };
+                return out(w, false, message, vec![]);
+            };
             if !label::is_principle_symbol(&file) {
                 return out(w, false, format!("„{id}“ ist kein Prinzip-Symbol (ohne Geräteart, mit Rohranschlüssen)."), vec![]);
             }
@@ -259,7 +267,8 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 Ok(None) => return out(w, false, "Das Symbol braucht eine Stelle (x=…;y=…).", vec![]),
                 Err(e) => return out(w, false, e, vec![]),
             };
-            Some((file, at, info.name.clone()))
+            let name = file.name.clone();
+            Some((file, at, name))
         }
     };
     let marks = get(&args, &["datenpunkte", "dp"]).map(crate::base::args::yes).unwrap_or(false);
@@ -274,7 +283,6 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let (type_id, version) = (choice.type_id.clone().unwrap_or_default(), choice.version);
     let code = choice.code.clone();
-    let cat2 = cat.clone();
     plant_edit(w, move |s, m| {
         let tags = aggregates::schema_tags(s, &anl);
         let num = match &want_num {
@@ -327,7 +335,7 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 m.princ_labels.push(label);
                 parts.push(format!("{sname} mit Beschriftung {aks}"));
                 if marks {
-                    let want = marks::wanted(m, &cat2, &aks);
+                    let want = marks::wanted(m, &cat, &aks);
                     let mk = marks::create(s, pg, sn, &aks, &want).map_err(d)?;
                     parts.push(format!("{} Datenpunkte", mk.codes.len()));
                     m.dp_marks.push(mk);

@@ -7,6 +7,7 @@ use crate::out::out;
 use crate::plant::io::patterns;
 use crate::plant::principle::{open_catalog, plant_edit};
 use crate::workspace::Workspace;
+use kxcatalog::repository::AggregateTypes;
 use kxplant::principle::recon::{self as rc, ReconFinding};
 use kxsdk::plant::aggregates::plant_key;
 use std::path::Path;

@@ -4,7 +4,7 @@
 
 use crate::kern::CoreHandle;
 use kxcore::symbols::SymHit;
-use kxcore::symtree::{self, RoleRow, SymLists, SymTree};
+use kxcore::symtree::{self, RoleRow, SymLists, SymTree, SymbolBrowser};
 use serde::Serialize;
 use tauri::State;
 
@@ -37,7 +37,7 @@ pub async fn symbols_roles(core: State<'_, CoreHandle>, choices: bool) -> Result
 /// Symbolsuche für Explorer und Einfg (dieselbe wie Wähler und KI): `principle` die Blattart, `None` egal; `max` 0: alle.
 #[tauri::command]
 pub async fn symbols_find(core: State<'_, CoreHandle>, query: String, principle: Option<bool>, max: usize) -> Result<Vec<SymHit>, String> {
-    core.call(move |c| c.doc.book.find_symbols(&query, principle, max)).await
+    core.call(move |c| c.doc.book.search_symbols(&query, principle, max)).await
 }
 
 /// Einordnung eines Symbols: Fachgruppe (gesetzt oder aus dem Symbol) und eigene Suchwörter.

@@ -29,7 +29,7 @@ Principles:
   difference, as a proposal; what the planner changed by hand stays and is reported where it conflicts.
 - **Missing data does not block.** A gap becomes a placeholder and a finding ("Was fehlt"), never a silent guess.
 
-Engineering model (project data, stored with the project; master data stays in the catalog, see [DATA](master-data.md)):
+Engineering model (project data, stored with the project; master data stays in the catalog, see [DATA](../archive/master-data.md)):
 
 | Object | Holds | Comes from |
 |---|---|---|
@@ -94,7 +94,7 @@ Levels of automation a company climbs, one per typical it adds:
   and signals as attributes ([ENG](../archive/engine.md) E5.1); GEN-9 needs persistent ids and origins stored with the project
   (E5.2, E5.3).
 - Plant types, bus kinds, device profiles, typicals and the sheet structure are company master data and go behind
-  the repositories of [DATA](master-data.md); generator and typicals are part of the public interface of
+  the repositories of [DATA](../archive/master-data.md); generator and typicals are part of the public interface of
   [SDK](sdk.md), so a company automation can run "on new aggregate, place its typical".
 - Already built and reused: catalog with aggregate types, data point templates and the `BUS` channel (`kxcatalog`),
   plant model and reconciliation (`kxsdk::plant`), kits and field feeders (`kxsdk::wiring`), principle typicals

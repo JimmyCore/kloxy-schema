@@ -44,7 +44,7 @@ key and source, shown live, missing ones flagged) or **frozen** (stored with sou
 never refreshed silently: offer prices, issued revisions).
 
 Architecture stays as it is: the project model is plain typed data with ids, operations and invariants, without
-files or UI; stores and adapters below the ports of [DATA](master-data.md); rules in `kxsdk::rules`; undo and the AI
+files or UI; stores and adapters below the ports of [DATA](../archive/master-data.md); rules in `kxsdk::rules`; undo and the AI
 proposal as id deltas of every store ([undo](../decisions/2026-12-10-undo-as-id-deltas-of-every-store.md)). The model
 lives in the new crate `kxproject` (format and data layer), and a project holds several schematics
 ([place of the project model](../decisions/2026-12-10-place-of-the-project-model.md)).

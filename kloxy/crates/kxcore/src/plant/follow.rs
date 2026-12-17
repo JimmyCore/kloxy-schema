@@ -58,14 +58,14 @@ pub struct FollowState {
 /// data point circles), articles for the placeholders.
 pub(crate) struct FollowInputs {
     templates: Vec<LabelTemplate>,
-    cat: Option<kxcatalog::Catalog>,
+    cat: Option<Box<dyn kxcatalog::repository::CatalogView + Send + Sync>>,
     articles: Arc<Vec<kxmodel::articles::Article>>,
 }
 
 impl FollowInputs {
     fn load(need_cat: bool) -> FollowInputs {
-        let cat = need_cat.then(|| crate::plant::principle::open_catalog(None).1);
-        let articles = follow_articles(cat.as_ref());
+        let cat = need_cat.then(|| Box::new(crate::plant::principle::open_catalog(None).1) as Box<dyn kxcatalog::repository::CatalogView + Send + Sync>);
+        let articles = follow_articles(cat.as_deref());
         FollowInputs { templates: label_templates(), cat, articles }
     }
 }
@@ -164,7 +164,7 @@ pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
     plant: &mut kxmodel::PlantModel,
     chan: &ChanReport,
     articles: &[kxmodel::articles::Article],
-    cat: Option<&kxcatalog::Catalog>,
+    cat: Option<&(dyn kxcatalog::repository::CatalogView + Send + Sync)>,
     renames: &[(String, String)],
 ) -> PlantFollow {
     let mut out = PlantFollow::default();
@@ -352,13 +352,13 @@ impl Document {
 }
 
 /// Articles for the placeholders: the makers' article data and, when there is a catalog, its products.
-fn follow_articles(cat: Option<&kxcatalog::Catalog>) -> std::sync::Arc<Vec<kxmodel::articles::Article>> {
+fn follow_articles(cat: Option<&(dyn kxcatalog::repository::CatalogView + Send + Sync)>) -> std::sync::Arc<Vec<kxmodel::articles::Article>> {
     let base = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
     match cat {
         // an own list only with a catalog (the article data are large, else shared)
-        Some(c) if !c.products.is_empty() => {
+        Some(c) if !c.products().is_empty() => {
             let mut v: Vec<kxmodel::articles::Article> = base.as_ref().clone();
-            v.extend(kxsdk::plant::article::as_articles(&c.products));
+            v.extend(kxsdk::plant::article::as_articles(c.products()));
             std::sync::Arc::new(v)
         }
         _ => base,
@@ -486,7 +486,7 @@ impl Workspace {
             // text groups at the principle symbol, data point circles and reference texts (the plant model)
             let mut note: Option<String> = None;
             if self.doc.need_cat() {
-                let done = self.doc.edit_plant(page, true, |s, plant| Ok(follow_plant(s, plant, &chan, &articles, cat.as_ref(), &renames)));
+                let done = self.doc.edit_plant(page, true, |s, plant| Ok(follow_plant(s, plant, &chan, &articles, cat.as_deref(), &renames)));
                 if let Ok(e) = done {
                     changed |= e.value.changed;
                     stale |= e.value.stale;

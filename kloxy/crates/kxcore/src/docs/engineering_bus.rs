@@ -3,7 +3,6 @@
 use crate::base::settings::GENERATION_BUS_RULES;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Document;
-use kxcatalog::Catalog;
 use kxproject::bus::{AddressRow, BusFinding, ValueRow};
 use kxproject::BusKind;
 use kxproject::ObjectId;
@@ -12,7 +11,7 @@ impl Document {
     /// What breaks the limits of the buses of the project.
     pub fn engineering_bus_check(&self) -> Result<Vec<BusFinding>, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
-        Ok(project.bus_check(&Catalog::open(&catalog_dir()), &GENERATION_BUS_RULES.value_in(self)))
+        Ok(project.bus_check(&kxcatalog::store::company(&catalog_dir()), &GENERATION_BUS_RULES.value_in(self)))
     }
 
     /// Gives the devices of a segment the addresses and places they lack; what is set stays. One undo step.
@@ -40,6 +39,6 @@ impl Document {
             None => None,
         };
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
-        Ok(project.value_list(&Catalog::open(&catalog_dir()), kind))
+        Ok(project.value_list(&kxcatalog::store::company(&catalog_dir()), kind))
     }
 }

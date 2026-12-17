@@ -5,7 +5,6 @@ use crate::edit::catalog_edit::*;
 use kxcatalog::etim::{self, EtimArticle, EtimMap};
 use kxcatalog::import::{self, Field, ImportOptions, ImportPlan, Mapping, MappingMemory, RowOutcome, Table};
 use kxcatalog::model::{Meta, Product, Status};
-use kxcatalog::Catalog;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -50,6 +49,7 @@ pub struct PreviewRow {
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct ImportRequest {
+    pub preview_id: Option<String>,
     pub file: String,
     /// Tabellenblatt (0-basiert)
     pub sheet: usize,
@@ -75,6 +75,7 @@ pub struct ImportRequest {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct ImportPreview {
+    pub preview_id: String,
     /// `tabelle` oder `bmecat`
     pub kind: String,
     pub file: String,
@@ -113,7 +114,7 @@ pub struct ImportDone {
     pub message: String,
 }
 
-const FIELD_KEYS: [(&str, Field); 11] = [
+const FIELD_KEYS: [(&str, Field); 13] = [
     ("hersteller", Field::Maker),
     ("typ", Field::Typ),
     ("aggregat", Field::AggregateCode),
@@ -124,6 +125,8 @@ const FIELD_KEYS: [(&str, Field); 11] = [
     ("lieferant", Field::Supplier),
     ("etim", Field::Etim),
     ("datenblatt", Field::Datasheet),
+    ("gtin", Field::Gtin),
+    ("herstellerbestellnummer", Field::OrderNumber),
     ("bemerkung", Field::Note),
 ];
 
@@ -131,11 +134,11 @@ fn field_key(f: Field) -> &'static str {
     FIELD_KEYS.iter().find(|(_, x)| *x == f).map(|(k, _)| *k).unwrap_or("")
 }
 
-fn meanings_of(cat: &Catalog) -> Vec<Meaning> {
+fn meanings_of(cat: &dyn kxcatalog::repository::AggregateTypes) -> Vec<Meaning> {
     let mut v: Vec<Meaning> = vec![Meaning { key: String::new(), label: "nach Spaltentitel".into() }];
     v.extend(FIELD_KEYS.iter().map(|(k, f)| Meaning { key: (*k).into(), label: f.label().into() }));
     let mut seen = BTreeSet::new();
-    for t in &cat.types {
+    for t in cat.types() {
         for p in &t.params {
             if seen.insert(p.key.clone()) {
                 v.push(Meaning { key: format!("param:{}", p.key), label: if p.unit.is_empty() { format!("Datum: {}", p.label) } else { format!("Datum: {} ({})", p.label, p.unit) } });
@@ -146,8 +149,8 @@ fn meanings_of(cat: &Catalog) -> Vec<Meaning> {
     v
 }
 
-fn type_choices(cat: &Catalog) -> Vec<TypeChoice> {
-    let mut v: Vec<TypeChoice> = cat.types.iter().filter(|t| t.meta.status != Status::Deprecated).map(|t| TypeChoice { id: t.meta.id.clone(), code: t.code.clone(), name: t.name.clone() }).collect();
+fn type_choices(cat: &dyn kxcatalog::repository::AggregateTypes) -> Vec<TypeChoice> {
+    let mut v: Vec<TypeChoice> = cat.types().iter().filter(|t| t.meta.status != Status::Deprecated).map(|t| TypeChoice { id: t.meta.id.clone(), code: t.code.clone(), name: t.name.clone() }).collect();
     v.sort_by(|a, b| (a.code.as_str(), a.id.as_str()).cmp(&(b.code.as_str(), b.id.as_str())));
     v
 }
@@ -253,7 +256,7 @@ pub(crate) fn file_date(file: &str) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-fn prepare_table(cat: &Catalog, path: &str, file: &str, bytes: &[u8], req: &ImportRequest) -> Result<Prepared, String> {
+fn prepare_table(cat: &dyn kxcatalog::repository::CatalogView, memory: &MappingMemory, path: &str, file: &str, bytes: &[u8], req: &ImportRequest) -> Result<Prepared, String> {
     let sheets = import::read_sheets(file, bytes)?;
     if sheets.is_empty() {
         return Err("Die Datei enthält kein Tabellenblatt.".into());
@@ -271,8 +274,7 @@ fn prepare_table(cat: &Catalog, path: &str, file: &str, bytes: &[u8], req: &Impo
     }
     let header = req.header.unwrap_or_else(|| import::guess_header(&rows));
     let table = Table::from_rows(rows, header);
-    let memory = MappingMemory::load(cat.root());
-    let (mapping, remembered) = match (&req.columns, memory.get(&table.headers)) {
+    let (mapping, remembered) = match (&req.columns, memory.for_source(path, &table.headers)) {
         (Some(c), _) => (mapping_from(c), false),
         (None, Some(c)) => (mapping_from(c), true),
         (None, None) => (import::auto_mapping(&table.headers), false),
@@ -284,6 +286,7 @@ fn prepare_table(cat: &Catalog, path: &str, file: &str, bytes: &[u8], req: &Impo
 }
 
 /// Ein Produkt aus BMEcat und was damit geschieht.
+#[derive(Serialize)]
 struct BmeItem {
     product: Product,
     /// Stand, von dem das Speichern ausgeht (`None` = neu)
@@ -293,11 +296,29 @@ struct BmeItem {
 
 /// BMEcat-Artikel → Produkte: neue (Entwurf oder freigegeben), bei vorhandenen wird ergänzt, was fehlt (ETIM-Klasse,
 /// Merkmale, Artikelnummer, per Zuordnung Anschlussbild und Daten); was jemand eingetragen hat, bleibt.
-fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimMap, release: bool, price_date: &str) -> Vec<BmeItem> {
+fn bme_items(cat: &dyn kxcatalog::repository::Articles, articles: &[EtimArticle], type_id: &str, map: &EtimMap, release: bool, price_date: &str) -> Result<Vec<BmeItem>, String> {
+    use kxcatalog::identity::{ArticleKey, Resolution};
     let mut v = Vec::new();
+    let mut ids = BTreeSet::new();
+    let mut keys = kxcatalog::identity::ImportKeys::default();
     for a in articles {
         let id = import::product_id(&a.maker, &a.typ);
-        let (mut p, expected) = match cat.product(&id) {
+        let key = ArticleKey { maker: a.maker.clone(), gtin: a.gtin.clone(), order_number: a.order_number.clone() };
+        if key.maker.trim().is_empty() && !key.order_number.trim().is_empty() {
+            return Err(format!("Hersteller zur Bestellnummer {} fehlt.", key.order_number));
+        }
+        let current = match cat.resolve_article("", &key) {
+            Resolution::Found(p) => Some(p),
+            Resolution::Missing => {
+                let candidate = cat.product(&id);
+                if candidate.is_some_and(|p| !key.is_empty() && !p.article_key().is_empty() || !p.typ.eq_ignore_ascii_case(&a.typ) || !p.maker.eq_ignore_ascii_case(&a.maker)) {
+                    return Err(format!("Widersprüchlicher Artikelschlüssel für {}", a.typ));
+                }
+                candidate
+            }
+            _ => return Err(format!("Artikelschlüssel für {} ist nicht eindeutig.", a.typ)),
+        };
+        let (mut p, expected) = match current {
             Some(p) => (p.clone(), Some(p.meta.version)),
             None => {
                 let mut meta = Meta::new(&id);
@@ -324,7 +345,16 @@ fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimM
                 )
             }
         };
+        if !ids.insert(p.meta.id.clone()) || keys.record(&key, v.len() + 1).is_err() {
+            return Err(format!("Doppelter Artikelschlüssel für {}.", a.typ));
+        }
         let before = p.clone();
+        if p.gtin.is_empty() {
+            p.gtin.clone_from(&a.gtin);
+        }
+        if p.order_number.is_empty() {
+            p.order_number.clone_from(&a.order_number);
+        }
         if p.etim.is_empty() {
             p.etim = a.class.clone();
         }
@@ -348,7 +378,26 @@ fn bme_items(cat: &Catalog, articles: &[EtimArticle], type_id: &str, map: &EtimM
         let changed = expected.is_none() || p != before;
         v.push(BmeItem { product: p, expected, changed });
     }
-    v
+    Ok(v)
+}
+
+/// The dialog sends back the plan it saw. Recompute it before the first write so a
+/// changed file, mapping or product version cannot silently change the accepted rows.
+fn preview_id(bytes: &[u8], plan: &impl Serialize) -> Result<String, String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut state = DefaultHasher::new();
+    bytes.hash(&mut state);
+    serde_json::to_vec(plan).map_err(|e| e.to_string())?.hash(&mut state);
+    Ok(format!("{:016x}", state.finish()))
+}
+
+fn check_preview(req: &ImportRequest, bytes: &[u8], plan: &impl Serialize) -> Result<(), String> {
+    if let Some(expected) = &req.preview_id {
+        if *expected != preview_id(bytes, plan)? {
+            return Err("Die Datei oder der Katalog hat sich geändert. Bitte die Vorschau aktualisieren.".into());
+        }
+    }
+    Ok(())
 }
 
 fn bme_map(root: &Path, req: &ImportRequest) -> EtimMap {
@@ -364,9 +413,12 @@ fn bme_map(root: &Path, req: &ImportRequest) -> EtimMap {
 /// BMEcat (XML): die Artikel und was daraus würde.
 pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportPreview, String> {
     let root = dir_or_default(dir);
-    let cat = Catalog::open(&root);
+    preview_from(&kxcatalog::store::company(&root), &root, req)
+}
+
+fn preview_from(cat: &dyn kxcatalog::repository::CatalogView, root: &Path, req: &ImportRequest) -> Result<ImportPreview, String> {
     let (name, bytes) = read_file(&req.file)?;
-    let (meanings, types) = (meanings_of(&cat), type_choices(&cat));
+    let (meanings, types) = (meanings_of(cat), type_choices(cat));
     if is_bmecat(&name, &bytes) {
         let articles = etim::parse_bmecat(&String::from_utf8_lossy(&bytes))?;
         let type_id = req.type_id.trim().to_string();
@@ -374,7 +426,7 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
             return Err(format!("Aggregattyp „{type_id}“ gibt es im Katalog nicht."));
         }
         let price_date = Some(req.price_date.trim().to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| file_date(&req.file));
-        let items = bme_items(&cat, &articles, &type_id, &bme_map(&root, req), req.release, &price_date);
+        let items = bme_items(cat, &articles, &type_id, &bme_map(root, req), req.release, &price_date)?;
         let mut counts = Counts::default();
         let rows: Vec<PreviewRow> = items
             .iter()
@@ -405,6 +457,7 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
             .collect();
         let more = rows.len().saturating_sub(MAX_ROWS);
         return Ok(ImportPreview {
+            preview_id: preview_id(&bytes, &items)?,
             kind: "bmecat".into(),
             file: name,
             sheets: vec![],
@@ -424,11 +477,12 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
             articles: articles.len(),
         });
     }
-    let p = prepare_table(&cat, &req.file, &name, &bytes, req)?;
+    let p = prepare_table(cat, &MappingMemory::load(root), &req.file, &name, &bytes, req)?;
     let rows: Vec<PreviewRow> = p.plan.outcomes.iter().map(outcome_row).collect();
     let more = rows.len().saturating_sub(MAX_ROWS);
     let n = p.table.headers.len();
     Ok(ImportPreview {
+        preview_id: preview_id(&bytes, &p.plan)?,
         kind: "tabelle".into(),
         file: name,
         sheets: p.sheets,
@@ -452,7 +506,10 @@ pub fn import_preview(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportP
 /// Führt den Import aus: neue und geänderte Produkte werden gespeichert (leere Zellen löschen nie etwas).
 pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDone, String> {
     let root = dir_or_default(dir);
-    let mut cat = Catalog::open(&root);
+    apply_to(&mut kxcatalog::store::company(&root), &root, req)
+}
+
+fn apply_to(cat: &mut dyn kxcatalog::repository::CatalogEditor, root: &Path, req: &ImportRequest) -> Result<ImportDone, String> {
     let (name, bytes) = read_file(&req.file)?;
     let who = author();
     let mut done = ImportDone::default();
@@ -463,7 +520,8 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
             return Err(format!("Aggregattyp „{type_id}“ gibt es im Katalog nicht."));
         }
         let price_date = Some(req.price_date.trim().to_string()).filter(|d| !d.is_empty()).unwrap_or_else(|| file_date(&req.file));
-        let items = bme_items(&cat, &articles, type_id, &bme_map(&root, req), req.release, &price_date);
+        let items = bme_items(cat, &articles, type_id, &bme_map(root, req), req.release, &price_date)?;
+        check_preview(req, &bytes, &items)?;
         for (n, it) in items.into_iter().enumerate() {
             if req.skip_rows.contains(&(n + 1)) {
                 done.skipped += 1;
@@ -489,8 +547,9 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
         );
         return Ok(done);
     }
-    let mut p = prepare_table(&cat, &req.file, &name, &bytes, req)?;
-    // abgewählte Zeilen fallen weg
+    let mut p = prepare_table(cat, &MappingMemory::load(root), &req.file, &name, &bytes, req)?;
+    check_preview(req, &bytes, &p.plan)?;
+    // Only apply the checked rows.
     let off = |o: &RowOutcome| {
         let row = match o {
             RowOutcome::New { row, .. } | RowOutcome::Changed { row, .. } | RowOutcome::Unchanged { row, .. } | RowOutcome::Skipped { row, .. } => *row,
@@ -500,12 +559,12 @@ pub fn import_apply(dir: Option<&Path>, req: &ImportRequest) -> Result<ImportDon
     let unchecked = p.plan.outcomes.iter().filter(|o| off(o)).count();
     p.plan.outcomes.retain(|o| !off(o));
     let c = counts_of(&p.plan);
-    let r = import::apply(&mut cat, &p.plan, &who, &name);
+    let r = import::apply(cat, &p.plan, &who, &name);
     // die Zuordnung von Hand gilt beim nächsten Mal für dieselbe Kopfzeile
     if let Some(cols) = &req.columns {
         let cols: BTreeMap<usize, String> = cols.iter().filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (*k, v.trim().to_string())).collect();
         if !cols.is_empty() {
-            let _ = MappingMemory::remember(&root, &p.table.headers, cols);
+            let _ = MappingMemory::remember_source(root, &req.file, &p.table.headers, cols);
         }
     }
     done.added = r.added;

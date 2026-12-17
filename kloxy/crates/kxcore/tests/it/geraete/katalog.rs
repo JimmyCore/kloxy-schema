@@ -354,3 +354,31 @@ fn reads_the_json_the_window_sends() {
     assert_eq!(list["types"][0]["code"], "PU");
     assert_eq!(list["types"][0]["status"], "draft");
 }
+
+#[test]
+fn a_changed_price_list_requires_a_fresh_preview_before_writing() {
+    let t = kxtest::Temp::new("preview-changed");
+    let file = t.path().join("supplier.csv");
+    let dir = t.path().join("catalog");
+    std::fs::write(&file, "Typ;Preis\nA;10\n").unwrap();
+    let mut req = ImportRequest { file: file.display().to_string(), ..Default::default() };
+    req.preview_id = Some(ce::import_preview(Some(&dir), &req).unwrap().preview_id);
+    std::fs::write(&file, "Typ;Preis\nA;99\n").unwrap();
+    assert!(ce::import_apply(Some(&dir), &req).unwrap_err().contains("Vorschau"));
+    assert!(!dir.exists());
+}
+
+#[test]
+fn a_concurrent_import_invalidates_the_preview_even_if_the_file_is_unchanged() {
+    let t = kxtest::Temp::new("preview-catalog-changed");
+    let file = t.path().join("supplier.csv");
+    let dir = t.path().join("catalog");
+    std::fs::write(&file, "Hersteller;Typ;Preis\nABB;A;10\n").unwrap();
+    let mut req = ImportRequest { file: file.display().to_string(), ..Default::default() };
+    req.preview_id = Some(ce::import_preview(Some(&dir), &req).unwrap().preview_id);
+    ce::import_apply(Some(&dir), &req).unwrap();
+    assert!(ce::import_apply(Some(&dir), &req).unwrap_err().contains("Vorschau"));
+    let cat = kxcatalog::Catalog::open(&dir);
+    assert_eq!(cat.products.len(), 1);
+    assert_eq!(cat.products[0].meta.version, 1);
+}

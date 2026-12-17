@@ -3,7 +3,7 @@
 //! them); this module reads the model and says what breaks them.
 
 use crate::{BusDevice, BusKind, BusSegment, Delta, Edit, Id, Object, ObjectId, PortMedium, Project};
-use kxcatalog::Catalog;
+use kxcatalog::repository::EngineeringCatalog;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -129,7 +129,7 @@ impl Project {
 
     /// What breaks the limits of the buses: per segment the number of devices, termination, length, supply and the
     /// master, per device the address and the profile.
-    pub fn bus_check(&self, cat: &Catalog, rules: &BusRules) -> Vec<BusFinding> {
+    pub fn bus_check(&self, cat: &dyn EngineeringCatalog, rules: &BusRules) -> Vec<BusFinding> {
         let mut out = Vec::new();
         let t = self.objects();
         for (sid, seg) in t.bus_segments.iter() {
@@ -304,7 +304,7 @@ impl Project {
 
     /// The values of the bus devices as their profiles give them (Modbus registers, MP-Bus values, M-Bus records,
     /// group objects), per device in the order of the address list. A device without a profile gives none.
-    pub fn value_list(&self, cat: &Catalog, kind: Option<BusKind>) -> Vec<ValueRow> {
+    pub fn value_list(&self, cat: &dyn EngineeringCatalog, kind: Option<BusKind>) -> Vec<ValueRow> {
         let t = self.objects();
         let mut rows = Vec::new();
         for (sid, seg) in t.bus_segments.iter().filter(|(_, s)| kind.is_none_or(|k| s.kind == k)) {

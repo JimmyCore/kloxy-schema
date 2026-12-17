@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::{Port, Station};
+use kxcatalog::Catalog;
 use kxcatalog::{DeviceProfile, Meta};
 
 fn add(p: &mut Project, o: Object) -> ObjectId {

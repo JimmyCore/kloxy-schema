@@ -513,8 +513,6 @@ pub fn find<'a>(types: &'a [DeviceType], maker: &str, typ: &str) -> Option<&'a D
 }
 
 impl Entry for DeviceType {
-    const DIR: &'static str = "geraetetypen";
-    const KIND: &'static str = "geraetetyp";
     fn meta(&self) -> &Meta {
         &self.meta
     }

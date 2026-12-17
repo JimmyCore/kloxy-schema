@@ -79,7 +79,7 @@ pub fn search(cat: &Catalog, query: &str, family_id: Option<&str>, kind: Option<
 /// Data points of the plant model that need a channel (DI/DO/AI/AO; not bus data points). The signal comes
 /// from the product of the unit, but only for data points whose class it fits (a 0–10 V valve gives its
 /// control command the signal, not the fault message).
-pub fn demands(plant: &PlantModel, cat: &kxcatalog::Catalog) -> Vec<Demand> {
+pub fn demands(plant: &PlantModel, cat: &dyn kxcatalog::repository::CatalogView) -> Vec<Demand> {
     let mut out = Vec::new();
     for a in &plant.aggregates {
         let product_signal = a.product_id.as_deref().and_then(|id| cat.product(id)).and_then(|p| p.connection.as_ref()).and_then(|c| Signal::parse_loose(&c.signal));

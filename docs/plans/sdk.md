@@ -13,7 +13,7 @@ to customers or outside code for now ([SDK for the agents, none for customers](.
 
 Target, top to bottom: clients (UI, built-in agents, their scripts) →
 `kxsdk::api` (generated bindings for the agent scripts) → domain services → model and operations → ports
-([master data](master-data.md), project stores).
+([master data](../archive/master-data.md), project stores).
 
 ## Stages
 

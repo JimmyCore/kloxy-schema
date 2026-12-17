@@ -283,55 +283,59 @@ impl Catalog {
 
     /// Checks one product (also one that is being edited and not saved yet).
     pub fn check_product(&self, p: &Product) -> Vec<Issue> {
-        let mut out = Vec::new();
-        let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
-        {
-            let id = p.meta.id.as_str();
-            if !valid_id(id) {
-                add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
-            }
-            // electrical articles (contactor, terminal) have no aggregate type
-            match self.aggregate_type(&p.aggregate_type) {
-                None if p.aggregate_type.is_empty() => {}
-                None => add(Severity::Error, id, format!("Aggregattyp „{}“ gibt es nicht", p.aggregate_type)),
-                Some(t) => {
-                    if p.meta.status == Status::Released && t.meta.status != Status::Released {
-                        add(Severity::Warning, id, format!("freigegeben, aber Aggregattyp „{}“ ist {}", t.meta.id, t.meta.status.label()));
-                    }
-                    for k in p.data.keys() {
-                        if !t.params.iter().any(|d| d.key == *k) {
-                            add(Severity::Warning, id, format!("Datum „{k}“ ist kein Parameter von „{}“", t.meta.id));
-                        }
-                    }
+        check_product(self, p)
+    }
+}
+
+pub fn check_product(source: &(impl crate::repository::EngineeringCatalog + ?Sized), p: &Product) -> Vec<Issue> {
+    let mut out = Vec::new();
+    let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+    {
+        let id = p.meta.id.as_str();
+        if !valid_id(id) {
+            add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+        }
+        // electrical articles (contactor, terminal) have no aggregate type
+        match source.aggregate_type(&p.aggregate_type) {
+            None if p.aggregate_type.is_empty() => {}
+            None => add(Severity::Error, id, format!("Aggregattyp „{}“ gibt es nicht", p.aggregate_type)),
+            Some(t) => {
+                if p.meta.status == Status::Released && t.meta.status != Status::Released {
+                    add(Severity::Warning, id, format!("freigegeben, aber Aggregattyp „{}“ ist {}", t.meta.id, t.meta.status.label()));
                 }
-            }
-            if !p.profile.is_empty() && self.device_profile(&p.profile).is_none() {
-                add(Severity::Error, id, format!("Geräteprofil „{}“ gibt es nicht", p.profile));
-            }
-            if p.typ.trim().is_empty() {
-                add(Severity::Error, id, "Typ fehlt".into());
-            } else if p.maker.trim().is_empty() {
-                add(Severity::Warning, id, "Hersteller fehlt".into());
-            }
-            if let Some(c) = &p.connection {
-                let mut seen: Vec<&str> = Vec::new();
-                for t in &c.terminals {
-                    let n = t.name.trim();
-                    if n.is_empty() {
-                        add(Severity::Warning, id, "Anschluss ohne Bezeichnung".into());
-                    } else if seen.contains(&n) {
-                        add(Severity::Warning, id, format!("Anschluss „{n}“ kommt doppelt vor"));
-                    } else {
-                        seen.push(n);
+                for k in p.data.keys() {
+                    if !t.params.iter().any(|d| d.key == *k) {
+                        add(Severity::Warning, id, format!("Datum „{k}“ ist kein Parameter von „{}“", t.meta.id));
                     }
-                }
-                if c.va.is_some_and(|v| v < 0.0) {
-                    add(Severity::Warning, id, "Leistung in VA ist negativ".into());
                 }
             }
         }
-        out
+        if !p.profile.is_empty() && source.device_profile(&p.profile).is_none() {
+            add(Severity::Error, id, format!("Geräteprofil „{}“ gibt es nicht", p.profile));
+        }
+        if p.typ.trim().is_empty() {
+            add(Severity::Error, id, "Typ fehlt".into());
+        } else if p.maker.trim().is_empty() {
+            add(Severity::Warning, id, "Hersteller fehlt".into());
+        }
+        if let Some(c) = &p.connection {
+            let mut seen: Vec<&str> = Vec::new();
+            for t in &c.terminals {
+                let n = t.name.trim();
+                if n.is_empty() {
+                    add(Severity::Warning, id, "Anschluss ohne Bezeichnung".into());
+                } else if seen.contains(&n) {
+                    add(Severity::Warning, id, format!("Anschluss „{n}“ kommt doppelt vor"));
+                } else {
+                    seen.push(n);
+                }
+            }
+            if c.va.is_some_and(|v| v < 0.0) {
+                add(Severity::Warning, id, "Leistung in VA ist negativ".into());
+            }
+        }
     }
+    out
 }
 
 /// Checks one device profile.

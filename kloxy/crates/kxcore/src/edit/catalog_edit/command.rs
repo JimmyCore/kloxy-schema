@@ -10,7 +10,7 @@ use crate::commands::CommandOut;
 use crate::out::out_plain as out;
 use crate::workspace::Workspace;
 use kxcatalog::import;
-use kxcatalog::Catalog;
+use kxcatalog::repository::Articles;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -138,7 +138,7 @@ pub fn command(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             if id.is_empty() {
                 return Err("Welches Produkt? (id=<Kennung>)".into());
             }
-            let cat = Catalog::open(&dir_or_default(dir.as_deref()));
+            let cat = kxcatalog::store::company(&dir_or_default(dir.as_deref()));
             let base = cat.product(&id).map(input_of).ok_or_else(|| format!("Produkt „{id}“ gibt es nicht."))?;
             let s = save_product(dir.as_deref(), &input_from_args(&args, base)?)?;
             Ok(format!("Produkt {} geändert (Stand {}){}.", s.id, s.version, warn_text(&s.warnings)))

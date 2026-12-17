@@ -265,7 +265,7 @@ pub async fn symbols(core: State<'_, CoreHandle>, query: String, page: i64) -> R
         if query.trim().is_empty() {
             c.doc.book.quick(principle)
         } else {
-            c.doc.book.search(&query, principle, 40)
+            kxcore::symtree::SymbolBrowser::search_symbols(&mut c.doc.book, &query, Some(principle), 40)
         }
     })
     .await

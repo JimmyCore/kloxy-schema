@@ -11,24 +11,24 @@
 
 use crate::plant::sheets;
 use crate::sync::SyncStore;
-use kxcatalog::{AggregateType, Catalog, ExpectedPoint, Status};
+use kxcatalog::{repository::AggregateTypes, AggregateType, ExpectedPoint, Status};
 pub use kxmodel::plant::{plant_key, Aggregate, PlantModel};
 use std::collections::BTreeMap;
 
 /// What an aggregate needs the catalog for.
 pub trait AggregateCatalog {
     /// Target data points from the catalog (empty when the type is unknown).
-    fn expected_points<'a>(&self, cat: &'a Catalog) -> Vec<ExpectedPoint<'a>>;
+    fn expected_points<'a>(&self, cat: &'a dyn AggregateTypes) -> Vec<ExpectedPoint<'a>>;
     /// State of the link to the catalog.
-    fn link<'a>(&self, cat: &'a Catalog) -> Link<'a>;
+    fn link<'a>(&self, cat: &'a dyn AggregateTypes) -> Link<'a>;
 }
 
 impl AggregateCatalog for Aggregate {
-    fn expected_points<'a>(&self, cat: &'a Catalog) -> Vec<ExpectedPoint<'a>> {
+    fn expected_points<'a>(&self, cat: &'a dyn AggregateTypes) -> Vec<ExpectedPoint<'a>> {
         cat.aggregate_type(&self.type_id).map(|t| t.expected_points(&self.params)).unwrap_or_default()
     }
 
-    fn link<'a>(&self, cat: &'a Catalog) -> Link<'a> {
+    fn link<'a>(&self, cat: &'a dyn AggregateTypes) -> Link<'a> {
         if self.type_id.is_empty() {
             return Link::Unlinked;
         }
@@ -67,7 +67,7 @@ pub trait PlantCatalog {
     /// Adds an aggregate of a catalog type with the next free number. Returns its id.
     fn add(&mut self, anl: &str, ty: &AggregateType, name: &str, params: BTreeMap<String, String>, schema_tags: &[String]) -> u32;
     /// Marks the catalog version as seen (after the schema was brought up to date).
-    fn mark_seen(&mut self, id: u32, cat: &Catalog);
+    fn mark_seen(&mut self, id: u32, cat: &dyn AggregateTypes);
 }
 
 impl PlantCatalog for PlantModel {
@@ -76,7 +76,7 @@ impl PlantCatalog for PlantModel {
         self.insert(anl, &ty.code, &num, name, &ty.meta.id, ty.meta.version, params)
     }
 
-    fn mark_seen(&mut self, id: u32, cat: &Catalog) {
+    fn mark_seen(&mut self, id: u32, cat: &dyn AggregateTypes) {
         if let Some(a) = self.get_mut(id) {
             if let Some(t) = cat.aggregate_type(&a.type_id) {
                 a.type_seen = t.meta.version;
@@ -160,7 +160,7 @@ pub struct Proposal {
 
 /// Looks for column titles in the style `PU001 Pumpe` that are not in the model yet.
 /// Changes nothing: the person confirms (`adopt`).
-pub fn scan<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&Catalog>) -> Vec<Proposal> {
+pub fn scan<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&dyn AggregateTypes>) -> Vec<Proposal> {
     let mut out: Vec<Proposal> = Vec::new();
     for g in sheets::page_groups(s) {
         let anl = plant_key(&g.anl);
@@ -188,7 +188,7 @@ pub fn scan<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&Catal
 }
 
 /// Takes the proposals over into the model, with their number as written in the schema. Returns how many.
-pub fn adopt(model: &mut PlantModel, cat: Option<&Catalog>, props: &[Proposal]) -> usize {
+pub fn adopt(model: &mut PlantModel, cat: Option<&dyn AggregateTypes>, props: &[Proposal]) -> usize {
     let mut n = 0;
     for p in props {
         if model.find_tag(&p.anl, &format!("{}{}", p.code, p.num)).is_some() {
@@ -204,7 +204,7 @@ pub fn adopt(model: &mut PlantModel, cat: Option<&Catalog>, props: &[Proposal]) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxcatalog::Author;
+    use kxcatalog::{Author, Catalog};
 
     fn pump() -> AggregateType {
         kxcatalog::seed::default_types().into_iter().find(|t| t.code == "PU").unwrap()

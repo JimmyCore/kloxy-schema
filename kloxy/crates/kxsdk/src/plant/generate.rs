@@ -4,7 +4,7 @@
 
 use super::sheet_plan::Plan;
 use crate::standard::sheet_structure::SheetRole;
-use kxcatalog::{Catalog, Channel, PartKind, Typical};
+use kxcatalog::{repository::EngineeringCatalog, Channel, PartKind, Typical};
 use kxproject::{ObjectId, Project};
 use std::collections::BTreeMap;
 
@@ -71,7 +71,7 @@ pub struct Script {
 
 /// The script for the sheets of `plan` that belong to `plant` (the code of a plant; empty: the project sheets).
 /// Sheets whose number is in `existing` are not made again, their parts are still drawn.
-pub fn script(project: &Project, cat: &Catalog, typicals: &[Typical], plan: &Plan, plant: &str, existing: &[i64]) -> Result<Script, String> {
+pub fn script(project: &Project, cat: &dyn EngineeringCatalog, typicals: &[Typical], plan: &Plan, plant: &str, existing: &[i64]) -> Result<Script, String> {
     let mut out = Script::default();
     let no_options = BTreeMap::new();
     for sheet in plan.sheets.iter().filter(|s| s.plant == plant) {

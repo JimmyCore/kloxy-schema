@@ -93,7 +93,7 @@ impl Workspace {
         let m = self.doc.model(page)?;
         let d = sel.iter().find_map(|i| m.device_of(*i).filter(|d| d.placement.is_some()))?;
         let (sym, obj) = (d.placement?, d.symbol);
-        let group = Some(d.symbol_name.clone()).filter(|n| !n.is_empty()).and_then(|id| self.doc.book.find(&id)).and_then(|info| self.doc.book.symbol(&info.path)).and_then(|f| f.article_group_name());
+        let group = Some(d.symbol_name.clone()).filter(|n| !n.is_empty()).and_then(|id| self.doc.book.named_definition(&id)).and_then(|f| f.article_group_name());
         let devs = self.doc.book()?.devices();
         let info = devs.placement(sym);
         let tag = devs.tagged_of(sym).map(|d| format!("-{}", d.tag().trim_start_matches('-'))).unwrap_or_else(|| format!("Sym {sym}"));

@@ -29,6 +29,8 @@ export interface CatProduct {
   /** `PU Pumpe` */
   type_label: string;
   article_no: string;
+  gtin?: string;
+  order_number?: string;
   supplier: string;
   price: number | null;
   etim: string;
@@ -65,6 +67,8 @@ export interface ProductInput {
   typ: string;
   aggregate_type: string;
   article_no: string;
+  gtin?: string;
+  order_number?: string;
   supplier: string;
   price: number | null;
   etim: string;
@@ -113,6 +117,7 @@ export interface PreviewRow {
 }
 
 export interface ImportRequest {
+  preview_id?: string;
   file: string;
   sheet: number;
   /** Header row (0-based in the sheet); null = guessed */
@@ -132,6 +137,7 @@ export interface ImportRequest {
 }
 
 export interface ImportPreview {
+  preview_id: string;
   /** `tabelle` or `bmecat` */
   kind: string;
   file: string;
@@ -163,9 +169,9 @@ export interface ImportDone {
   message: string;
 }
 
-export const emptyProduct = (aggregate: string): ProductInput => ({ id: "", version: null, maker: "", typ: "", aggregate_type: aggregate, article_no: "", supplier: "", price: null, etim: "", datasheet: "", data: {}, signal: "", supply: "", va: null, range: "", symbol: "", terminals: "", status: null });
+export const emptyProduct = (aggregate: string): ProductInput => ({ id: "", version: null, maker: "", typ: "", aggregate_type: aggregate, article_no: "", gtin: "", order_number: "", supplier: "", price: null, etim: "", datasheet: "", data: {}, signal: "", supply: "", va: null, range: "", symbol: "", terminals: "", status: null });
 
-export const productInput = (p: CatProduct): ProductInput => ({ id: p.id, version: p.version, maker: p.maker, typ: p.typ, aggregate_type: p.aggregate_type, article_no: p.article_no, supplier: p.supplier, price: p.price, etim: p.etim, datasheet: p.datasheet, data: { ...p.data }, signal: p.signal, supply: p.supply, va: p.va, range: p.range, symbol: p.symbol, terminals: p.terminals, status: p.status });
+export const productInput = (p: CatProduct): ProductInput => ({ id: p.id, version: p.version, maker: p.maker, typ: p.typ, aggregate_type: p.aggregate_type, article_no: p.article_no, gtin: p.gtin, order_number: p.order_number, supplier: p.supplier, price: p.price, etim: p.etim, datasheet: p.datasheet, data: { ...p.data }, signal: p.signal, supply: p.supply, va: p.va, range: p.range, symbol: p.symbol, terminals: p.terminals, status: p.status });
 
 export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, header: null, columns: null, default_code: "", price_date: "", skip_rows: [], type_id: "", release: false, apply_map: true });
 

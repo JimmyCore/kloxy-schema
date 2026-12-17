@@ -4,6 +4,7 @@ use super::inspect::selected_device;
 use super::{done, failed, CommandOut};
 use crate::base::args::{bare, get, parse_args};
 use crate::workspace::Workspace;
+use kxcatalog::repository::{Articles, DeviceTypes};
 use kxcatalog::DeviceType;
 use kxmodel::edit::EditError;
 use kxmodel::{DeviceId, Devices, ElementId, PlacementId};
@@ -50,7 +51,7 @@ fn store_attrs(w: &mut Workspace, dev: DeviceId, attrs: &kxmodel::DeviceAttrs) -
 /// The device type of a device (company catalog first, then the PLC module data) and the options chosen for it.
 pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> (Option<DeviceType>, Vec<String>) {
     let ty = match kxsdk::devices::article_of(devs, dev) {
-        Some(_) => kxsdk::devices::type_of(devs, dev, &kxcatalog::store::device_types(&crate::base::settings::catalog_dir()), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
+        Some(_) => kxsdk::devices::type_of(devs, dev, kxcatalog::store::device_types(&crate::base::settings::catalog_dir()).device_types(), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
         None => None,
     };
     (ty, w.doc.device_attrs(dev).options)
@@ -60,14 +61,14 @@ pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> 
 /// first, then the PLC module data) and the power of its article.
 pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &Devices) -> kxsdk::rules::wiring::FactsOf {
     let root = crate::base::settings::catalog_dir();
-    let cat = kxcatalog::Catalog::open(&root);
+    let cat = kxcatalog::store::company(&root);
     let plc = crate::plant::plc::plc_catalog();
     devs.devices()
         .iter()
         .filter_map(|d| {
             let article = kxsdk::devices::article_of(devs, d.id)?;
-            let ty = kxsdk::devices::type_of(devs, d.id, &cat.device_types, |a| plc.get(a).cloned());
-            let va = cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
+            let ty = kxsdk::devices::type_of(devs, d.id, cat.device_types(), |a| plc.get(a).cloned());
+            let va = cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
             let chosen = kp.map(|k| k.options_of(d.id).to_vec()).unwrap_or_default();
             // add-ons bring their connections as chosen options
             let addons: Vec<kxcatalog::DeviceType> = kp.map(|k| k.addons_of(d.id).into_iter().filter_map(|id| cat.device_type(id).cloned()).collect()).unwrap_or_default();
@@ -131,7 +132,7 @@ pub(crate) fn addons_of(w: &Workspace, dev: DeviceId, types: &[DeviceType]) -> V
 pub(crate) fn effective_type(w: &Workspace, devs: &Devices, dev: DeviceId) -> (Option<DeviceType>, Vec<String>) {
     let (ty, chosen) = type_and_options(w, devs, dev);
     let Some(ty) = ty else { return (None, chosen) };
-    let addons = addons_of(w, dev, &kxcatalog::store::device_types(&crate::base::settings::catalog_dir()));
+    let addons = addons_of(w, dev, kxcatalog::store::device_types(&crate::base::settings::catalog_dir()).device_types());
     let (ty, chosen) = kxsdk::devices::mounting::with_addons(&ty, &chosen, &addons);
     (Some(ty), chosen)
 }
@@ -153,10 +154,10 @@ pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return failed(w, "Welches Anbauteil? Typ angeben, z. B. HN11.");
     }
     let types = kxcatalog::store::device_types(&crate::base::settings::catalog_dir());
-    let Some(addon) = types.iter().find(|t| t.meta.id == typ).or_else(|| kxcatalog::device_type::find(&types, "", typ)).cloned() else {
+    let Some(addon) = types.device_type(typ).or_else(|| types.device_type_for("", typ)).cloned() else {
         return failed(w, format!("Einen Gerätetyp „{typ}“ gibt es im Firmenkatalog nicht."));
     };
-    let mounted = addons_of(w, dev, &types);
+    let mounted = addons_of(w, dev, types.device_types());
     let mut attrs = w.doc.device_attrs(dev);
     if remove {
         let Some(i) = attrs.addons.iter().rposition(|a| *a == addon.meta.id) else {
@@ -234,7 +235,7 @@ pub(crate) fn seat_findings(seats: &[kxsdk::project::sidecar::Seat], devs: &Devi
     let plc = crate::plant::plc::plc_catalog();
     let mut types = std::collections::HashMap::new();
     for d in seats.iter().flat_map(|s| [s.card, s.carrier]) {
-        if let Some(t) = kxsdk::devices::type_of(devs, d, &catalog, |a| plc.get(a).cloned()) {
+        if let Some(t) = kxsdk::devices::type_of(devs, d, catalog.device_types(), |a| plc.get(a).cloned()) {
             types.insert(d, t);
         }
     }
