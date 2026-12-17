@@ -14,6 +14,7 @@ mod history;
 mod pages;
 pub(crate) mod potentials;
 mod proposal_slot;
+pub(crate) mod revision;
 mod saving;
 mod selection;
 pub(crate) mod twin;

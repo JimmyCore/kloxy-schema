@@ -168,6 +168,7 @@ impl Document {
             if let Some(k) = self.kloxy.as_mut() {
                 step.revert(k);
             }
+            self.project_changed();
             let deltas = self.kloxy_steps.project.remove(&id).unwrap_or_default();
             self.kloxy_steps.created.remove(&id);
             self.merge_project(&deltas, false);
@@ -180,6 +181,7 @@ impl Document {
         if deltas.is_empty() {
             return;
         }
+        self.project_changed();
         let previous_numbering = self.project.as_ref().and_then(|link| link.project.head().terminal_insert);
         if again && self.project.is_none() {
             self.project = self.project_left.take();

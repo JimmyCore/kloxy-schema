@@ -2513,6 +2513,7 @@ dependencies = [
  "kxai",
  "kxcatalog",
  "kxmodel",
+ "kxproject",
  "kxsdk",
  "kxtest",
  "ron",

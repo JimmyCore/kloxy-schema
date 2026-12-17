@@ -125,6 +125,8 @@ impl Workspace {
         let title = self.task_title(session_id);
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
         let kept = self.doc.proposal_discard(p);
+        // the own objects of the schematic may go back with it
+        self.doc.project_changed();
         self.doc.kloxy_unchanged_since(self.doc.proposal.started_at, self.doc.proposal.started_unsaved);
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.merge_project(&project, false);

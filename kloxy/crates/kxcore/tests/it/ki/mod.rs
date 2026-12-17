@@ -22,6 +22,7 @@ mod project_objects;
 mod projekt;
 mod protokoll;
 mod replay;
+mod revisions;
 mod skripte;
 mod standard;
 mod stores;
