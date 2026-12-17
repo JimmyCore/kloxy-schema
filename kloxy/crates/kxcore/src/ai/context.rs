@@ -104,6 +104,21 @@ impl Workspace {
         (Context { revision, parts }, seen)
     }
 
+    /// The context a message of task `i` on `page` carries beside the conversation, recorded as sent: the next one names
+    /// only what changed since.
+    pub(crate) fn message_context(&mut self, i: usize, page: i64) -> String {
+        let (c, seen) = self.task_context(i, page);
+        let id = self.ai.sessions[i].id;
+        self.ai.seen.insert(id, seen);
+        c.render()
+    }
+
+    /// [`message_context`](Self::message_context) of the task `session_id`, as a message without a model would send it.
+    pub fn ai_message_context(&mut self, session_id: u64, page: i64) -> Option<String> {
+        let i = self.session_index(session_id)?;
+        Some(self.message_context(i, page))
+    }
+
     /// One line on plant `code`: its name and type from the project, its sheets and how many devices and points.
     fn plant_line(&self, code: &str) -> Option<String> {
         let a = kxagents::query::plant(&self.doc, code).ok()?;

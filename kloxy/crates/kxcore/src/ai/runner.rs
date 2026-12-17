@@ -158,9 +158,8 @@ impl Workspace {
         // request, its plant, rules and open items (both save the agent reading rounds)
         let draws = (agent.perms.draw || agent.perms.tag) && !agent.perms.dispatch;
         if draws {
-            let (c, seen) = self.task_context(i, page);
-            ctx.push_str(&c.render());
-            self.ai.seen.insert(session_id, seen);
+            let c = self.message_context(i, page);
+            ctx.push_str(&c);
         }
         let brief = if self.ai.sessions[i].conversation.is_empty() && agent.perms.draw && !agent.perms.dispatch { Some(self.agent_brief(i, page)) } else { None };
         let web = self.ai_access(&agent).ok().map(|a| self.ai.config.web.tools(agent.perms.web && a.provider.kind.has_web()));
@@ -342,6 +341,7 @@ impl Workspace {
         {
             let s = &mut self.ai.sessions[i];
             s.tokens.0 += reply.usage.input_total();
+            s.tokens_cached += reply.usage.cache_read;
             s.tokens.1 += reply.usage.output;
             let c = access.and_then(|(p, m)| kxai::pricing::cost(&p, &m, &reply.usage));
             match c {

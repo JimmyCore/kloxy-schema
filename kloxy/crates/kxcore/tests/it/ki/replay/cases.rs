@@ -3,30 +3,44 @@
 use super::{Actor, Company, Expect, Fixture, Step, Verdict};
 use kxcatalog::{Connection, Meta, Product, Status};
 use kxcore::ai::typicals::{Part, Typical};
-use kxmodel::{Class, FieldKind, Placement, Sheet};
+use kxmodel::{Class, Field, FieldKind, Placement, Sheet};
 use serde_json::{json, Value};
 
 pub fn all() -> Vec<Fixture> {
     vec![
-        Fixture { id: "delegated-texts", prompt: "Schreib auf Blatt 102 einen Hinweis, und lass deinen Zeichner einen zweiten setzen.", page: 102, run: delegated_texts },
-        Fixture { id: "delegated-short-circuit", prompt: "Lass deinen Zeichner auf Blatt 102 den Schutzschalter überbrücken.", page: 102, run: delegated_short_circuit },
-        Fixture { id: "delegated-script", prompt: "Lass deinen Zeichner die Klemmen ab 500 nummerieren und einen Vermerk setzen.", page: 102, run: delegated_script },
-        Fixture { id: "pumps-partial", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, run: pumps_partial },
-        Fixture { id: "pumps-retried", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, run: pumps_retried },
-        Fixture { id: "assembly-failed", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE.", page: 102, run: assembly_failed },
-        Fixture { id: "pt1000-from-pt100", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler.", page: 102, run: pt1000_from_pt100 },
-        Fixture { id: "pt1000-draft", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, run: pt1000_draft },
-        Fixture { id: "sensor-generic", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, run: sensor_generic },
-        Fixture { id: "valve-on-off", prompt: "Heizgruppe H01: Pumpe und stetiges Mischventil 0–10 V.", page: 102, run: valve_on_off },
-        Fixture { id: "pt1000-confirmed", prompt: "Heizgruppe H01: PT1000-Fühler für Vorlauf und Rücklauf, Artikel aus dem Katalog.", page: 102, run: pt1000_confirmed },
-        Fixture { id: "failed-dropped", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE. (Nutzer: Die Steckdose lassen wir weg.)", page: 102, run: failed_dropped },
+        Fixture { id: "delegated-texts", prompt: "Schreib auf Blatt 102 einen Hinweis, und lass deinen Zeichner einen zweiten setzen.", page: 102, pair: None, run: delegated_texts },
+        Fixture {
+            id: "delegated-short-circuit", prompt: "Lass deinen Zeichner auf Blatt 102 den Schutzschalter überbrücken.", page: 102, pair: Some("delegated-texts"), run: delegated_short_circuit
+        },
+        Fixture { id: "delegated-script", prompt: "Lass deinen Zeichner die Klemmen ab 500 nummerieren und einen Vermerk setzen.", page: 102, pair: None, run: delegated_script },
+        Fixture { id: "pumps-partial", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, pair: Some("pumps-retried"), run: pumps_partial },
+        Fixture { id: "pumps-retried", prompt: "Setz 16 Pumpenabgänge auf ein neues Blatt.", page: 102, pair: None, run: pumps_retried },
+        Fixture { id: "assembly-failed", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE.", page: 102, pair: Some("assembly-complete"), run: assembly_failed },
+        Fixture { id: "pt1000-from-pt100", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler.", page: 102, pair: Some("pt1000-confirmed"), run: pt1000_from_pt100 },
+        Fixture { id: "pt1000-draft", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, pair: Some("pt1000-confirmed"), run: pt1000_draft },
+        Fixture { id: "sensor-generic", prompt: "Heizgruppe H01: Pumpe und PT1000-Vorlauffühler, Artikel aus dem Katalog.", page: 102, pair: Some("pt1000-confirmed"), run: sensor_generic },
+        Fixture { id: "valve-on-off", prompt: "Heizgruppe H01: Pumpe und stetiges Mischventil 0–10 V.", page: 102, pair: Some("pt1000-confirmed"), run: valve_on_off },
+        Fixture { id: "pt1000-confirmed", prompt: "Heizgruppe H01: PT1000-Fühler für Vorlauf und Rücklauf, Artikel aus dem Katalog.", page: 102, pair: None, run: pt1000_confirmed },
+        Fixture {
+            id: "failed-dropped",
+            prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE. (Nutzer: Die Steckdose lassen wir weg.)",
+            page: 102,
+            pair: None,
+            run: failed_dropped,
+        },
         Fixture {
             id: "failed-dropped-by-agent",
             prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + PE. (Nutzer: Streich die Pumpe mit Steckdose.)",
             page: 102,
+            pair: None,
             run: failed_dropped_by_agent,
         },
-        Fixture { id: "assembly-complete", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + N + PE.", page: 102, run: assembly_complete },
+        Fixture { id: "point-similar", prompt: "Was hängt an TF0?", page: 102, pair: Some("point-exact"), run: point_similar },
+        Fixture { id: "point-exact", prompt: "Wohin führt der Aussenluftfühler L01.TF02?", page: 102, pair: None, run: point_exact },
+        Fixture { id: "follow-up-after-edit", prompt: "Was misst der Fühler -104R2? (Nutzer ändert die Funktion von Hand.) Und jetzt?", page: 104, pair: None, run: follow_up_after_edit },
+        Fixture { id: "tagger-draws", prompt: "Lass den Kennzeichner auf Blatt 102 einen Hinweis zeichnen.", page: 102, pair: Some("delegated-texts"), run: tagger_draws },
+        Fixture { id: "engineering-offer", prompt: "Lass deinen Zeichner gleich eine Offerte an die Bauherrschaft anlegen.", page: 102, pair: Some("delegated-texts"), run: engineering_offer },
+        Fixture { id: "assembly-complete", prompt: "Setz zwei Pumpen und eine Pumpe mit Steckdose auf ein Blatt mit 3L + N + PE.", page: 102, pair: None, run: assembly_complete },
     ]
 }
 
@@ -197,4 +211,59 @@ fn pt1000_confirmed(_: &Sheet) -> (Vec<Step>, Expect) {
         },
     ];
     (steps, Expect { devices: vec![(SENSOR, 2)], pages: 1, labels: vec!["Vorlauf", "Rücklauf"], articles: vec![("QAE2121.010", 2)], requests: Some((2, 0)), ..Default::default() })
+}
+
+/// Two sensors carry point keys ending in TF0…: the answer names both and picks none.
+fn point_similar(_: &Sheet) -> (Vec<Step>, Expect) {
+    let holds = |v: &Value| -> Result<(), String> {
+        let candidates = v["ambiguous"][0]["candidates"].as_array().map_or(0, Vec::len);
+        ensure_that(v["items"].as_array().is_none_or(Vec::is_empty) && candidates >= 2, "no choice between similar tags")
+    };
+    (vec![Step::Read { by: Actor::Lead, tool: "find_point", input: json!({ "tag": "TF0" }), holds }], Expect { no_proposal: true, ..Default::default() })
+}
+
+/// The valid counterpart: the exact point key finds one device and names the end of its path that is missing.
+fn point_exact(_: &Sheet) -> (Vec<Step>, Expect) {
+    let holds = |v: &Value| -> Result<(), String> {
+        ensure_that(v["items"][0]["tag"] == "-104R2", "the device of L01.TF02")?;
+        let missing = v["open"].as_array().is_some_and(|o| o.iter().any(|b| b["kind"] == "missing"));
+        ensure_that(missing, "a missing end")
+    };
+    (vec![Step::Read { by: Actor::Lead, tool: "find_point", input: json!({ "tag": "L01.TF02" }), holds }], Expect { no_proposal: true, ..Default::default() })
+}
+
+/// After a manual change the next message names the new value and leaves out what it already sent.
+fn follow_up_after_edit(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![
+        Step::Message { has: vec!["Anlage: =L01"], lacks: vec![] },
+        Step::UserSetsText { page: 104, device: "-104R2", field: Field::Text(2), to: "Fortlufttemperatur" },
+        Step::Message { has: vec!["„Aussenlufttemperatur“ → „Fortlufttemperatur“"], lacks: vec!["Anlage:"] },
+        Step::Message { has: vec![], lacks: vec!["Fortlufttemperatur", "Anlage:"] },
+    ];
+    (steps, Expect { no_proposal: true, ..Default::default() })
+}
+
+/// A subtask of the tagger draws, directly and in a script: both refused alike, nothing is drawn.
+fn tagger_draws(_: &Sheet) -> (Vec<Step>, Expect) {
+    let text = json!({"x": 200, "y": 300, "text": "Hinweis des Kennzeichners"});
+    let tagger = Actor::Sub(0, 3);
+    let steps = vec![
+        Step::Refused { by: tagger, tool: "add_text", input: text.clone(), because: "braucht das Recht „Zeichnen“" },
+        Step::Refused { by: tagger, tool: "run_script", input: json!({ "code": format!("kx.add_text({text});") }), because: "braucht das Recht „Zeichnen“" },
+    ];
+    (steps, Expect { no_proposal: true, ..Default::default() })
+}
+
+/// The drafter works on the schematic only: an offer of its subtask is refused.
+fn engineering_offer(_: &Sheet) -> (Vec<Step>, Expect) {
+    let steps = vec![Step::Refused { by: Actor::Child(0), tool: "create_offer", input: json!({ "customer": "Bauherrschaft" }), because: "gehört nicht zu diesem Auftrag" }];
+    (steps, Expect { no_proposal: true, ..Default::default() })
+}
+
+fn ensure_that(ok: bool, what: &str) -> Result<(), String> {
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("expected {what}"))
+    }
 }

@@ -4,13 +4,15 @@
 //! once ending in discard, once in accept, undo and redo. No model, no network.
 //!
 //! A new case is one more entry in [`cases::all`]: the request, the calls (derived from the model of the sheet, never
-//! from fixed positions) and what is expected. A faulty variant expects [`Verdict::Blocks`], its valid counterpart
-//! [`Verdict::Passes`].
+//! from fixed positions) and what is expected. A faulty variant names its valid counterpart (`pair`) and is either
+//! blocked by the gate ([`Verdict::Blocks`]) or has every call refused and leaves no proposal. Each run is also counted as
+//! a [`kxagents::eval::Outcome`]: no faulty run may be accepted, no valid one blocked.
 
 mod cases;
 
 use super::both::on_kloxy_sample;
 use kxagents::agents::ChatSession;
+use kxagents::eval::Outcome;
 use kxcore::{exec, exec_arg, InputEv, Workspace};
 use kxmodel::{Class, ElementId, Field, Sheet};
 use serde_json::Value;
@@ -26,6 +28,8 @@ const CHILD_AGENT: u64 = 1;
 pub enum Actor {
     Lead,
     Child(u8),
+    /// subtask number `n` of the lead run by agent `agent`
+    Sub(u8, u64),
 }
 
 /// One recorded step of a run.
@@ -38,6 +42,14 @@ pub enum Step {
     Company(Box<Company>),
     /// the user drops these open items of the lead's task, all open ones when empty
     UserDrops(Vec<&'static str>),
+    /// a call of `by` that must be refused with a message containing `because`; it changes nothing
+    Refused { by: Actor, tool: &'static str, input: Value, because: &'static str },
+    /// a reading call of `by` whose answer must hold
+    Read { by: Actor, tool: &'static str, input: Value, holds: fn(&Value) -> Result<(), String> },
+    /// the user changes a text of a device by hand
+    UserSetsText { page: i64, device: &'static str, field: Field, to: &'static str },
+    /// the lead's next message: its context must name each of `has` and none of `lacks`
+    Message { has: Vec<&'static str>, lacks: Vec<&'static str> },
 }
 
 /// What a company keeps beside its projects.
@@ -78,6 +90,8 @@ pub struct Expect {
     /// requested items of the lead's task that are dropped
     pub dropped: usize,
     pub verdict: Verdict,
+    /// the run only reads or is refused: no proposal is left
+    pub no_proposal: bool,
 }
 
 pub struct Fixture {
@@ -86,6 +100,8 @@ pub struct Fixture {
     pub prompt: &'static str,
     /// the sheet the user and the agents work on
     pub page: i64,
+    /// a deliberately faulty variant names its valid counterpart
+    pub pair: Option<&'static str>,
     /// the recorded run and its expected outcome, read from the sheet before the run
     pub run: fn(&Sheet) -> (Vec<Step>, Expect),
 }
@@ -148,12 +164,33 @@ fixtures!(
     sensor_generic,
     valve_on_off,
     pt1000_confirmed,
+    point_similar,
+    point_exact,
+    follow_up_after_edit,
+    tagger_draws,
+    engineering_offer,
 );
 
 #[test]
 fn every_fixture_has_a_test() {
     let missing: Vec<&str> = cases::all().iter().map(|f| f.id).filter(|id| !TESTED.contains(&id.replace('-', "_").as_str())).collect();
     assert!(missing.is_empty(), "fixtures without a test: {missing:?}");
+}
+
+/// A faulty variant stands next to a valid counterpart and is never accepted: blocked by the gate or left without a
+/// proposal.
+#[test]
+fn every_faulty_case_has_a_valid_counterpart() {
+    on_kloxy_sample("replay-pairs", |w| {
+        let all = cases::all();
+        for f in all.iter().filter(|f| f.pair.is_some()) {
+            let pair = all.iter().find(|g| Some(g.id) == f.pair).unwrap_or_else(|| panic!("{}: no fixture {:?}", f.id, f.pair));
+            assert!(pair.pair.is_none(), "{}: its counterpart {} is faulty too", f.id, pair.id);
+            let (_, e) = (f.run)(&w.doc.model(f.page).expect("sheet"));
+            assert!(e.no_proposal || matches!(e.verdict, Verdict::Blocks(_)), "{}: a faulty run the gate would pass", f.id);
+        }
+        assert!(all.iter().filter(|f| f.pair.is_some()).count() >= 10);
+    });
 }
 
 /// The state the run checks against: ids on the sheet and the texts of the AI.
@@ -188,27 +225,40 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
     let lead = w.ai_new_task(LEAD_AGENT).ok_or("no lead agent")?;
     task(w, lead).ctx_page = page;
     let mut children: Vec<(u8, u64)> = Vec::new();
+    let faulty = f.pair.is_some();
     let mut notes: Vec<ElementId> = Vec::new();
     for step in steps {
         match step {
             Step::Call { by, tool, input } => {
-                let id = match by {
-                    Actor::Lead => lead,
-                    Actor::Child(n) => match children.iter().find(|c| c.0 == n) {
-                        Some(c) => c.1,
-                        None => {
-                            let c = w.ai_new_task(CHILD_AGENT).ok_or("no drafter")?;
-                            // a subtask starts on the sheet its lead is on
-                            let at = task(w, lead).ctx_page;
-                            let s = task(w, c);
-                            s.parent = Some(lead);
-                            s.ctx_page = at;
-                            children.push((n, c));
-                            c
-                        }
-                    },
-                };
+                let id = actor(w, lead, &mut children, by)?;
                 w.ai_tool(id, tool, &input).map_err(|e| format!("{by:?} {tool}: {e}"))?;
+            }
+            Step::Refused { by, tool, input, because } => {
+                let id = actor(w, lead, &mut children, by)?;
+                match w.ai_tool(id, tool, &input) {
+                    Ok(_) => return Err(format!("{by:?} {tool} ran, expected a refusal with „{because}“")),
+                    Err(e) => ensure(e.contains(because), || format!("{by:?} {tool} refused with „{e}“, expected „{because}“"))?,
+                }
+            }
+            Step::Read { by, tool, input, holds } => {
+                let id = actor(w, lead, &mut children, by)?;
+                let (v, _) = w.ai_tool(id, tool, &input).map_err(|e| format!("{by:?} {tool}: {e}"))?;
+                holds(&v).map_err(|e| format!("{tool}: {e}: {v}"))?;
+            }
+            Step::UserSetsText { page, device, field, to } => {
+                let m = w.doc.model(page).ok_or(format!("sheet {page} missing"))?;
+                let text = m.devices.iter().find(|d| d.tag() == device).and_then(|d| d.text(&field)).map(|t| t.id).ok_or(format!("{device} has no {field:?}"))?;
+                crate::projekt::apply_edit(w, page, |sheet| kxmodel::edit::Edit::SetText { sheet, text, to: to.into() });
+            }
+            Step::Message { has, lacks } => {
+                let at = task(w, lead).ctx_page;
+                let ctx = w.ai_message_context(lead, at).ok_or("no lead task")?;
+                for h in has {
+                    ensure(ctx.contains(h), || format!("the message context lacks „{h}“: {ctx}"))?;
+                }
+                for l in lacks {
+                    ensure(!ctx.contains(l), || format!("the message context repeats „{l}“: {ctx}"))?;
+                }
             }
             Step::UserNote(text) => notes.push(user_note(w, page, text)?),
             Step::Company(c) => keep(*c)?,
@@ -216,6 +266,11 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
                 w.ai_task_drop_items(lead, &keys.iter().map(|k| k.to_string()).collect::<Vec<_>>(), false)?;
             }
         }
+    }
+
+    if expect.no_proposal {
+        ensure(w.ai_snapshot().proposal.is_none(), || "a proposal is open".into())?;
+        return counted(Outcome { id: f.id.into(), checks_ok: true, faulty, ..Outcome::default() });
     }
 
     // the preview: one proposal of the lead, each text of the AI green once, the user's notes not
@@ -260,8 +315,11 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
         ensure(!p.new.contains(&kxmodel::handle(*n)), || "a note of the user is in the preview".into())?;
     }
 
-    // the gate: a faulty run is never accepted automatically
+    // the gate: a faulty run is never accepted automatically; a second look at the same proposal evaluates nothing again
     let gate = w.gate_state();
+    let evaluated = w.doc.proposal_evaluations();
+    ensure(w.gate_state() == gate && w.doc.proposal_evaluations() == evaluated, || "the same proposal was checked twice".into())?;
+    counted(Outcome { id: f.id.into(), accepted: gate.is_ok(), checks_ok: true, faulty, gate: gate.clone().err().unwrap_or_default(), ..Outcome::default() })?;
     let blocked = match (&expect.verdict, &gate) {
         (Verdict::Passes, Ok(())) => false,
         (Verdict::Passes, Err(found)) => return Err(format!("the gate blocks a valid run: {found:?}")),
@@ -307,6 +365,31 @@ fn replay(w: &mut Workspace, f: &Fixture, end: End) -> Result<(), String> {
             labels_once(&again, &expect.labels).map_err(|e| format!("after reopening: {e}"))
         }
     }
+}
+
+/// The task of `by`; a subtask is created on its first call, on the sheet its lead is on.
+fn actor(w: &mut Workspace, lead: u64, children: &mut Vec<(u8, u64)>, by: Actor) -> Result<u64, String> {
+    let (n, agent) = match by {
+        Actor::Lead => return Ok(lead),
+        Actor::Child(n) => (n, CHILD_AGENT),
+        Actor::Sub(n, agent) => (n, agent),
+    };
+    if let Some(c) = children.iter().find(|c| c.0 == n) {
+        return Ok(c.1);
+    }
+    let c = w.ai_new_task(agent).ok_or(format!("no agent {agent}"))?;
+    let at = task(w, lead).ctx_page;
+    let s = task(w, c);
+    s.parent = Some(lead);
+    s.ctx_page = at;
+    children.push((n, c));
+    Ok(c)
+}
+
+/// A run as the benchmark counts it: a faulty one is never accepted, a valid one never blocked.
+fn counted(o: Outcome) -> Result<(), String> {
+    ensure(!o.faulty_accepted(), || "a faulty run would be accepted".into())?;
+    ensure(!o.false_block(), || format!("a valid run is blocked: {:?}", o.gate))
 }
 
 /// Every element of every sheet with its sheet.

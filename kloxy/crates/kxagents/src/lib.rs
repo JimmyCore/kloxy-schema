@@ -8,6 +8,7 @@ pub mod answer;
 pub mod chat;
 pub mod context;
 pub mod day;
+pub mod eval;
 pub mod fit;
 pub mod flow;
 pub mod plan;
