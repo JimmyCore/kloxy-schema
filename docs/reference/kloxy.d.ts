@@ -398,6 +398,37 @@ declare const kx: {
     page?: number;
   }): any;
   /**
+   * Zeigt eine Anlage nach Kennzeichen: ihr Objekt im Projekt (Typ, Aggregate, Datenpunkte), die Blätter, die sie nennen, und ihre Geräte mit Blättern. Liest kein Blatt.
+   */
+  find_plant(args: {
+    /**
+     * Kennzeichen der Anlage, z. B. L01 oder =H12
+     */
+    code: string;
+  }): any;
+  /**
+   * Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.
+   */
+  find_point(args: {
+    /**
+     * Kennzeichen des Geräts oder Kabels, z. B. -104R2 oder =L01-104R2; ein Teil davon (104R) listet alle passenden
+     */
+    tag: string;
+  }): any;
+  /**
+   * Wie find_point, aber nur für einen Anschluss eines Geräts (z. B. -103A2 Anschluss 2): wohin die Leitung führt, über welche Klemmen, Adern und Blätter.
+   */
+  trace_connection(args: {
+    /**
+     * Anschluss, z. B. 2 oder L+
+     */
+    pin: string;
+    /**
+     * Kennzeichen des Geräts, z. B. -103A2
+     */
+    tag: string;
+  }): any;
+  /**
    * Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').
    */
   search_symbols(args?: {

@@ -12,6 +12,7 @@ use super::commands::RunCommand;
 use super::devtypes::DraftDeviceType;
 use super::lists::{AddCables, AddDataPoints, AddListSheets, AddProjectArticles, DeleteCables, DeleteProjectObjects, ExportLists, ReadList, RenameCable, SetListCells};
 use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetPlant};
+use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
 use super::typicals::{BuildTypicals, DropRequests};
@@ -73,6 +74,21 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .reach(Reach::Talk)
         .word("Anfrage streichen"),
+        // focused questions on the project: answer with stable references, the revision read, what is open and what is ambiguous
+        Spec::new("find_plant", "Zeigt eine Anlage nach Kennzeichen: ihr Objekt im Projekt (Typ, Aggregate, Datenpunkte), die Blätter, die sie nennen, und ihre Geräte mit Blättern. Liest kein Blatt.", Need::Read, |c: &mut Call, a: FindPlant| c.w.ai_find_plant(a))
+            .word("Anlage lesen")
+            .team(Team::Read),
+        Spec::new(
+            "find_point",
+            "Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.",
+            Need::Read,
+            |c: &mut Call, a: FindPoint| c.w.ai_find_point(a),
+        )
+        .word("Gerät verfolgen")
+        .team(Team::Read),
+        Spec::new("trace_connection", "Wie find_point, aber nur für einen Anschluss eines Geräts (z. B. -103A2 Anschluss 2): wohin die Leitung führt, über welche Klemmen, Adern und Blätter.", Need::Read, |c: &mut Call, a: TraceConnection| c.w.ai_trace_connection(a))
+            .word("Verbindung verfolgen")
+            .team(Team::Read),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
         Spec::new(
             "search_symbols",

@@ -21,6 +21,7 @@ mod pfade;
 mod project_objects;
 mod projekt;
 mod protokoll;
+mod queries;
 mod replay;
 mod revisions;
 mod skripte;

@@ -11,6 +11,7 @@ pub mod fit;
 pub mod flow;
 pub mod plan;
 pub mod pointer;
+pub mod query;
 pub mod requests;
 pub mod runtime;
 pub mod tasks;
