@@ -194,7 +194,7 @@ impl Workspace {
         let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter() {
             if it.obj.map(|o| sel.contains(&o)).unwrap_or(false) {
-                let r = kxsdk::geom::prim_bbox(&it.prim);
+                let r = kxsdk::api::geom::prim_bbox(&it.prim);
                 if r[0].is_finite() && r[2].is_finite() && r[0] <= r[2] {
                     b = [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])];
                 }

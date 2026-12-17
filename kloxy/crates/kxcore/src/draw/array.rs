@@ -1,4 +1,4 @@
-//! Array: pastes the selection several times at the same distance (plan in `kxsdk::editing::array`).
+//! Array: pastes the selection several times at the same distance (plan in `kxsdk::api::editing::array`).
 //! Dragging the pointer away from the selection shows the copies, the distance gives their number, a typed number fixes
 //! it, Shift frees the distance (the pointer is the step), a click or Enter pastes. Devices get new tags, terminals the
 //! next numbers of their strip.
@@ -6,7 +6,7 @@
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxmodel::P;
-use kxsdk::editing::array::array_plan;
+use kxsdk::api::editing::array::array_plan;
 
 /// A running array.
 pub struct ArrayState {

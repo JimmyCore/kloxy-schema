@@ -89,7 +89,7 @@ fn a_reference_text_typed_over_is_found_and_reset() {
     let none = listed(&mut k);
     let (page, id, text) = reference(&k);
     let w = &mut k;
-    w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, id, "/99.9")).expect("typed over");
+    w.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, id, "/99.9")).expect("typed over");
     let a = listed(&mut k);
     assert!(a.iter().any(|f| f.0 == "Verweis geändert" && f.2 == page && f.3.contains("/99.9") && f.3.contains(&text)), "{a:?}");
     let w = &mut k;
@@ -114,7 +114,7 @@ fn a_reference_text_without_its_symbol_and_a_gone_device_are_found() {
     let (ppage, psym) = devs.placements().iter().find(|p| p.master == Some(rec.sym) && k.doc.is_principle_sheet(p.page)).map(|p| (p.page, p.id)).expect("a linked principle symbol");
     let element = k.doc.model(ppage).unwrap().devices.iter().find(|d| d.placement == Some(psym)).expect("its symbol").symbol;
     let w = &mut k;
-    w.doc.edit(ppage, |s| kxsdk::ops::delete(s, ppage, &[element]).map(|_| ())).expect("the principle symbol deleted");
+    w.doc.edit(ppage, |s| kxsdk::api::ops::delete(s, ppage, &[element]).map(|_| ())).expect("the principle symbol deleted");
     let a = listed(&mut k);
     assert!(a.iter().any(|f| f.0 == "Verweis ohne Gegenstück" && f.2 == rec.page), "{a:?}");
     let w = &mut k;
@@ -135,7 +135,7 @@ fn a_linked_device_that_is_gone_is_found() {
     let w = &mut k;
     let page = w.doc.devices().placement(master).expect("the master").page;
     let first = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(master)).expect("its symbol").id;
-    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[first]).map(|_| ())).expect("deleted");
+    w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &[first]).map(|_| ())).expect("deleted");
     let a = listed(&mut k);
     assert!(a.iter().any(|f| f.0 == "Verknüpftes Gerät fehlt" && f.1 == "fehler" && f.2 == label.page), "{a:?}");
     let found = k.doc.chan_check().unwrap();

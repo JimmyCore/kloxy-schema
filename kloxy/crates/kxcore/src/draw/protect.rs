@@ -113,7 +113,7 @@ impl Document {
             if !locked.contains(&o) {
                 continue;
             }
-            let b = kxsdk::geom::prim_bbox(&it.prim);
+            let b = kxsdk::api::geom::prim_bbox(&it.prim);
             if !(b[0].is_finite() && b[1].is_finite() && b[2].is_finite() && b[3].is_finite()) {
                 continue;
             }

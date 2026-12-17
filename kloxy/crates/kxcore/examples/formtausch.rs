@@ -1,7 +1,7 @@
 //! Write the company sheet form (band, paths 1-8) as an `.ewp` file.
 //! `cargo run -p kxcore --example formtausch -- <output.ewp>`
 use kxadapter::ewf::form_bytes as bytes;
-use kxsdk::standard::forms::{Division, FormSpec, TitleStyle};
+use kxsdk::api::standard::forms::{Division, FormSpec, TitleStyle};
 use std::path::PathBuf;
 
 fn main() {

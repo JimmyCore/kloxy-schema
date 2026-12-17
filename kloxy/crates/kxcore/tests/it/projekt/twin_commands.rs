@@ -34,7 +34,7 @@ pub(crate) fn after_in(p: &kxtest::Projekt, run: impl FnOnce(&mut Workspace) -> 
 /// What the project file beside the EWF project holds of the names of plants and places, the letter profile and the path
 /// rule, as text.
 fn carried(ewf: &std::path::Path) -> String {
-    let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
+    let kp = kxsdk::api::project::sidecar::KProject::load(&kxsdk::api::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
     format!(
         "{:?}",
         (&kp.anlagen, &kp.functions, &kp.locations, &kp.tag_profile, &kp.tag_rule, &kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial, &kp.fixed_tags, &kp.table_pages)
@@ -43,7 +43,7 @@ fn carried(ewf: &std::path::Path) -> String {
 
 /// What the project file beside the EWF project holds of the PLC: the record, the controllers and the seats.
 fn plc_carried(ewf: &std::path::Path) -> String {
-    let kp = kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
+    let kp = kxsdk::api::project::sidecar::KProject::load(&kxsdk::api::project::sidecar::sidecar_path(ewf)).unwrap_or_default();
     format!("{:?}", (&kp.plc, &kp.controllers, &kp.seats))
 }
 
@@ -98,7 +98,7 @@ pub(super) fn draw_untidy_wires(w: &mut Workspace, at: P) {
         ([at[0] + 100.0, at[1] + 3.0], [at[0] + 50.0, at[1] + 3.0]),
         ([at[0] + 75.0, at[1] + 3.0], [at[0] + 75.0, at[1] + 60.0]),
     ];
-    let new: Vec<ElementId> = w.doc.edit(PAGE, |s| Ok(kxsdk::ops::add_wires(s, PAGE, &pieces, None, false))).expect("wires drawn").value;
+    let new: Vec<ElementId> = w.doc.edit(PAGE, |s| Ok(kxsdk::api::ops::add_wires(s, PAGE, &pieces, None, false))).expect("wires drawn").value;
     w.view.set_sel_page(PAGE);
     w.select_ids(PAGE, new);
 }
@@ -138,7 +138,7 @@ fn the_terminal_plan_follows_the_wiring_when_the_twin_is_written_back() {
                 m.wires.iter().find(|x| ends.iter().any(|e| kxmodel::same(x.a, *e) || kxmodel::same(x.b, *e))).map(|x| (page, x.id))
             })
             .expect("a wire on a terminal");
-        w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[wire]).map(|_| ())).expect("deleted");
+        w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &[wire]).map(|_| ())).expect("deleted");
         if plan {
             exec(w, "term.plan")
         } else {
@@ -177,7 +177,7 @@ fn the_ported_commands_answer_on_a_twin_without_a_project_change_when_nothing_is
 /// Project attributes aimed at a free field of the form are written into every sheet of the EWF project.
 #[test]
 fn project_attributes_with_a_free_field_are_written_back() {
-    use kxsdk::project::sidecar::{Attribute, Target};
+    use kxsdk::api::project::sidecar::{Attribute, Target};
     let _settings = SettingsHere::enter();
     let a = answer("twin-attrs", |w| {
         let d = w.project_data();
@@ -196,7 +196,7 @@ fn project_attributes_with_a_free_field_are_written_back() {
 /// An attribute without a field is kept in the sidecar of the EWF project, next to the three project texts.
 #[test]
 fn a_project_attribute_without_a_field_is_written_to_the_sidecar() {
-    use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
+    use kxsdk::api::project::sidecar::{sidecar_path, Attribute, KProject, Target};
     let _settings = SettingsHere::enter();
     let run = |tag: &str| {
         let p = kxtest::Projekt::mehrzweckhalle(tag);
@@ -218,7 +218,7 @@ fn the_company_logo_is_written_back() {
     let _settings = SettingsHere::enter();
     let firm = kxtest::Temp::new("twin-logo-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
-    let mut profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], logo_size: 20.0, ..Default::default() };
+    let mut profile = kxsdk::api::standard::company::CompanyProfile { logo_lines: vec!["Muster AG".into(), "Haustechnik".into()], logo_size: 20.0, ..Default::default() };
     profile.save(firm.path()).expect("profile saved");
     let apply = |w: &mut Workspace| exec_arg(w, "proj.company", Some("anwenden"));
     let a = answer("twin-logo-text", apply);
@@ -322,10 +322,10 @@ fn a_picture_logo_replaced_by_no_logo_is_written_back() {
     let raster = kxmodel::draw::Raster { w: 4, h: 2, rgba: (0..8).flat_map(|i| [i * 30, 120, 200, 255]).collect() };
     std::fs::write(firm.path().join("Logo.png"), kxprint::png::encode_png(&raster)).unwrap();
     let a = answer("twin-logo-none", |w| {
-        let picture = kxsdk::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };
+        let picture = kxsdk::api::standard::company::CompanyProfile { logo_image: Some("Logo.png".into()), ..Default::default() };
         picture.save(firm.path()).expect("profile saved");
         assert!(exec_arg(w, "proj.company", Some("anwenden")).ok);
-        kxsdk::standard::company::CompanyProfile::default().save(firm.path()).expect("profile saved");
+        kxsdk::api::standard::company::CompanyProfile::default().save(firm.path()).expect("profile saved");
         exec_arg(w, "proj.company", Some("anwenden"))
     });
     assert!(a.ok, "{}", a.message);

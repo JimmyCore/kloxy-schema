@@ -3,7 +3,7 @@
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
 use kxmodel::P;
-use kxsdk::plant::numbering::{self, Numbered};
+use kxsdk::api::plant::numbering::{self, Numbered};
 
 /// Point on the nearest wire within `reach`; along the wire snapped to the grid of the sheet (width, origin).
 pub(crate) fn attach(segs: &[[f64; 4]], p: P, reach: f64, grid: Option<(f64, [f64; 2])>) -> Option<P> {
@@ -145,7 +145,7 @@ impl Workspace {
             "down" => match self.terminal_plan(ev.page, raw, ev.tol, ev.shift) {
                 Ok(Some((sym, at, bmk))) => {
                     let page = ev.page;
-                    match self.doc.edit(page, |s| kxsdk::ops::place(s, page, &sym, at, bmk.as_deref())) {
+                    match self.doc.edit(page, |s| kxsdk::api::ops::place(s, page, &sym, at, bmk.as_deref())) {
                         Ok(done) => {
                             let range = done.value;
                             let tag = self.doc.model(page).and_then(|m| m.device_of(*range.first()?).and_then(|d| d.text(&kxmodel::Field::Tag).map(|t| t.text.clone()))).unwrap_or_default();

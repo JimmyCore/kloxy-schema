@@ -3,7 +3,7 @@
 use kxplant::plc::native::Derived;
 use kxplant::plc::view::{demands, overview, search};
 use kxplc::{Catalog, ChannelUse, IoClass, Placed, PlcProject, Station};
-use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::api::plant::aggregates::PlantModel;
 
 fn first_channel() -> String {
     Catalog::bundled().get("PCD3.W340").expect("PCD3.W340 in the catalog").channels[0].name.clone()

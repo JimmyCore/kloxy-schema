@@ -37,6 +37,8 @@ export interface Agent {
   model: string;
   effort: string;
   /** kind of work: "engineering" gets no tools for the article master, prices, offers and libraries */
+  tools?: string[] | null;
+  typicals?: string[] | null;
   work: "all" | "engineering";
 }
 

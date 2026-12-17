@@ -1,5 +1,5 @@
 //! Die Vorschau sagt schon vor dem Klick, ob ein Schritt neben das Blatt reichte. Das Blatt ist die Seite (Regel
-//! `OffSheet` in `kxsdk::rules`): was die Regel nach dem Loslassen ablehnte, zeigt die Vorschau rot, mit Sperrzeiger.
+//! `OffSheet` in `kxsdk::api::rules`): was die Regel nach dem Loslassen ablehnte, zeigt die Vorschau rot, mit Sperrzeiger.
 //! Dieselbe Grenze (`kxmodel::fits` an der Seite des Blatts), dieselben Umrisse (`Sheet::extent`).
 //! Test: `tests/it/zeichnen/vorschau.rs` (am Beispielprojekt).
 

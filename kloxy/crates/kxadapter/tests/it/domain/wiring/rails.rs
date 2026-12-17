@@ -1,7 +1,7 @@
 //! Rails and strips read from the sheets of the twin of the sample project.
 
 use kxmodel::edit::{Book, Store};
-use kxsdk::wiring::rails::{rail_geometry, rails_of, strip_context};
+use kxsdk::api::wiring::rails::{rail_geometry, rails_of, strip_context};
 
 fn twin(tag: &str) -> (kxkxp::store::Project, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("domain-{tag}"));

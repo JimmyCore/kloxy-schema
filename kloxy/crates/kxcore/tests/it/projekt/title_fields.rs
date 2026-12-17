@@ -18,7 +18,7 @@ fn field_text(w: &Workspace, id: kxmodel::ElementId) -> String {
 
 fn set_key(w: &mut Workspace, field: kxmodel::ElementId, path: &str, format: FieldFormat) {
     let key = FieldKey::Data(DataField { path: path.into(), format });
-    w.doc.edit(PAGE, |s| kxsdk::ops::apply(s, PAGE, |sheet| Edit::FieldKey { sheet, field, key }).map(|_| ())).expect("the field takes the key");
+    w.doc.edit(PAGE, |s| kxsdk::api::ops::apply(s, PAGE, |sheet| Edit::FieldKey { sheet, field, key }).map(|_| ())).expect("the field takes the key");
 }
 
 #[test]
@@ -55,5 +55,5 @@ fn a_title_block_shows_the_client_and_a_plant_attribute_from_the_project() {
     // a free text is not a field
     let text = w.doc.model(PAGE).unwrap().form_items.iter().find(|f| f.kind == FormKind::Other).map(|f| f.id).expect("a fixed text");
     let key = FieldKey::Free;
-    assert!(w.doc.edit(PAGE, |s| kxsdk::ops::apply(s, PAGE, |sheet| Edit::FieldKey { sheet, field: text, key }).map(|_| ())).is_err());
+    assert!(w.doc.edit(PAGE, |s| kxsdk::api::ops::apply(s, PAGE, |sheet| Edit::FieldKey { sheet, field: text, key }).map(|_| ())).is_err());
 }

@@ -38,7 +38,7 @@ fn gap(w: &mut Workspace) -> (i64, DeviceId, [f64; 2]) {
 fn place(w: &mut Workspace, page: i64, id: &str, at: [f64; 2]) -> String {
     let path = w.doc.book.libraries().iter().find_map(|l| l.find(id)).unwrap_or_else(|| panic!("symbol {id}"));
     let sym = kxadapter::ewf::read_library_symbol(&path).unwrap();
-    let new = w.doc.edit(page, |s| kxsdk::ops::place(s, page, &sym, at, None)).unwrap().value;
+    let new = w.doc.edit(page, |s| kxsdk::api::ops::place(s, page, &sym, at, None)).unwrap().value;
     let m = w.doc.model(page).unwrap();
     let d = m.devices.iter().find(|d| new.contains(&d.symbol)).expect("the new terminal");
     d.pins.first().map(|p| p.name.clone()).unwrap_or_default()
@@ -50,7 +50,7 @@ fn a_terminal_placed_between_others_changes_no_number_and_follows_the_company_ru
     let p = kxtest::Projekt::mehrzweckhalle("einfuegen");
     let company = p.firma();
     let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
-    let terminals: Vec<_> = kxsdk::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
+    let terminals: Vec<_> = kxsdk::api::library::electrical::groups().into_iter().filter(|g| g.code == "X").collect();
     let elektro = kxadapter::ewf::write_library(&company.join("Symbole"), &kxmodel::library::LibraryContent::new("Firma Elektro", ("FE", "Firma Elektro"), terminals)).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);

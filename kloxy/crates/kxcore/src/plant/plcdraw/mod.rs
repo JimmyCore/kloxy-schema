@@ -10,7 +10,7 @@ use crate::workspace::Workspace;
 use kxmodel::ElementId;
 use kxplant::plc::plug::PlcBind;
 use kxplant::plc::view::PlcSelection;
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 
 /// On opening a project (app): bring the library "Firma SPS" up to date. Errors stay silent (the PLC commands report
 /// them then).

@@ -4,7 +4,7 @@
 use kxdocs::lists::{self as li, Record};
 use kxkxp::store::Project;
 use kxmodel::words::{natural_key, TerminalOrder};
-use kxsdk::plant::sheets::{page_functions, page_groups};
+use kxsdk::api::plant::sheets::{page_functions, page_groups};
 use std::collections::BTreeMap;
 
 /// The sample project opened on its twin.

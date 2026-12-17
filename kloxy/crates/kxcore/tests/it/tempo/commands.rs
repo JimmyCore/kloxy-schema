@@ -369,7 +369,9 @@ fn working(g: &Generated, reps: Reps) -> Vec<(Cmd, Stat)> {
 
 /// A free text on the scratch sheet: a change that saving has to write.
 fn touch(w: &mut Workspace, k: usize) {
-    w.doc.edit(SCRATCH_SHEET, |s| kxsdk::ops::apply(s, SCRATCH_SHEET, |sheet| Edit::AddText { sheet, at: [100.0 + k as f64 * 7.0, 100.0], text: format!("Messung {k}"), size: 9.0 })).expect("a text");
+    w.doc
+        .edit(SCRATCH_SHEET, |s| kxsdk::api::ops::apply(s, SCRATCH_SHEET, |sheet| Edit::AddText { sheet, at: [100.0 + k as f64 * 7.0, 100.0], text: format!("Messung {k}"), size: 9.0 }))
+        .expect("a text");
 }
 
 /// How many kits the sheet has that [`Cmd::SaveKits`] writes into the EWF project.

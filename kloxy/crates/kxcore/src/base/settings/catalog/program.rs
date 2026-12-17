@@ -291,7 +291,7 @@ pub static PATHS_LIBRARIES: Setting<Vec<String>> = Setting {
     project: None,
 };
 
-pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::symbols::libs::LibPref>> = Setting {
+pub static SYMBOLS_LIBRARIES: Setting<Vec<kxsdk::api::symbols::libs::LibPref>> = Setting {
     meta: Meta::user("symbols.libraries", Area::Libraries, Level::Experte, "Reihenfolge der Bibliotheken", "Reihenfolge, Name und Ein oder Aus je Symbolbibliothek")
         .synonyms(&["Bibliotheken", "Symbolbibliothek"]),
     kind: Kind::Record { name: "symbol_libraries" },

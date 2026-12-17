@@ -36,7 +36,7 @@ pub struct ProviderInfo {
 
 /// Datei der Anbieter.
 pub fn providers_file() -> Option<PathBuf> {
-    kxsdk::files::user_dir().map(|d| d.join("anbieter.json"))
+    kxsdk::api::files::user_dir().map(|d| d.join("anbieter.json"))
 }
 
 #[derive(Serialize, Deserialize)]

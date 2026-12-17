@@ -6,16 +6,16 @@ use crate::draw::tools::*;
 use crate::workspace::Workspace;
 use kxmodel::edit::{Edit, EditError};
 use kxmodel::P;
-use kxsdk::wiring::linemode::LineMode;
+use kxsdk::api::wiring::linemode::LineMode;
 
 /// Layout of a field feeder (see `Workspace::feeder_layout`).
 pub(crate) struct FeederLayout {
     /// snapped pointer: first core on the terminal line
     pub at: P,
-    pub plan: kxsdk::wiring::feeder::Plan,
+    pub plan: kxsdk::api::wiring::feeder::Plan,
     /// the terminal line is an existing terminal row
     pub row: bool,
-    pub paths: std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>,
+    pub paths: std::rc::Rc<kxsdk::api::wiring::feeder::FieldPaths>,
 }
 
 /// Field feeder tool: what a click would set now (wires are in `InputOut::preview`).
@@ -36,7 +36,7 @@ impl Workspace {
 
     /// Switches the place tool on with this symbol.
     pub fn start_place(&mut self, id: &str) -> Result<String, String> {
-        use kxsdk::symbols::SymbolLibrary;
+        use kxsdk::api::symbols::SymbolLibrary;
         let info = self.doc.book.placement_symbol(id).ok_or_else(|| format!("Symbol „{id}“ nicht gefunden."))?;
         self.tool.cancel();
         self.tool.tool = Tool::Place;
@@ -57,7 +57,7 @@ impl Workspace {
     pub fn start_feeder(&mut self, device: &str) -> Result<(String, String), String> {
         let roles = self.doc.book.chosen_roles().clone();
         let idx = self.doc.book.index();
-        let fp = kxsdk::wiring::feeder::resolve(&idx, &roles, device)?;
+        let fp = kxsdk::api::wiring::feeder::resolve(&idx, &roles, device)?;
         let ghost = idx.iter().find(|s| s.path == fp.device).map(|s| s.id.clone()).unwrap_or_default();
         self.tool.cancel();
         self.tool.tool = Tool::Feeder;
@@ -122,7 +122,7 @@ impl Workspace {
     /// Layout of a field feeder for the pointer `at`: the terminal line snaps to an existing terminal row near `at`
     /// (at most 60 pt away), the first core to the 10 pt grid of the library devices. Preview and click both use this.
     pub(crate) fn feeder_layout(&mut self, page: i64, device: &str, at: P) -> Result<FeederLayout, String> {
-        use kxsdk::wiring::feeder as fd;
+        use kxsdk::api::wiring::feeder as fd;
         let fp = match &self.tool.feeder_paths {
             Some((n, fp)) if n == device => fp.clone(),
             _ => {
@@ -161,8 +161,8 @@ impl Workspace {
     /// Sets a field feeder after `feeder_layout` (the same layout as the preview).
     /// Checks everything before drawing; only then is the undo step made.
     /// `checkpoint`: own undo step (otherwise the feeder belongs to the step of the caller).
-    pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::wiring::feeder::Placed), String> {
-        use kxsdk::wiring::feeder as fd;
+    pub(crate) fn place_feeder(&mut self, page: i64, device: &str, at: P, checkpoint: bool) -> Result<(String, kxsdk::api::wiring::feeder::Placed), String> {
+        use kxsdk::api::wiring::feeder as fd;
         let FeederLayout { plan: pl, paths: fp, .. } = self.feeder_layout(page, device, at)?;
         let mut load = |p: &std::path::Path| self.doc.book.symbol(p).ok_or_else(|| format!("Symbol {} ist defekt", p.display()));
         let dev = load(&fp.device)?;
@@ -176,7 +176,7 @@ impl Workspace {
             None => None,
         };
         let names: Vec<String> = pl.xs.iter().map(|px| fp.pins.iter().find(|q| ((pl.device[0] + q.1[0]) - px).abs() < 0.01).map(|q| q.0.trim().to_string()).unwrap_or_default()).collect();
-        let sym = kxsdk::ops::symbol;
+        let sym = kxsdk::api::ops::symbol;
         let syms =
             fd::FieldSyms { device: sym(&dev), term_first: sym(&sf), term_next: sym(&sn), term_pe: sp.as_deref().map(sym), term_n: sno.as_deref().map(sym), cab_first: sym(&cf), cab_next: sym(&cn) };
         // tagged by path: every feeder has its own strip (as in the reference project)
@@ -201,7 +201,8 @@ impl Workspace {
         match ev.kind.as_str() {
             "move" => out.snap = Some(c),
             "down" => {
-                if self.doc.edit(ev.page, |s| kxsdk::ops::apply(s, ev.page, |sheet| Edit::AddJunction { sheet, at: c })).is_ok() {
+                if self.doc.edit(ev.page, |s| kxsdk::api::ops::apply(s, ev.page, |sheet| Edit::AddJunction { sheet, at: c })).is_ok() {
+                    self.automations.drawn(ev.page, "add_junction", || serde_json::json!({"x":c[0],"y":c[1]}));
                     out.committed = Some(self.doc.gen);
                 }
                 out.snap = Some(c);
@@ -242,8 +243,9 @@ impl Workspace {
         if text.trim().is_empty() {
             return Err("Der Text ist leer.".into());
         }
-        let text = text.trim_end().to_string();
-        self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text, size })).map_err(|e| e.to_string())?;
+        let text = text.trim_end();
+        self.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: text.to_string(), size })).map_err(|e| e.to_string())?;
+        self.automations.drawn(page, "add_text", || serde_json::json!({"x":at[0],"y":at[1],"text":text,"size":size}));
         self.tool.text_at = None;
         Ok(page)
     }
@@ -317,7 +319,7 @@ impl Workspace {
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
-        self.doc.edit(page, |s| kxsdk::ops::set_text(s, page, idx, text.trim_end()))?;
+        self.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, idx, text.trim_end()))?;
         self.select_ids(page, vec![idx]);
         Ok(page)
     }
@@ -341,7 +343,7 @@ impl Workspace {
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
         let like = self.tool.line_like;
         let dots = crate::base::settings::auto_dots();
-        if let Err(e) = self.doc.edit(page, |s| Ok(kxsdk::ops::add_wires_like(s, page, &[(a, end)], like, dots))) {
+        if let Err(e) = self.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires_like(s, page, &[(a, end)], like, dots))) {
             self.set_message(e.to_string());
             return;
         }

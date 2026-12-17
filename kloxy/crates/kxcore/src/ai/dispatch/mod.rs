@@ -190,7 +190,10 @@ impl Workspace {
                 },
                 "output": { "voice": v.realtime_voice() }
             },
-            "tools": realtime_tools(),
+            "tools": realtime_tools().into_iter().filter(|tool| {
+                self.ai_dispatcher().and_then(|id| self.ai.agents.get(id)).and_then(|a| a.tools.as_ref())
+                    .is_none_or(|names| names.iter().any(|name| tool["name"] == *name))
+            }).collect::<Vec<_>>(),
             "tool_choice": "auto"
         })
     }
@@ -199,6 +202,7 @@ impl Workspace {
     pub fn ai_dispatch_call(&mut self, name: &str, input: &Value) -> Result<Value, String> {
         let id = self.ai_dispatch_session().ok_or("Die Zentrale „kloxy“ fehlt in der Agentenliste.")?;
         let i = self.session_index(id).ok_or("Gespräch nicht geladen.")?;
+        self.may_call(i, name, input)?;
         let (v, line) = self.dispatch_tool(i, name, input)?;
         self.ai.sessions[i].push(Who::Agent, String::new(), vec![kxagents::agents::Item { warn: false, text: line }]);
         self.ai.bump();
@@ -354,5 +358,5 @@ impl Document {
 
 /// Problem report for the developers: `%APPDATA%\kloxy\fehlerbericht.md` (local only, the user sends it).
 pub fn problem_file() -> Option<std::path::PathBuf> {
-    kxsdk::files::user_dir().map(|d| d.join("fehlerbericht.md"))
+    kxsdk::api::files::user_dir().map(|d| d.join("fehlerbericht.md"))
 }

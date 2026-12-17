@@ -1,7 +1,7 @@
 //! Company profile: load, save, logo and the summary message.
 
 use super::attribute_list;
-use kxsdk::standard::company::CompanyProfile;
+use kxsdk::api::standard::company::CompanyProfile;
 use std::path::Path;
 
 /// The profile of a company folder and whether it exists there (otherwise the defaults).

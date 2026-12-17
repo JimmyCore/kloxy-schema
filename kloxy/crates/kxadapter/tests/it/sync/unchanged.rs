@@ -2,7 +2,7 @@
 
 use super::rig::{bytes, Rig, PAGE};
 use kxmodel::edit::{Book, Edit, Store};
-use kxsdk::sync::{differences, Counts, DifferenceKind};
+use kxsdk::api::sync::{differences, Counts, DifferenceKind};
 
 #[test]
 fn an_unchanged_kloxy_project_syncs_into_its_ewf_original_without_an_operation() {
@@ -76,7 +76,7 @@ fn an_attribute_the_ewf_original_cannot_keep_is_listed_and_the_rest_is_synced() 
 #[test]
 fn without_a_map_the_sheets_pair_by_number_and_the_elements_are_made_again() {
     let mut r = Rig::up("nomap");
-    r.map = kxsdk::sync::IdMap::default();
+    r.map = kxsdk::api::sync::IdMap::default();
     let report = r.run();
     assert!(report.refused.is_empty(), "{:?}", report.refused);
     assert!(report.counts.deleted >= 1 && report.counts.created >= 100, "{:?}", report.counts);

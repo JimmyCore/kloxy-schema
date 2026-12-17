@@ -1,7 +1,7 @@
 //! The company logo on a kloxy project: applied, drawn, undone and saved.
 
 use kxcore::{exec, Workspace};
-use kxsdk::standard::company::CompanyProfile;
+use kxsdk::api::standard::company::CompanyProfile;
 
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);

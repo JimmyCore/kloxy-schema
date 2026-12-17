@@ -7,7 +7,7 @@ use kxmodel::edit::{EditError, Schematic};
 use kxmodel::{DeviceId, Devices, PlcRecord};
 use kxplant::plc::native::{derive_with, read_model, seats_of, Derived};
 use kxplc::Catalog;
-use kxsdk::project::sidecar::Seat;
+use kxsdk::api::project::sidecar::Seat;
 
 /// What a step on the PLC starts from and keeps.
 pub(crate) struct Plan {
@@ -100,7 +100,7 @@ impl Document {
         }
         let record = kxplc::record::record_of(&proj, &self.plc_record());
         let plan = plan_of(self, &d, Some(record), &[]);
-        let slot_ref = self.book.named_definition(kxsdk::library::plc::SLOT_REF);
+        let slot_ref = self.book.named_definition(kxsdk::api::library::plc::SLOT_REF);
         run_kloxy(self, page, &plan, &[], |s, plan| {
             kxplant::plc::ewf::apply(s, &plan.cat, &d, &proj)?;
             let now = plan.derive(s);

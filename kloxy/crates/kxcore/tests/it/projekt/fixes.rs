@@ -15,7 +15,7 @@ fn of(w: &mut Workspace, rule: RuleId) -> Vec<Finding> {
 }
 
 fn edit(w: &mut Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> Edit) -> Vec<ElementId> {
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
 }
 
 fn sheet_edit(w: &mut Workspace, page: i64, e: SheetEdit) {
@@ -67,7 +67,7 @@ fn colour_l1_conductor(w: &mut Workspace, color: CoreColor) -> Result<ElementId,
     let m = w.doc.model(102).unwrap();
     let c = m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).expect("a conductor on L1");
     let (piece, sheet) = (c.wires[0], w.doc.sheet_id(102).unwrap());
-    w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |_| Edit::SetConductorColor { sheet, conductor: piece, color: Some(color) }).map(|_| ())).map_err(|e| format!("{e:?}"))?;
+    w.doc.edit(102, |s| kxsdk::api::ops::apply(s, 102, |_| Edit::SetConductorColor { sheet, conductor: piece, color: Some(color) }).map(|_| ())).map_err(|e| format!("{e:?}"))?;
     Ok(piece)
 }
 

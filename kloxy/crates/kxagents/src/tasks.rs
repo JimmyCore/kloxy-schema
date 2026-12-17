@@ -126,7 +126,7 @@ pub struct TaskFile {
 
 /// Wurzel der Ablage im Benutzerprofil; `None` ohne APPDATA.
 pub fn tasks_root() -> Option<PathBuf> {
-    kxsdk::files::user_dir().map(|d| d.join("auftraege"))
+    kxsdk::api::files::user_dir().map(|d| d.join("auftraege"))
 }
 
 /// Ordnername eines Projekts: lesbarer Name plus Prüfsumme des Pfads (zwei Schemas gleichen Namens bleiben getrennt).

@@ -1,6 +1,6 @@
 //! Where the symbol libraries are: settings, old settings, default folder and the company folder.
 
-use kxsdk::symbols::libs;
+use kxsdk::api::symbols::libs;
 use std::path::{Path, PathBuf};
 
 /// Library of a symbol in words, without an own name: the folder name without `.ewl`; the shipped one is called
@@ -65,7 +65,7 @@ pub fn library_paths() -> Vec<PathBuf> {
     // after the chosen libraries because the first library decides the form and article folders; when looking up, the
     // own ones still win (`is_own_library`)
     let company = crate::base::settings::company_dir();
-    let plc = kxsdk::library::plc::library_root(&company);
+    let plc = kxsdk::api::library::plc::library_root(&company);
     for p in company_libraries(&company) {
         if !same_dir(&p, &plc) {
             add(p);
@@ -102,13 +102,13 @@ pub fn company_libraries(company: &Path) -> Vec<PathBuf> {
 
 /// Folder of the own electrical library in the company folder.
 pub fn own_electro_library(company: &Path) -> PathBuf {
-    company.join("Symbole").join(format!("{}.ewl", kxsdk::library::electrical::LIB_NAME))
+    company.join("Symbole").join(format!("{}.ewl", kxsdk::api::library::electrical::LIB_NAME))
 }
 
 /// At program start: writes the own electrical library into the company folder (renews the own symbols, leaves
 /// symbols someone added). Errors (read-only folder) are silent: what is already there applies.
 pub fn ensure_own_libraries() {
-    let _ = kxsdk::library::electrical::create_electro_library(&crate::base::settings::company_dir(), kxadapter::ewf::write_library);
+    let _ = kxsdk::api::library::electrical::create_electro_library(&crate::base::settings::company_dir(), kxadapter::ewf::write_library);
 }
 
 /// Does the symbol (or library) belong to an own one: in the company folder or a «Firma …». Without a setting these
@@ -134,10 +134,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kxcore-firmenlibs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sym = dir.join("Symbole");
-        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::library::electrical::LIB_NAME), "ohne Index.ewl", "Ordner"] {
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::api::library::electrical::LIB_NAME), "ohne Index.ewl", "Ordner"] {
             std::fs::create_dir_all(sym.join(name)).unwrap();
         }
-        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::library::electrical::LIB_NAME), "Ordner"] {
+        for name in ["Zeta.ewl", "Firma HLK.ewl", &format!("{}.ewl", kxsdk::api::library::electrical::LIB_NAME), "Ordner"] {
             std::fs::write(sym.join(name).join("_index.txt"), "SECTORS 0\nEND\nEOF\n").unwrap();
         }
         let names: Vec<String> = company_libraries(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();

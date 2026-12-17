@@ -3,8 +3,8 @@
 
 use super::parity::{both_on, compare};
 use kxewf::session::chantext::ChanReport;
-use kxsdk::principle::label::{self, starter_template};
-use kxsdk::principle::marks;
+use kxsdk::api::principle::label::{self, starter_template};
+use kxsdk::api::principle::marks;
 
 /// The principle sheet of the sample project.
 const PRINCIPLE: i64 = 100;

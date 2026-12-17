@@ -19,7 +19,7 @@ fn a_contactor_type_gets_coil_main_and_auxiliary_contacts_and_the_check_lists_wh
     let p = kxtest::Projekt::mehrzweckhalle("typ-editor");
     let firma = p.firma();
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
+    kxsdk::api::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut t = contactor();

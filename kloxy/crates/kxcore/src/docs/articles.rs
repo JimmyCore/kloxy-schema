@@ -8,7 +8,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxdocs::articles::{self as art, ArtHit, ArtPaths, ArtPlan, ProductChoice, TypeCand};
 use kxmodel::edit::EditError;
-use kxsdk::plant::article;
+use kxsdk::api::plant::article;
 use serde::Serialize;
 use std::path::PathBuf;
 
@@ -254,7 +254,7 @@ impl Workspace {
         }
         // the block is linked to the device
         let device = self.doc.book().and_then(|b| b.devices().device_of(hit.sym).map(|x| kxmodel::TagId::Device(x.id))).ok_or("Das Hauptgerät gehört zu keinem Gerät.")?;
-        self.doc.edit(d.page, |s| kxsdk::devices::link(s, d.page, d.obj, device)).map_err(|e| e.to_string())?;
+        self.doc.edit(d.page, |s| kxsdk::api::devices::link(s, d.page, d.obj, device)).map_err(|e| e.to_string())?;
         self.doc.touch_all();
         Ok(format!("{} gehört jetzt zu {}.", d.tag.trim(), hit.tag.trim()))
     }

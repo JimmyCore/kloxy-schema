@@ -4,7 +4,7 @@
 //! häufigsten Werte aus dem Schema selbst (dann sollten fast keine Textbefunde bleiben).
 use kxewf::session::Session;
 use kxmodel::Sheet;
-use kxsdk::standard::drawing::{check_pages, learn_models, PageInput, Standard, StdFinding};
+use kxsdk::api::standard::drawing::{check_pages, learn_models, PageInput, Standard, StdFinding};
 
 /// The standard taken from the loaded sheets.
 fn learn(base: &Standard, s: &Session) -> Standard {
@@ -27,7 +27,7 @@ fn main() {
     for (n, _) in s.page_list() {
         let _ = s.ensure_loaded(n);
     }
-    let base = a.get(2).filter(|x| !x.starts_with("--")).and_then(|d| kxsdk::standard::drawing::Standard::load(std::path::Path::new(d))).unwrap_or_default();
+    let base = a.get(2).filter(|x| !x.starts_with("--")).and_then(|d| kxsdk::api::standard::drawing::Standard::load(std::path::Path::new(d))).unwrap_or_default();
     let std = if a.iter().any(|x| x == "--learn") { learn(&base, &s) } else { base };
     if a.iter().any(|x| x == "--learn") {
         for t in &std.texts {

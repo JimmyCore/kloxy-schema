@@ -229,7 +229,7 @@ fn a_device_moved_in_macschema_is_taken_over_when_the_project_opens() {
 
 /// The EWF project edited the way MacSchema would: a text logo and a row in its sidecar.
 fn logo_in_macschema(ewf: &Path, name: &str) {
-    use kxsdk::project::sidecar::{sidecar_path, Attribute, KProject, Target};
+    use kxsdk::api::project::sidecar::{sidecar_path, Attribute, KProject, Target};
     from_outside(ewf, |k| assert!(k.set_logo(Some(kxkxp::file::LogoRec::Text { lines: vec![name.into()], size_pt: 22.0, bold: true }))));
     let path = sidecar_path(ewf);
     let mut kp = KProject::load(&path).unwrap_or_default();
@@ -258,7 +258,7 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-reread-logo-both");
     let firm = kxtest::Temp::new("twin-reread-logo-both-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
-    let profile = kxsdk::standard::company::CompanyProfile { logo_lines: vec!["Kloxy AG".into()], ..Default::default() };
+    let profile = kxsdk::api::standard::company::CompanyProfile { logo_lines: vec!["Kloxy AG".into()], ..Default::default() };
     profile.save(firm.path()).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(kxcore::exec_arg(&mut w, "proj.company", Some("anwenden")).ok);
@@ -273,7 +273,7 @@ fn a_logo_set_in_macschema_and_in_kloxy_stays_the_one_of_kloxy_and_is_named() {
 
 /// The project file of the EWF project edited the way MacSchema would, and its numbering kind switched off.
 fn settings_in_macschema(ewf: &Path) {
-    use kxsdk::project::sidecar::{sidecar_path, KProject};
+    use kxsdk::api::project::sidecar::{sidecar_path, KProject};
     from_outside(ewf, |k| assert!(k.set_path_rule_on(false)));
     let path = sidecar_path(ewf);
     let mut kp = KProject::load(&path).unwrap_or_default();
@@ -304,7 +304,7 @@ fn names_profile_and_path_rule_set_in_macschema_are_taken_over_when_the_project_
 
 #[test]
 fn a_name_changed_only_in_the_project_file_of_the_ewf_project_is_taken_over_too() {
-    use kxsdk::project::sidecar::{sidecar_path, KProject};
+    use kxsdk::api::project::sidecar::{sidecar_path, KProject};
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-reread-sidecar");
     drop(Workspace::open(p.path()));
@@ -438,11 +438,11 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_goes_with_undo() {
     assert!(locked > 0 && w.info().dirty);
     w.save().expect("saved");
     // the lock is kept beside the EWF project (that EWF read directly shows the device locked is a test of the adapter)
-    assert!(kxsdk::editing::locks::locks_path(p.path()).is_file(), "the lock file beside the EWF project");
+    assert!(kxsdk::api::editing::locks::locks_path(p.path()).is_file(), "the lock file beside the EWF project");
     // undo takes the lock back on the twin; the next save removes it from the EWF project too
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
     assert!(w.doc.locked_set(PAGE).is_empty());
     w.save().expect("saved");
-    assert!(!kxsdk::editing::locks::locks_path(p.path()).exists(), "the lock file went with it");
+    assert!(!kxsdk::api::editing::locks::locks_path(p.path()).exists(), "the lock file went with it");
     assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty());
 }

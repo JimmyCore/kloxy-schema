@@ -3,8 +3,8 @@
 use super::{ewf_library, principle_sheet};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxsdk::principle::arrows::{place_arrow, place_label, route_pipe};
-use kxsdk::principle::media::{medium_of, style, MEDIA};
+use kxsdk::api::principle::arrows::{place_arrow, place_label, route_pipe};
+use kxsdk::api::principle::media::{medium_of, style, MEDIA};
 
 #[test]
 fn a_pipe_between_two_points_has_right_angles_and_the_medium() {
@@ -12,7 +12,7 @@ fn a_pipe_between_two_points_has_right_angles_and_the_medium() {
     let mut s = Session::open(&dir).unwrap();
     principle_sheet(&mut s, 102, 50, "Prinzip");
     let kw = MEDIA.iter().find(|m| m.short == "KW").unwrap();
-    let new = route_pipe(&mut s, 50, [100.0, 100.0], [300.0, 200.0], &style(kw), kxsdk::wiring::linemode::LineMode::Ortho, &[], 10.0);
+    let new = route_pipe(&mut s, 50, [100.0, 100.0], [300.0, 200.0], &style(kw), kxsdk::api::wiring::linemode::LineMode::Ortho, &[], 10.0);
     assert_eq!(new.len(), 2, "one corner");
     let d = s.doc(50).unwrap();
     for i in &new {

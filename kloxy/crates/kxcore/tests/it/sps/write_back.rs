@@ -7,12 +7,12 @@ use super::station::{native, put_on, select_placement};
 use kxcore::{exec_arg, Workspace};
 use kxmodel::plcnative::NativePlc;
 use kxmodel::PlacementId;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 
 /// A project with a station, two cards and a linked box, and a second box that is not yet linked; saved.
 fn prepared(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, [PlacementId; 2]) {
     let (mut w, p, firm, _form, page, b1) = built(tag);
-    let b2 = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 520.0);
+    let b2 = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 800.0, 520.0);
     w.save().expect("saved");
     (w, p, firm, page, [b1, b2])
 }

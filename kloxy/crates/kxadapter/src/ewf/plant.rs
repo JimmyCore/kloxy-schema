@@ -6,7 +6,7 @@
 use super::loss::{Loss, LossKind};
 use kxewf::session::Session;
 use kxmodel::{DeviceId, PlacementId, PlantModel};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 use std::path::Path;
 
 /// How ids of the kloxy project are found again in the EWF project.

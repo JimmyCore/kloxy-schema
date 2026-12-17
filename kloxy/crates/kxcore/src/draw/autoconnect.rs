@@ -1,14 +1,14 @@
 //! Autoconnect: after moving or placing a device, proposes straight wires from its free connections to free
 //! points in a straight line. Enter (`auto.accept`) draws them as one undo step, Esc or any
-//! other change discards them. Plan: `kxsdk::wiring::autoconnect`.
+//! other change discards them. Plan: `kxsdk::api::wiring::autoconnect`.
 
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::Workspace;
 use kxmodel::draw::Prim;
 use kxmodel::edit::EditError;
-use kxsdk::geom::{dist, foot, prim_bbox, same};
-use kxsdk::wiring::autoconnect::propose_links_with;
+use kxsdk::api::geom::{dist, foot, prim_bbox, same};
+use kxsdk::api::wiring::autoconnect::propose_links_with;
 use std::collections::HashSet;
 
 type P = [f64; 2];
@@ -185,7 +185,7 @@ impl Workspace {
             let f = frames.entry(gi).or_insert(r);
             *f = [f[0].min(r[0]), f[1].min(r[1]), f[2].max(r[2]), f[3].max(r[3])];
         }
-        let mut obstacles = kxsdk::geom::device_frames(&m, &items);
+        let mut obstacles = kxsdk::api::geom::device_frames(&m, &items);
         // connections with their device, wires with the devices on their net
         let mut pin_dev: Vec<(P, usize)> = m.devices.iter().enumerate().flat_map(|(g, d)| d.pins.iter().map(move |p| (p.at, g))).collect();
         let graph = self.net_graph(page);
@@ -286,7 +286,7 @@ pub fn accept(w: &mut Workspace) -> CommandOut {
     if gen != w.doc.gen {
         return fail(w, "Das Blatt hat sich geändert, die Vorschläge sind verfallen.");
     }
-    let drawn = w.doc.edit(page, |s| match kxsdk::ops::add_wires(s, page, &links, None, true) {
+    let drawn = w.doc.edit(page, |s| match kxsdk::api::ops::add_wires(s, page, &links, None, true) {
         wires if wires.is_empty() => Err(EditError::Refused("Es konnte keine Verbindung gezogen werden.".into())),
         wires => Ok(wires),
     });

@@ -2,8 +2,8 @@
 
 use super::super::open_sample;
 use super::catalog;
-use kxsdk::plant::aggregates::{adopt, locations, plant_key, scan, schema_tags, PlantCatalog, PlantModel, Proposal};
-use kxsdk::plant::sheets;
+use kxsdk::api::plant::aggregates::{adopt, locations, plant_key, scan, schema_tags, PlantCatalog, PlantModel, Proposal};
+use kxsdk::api::plant::sheets;
 use std::collections::BTreeMap;
 
 fn pump() -> kxcatalog::AggregateType {

@@ -6,7 +6,7 @@
 //!
 //! `Before` is the light part of it: only the pointers to the loaded sheets and their models as far as they were
 //! built, without the project file. It costs hardly anything and may therefore be taken before every mouse input; the
-//! rules (`kxsdk::rules`) read from it what a step changed and how it was before.
+//! rules (`kxsdk::api::rules`) read from it what a step changed and how it was before.
 
 use super::*;
 use kxmodel::op::{self, Change};

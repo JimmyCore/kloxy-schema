@@ -6,8 +6,8 @@
 
 use super::super::cx::CompanyData;
 use crate::workspace::Document;
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::Standard;
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::Standard;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn a_pin_keeps_the_standard_without_its_log_and_reads_back() {
         let mut s = Standard { version: 4, wire_width: 2.0, ..Default::default() };
-        s.log.push(kxsdk::standard::drawing::LogEntry { version: 4, date: "2026-12-01".into(), note: "x".into(), author: String::new(), changes: vec![] });
+        s.log.push(kxsdk::api::standard::drawing::LogEntry { version: 4, date: "2026-12-01".into(), note: "x".into(), author: String::new(), changes: vec![] });
         let data = CompanyData { dir: "x".into(), standard: Some(s), profile: None, error: None };
         let pin = Pin::of(&data, BTreeMap::new());
         assert_eq!((pin.version, pin.standard.wire_width, pin.standard.log.len()), (4, 2.0, 0));

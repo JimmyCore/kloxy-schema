@@ -4,7 +4,7 @@
 use crate::workspace::{Document, Workspace};
 use kxmodel::datapoints::{default_patterns, rows_for_csv, DataPoint};
 use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
-use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::api::plant::aggregates::PlantModel;
 use std::path::Path;
 
 /// Navigator, findings and I/O list, each with the revision it was computed for.
@@ -155,7 +155,7 @@ impl Document {
     }
 
     /// The navigator picture of the project with device numbers. Empty without a project.
-    pub(crate) fn nav_full(&mut self) -> Vec<kxsdk::plant::navigator::NavRow> {
+    pub(crate) fn nav_full(&mut self) -> Vec<kxsdk::api::plant::navigator::NavRow> {
         if !self.has_project() {
             return vec![];
         }
@@ -172,14 +172,14 @@ impl Document {
             let master = devices.placement(sym).and_then(|p| p.master).unwrap_or(sym);
             v.views.iter().find(|view| view.list.iter().any(|c| matches!(c, kxmodel::CabSlot::Device(id) if *id == sym || *id == master))).map(|view| view.place.clone())
         };
-        let src = kxsdk::plant::navigator::NavSource {
+        let src = kxsdk::api::plant::navigator::NavSource {
             index: &index,
             devices: &devices,
             tag_of: Box::new(|sym, page| this.tag_of(sym, page)),
             cabinet_listing: Box::new(listing),
             page_place: Box::new(|page| places.get(&page).cloned()),
         };
-        kxsdk::plant::navigator::build_from(&src, &plant, &chan, &[])
+        kxsdk::api::plant::navigator::build_from(&src, &plant, &chan, &[])
     }
 
     /// Findings of the project: connection check, sheet layout, plant model against the schematic.
@@ -194,7 +194,7 @@ impl Document {
     /// Field devices (motors, pumps, sensors, actuators) the field feeder can place.
     pub fn field_devices(&mut self) -> Vec<FieldDevice> {
         let idx = self.book.index();
-        kxsdk::wiring::feeder::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
+        kxsdk::api::wiring::feeder::field_devices(&idx).into_iter().map(|s| FieldDevice { name: s.name.trim().to_string(), pins: s.pins.len() }).collect()
     }
 
     /// Controller patterns for the I/O list: from the project, else the usual ones.

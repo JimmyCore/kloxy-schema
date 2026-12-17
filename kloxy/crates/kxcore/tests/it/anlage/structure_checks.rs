@@ -3,8 +3,8 @@
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, HeadData, Store};
 use kxplant::structure::{self as st, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew};
-use kxsdk::project::sheetkind::SheetKind;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sheetkind::SheetKind;
+use kxsdk::api::project::sidecar::KProject;
 
 /// The sample project opened on its twin: its kloxy store.
 fn open(tag: &str) -> (kxtest::Projekt, Project) {

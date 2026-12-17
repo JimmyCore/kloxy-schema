@@ -1,5 +1,6 @@
 //! One test binary per crate: modules by area, files by function.
 
+mod api;
 mod devices;
 mod files;
 mod tools;

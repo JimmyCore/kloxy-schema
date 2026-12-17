@@ -122,6 +122,17 @@ impl Workspace {
         if a.perms.draw || a.perms.tag || a.perms.save {
             a.perms.read = true;
         }
+        for list in [&mut a.tools, &mut a.typicals].into_iter().flatten() {
+            for name in list.iter_mut() {
+                *name = name.trim().to_string();
+            }
+            list.retain(|n| !n.is_empty());
+        }
+        for name in a.tools.iter().flatten() {
+            if name != "run_agents" && !super::dispatch::is_tool(name) && super::register::info(name).is_none() {
+                return Err(format!("Unbekanntes Werkzeug '{name}'"));
+            }
+        }
         a.reset_min = a.reset_min.clamp(1, 240);
         a.max_sessions = a.max_sessions.clamp(1, 8);
         Ok(a)
@@ -139,6 +150,7 @@ impl Workspace {
     /// Creates an agent (draft of the UI; `id` and a built-in function are ignored). Returns the new id.
     pub fn agent_create(&mut self, draft: Agent) -> Result<u64, String> {
         let mut a = self.clean_agent(Agent { builtin: None, ..draft }, None)?;
+        a.perms.dispatch = false;
         if let Scope::Project(p) = &a.scope {
             if self.doc.project_key().as_ref() != Some(p) {
                 return Err("Projekt-Agenten lassen sich nur für das geöffnete Projekt anlegen.".into());
@@ -158,6 +170,7 @@ impl Workspace {
         let i = self.ai.agents.index_of(a.id).ok_or("Agent gibt es nicht mehr.")?;
         let old = self.ai.agents.agents[i].clone();
         let mut a = self.clean_agent(Agent { builtin: old.builtin.clone(), ..a }, Some(old.id))?;
+        a.perms.dispatch = old.perms.dispatch;
         // limiting to a project works only for the open one; a project agent may become global
         if let Scope::Project(new) = &a.scope {
             if a.scope != old.scope && self.doc.project_key().as_ref() != Some(new) {

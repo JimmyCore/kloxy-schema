@@ -10,9 +10,9 @@ use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError};
 use kxmodel::pipeline::CheckHistory;
 use kxmodel::{DeviceId, Devices, PlacementId};
-use kxsdk::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target};
-use kxsdk::project::solution::{Fact, Received};
-use kxsdk::sync::{IdMap, Refusal};
+use kxsdk::api::project::sidecar::{default_attributes, sidecar_path, Attribute, KProject, Target};
+use kxsdk::api::project::solution::{Fact, Received};
+use kxsdk::api::sync::{IdMap, Refusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -470,7 +470,7 @@ pub(crate) fn sidecar_for(w: &Wide, s: &Session) -> Option<SidecarWrite> {
     kp.objects = w.objects.to_string();
     // the path rule is written where the EWF project does not already give the twin's state
     let mode_now = s.project().and_then(|p| p.header("bmk")).unwrap_or_default();
-    if kxsdk::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
+    if kxsdk::api::pathtags::ewf_settings(&mode_now, Some(&kp)).as_ref() != w.path {
         let rule = w.path.cloned().unwrap_or_default();
         kp.tag_rule = if w.path.is_some_and(|p| !p.off) { "pfad".into() } else { String::new() };
         (kp.tag_pattern, kp.tag_reorder, kp.tag_split_strips, kp.tag_cables_serial) = (rule.pattern.clone(), rule.reorder, rule.split_strips, rule.running_cables);

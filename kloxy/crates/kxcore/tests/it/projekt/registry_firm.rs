@@ -11,7 +11,7 @@ const OLD_STANDARD: &str = r#"{"version":4,"check_tags":true,"wire_width":2.0,"g
 
 fn company_with_old_files(tag: &str) -> kxtest::Temp {
     let dir = kxtest::Temp::new(tag);
-    std::fs::write(dir.path().join(kxsdk::files::COMPANY_FILE), OLD_PROFILE).unwrap();
+    std::fs::write(dir.path().join(kxsdk::api::files::COMPANY_FILE), OLD_PROFILE).unwrap();
     std::fs::create_dir_all(dir.path().join("Standard")).unwrap();
     std::fs::write(dir.path().join("Standard/standard.json"), OLD_STANDARD).unwrap();
     dir
@@ -151,7 +151,7 @@ fn the_rail_sets_come_from_the_settings_and_the_net_command_takes_a_set_by_name(
     let _company = CompanyDirHere::enter(dir.path());
     let names = || kxcore::insert::rail_sets().into_iter().map(|s| s.name).collect::<Vec<_>>();
     assert_eq!(names()[0], "3L + N + PE", "the sets of a company that set none");
-    let own = vec![kxsdk::wiring::kits::RailSet { name: "48 V DC".into(), potentials: vec!["L+".into(), "M".into()] }];
+    let own = vec![kxsdk::api::wiring::kits::RailSet { name: "48 V DC".into(), potentials: vec!["L+".into(), "M".into()] }];
     settings::ELECTRICAL_RAIL_SETS.set_company(dir.path(), Some(own), "Netze").unwrap();
     assert_eq!(names(), ["48 V DC"]);
     let sample = kxtest::Projekt::mehrzweckhalle("registry-rails");
@@ -199,8 +199,11 @@ fn the_aks_rule_and_the_signal_kinds_are_settings_and_an_opened_project_follows_
 fn the_form_and_the_document_class_per_sheet_type_are_two_tables_over_one_list_of_the_profile() {
     let _here = SettingsHere::enter();
     let dir = kxtest::Temp::new("registry-sheet-types");
-    std::fs::write(dir.path().join(kxsdk::files::COMPANY_FILE), r#"{"version":1,"sheet_types":[{"sheet":"cover","form":"Formulare/Deckblatt.ewp","dcc":"&BAA"},{"sheet":"circuit","dcc":"&EFX"}]}"#)
-        .unwrap();
+    std::fs::write(
+        dir.path().join(kxsdk::api::files::COMPANY_FILE),
+        r#"{"version":1,"sheet_types":[{"sheet":"cover","form":"Formulare/Deckblatt.ewp","dcc":"&BAA"},{"sheet":"circuit","dcc":"&EFX"}]}"#,
+    )
+    .unwrap();
     let _company = CompanyDirHere::enter(dir.path());
     let forms = settings::SHEETS_TYPE_FORMS.value();
     assert_eq!(forms.len(), 1);
@@ -250,7 +253,7 @@ fn a_company_default_decides_the_settings_a_new_revision_management_starts_with(
 fn a_settings_thread_has_a_company_folder_of_its_own_that_a_user_setting_keeps() {
     let _here = SettingsHere::enter();
     let own = kxcore::projdata::company_dir();
-    assert_ne!(own, kxsdk::standard::company::default_dir(), "not the folder every thread of the profile shares");
+    assert_ne!(own, kxsdk::api::standard::company::default_dir(), "not the folder every thread of the profile shares");
     settings::update(&json!({ "sheet": { "grid": 5.0 } })).unwrap();
     assert_eq!(kxcore::projdata::company_dir(), own, "an update that names no folder leaves it");
     let sample = kxtest::Projekt::mehrzweckhalle("registry-own-folder");

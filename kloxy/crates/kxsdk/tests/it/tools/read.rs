@@ -1,7 +1,7 @@
 //! Reading tools: they fail politely without a document, and the symbol index is kept.
 
 use super::fx::Fx;
-use kxsdk::tools::{cached_symbol, sym_index};
+use kxsdk::api::tools::{cached_symbol, sym_index};
 use serde_json::json;
 use std::path::Path;
 use std::rc::Rc;

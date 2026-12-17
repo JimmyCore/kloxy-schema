@@ -14,7 +14,7 @@
 
 use crate::commands::{CommandSpec, COMMANDS};
 use crate::workspace::Workspace;
-use kxsdk::tools::ToolCtx;
+use kxsdk::api::tools::ToolCtx;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -324,7 +324,7 @@ mod tests {
         let was = inserted(&w);
         // only the schematic: merges, no undo step remains
         let page = w.doc.page_nums()[0];
-        w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [120.0, 60.0], text: "Neu".into(), size: 9.0 })).unwrap();
+        w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [120.0, 60.0], text: "Neu".into(), size: 9.0 })).unwrap();
         assert!(w.fold_kloxy_steps_since(mark));
         assert_eq!(w.doc.step_mark(), mark);
         // with project data (the head of the project file): taken back

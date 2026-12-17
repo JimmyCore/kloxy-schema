@@ -5,7 +5,7 @@
 use crate::check::checks::{Finding as Listed, Findings};
 use crate::workspace::Document;
 use kxmodel::norm::{Finding, Group, RuleId, Severity};
-use kxsdk::checks::attributes::ObjRef;
+use kxsdk::api::checks::attributes::ObjRef;
 
 /// What a group of rules found.
 #[derive(Clone, Debug, Default)]

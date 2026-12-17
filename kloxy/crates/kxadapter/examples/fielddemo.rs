@@ -9,8 +9,8 @@ use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::chantext::{AksRule, ChanBaseline};
 use kxmodel::library::Library;
-use kxsdk::library::field::create_company_library;
-use kxsdk::symbols::labels::{label_report_with, starter_templates, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
+use kxsdk::api::library::field::create_company_library;
+use kxsdk::api::symbols::labels::{label_report_with, starter_templates, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
 use std::path::Path;
 
 /// The label check of an EWF session.

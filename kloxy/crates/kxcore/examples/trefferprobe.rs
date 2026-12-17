@@ -44,7 +44,8 @@ fn main() {
         }
         // Zeiger: zur Hälfte frei auf dem Blatt, zur Hälfte dicht an Grundelementen mit Objekt
         let paper = w.doc.header(*page).map(|h| h.paper).unwrap_or([0.0, 0.0, 1000.0, 1000.0]);
-        let near: Vec<[f64; 2]> = items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
+        let near: Vec<[f64; 2]> =
+            items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::api::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
         for k in 0..600 {
             let p = if k % 2 == 0 || near.is_empty() {
                 [paper[0] + r.next() * paper[2], paper[1] + r.next() * paper[3]]

@@ -8,7 +8,7 @@ use kxcore::settings::SettingsHere;
 use kxcore::symbols::SymbolBook;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::PlantModel;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 use std::collections::BTreeMap;
 
 /// The principle sheet of the sample.
@@ -55,7 +55,7 @@ pub(super) fn after(tag: &str, symbols: bool, run: impl FnOnce(&mut Workspace)) 
     assert!(w.doc.twin.is_some(), "{:?}", w.info().error);
     let temp = kxtest::Temp::new(&format!("{tag}-lib"));
     if symbols {
-        let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::library::principle::symbols());
+        let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::api::library::principle::symbols());
         let root = kxadapter::ewf::write_library(temp.path(), &kxmodel::library::LibraryContent::new("Firma HLK", ("FH", "HLK"), vec![group])).unwrap();
         w.doc.book = SymbolBook::load(std::slice::from_ref(&root));
     }
@@ -144,7 +144,7 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
 #[test]
 fn a_typical_is_written_back() {
     let _settings = SettingsHere::enter();
-    let id = kxsdk::principle::typical::all().first().expect("a typical").meta.id.clone();
+    let id = kxsdk::api::principle::typical::all().first().expect("a typical").meta.id.clone();
     let left = after("twin-pr-typical", false, |w| {
         let at = free_spot(w);
         let r = exec_arg(w, "pr.typical", Some(&format!("typ={id};blatt={PRINCIPLE};anlage=L01;x={};y={}", at[0], at[1])));

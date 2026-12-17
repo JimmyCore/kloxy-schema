@@ -1,4 +1,4 @@
-//! Tools of the dispatcher, in the same typed register as the other tools (`kxsdk::tools::registry::Spec`): the tool
+//! Tools of the dispatcher, in the same typed register as the other tools (`kxsdk::api::tools::registry::Spec`): the tool
 //! list for the model, the realtime tools and the execution come from one place. The dispatcher never draws; it starts
 //! tasks, answers for the user, decides proposals, copies and deletes whole sheets (one undo step each) and assigns
 //! articles. Descriptions are the text the model reads.
@@ -9,7 +9,7 @@ use crate::ai::register::Call;
 use kxagents::agents::{ChatSession, Status, Who};
 use kxagents::flow::Card;
 use kxai::ToolSpec;
-use kxsdk::tools::registry::{Need, NoArgs, Spec, ToolResult};
+use kxsdk::api::tools::registry::{Need, NoArgs, Spec, ToolResult};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{json, Value};

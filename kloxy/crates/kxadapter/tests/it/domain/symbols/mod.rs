@@ -6,9 +6,9 @@ mod groups;
 mod labels;
 mod libraries;
 
-use kxsdk::tools::SymInfo;
+use kxsdk::api::tools::SymInfo;
 
 /// The symbol index of the EWF base library (third-party).
 fn shipped_index() -> Vec<SymInfo> {
-    kxsdk::tools::build_sym_index(&[crate::domain::library()], crate::domain::read_symbol)
+    kxsdk::api::tools::build_sym_index(&[crate::domain::library()], crate::domain::read_symbol)
 }

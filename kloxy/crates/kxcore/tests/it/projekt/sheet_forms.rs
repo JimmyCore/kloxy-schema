@@ -4,8 +4,8 @@
 use kxadapter::ewf::form_bytes as bytes;
 use kxcore::Workspace;
 use kxmodel::form::SheetType;
-use kxsdk::standard::company::{CompanyProfile, SheetTypeRule};
-use kxsdk::standard::forms::{Division, FormSpec, TitleStyle};
+use kxsdk::api::standard::company::{CompanyProfile, SheetTypeRule};
+use kxsdk::api::standard::forms::{Division, FormSpec, TitleStyle};
 
 /// The path grid of the form of sheet `page`: first path and count, on either store.
 fn grid(w: &mut Workspace, page: i64) -> (i64, i64) {

@@ -45,7 +45,7 @@ pub struct AiRuntime {
     /// a deletion kloxy announced: pages and when (carried out only after an answer of the user)
     pub pending_delete: Option<(Vec<i64>, std::time::Instant)>,
     /// page layout of the project (key = project path), read once (`brief.rs`)
-    pub layout: Option<(Option<String>, kxsdk::standard::sheet_layout::Aufbau)>,
+    pub layout: Option<(Option<String>, kxsdk::api::standard::sheet_layout::Aufbau)>,
     /// per task what its last request carried (`crate::context`); a task without one sends everything
     pub seen: HashMap<u64, crate::context::Seen>,
 }
@@ -80,7 +80,7 @@ pub fn load_user_settings() -> (Option<kxai::AiConfig>, String, Option<Store>) {
 
 /// The own file of the agents; the old `app.ron` stays untouched.
 pub fn agents_file() -> Option<PathBuf> {
-    kxsdk::files::user_dir().map(|d| d.join("agenten.json"))
+    kxsdk::api::files::user_dir().map(|d| d.join("agenten.json"))
 }
 
 #[derive(serde::Serialize, Deserialize)]

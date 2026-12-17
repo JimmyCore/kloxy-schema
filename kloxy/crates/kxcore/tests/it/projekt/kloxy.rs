@@ -895,8 +895,8 @@ fn the_attribute_check_runs_on_a_kloxy_schematic() {
     assert!(!k.info().dirty, "checking changes nothing");
     // sheets and devices give report on the model
     let models = k.doc.sheet_models();
-    let views: Vec<_> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
-    let expected = kxsdk::checks::attributes::check(&views, &k.doc.devices());
+    let views: Vec<_> = models.iter().map(|(id, page, sheet)| kxsdk::api::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+    let expected = kxsdk::api::checks::attributes::check(&views, &k.doc.devices());
     let shown = if expected.findings.is_empty() { "Attribute geprüft: keine Befunde.".to_string() } else { format!("Attribute geprüft: {} Befunde", expected.findings.len()) };
     assert!(r.message.starts_with(&shown), "{} against {shown}", r.message);
     assert_eq!(k.doc.sheet_models().len(), models.len(), "every sheet is read");
@@ -972,9 +972,9 @@ fn the_pipe_check_reads_the_principle_sheets_of_a_kloxy_schematic() {
     let a = k.doc.pipe_check().expect("kloxy");
     assert!(a.note.is_empty(), "the sample has a principle sheet: {}", a.note);
     // the pipe network itself, not only what the check says of it
-    let table = kxsdk::principle::media::MediaTable::default();
-    let ports = kxsdk::principle::ports::PortTable::default();
-    let graph = |w: &Workspace, page: i64| kxsdk::principle::graph::build_from(page, &w.doc.model(page).unwrap(), &w.doc.devices(), &w.doc.appearances(page), &table, &ports, &|_| None);
+    let table = kxsdk::api::principle::media::MediaTable::default();
+    let ports = kxsdk::api::principle::ports::PortTable::default();
+    let graph = |w: &Workspace, page: i64| kxsdk::api::principle::graph::build_from(page, &w.doc.model(page).unwrap(), &w.doc.devices(), &w.doc.appearances(page), &table, &ports, &|_| None);
     let mut nets = 0;
     for page in k.doc.principle_pages() {
         nets += graph(&k, page).nets.len();
@@ -1140,7 +1140,7 @@ fn open_firm(tag: &str, types: Vec<kxcatalog::DeviceType>, prepare: impl FnOnce(
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firma = p.firma();
     kxcore::settings::update(&serde_json::json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
+    kxsdk::api::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut cat = kxcatalog::Catalog::open(&firma.join("Katalog"));
     for t in types {
         cat.save_device_type(t, None, &kxcatalog::Author("Test".into()), "neu").unwrap();
@@ -1568,7 +1568,7 @@ fn replacing_a_symbol_in_the_project_works_on_a_kloxy_schematic() {
     use kxcore::symbol_edit as se;
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, p) = open_with("kxs-symswap", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
-    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
+    let lib = kxsdk::api::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
     let mut paths = kxcore::symbols::library_paths();
     paths.push(lib.clone());
     let w = &mut k;
@@ -1689,7 +1689,7 @@ fn break_points_are_paired_on_a_kloxy_schematic() {
     let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.is_some() && !p.pins.is_empty()).expect("a paired break");
     let (page, id) = (b.page, b.id);
     let pin = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(id)).unwrap().pins[0].id;
-    let renamed = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
+    let renamed = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
     assert!(renamed.is_ok(), "{:?}", renamed.err());
     let r = same_answer(&mut k, "term.breaks", None);
     assert!(r.ok && r.message.contains("Abbruchstellen-Verweise geändert") && !r.changed.is_empty(), "{}", r.message);
@@ -2054,9 +2054,9 @@ fn form_fields_change_the_title_and_index_on_a_kloxy_schematic() {
 fn rails_and_packages_are_set_on_a_kloxy_schematic() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open_with("kxs-insert", |w| assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok));
-    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::api::wiring::kits::rails_of(&m).is_empty());
     // the sheet layout of a project is learned from EWF drawings only: a kloxy sheet takes the terminal row it shows
-    let has_row = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| kxsdk::wiring::feeder::layout_of(&m).is_some());
+    let has_row = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| kxsdk::api::wiring::feeder::layout_of(&m).is_some());
     let num = k.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(&k, *p) && has_row(&k, *p)).expect("an electrical sheet without rails and with a terminal row");
     let w = &mut k;
     w.view.set_sel_page(num);
@@ -2112,7 +2112,7 @@ fn the_potentials_of_a_kloxy_schematic_are_read() {
     let b = devs.placements().iter().find(|p| p.class == kxmodel::Class::Break && p.master.is_some() && !p.pins.is_empty()).expect("a paired break");
     let (page, id) = (b.page, b.id);
     let pin = w.doc.model(page).unwrap().devices.iter().find(|d| d.placement == Some(id)).unwrap().pins[0].id;
-    let renamed = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
+    let renamed = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: "ZZ".into() }).map(|_| ()));
     assert!(renamed.is_ok(), "{:?}", renamed.err());
     assert!(!potential_shapes(&mut k).is_empty());
 }
@@ -2262,7 +2262,7 @@ fn free_stretch(w: &Workspace, num: i64) -> ([f64; 2], [f64; 2]) {
 
 /// What a pipe command leaves on a sheet: drawing order, wires and texts, and what the style of every wire says.
 fn pipework(w: &Workspace, num: i64) -> (State, Vec<(kxmodel::ElementId, Option<String>)>) {
-    let table = kxsdk::principle::media::MediaTable::default();
+    let table = kxsdk::api::principle::media::MediaTable::default();
     let looks = w.doc.appearances(num);
     let media = w.doc.model(num).unwrap().wires.iter().map(|x| (x.id, looks.get(&x.id).and_then(|a| a.stroke.as_ref()).and_then(|s| table.medium_of_stroke(s)).map(|m| m.name.to_string()))).collect();
     (state(w, num), media)
@@ -2699,8 +2699,8 @@ fn saving_under_another_name_works_on_a_kloxy_schematic() {
     assert_eq!(kxkxp::io::folder_files(&dir).expect("files"), saved, "the old schematic stays as it was saved");
     assert_ne!(state(&Workspace::open(&dir), num), turned);
     // the versions go along; the old folder keeps its own
-    assert!(kxsdk::files::companion_dir(&target).join("versionen").is_dir(), "{:?}", std::fs::read_dir(p.dir()).unwrap().flatten().map(|e| e.path()).collect::<Vec<_>>());
-    assert!(kxsdk::files::companion_dir(&dir).join("versionen").is_dir());
+    assert!(kxsdk::api::files::companion_dir(&target).join("versionen").is_dir(), "{:?}", std::fs::read_dir(p.dir()).unwrap().flatten().map(|e| e.path()).collect::<Vec<_>>());
+    assert!(kxsdk::api::files::companion_dir(&dir).join("versionen").is_dir());
     assert!(!k.doc.versions().rows.is_empty());
     // the open schematic is the copy now: saving again goes there
     assert!(exec(&mut k, "edit.undo").ok && exec(&mut k, "file.save").ok);
@@ -2752,8 +2752,8 @@ fn applying_the_company_profile_sets_the_project_texts_on_a_kloxy_schematic() {
     let firm = kxtest::Temp::new("kxs-company-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     // a profile with a text that goes to the project head
-    let mut profile = kxsdk::standard::company::CompanyProfile::default();
-    profile.attributes.push(kxsdk::project::sidecar::Attribute { label: "Projektname".into(), value: "Aus dem Profil".into(), target: kxsdk::project::sidecar::Target::Header(1) });
+    let mut profile = kxsdk::api::standard::company::CompanyProfile::default();
+    profile.attributes.push(kxsdk::api::project::sidecar::Attribute { label: "Projektname".into(), value: "Aus dem Profil".into(), target: kxsdk::api::project::sidecar::Target::Header(1) });
     profile.save(firm.path()).expect("profile saved");
     let start = k.project_data().header;
     assert_ne!(start[1], "Aus dem Profil");
@@ -2858,7 +2858,7 @@ fn refreshing_the_sheets_works_on_a_kloxy_schematic() {
     };
     let shown = |w: &Workspace| w.doc.model(page).unwrap().dev_texts().find(|t| t.id == text).map(|t| t.text.clone());
     let w = &mut k;
-    let r = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetDeviceText { sheet, device, field: kxmodel::Field::Location, text: "/9.9".into() }).map(|_| ()));
+    let r = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetDeviceText { sheet, device, field: kxmodel::Field::Location, text: "/9.9".into() }).map(|_| ()));
     assert!(r.is_ok(), "{:?}", r.err());
     assert_eq!(shown(w).as_deref(), Some("/9.9"));
     // an EWF project follows its references up by itself before the command runs: the answers differ, the texts do not
@@ -2877,7 +2877,7 @@ fn refreshing_the_sheets_works_on_a_kloxy_schematic() {
 #[test]
 fn an_own_net_is_set_on_a_kloxy_schematic() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    let has_rails = |w: &Workspace, p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::api::wiring::kits::rails_of(&m).is_empty());
     let nets = kxtest::Temp::new("kxs-ownnet-files");
     let mut saved = None;
     let (mut k, _p) = open_with("kxs-ownnet", |w| {
@@ -2901,7 +2901,7 @@ fn an_own_net_is_set_on_a_kloxy_schematic() {
     let b = kxcore::exec_arg(&mut k, "insert.net", Some(&arg));
     assert!(b.ok && b.message.contains("eingesetzt"), "{}", b.message);
     assert!(has_rails(&k, num));
-    let names = |w: &Workspace| kxsdk::wiring::kits::rails_of(&w.doc.model(num).unwrap()).into_iter().map(|r| r.name).collect::<Vec<_>>();
+    let names = |w: &Workspace| kxsdk::api::wiring::kits::rails_of(&w.doc.model(num).unwrap()).into_iter().map(|r| r.name).collect::<Vec<_>>();
     let rails = names(&k);
     let b = kxcore::exec_arg(&mut k, "insert.net", Some(&arg));
     assert!(!b.ok, "{}", b.message);
@@ -2932,7 +2932,7 @@ fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P
 /// Places `def` at `at` on sheet `page` with `tag` and the texts `texts`; gives the device.
 fn put(k: &mut kxkxp::store::Project, page: i64, def: &kxmodel::symbol::SymbolDefinition, at: kxmodel::P, tag: Option<&str>, texts: &[(kxmodel::Field, &str)]) -> kxmodel::ElementId {
     use kxmodel::edit::{Book, Edit, Store};
-    let ids = kxsdk::ops::place(k, page, def, at, tag).unwrap_or_else(|e| panic!("{} on sheet {page}: {e:?}", def.id));
+    let ids = kxsdk::api::ops::place(k, page, def, at, tag).unwrap_or_else(|e| panic!("{} on sheet {page}: {e:?}", def.id));
     let sheet = k.open_sheet(page).unwrap();
     let device = Store::sheet(k, sheet).unwrap().devices.iter().find(|d| ids.contains(&d.id)).map(|d| d.id).expect("the placed device");
     for (field, text) in texts {
@@ -2943,7 +2943,7 @@ fn put(k: &mut kxkxp::store::Project, page: i64, def: &kxmodel::symbol::SymbolDe
 
 /// A wire from `a` to `b` on sheet `page`.
 fn wire(k: &mut kxkxp::store::Project, page: i64, a: kxmodel::P, b: kxmodel::P) {
-    kxsdk::ops::apply(k, page, |sheet| kxmodel::edit::Edit::AddWire { sheet, from: a, to: b, stroke: None }).expect("a wire");
+    kxsdk::api::ops::apply(k, page, |sheet| kxmodel::edit::Edit::AddWire { sheet, from: a, to: b, stroke: None }).expect("a wire");
 }
 
 /// Puts PLC I/O boxes onto the sample: three boxes on sheet 104, each with a row on the card sheet 103. The first two are
@@ -3035,7 +3035,7 @@ fn add_controller(w: &mut kxkxp::store::Project) {
     let pins = [("DI0", [1300.0, 900.0]), ("AI1", [1300.0, 940.0])];
     let def = symbol("TSPS01", kxmodel::Role::Main, "Mod_D", &[("DI0", [0.0, 0.0]), ("AI1", [0.0, 40.0])]);
     let device = put(w, page, &def, [1300.0, 900.0], Some("-SPS"), &[(kxmodel::Field::Desc, "SPS Test")]);
-    kxsdk::ops::apply(w, page, |sheet| kxmodel::edit::Edit::SetArticle { sheet, device, article: "PCD2.E165".into() }).expect("the type");
+    kxsdk::api::ops::apply(w, page, |sheet| kxmodel::edit::Edit::SetArticle { sheet, device, article: "PCD2.E165".into() }).expect("the type");
     // the sensor R4 on DI0, the sensor R2 on AI1
     for (a, b) in [([780.0, 784.0], [780.0, 900.0]), ([780.0, 900.0], pins[0].1), ([380.0, 784.0], [380.0, 940.0]), ([380.0, 940.0], pins[1].1)] {
         wire(w, page, a, b);

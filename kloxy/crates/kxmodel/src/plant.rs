@@ -7,7 +7,7 @@
 //! ordinary texts and shapes on the sheet; the records only say which symbol they belong to and what was written last.
 //!
 //! The model is a record of the project: a kloxy project keeps it in `plant.json`, an EWF project in the file next to
-//! it (`<Name>.kx.json`). Everything that needs the catalog is in `kxsdk::plant::aggregates`.
+//! it (`<Name>.kx.json`). Everything that needs the catalog is in `kxsdk::api::plant::aggregates`.
 
 use crate::{DeviceId, PlacementId};
 use std::collections::BTreeMap;

@@ -1,6 +1,6 @@
 //! The open schematic in its project (`<Name>.kxp`): found by searching upward when the schematic opens, project
 //! changes taken over as one step, deviations asked for, a project made or joined from the status bar. The domain
-//! logic is `kxsdk::project::solution`; the project file and sidecar are saved at once, like the project data.
+//! logic is `kxsdk::api::project::solution`; the project file and sidecar are saved at once, like the project data.
 
 use crate::commands::CommandOut;
 use crate::docs::own_objects::OwnPointRow;
@@ -8,8 +8,8 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
 use kxproject::{find_project, Id, Project, Schematic};
-use kxsdk::project::sidecar::KProject;
-use kxsdk::project::solution::{self as so, Choice, Fact, Reconcile};
+use kxsdk::api::project::sidecar::KProject;
+use kxsdk::api::project::solution::{self as so, Choice, Fact, Reconcile};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 

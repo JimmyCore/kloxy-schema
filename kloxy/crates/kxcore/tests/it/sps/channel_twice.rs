@@ -22,7 +22,7 @@ fn two_channel_rows_with_one_address_are_a_channel_taken_twice() {
     let address = native(&w).cards[0].channels[0].address.clone();
     assert!(!address.is_empty());
     let view = element_of(&w, 990, rows[1]);
-    let r = w.doc.edit(990, |s| kxsdk::ops::apply(s, 990, |sheet| Edit::SetDeviceText { sheet, device: view, field: Field::Desc, text: address.clone() }).map(|_| ()));
+    let r = w.doc.edit(990, |s| kxsdk::api::ops::apply(s, 990, |sheet| Edit::SetDeviceText { sheet, device: view, field: Field::Desc, text: address.clone() }).map(|_| ()));
     assert!(r.is_ok(), "{:?}", r.err());
     let found = twice(&mut w);
     assert_eq!(found.len(), 1, "{found:?}");

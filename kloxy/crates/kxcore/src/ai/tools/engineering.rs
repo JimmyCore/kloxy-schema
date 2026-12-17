@@ -8,7 +8,7 @@ use crate::docs::engineering_tables::CellIn;
 use crate::workspace::Workspace;
 use kxagents::answer::{Answer, Boundary, BoundaryKind, Ref, Stale};
 use kxproject::{ObjectId, ObjectKind};
-use kxsdk::tools::registry::ToolResult;
+use kxsdk::api::tools::registry::ToolResult;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

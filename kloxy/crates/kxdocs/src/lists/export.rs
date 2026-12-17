@@ -2,7 +2,7 @@
 
 use super::data::{designation, ListData};
 use kxmodel::table::TableSpec;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 use std::path::Path;
 
 /// Table sheet of the device list: tag with full designation, description, article, location.

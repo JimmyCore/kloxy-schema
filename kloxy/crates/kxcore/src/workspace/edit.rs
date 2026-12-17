@@ -117,7 +117,7 @@ impl Document {
     }
 
     /// [`Document::edit`] for what reads looks as well (the principle domain): the closure gets the store with them.
-    pub fn edit_sync<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+    pub fn edit_sync<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn kxsdk::api::sync::SyncStore) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.edit_kloxy(page, false, |k| f(k))
     }
 
@@ -125,7 +125,7 @@ impl Document {
     /// changed only if the edit is not refused; it is part of the undo step. The aggregates of the model belong to the
     /// project: what the edit does to them is written there, with the step (the plant model of the schematic keeps
     /// the rest).
-    pub fn edit_plant<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+    pub fn edit_plant<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn kxsdk::api::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.edit_plant_moving(page, join, false, f)
     }
 
@@ -136,7 +136,7 @@ impl Document {
         page: i64,
         join: bool,
         move_kept: bool,
-        f: impl FnOnce(&mut dyn kxsdk::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>,
+        f: impl FnOnce(&mut dyn kxsdk::api::sync::SyncStore, &mut kxmodel::PlantModel) -> Result<T, EditError>,
     ) -> Result<Edited<T>, EditError> {
         let mut view = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         let before = view.aggregates.clone();
@@ -259,16 +259,16 @@ impl Document {
 /// Tagging by path after an edit on a kloxy project, when the project has the rule.
 pub(super) fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::file::PathTags>) -> Result<kxmodel::pathtags::PathTagReport, EditError> {
     match rule {
-        Some(r) => kxsdk::pathtags::apply(k, &r.fixed(), &r.options()),
+        Some(r) => kxsdk::api::pathtags::apply(k, &r.fixed(), &r.options()),
         None => Ok(Default::default()),
     }
 }
 
-/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::rules::check_sheet`).
+/// The rules of the sheet the edit was for, from its state before to now (`kxsdk::api::rules::check_sheet`).
 fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::SheetId>, was: Option<&kxmodel::Sheet>) -> Result<(), EditError> {
     let Some(now) = sheet.and_then(|id| k.sheet(id)) else { return Ok(()) };
     let strip_tag = |p: kxmodel::PlacementId| k.devices().device_of(p).map(|d| format!("-{}", d.tag));
-    kxsdk::rules::check_sheet(page, was, &now, &strip_tag).map_err(|r| EditError::Refused(r.text))
+    kxsdk::api::rules::check_sheet(page, was, &now, &strip_tag).map_err(|r| EditError::Refused(r.text))
 }
 
 impl Workspace {

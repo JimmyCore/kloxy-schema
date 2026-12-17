@@ -1,3 +1,3 @@
-//! The model operations of `kxsdk::ops` against the write paths of the EWF session.
+//! The model operations of `kxsdk::api::ops` against the write paths of the EWF session.
 
 mod writes;

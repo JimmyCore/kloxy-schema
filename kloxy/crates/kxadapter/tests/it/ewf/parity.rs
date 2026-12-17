@@ -558,8 +558,8 @@ fn wires_drawn_like_another_wire_and_fills_change_the_same_on_both_stores() {
 fn following_moves_the_same_wires(tag: &str, routed: bool) {
     let (mut s, mut k, sheet, _p) = both(tag);
     if routed {
-        s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
-        k.set_router(Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing)));
+        s.router = Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing));
+        k.set_router(Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing)));
     }
     let q = device_of(&s, kxmodel::Class::Protection);
     let motor = device_of(&s, kxmodel::Class::Field(kxmodel::FieldKind::Motor));

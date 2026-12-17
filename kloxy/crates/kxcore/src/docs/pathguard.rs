@@ -83,7 +83,7 @@ pub fn allowed_roots(w: &Workspace) -> Vec<PathBuf> {
     if let Some(dir) = w.doc.path.as_ref().and_then(|f| f.parent()) {
         roots.push(dir.to_path_buf());
     }
-    if let Some(dir) = kxsdk::files::user_dir() {
+    if let Some(dir) = kxsdk::api::files::user_dir() {
         roots.push(dir);
     }
     roots.push(company_dir());

@@ -103,7 +103,7 @@ impl Document {
     }
 
     /// What the findings of proposal `p` depend on now.
-    pub(crate) fn checked(&self, p: &kxsdk::tools::Proposal) -> Checked {
+    pub(crate) fn checked(&self, p: &kxsdk::api::tools::Proposal) -> Checked {
         let mut base: Vec<String> = p.base.findings.iter().cloned().collect();
         base.extend(p.base.standard.iter().map(|(k, n)| format!("{k}:{n}")));
         base.sort();

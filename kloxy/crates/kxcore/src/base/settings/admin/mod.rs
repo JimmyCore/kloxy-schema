@@ -41,7 +41,7 @@ pub struct Overview {
     pub version: u32,
     pub name: String,
     /// the log, newest first
-    pub log: Vec<kxsdk::standard::drawing::LogEntry>,
+    pub log: Vec<kxsdk::api::standard::drawing::LogEntry>,
     /// this person may change the standard
     pub manager: bool,
     /// the name the next change is logged under
@@ -52,7 +52,7 @@ pub struct Overview {
 pub fn overview() -> Result<Overview, String> {
     let dir = crate::docs::projdata::company_dir();
     let _ = files::sync(&dir);
-    let standard = kxsdk::standard::drawing::Standard::try_load(&dir).map_err(|e| format!("Der Firmenstandard ist nicht lesbar: {e}"))?;
+    let standard = kxsdk::api::standard::drawing::Standard::try_load(&dir).map_err(|e| format!("Der Firmenstandard ist nicht lesbar: {e}"))?;
     let (version, name, mut log) = standard.map_or((0, String::new(), Vec::new()), |s| (s.version, s.name, s.log));
     log.reverse();
     log.truncate(200);

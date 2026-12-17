@@ -3,7 +3,7 @@
 
 use kxewf::session::{Before, Session};
 use kxmodel::{ElementId, Placement};
-use kxsdk::rules::{check_sheet, Refusal, Rule};
+use kxsdk::api::rules::{check_sheet, Refusal, Rule};
 
 /// The rules for what changed in the EWF session since `before`, sheet by sheet.
 fn check(s: &Session, before: &Before) -> Result<(), Refusal> {

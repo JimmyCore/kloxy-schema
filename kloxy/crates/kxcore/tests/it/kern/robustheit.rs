@@ -42,7 +42,7 @@ fn principle_page(w: &Workspace) -> i64 {
 fn page_without_rails(w: &mut Workspace) -> i64 {
     let cands: Vec<i64> = w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).collect();
     for p in cands {
-        if kxsdk::wiring::kits::rails_of(&w.doc.model(p).unwrap()).is_empty() {
+        if kxsdk::api::wiring::kits::rails_of(&w.doc.model(p).unwrap()).is_empty() {
             w.view.set_sel_page(p);
             return p;
         }
@@ -63,7 +63,7 @@ fn befehlsargumente_mit_nan_und_inf_werden_abgelehnt_und_aendern_nichts() {
     // Auswahl, damit Befehle, die eine brauchen, nicht schon daran scheitern
     let sym = w.doc.model(page).unwrap().devices.first().expect("a device").symbol;
     w.select_ids(page, [sym]);
-    let typ = kxsdk::principle::typical::all().first().expect("Typical").meta.id.clone();
+    let typ = kxsdk::api::principle::typical::all().first().expect("Typical").meta.id.clone();
     for bad in BAD {
         for (id, arg) in [
             ("edit.nudge", format!("dx={bad};dy=0")),
@@ -203,7 +203,7 @@ fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
     }
     assert_eq!(w.media_loads(), loads0, "die Tabelle bleibt im Zwischenspeicher");
     // eine Änderung der Datei wird bemerkt
-    let mut t2 = kxsdk::principle::media::MediaTable::load(&dir);
+    let mut t2 = kxsdk::api::principle::media::MediaTable::load(&dir);
     let n = t2.media.len();
     t2.media.truncate(n.saturating_sub(1).max(1));
     t2.save(&dir).unwrap();
@@ -229,7 +229,7 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
     // Rückgängig: Blatt weg UND Eintrag in der Projektdatei weg (auch auf der Platte, sobald gespeichert)
     assert!(w.undo());
     assert!(w.doc.table_pages("io").is_empty(), "Blattnummern bleiben nicht als Leiche stehen");
-    let sidecar = kxsdk::project::sidecar::sidecar_path(p.0.path());
+    let sidecar = kxsdk::api::project::sidecar::sidecar_path(p.0.path());
     w.save().unwrap();
     let text = std::fs::read_to_string(&sidecar).unwrap();
     assert!(!text.contains("\"io\""), "{text}");
@@ -268,7 +268,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     let r = exec_arg(&mut w, "pr.assign", Some("aks=H12.PU001"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 1);
-    let sidecar = kxsdk::project::sidecar::sidecar_path(p.0.path());
+    let sidecar = kxsdk::api::project::sidecar::sidecar_path(p.0.path());
     w.save().unwrap();
     assert!(std::fs::read_to_string(&sidecar).unwrap().contains("H12.PU001"));
     // Rückgängig nimmt die Textgruppe im Blatt UND die Verknüpfung im Modell zurück
@@ -293,7 +293,7 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
 // ------------------------------------------------------------------ 5. Revision atomar freigeben
 
 fn rev_dir(w: &Workspace) -> PathBuf {
-    kxsdk::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
+    kxsdk::api::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
 /// The files of the schematic folder on disk, by name.
@@ -440,7 +440,7 @@ fn unvollstaendige_sicherung_einer_unterbrochenen_freigabe_spielt_nichts_zurueck
 // ------------------------------------------------------------------ 7. Listenblätter: Projektdatei schlägt beim Speichern fehl
 
 fn block_sidecar_write(project: &std::path::Path) -> PathBuf {
-    let tmp = kxsdk::project::sidecar::sidecar_path(project).with_extension("json.tmp~");
+    let tmp = kxsdk::api::project::sidecar::sidecar_path(project).with_extension("json.tmp~");
     std::fs::create_dir_all(&tmp).unwrap();
     tmp
 }
@@ -471,7 +471,7 @@ fn io_sheets_with_a_blocked_project_file_are_reported_at_saving_and_add_no_dupli
     w.save().expect("saved without the block");
     let said = w.take_message();
     assert!(!said.contains("nicht schreiben") && !said.contains("ausserhalb"), "{said}");
-    assert!(std::fs::read_to_string(kxsdk::project::sidecar::sidecar_path(p.0.path())).unwrap().contains("\"io\""));
+    assert!(std::fs::read_to_string(kxsdk::api::project::sidecar::sidecar_path(p.0.path())).unwrap().contains("\"io\""));
     assert!(io::io_sheets(&mut w, None).ok);
     assert_eq!(pages(&w).len(), n1, "Blätter werden ersetzt, nicht verdoppelt");
 }
@@ -487,7 +487,7 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
         rows: vec![vec!["LC1D32".into(), "2".into()]],
         ..Default::default()
     };
-    let sidecar = kxsdk::project::sidecar::sidecar_path(p.0.path());
+    let sidecar = kxsdk::api::project::sidecar::sidecar_path(p.0.path());
     let original = std::fs::read(&sidecar).unwrap();
     let o = w.list_write_table("parts", &spec).expect("schreiben");
     assert!(!o.message.contains("Warnung"), "{}", o.message);
@@ -568,7 +568,7 @@ fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
         let id = c.doc.model(102).unwrap().order[3];
-        c.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[id])).unwrap();
+        c.doc.edit(102, |s| kxsdk::api::ops::delete(s, 102, &[id])).unwrap();
         panic!("Prüfstand-Absturz");
     });
     let msg = r.unwrap_err();

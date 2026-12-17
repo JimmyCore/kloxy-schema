@@ -12,8 +12,8 @@ impl Document {
     }
 
     /// The cards plugged into a slot of a carrier.
-    pub fn seats(&self) -> Vec<kxsdk::project::sidecar::Seat> {
-        self.kloxy.as_ref().map(|k| k.seats().into_iter().map(|(card, carrier, slot)| kxsdk::project::sidecar::Seat { card, carrier, slot }).collect()).unwrap_or_default()
+    pub fn seats(&self) -> Vec<kxsdk::api::project::sidecar::Seat> {
+        self.kloxy.as_ref().map(|k| k.seats().into_iter().map(|(card, carrier, slot)| kxsdk::api::project::sidecar::Seat { card, carrier, slot }).collect()).unwrap_or_default()
     }
 
     /// Replaces the attributes of a device as one undo step; `false` when they were the same already. `page` is the sheet

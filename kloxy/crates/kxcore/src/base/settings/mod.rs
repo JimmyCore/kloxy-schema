@@ -161,8 +161,8 @@ pub struct SymbolSettings {
     pub recent: Vec<String>,
     /// how often a symbol was placed (id upper case): the search prefers often placed ones among equally good hits
     pub uses: std::collections::BTreeMap<String, u32>,
-    /// libraries in their order, with own name and on/off (`kxsdk::symbols::libs`, Einstellungen › Bibliotheken)
-    pub libraries: Vec<kxsdk::symbols::libs::LibPref>,
+    /// libraries in their order, with own name and on/off (`kxsdk::api::symbols::libs`, Einstellungen › Bibliotheken)
+    pub libraries: Vec<kxsdk::api::symbols::libs::LibPref>,
     /// still offer third-party symbols that have an own version (else only the own one)
     pub show_duplicates: bool,
 }

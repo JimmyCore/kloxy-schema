@@ -6,7 +6,7 @@ use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::Workspace;
 use kxmodel::edit::{Edit, Figure, Fill, Stroke};
 use kxmodel::P;
-use kxsdk::wiring::linemode::curve_polyline;
+use kxsdk::api::wiring::linemode::curve_polyline;
 
 pub const KINDS: &[(&str, &str)] = &[("Rect", "Rechteck"), ("RRect", "Rundeck"), ("Oval", "Oval"), ("Arc", "Bogen"), ("Poly", "Vieleck"), ("Curve", "Kurve"), ("Line_arr", "Pfeillinie")];
 
@@ -85,7 +85,7 @@ impl Workspace {
             self.set_message("Die Form konnte nicht gesetzt werden.");
             return;
         }
-        let made = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }));
+        let made = self.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None }));
         match made.ok().and_then(|r| r.value.new.first().copied()) {
             Some(i) => {
                 self.select_ids(page, [i]);

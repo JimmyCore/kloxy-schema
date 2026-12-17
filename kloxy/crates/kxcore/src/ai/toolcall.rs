@@ -5,7 +5,7 @@ use super::toolmark::ToolMark;
 use crate::workspace::Workspace;
 use kxagents::agents::Item;
 use kxai::Part;
-use kxsdk::tools::{self as tools, Author, ToolCtx};
+use kxsdk::api::tools::{self as tools, Author, ToolCtx};
 
 /// Grid for the coordinates of the tools
 const GRID: f64 = 10.0;

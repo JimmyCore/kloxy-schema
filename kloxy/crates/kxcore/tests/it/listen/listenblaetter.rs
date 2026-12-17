@@ -32,7 +32,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 }
 
 fn rev_dir(w: &Workspace) -> PathBuf {
-    kxsdk::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
+    kxsdk::api::editing::locks::locks_path(w.doc.path.as_ref().unwrap()).parent().unwrap().to_path_buf()
 }
 
 /// Adds a text to the sheet (a real change against the saved state).

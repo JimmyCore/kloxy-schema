@@ -3,7 +3,7 @@
 
 use super::both::{ai_task, model, on_sample, PAGE};
 use kxcore::{exec, Workspace};
-use kxsdk::standard::drawing::Standard;
+use kxsdk::api::standard::drawing::Standard;
 use serde_json::{json, Value};
 
 /// What a sheet shows of its text styles and wire widths: per text its size, bold and font, per wire its width.

@@ -3,7 +3,7 @@
 use kxplant::plc::draw::{next_slot, station_of, supply, swap_for, Supply};
 use kxplant::plc::native::Derived;
 use kxplc::{Catalog, PlcProject, Station};
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 
 fn two_stations() -> Derived {
     let st = |id: u32, tag: &str| Station { id, tag: tag.into(), family: "saia.pcd2".into(), head: "PCD2.M4560".into(), ..Default::default() };

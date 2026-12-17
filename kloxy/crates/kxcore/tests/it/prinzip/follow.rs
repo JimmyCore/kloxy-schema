@@ -46,13 +46,13 @@ fn parts_of(w: &Workspace, sym: PlacementId) -> (i64, Vec<ElementId>) {
 /// Main placement of the device with this tag: page and parts.
 fn located(w: &Workspace, tag: &str) -> (i64, Vec<ElementId>) {
     let k = w.doc.devices().by_tag(tag).unwrap_or_else(|| panic!("no device {tag}")).id;
-    parts_of(w, kxsdk::principle::xrefs::syms_of_ken(w.doc.store().unwrap(), k)[0])
+    parts_of(w, kxsdk::api::principle::xrefs::syms_of_ken(w.doc.store().unwrap(), k)[0])
 }
 
 /// Moves parts of a page sideways as one step, the wires on them following as when dragging; false when the rules refuse.
 fn try_shift(w: &mut Workspace, page: i64, ids: &[ElementId], dx: f64) -> bool {
     let ids = ids.to_vec();
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::MoveParts { sheet, ids, by: [dx, 0.0], wires: Wires::Follow })).is_ok()
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::MoveParts { sheet, ids, by: [dx, 0.0], wires: Wires::Follow })).is_ok()
 }
 
 /// [`try_shift`] where the move has to work.
@@ -89,7 +89,7 @@ fn principle_symbol_linked_to_device_without_aks() {
     // M1 is on page 102, column 2; the principle symbol on page 50
     let (m1, m1_place) = {
         let k = w.doc.devices().by_tag("-102M2").unwrap().id;
-        let d = kxsdk::principle::xrefs::syms_of_ken(w.doc.store().unwrap(), k)[0];
+        let d = kxsdk::api::principle::xrefs::syms_of_ken(w.doc.store().unwrap(), k)[0];
         (d, w.doc.devices().placement(d).unwrap().location.clone())
     };
     // native: part symbol of -102M2 (kind LGer), fields tag and place, no free texts

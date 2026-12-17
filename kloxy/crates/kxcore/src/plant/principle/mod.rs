@@ -7,7 +7,7 @@
 //! model, or the model alone, is one step that takes back both. Numbers handed out stay used.
 //! If a command fails, schematic and model are reset.
 //!
-//! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::standard::company::default_dir`); `katalog=<folder>` in `arg`
+//! The catalog is in the company folder (`<company>/Katalog`, `kxsdk::api::standard::company::default_dir`); `katalog=<folder>` in `arg`
 //! overrides that, as does `firma=<folder>` for the media table.
 
 mod catalog;
@@ -28,10 +28,10 @@ use crate::plant::io::invalidate;
 use crate::workspace::Workspace;
 use kxmodel::edit::EditError;
 use kxplant::principle::{dirty, Fail, Touch};
-use kxsdk::plant::aggregates::{self, plant_key, PlantModel};
-use kxsdk::plant::sheets;
-use kxsdk::sync::SyncStore;
-use kxsdk::{plant::rename, principle::label, principle::marks, principle::view};
+use kxsdk::api::plant::aggregates::{self, plant_key, PlantModel};
+use kxsdk::api::plant::sheets;
+use kxsdk::api::sync::SyncStore;
+use kxsdk::api::{plant::rename, principle::label, principle::marks, principle::view};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -250,8 +250,8 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             } else {
                 id.to_string()
             };
-            use kxsdk::symbols::{SymbolLibrary, SymbolRef};
-            let reference = if kxsdk::symbols::roles::def(&id).is_some() { SymbolRef::Role(&id) } else { SymbolRef::Named(&id) };
+            use kxsdk::api::symbols::{SymbolLibrary, SymbolRef};
+            let reference = if kxsdk::api::symbols::roles::def(&id).is_some() { SymbolRef::Role(&id) } else { SymbolRef::Named(&id) };
             let Some(file) = w.doc.book.definition(reference) else {
                 let message = match reference {
                     SymbolRef::Named(key) if w.doc.book.placement_symbol(key).is_some() => format!("Symbol „{id}“ lässt sich nicht lesen."),
@@ -317,14 +317,14 @@ pub fn aggregate(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 let tx = ((x0 + (column - 1) as f64 * dx + 20.0) / 10.0).round() * 10.0;
                 let ty = ((top - 100.0) / 10.0).round() * 10.0;
                 let sheet = s.sheet_of(pg).ok_or_else(|| d("Das Blatt ist nicht geladen.".into()))?;
-                let placed = kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, [tx - bbox[0], ty - bbox[3]]);
+                let placed = kxsdk::api::wiring::drawing::place_drawing(s, sheet, &drawing, [tx - bbox[0], ty - bbox[3]]);
                 if placed.objects.is_empty() {
                     return Err(d("Das Makro liess sich nicht einsetzen.".into()));
                 }
                 parts.push("Makro eingesetzt".into());
             }
             if let Some((file, at, sname)) = &sym {
-                let range = kxsdk::ops::place(s, pg, file, *at, None).map_err(|e| d(format!("Das Symbol liess sich nicht setzen: {e}")))?;
+                let range = kxsdk::api::ops::place(s, pg, file, *at, None).map_err(|e| d(format!("Das Symbol liess sich nicht setzen: {e}")))?;
                 let sn = range.first().and_then(|i| view::placement_of(s, pg, *i)).ok_or_else(|| d("Das Symbol hat keine Nummer.".into()))?;
                 let aks = aks_arg.clone().unwrap_or_else(|| format!("{anl}.{tag}"));
                 let chan = chan.as_ref().ok_or_else(|| d("Keine Kanaltexte.".into()))?;

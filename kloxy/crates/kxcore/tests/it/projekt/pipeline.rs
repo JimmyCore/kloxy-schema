@@ -337,8 +337,8 @@ fn run_on_ewf_side(ewf: &Path, tag: &str) -> Report {
     put(&w, &Pipeline::new("Zwilling", sample_steps()));
     assert!(exec(&mut w, "check.pipeline").ok);
     let report = last(&w);
-    let side = kxsdk::project::sidecar::sidecar_path(ewf);
-    let mut file = kxsdk::project::sidecar::KProject::load(&side).unwrap_or_default();
+    let side = kxsdk::api::project::sidecar::sidecar_path(ewf);
+    let mut file = kxsdk::api::project::sidecar::KProject::load(&side).unwrap_or_default();
     file.checks.push(report.clone());
     file.save(&side).unwrap();
     report
@@ -346,7 +346,7 @@ fn run_on_ewf_side(ewf: &Path, tag: &str) -> Report {
 
 /// The runs the project file of the EWF project keeps.
 fn runs_in_ewf(ewf: &Path) -> Vec<Report> {
-    kxsdk::project::sidecar::KProject::load(&kxsdk::project::sidecar::sidecar_path(ewf)).map(|k| k.checks.runs).unwrap_or_default()
+    kxsdk::api::project::sidecar::KProject::load(&kxsdk::api::project::sidecar::sidecar_path(ewf)).map(|k| k.checks.runs).unwrap_or_default()
 }
 
 #[test]

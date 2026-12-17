@@ -11,7 +11,7 @@ use kxkxp::io;
 use kxkxp::store::Project;
 use kxmodel::edit::{Book, EditError, FormDef, SymbolDef};
 use kxmodel::{DeviceId, PlacementId};
-use kxsdk::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report, Scope};
+use kxsdk::api::sync::{fingerprints, rematch, sync, IdMap, Options, Refusal, Report, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ pub struct EwfLink {
     /// every sheet file of the twin (`sheets/102.jsonl`) as it was at the last sync; a link of the first version has none
     #[serde(default)]
     pub twin_hashes: BTreeMap<String, String>,
-    /// what every sheet of the EWF project read like at the last sync, by sheet number (`kxsdk::sync::fingerprints`): a
+    /// what every sheet of the EWF project read like at the last sync, by sheet number (`kxsdk::api::sync::fingerprints`): a
     /// page that EWF only rewrote reads the same and counts as unchanged
     #[serde(default)]
     pub ewf_prints: BTreeMap<i64, String>,
@@ -93,10 +93,10 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
             }
         }
     }
-    if let Ok(bytes) = std::fs::read(kxsdk::editing::locks::locks_path(ewf)) {
+    if let Ok(bytes) = std::fs::read(kxsdk::api::editing::locks::locks_path(ewf)) {
         out.insert(LOCKS_FILE.into(), hash(&bytes));
     }
-    if let Ok(bytes) = std::fs::read(kxsdk::project::sidecar::sidecar_path(ewf)) {
+    if let Ok(bytes) = std::fs::read(kxsdk::api::project::sidecar::sidecar_path(ewf)) {
         out.insert(SIDECAR_FILE.into(), hash(&bytes));
     }
     Ok(out)
@@ -335,7 +335,7 @@ pub enum WriteBack {
 pub(super) fn open_session(ewf: &Path, lookup: Option<SymbolLookupFn>) -> Result<Session, String> {
     let mut s = Session::open(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
     s.symbol_lookup = lookup;
-    s.router = Some(Arc::new(kxsdk::wiring::follow::Routing));
+    s.router = Some(Arc::new(kxsdk::api::wiring::follow::Routing));
     for n in s.page_nums() {
         s.ensure_loaded(n).map_err(|e| format!("Blatt {n}: {e}"))?;
     }

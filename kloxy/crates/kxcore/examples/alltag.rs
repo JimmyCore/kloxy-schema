@@ -139,7 +139,7 @@ fn main() {
             println!("     gesetzt: {} Anschlüsse {:?}", k.tag(), k.pins.iter().map(|p| (p.name.clone(), p.at)).collect::<Vec<_>>());
             // Leitung von A1 senkrecht nach oben bis zur Schiene L1
             let a1 = k.pins.iter().find(|p| p.name.trim() == "A1").map(|p| p.at);
-            let rails = pr.w.doc.model(page).map(|m| kxsdk::wiring::kits::rails_of(&m)).unwrap_or_default();
+            let rails = pr.w.doc.model(page).map(|m| kxsdk::api::wiring::kits::rails_of(&m)).unwrap_or_default();
             if let (Some(a1), Some(l1)) = (a1, rails.iter().find(|r| r.name == "L1")) {
                 exec(&mut pr.w, "tool.line");
                 for (kind, x, y) in [("move", a1[0], a1[1]), ("down", a1[0], a1[1]), ("up", a1[0], a1[1]), ("move", a1[0], l1.y), ("down", a1[0], l1.y), ("up", a1[0], l1.y)] {
@@ -161,7 +161,7 @@ fn main() {
             println!("     Rahmen {:?}, Einfügepunkt {:?}, greife bei {c:?}", k.frame, k.at);
             if std::env::var("ALLTAG_PRIMS").is_ok() {
                 for it in pr.w.doc.page_items(page).iter().filter(|it| it.obj.is_some_and(|o| k.members.contains(&o))) {
-                    let b = kxsdk::geom::prim_bbox(&it.prim);
+                    let b = kxsdk::api::geom::prim_bbox(&it.prim);
                     if b[0] - 30.0 <= c[0] && c[0] <= b[2] + 30.0 && b[1] - 30.0 <= c[1] && c[1] <= b[3] + 30.0 {
                         println!("       {:?}", it.prim);
                     }

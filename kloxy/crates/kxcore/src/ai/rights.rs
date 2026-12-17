@@ -35,8 +35,23 @@ impl Workspace {
         self.lead_of(si).map_or(own, |l| own.min(l.mode))
     }
 
+    /// A helper inherits both allowlists. Missing definitions grant nothing.
+    pub(crate) fn declared(&self, si: usize, name: &str, typical: bool) -> bool {
+        let allowed = |id| {
+            self.ai.agents.get(id).is_some_and(|agent| {
+                let list = if typical { &agent.typicals } else { &agent.tools };
+                list.as_ref().is_none_or(|names| names.iter().any(|n| n.trim() == name))
+            })
+        };
+        let s = &self.ai.sessions[si];
+        allowed(s.agent) && (s.parent.is_none() || self.lead_of(si).is_some_and(|lead| allowed(lead.agent)))
+    }
+
     /// May task `si` call the tool now (rights, mode, area)? Every call goes through here before it runs.
     pub(crate) fn may_call(&self, si: usize, name: &str, input: &serde_json::Value) -> Result<(), String> {
+        if !self.declared(si, name, false) {
+            return Err(format!("Werkzeug '{name}' ist für diesen Auftrag nicht freigegeben."));
+        }
         // subtasks: only a task of its own whose agent may hand out parts
         if name == "run_agents" {
             let s = &self.ai.sessions[si];
@@ -50,7 +65,7 @@ impl Workspace {
         let info = register::info(name).ok_or_else(|| format!("Unbekanntes Werkzeug '{name}'"))?;
         self.rights(si).check(&info)?;
         // flow (question, plan, reading typicals): in every mode and every area
-        if info.need == kxsdk::tools::registry::Need::Any {
+        if info.need == kxsdk::api::tools::registry::Need::Any {
             return Ok(());
         }
         // asking and planning change nothing in the schematic
@@ -69,6 +84,6 @@ impl Workspace {
     /// Names of the tools the model of task `session_id` is offered (without `run_agents`).
     pub fn ai_tool_names(&self, session_id: u64) -> Vec<String> {
         let Some(i) = self.session_index(session_id) else { return Vec::new() };
-        super::prompt::tool_specs(&self.rights(i), super::prompt::Role::Solo).into_iter().map(|t| t.name).collect()
+        super::prompt::tool_specs(&self.rights(i), super::prompt::Role::Solo).into_iter().filter(|t| self.declared(i, &t.name, false)).map(|t| t.name).collect()
     }
 }

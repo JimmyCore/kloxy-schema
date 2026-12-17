@@ -3,9 +3,9 @@
 
 use kxewf::session::{Container, Session};
 use kxkxp::file::PathTags;
-use kxsdk::editing::locks::{locks_path, Locks};
-use kxsdk::pathtags::ewf_settings;
-use kxsdk::project::sidecar::{default_attributes, sidecar_path, KProject};
+use kxsdk::api::editing::locks::{locks_path, Locks};
+use kxsdk::api::pathtags::ewf_settings;
+use kxsdk::api::project::sidecar::{default_attributes, sidecar_path, KProject};
 use std::path::PathBuf;
 
 /// The file or folder the session was opened from.

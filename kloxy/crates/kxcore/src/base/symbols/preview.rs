@@ -2,7 +2,7 @@
 
 use super::book::SymbolBook;
 use kxmodel::draw::Item;
-use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+use kxsdk::api::symbols::{SymbolLibrary, SymbolRef};
 
 impl SymbolBook {
     /// Like `items`, with the symbol rotated and mirrored (`kxmodel::transform::ops_of`): the shadow image of the symbol tool.

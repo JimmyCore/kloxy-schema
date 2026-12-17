@@ -1,6 +1,6 @@
 //! Tests of the principle commands (module `principle`): unit, data points, pipe, catalog, reconciliation. Work on a copy of the
 //! sample project (principle sheet 100, plant L01) and an own catalog in a temp folder. The sample has no pump symbols;
-//! the tests write a small library (`kxsdk::library::principle::symbols`) and hang it on `Workspace::book`. The plant
+//! the tests write a small library (`kxsdk::api::library::principle::symbols`) and hang it on `Workspace::book`. The plant
 //! model of the sample already holds six units, so the tests count the ones they add.
 
 use kxcatalog::{Author, Catalog};
@@ -42,7 +42,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 
 /// The project file next to the EWF project the twin was made from.
 fn sidecar(w: &Workspace) -> PathBuf {
-    kxsdk::project::sidecar::sidecar_path(&w.doc.twin.as_ref().expect("a twin").ewf)
+    kxsdk::api::project::sidecar::sidecar_path(&w.doc.twin.as_ref().expect("a twin").ewf)
 }
 
 /// The number of undo steps: all taken back and brought again.
@@ -65,7 +65,7 @@ fn new_pipe_work(w: &Workspace, known: &[kxmodel::ElementId], with_arrow: bool) 
     assert!(new.len() >= 3, "Linie, Pfeil, Text: {new:?}");
     let line = new.iter().find(|id| m.line_ends(**id).is_some()).expect("neue Linie");
     let looks = w.doc.appearances(PAGE);
-    let table = kxsdk::principle::media::MediaTable::default();
+    let table = kxsdk::api::principle::media::MediaTable::default();
     let medium = looks.get(line).and_then(|a| a.stroke.as_ref()).and_then(|st| table.medium_of_stroke(st)).map(|m| m.name.to_string());
     assert_eq!(medium.as_deref(), Some("Heizung Vorlauf"), "die Linie trägt den Stil des Mediums");
     if with_arrow {
@@ -76,7 +76,9 @@ fn new_pipe_work(w: &Workspace, known: &[kxmodel::ElementId], with_arrow: bool) 
 
 /// A title in the band of a column of the sheet, as one step of the schematic.
 fn add_title(w: &mut Workspace, page: i64, column: i64, title: &str) {
-    w.doc.edit_sync(page, |s| kxsdk::plant::sheets::add_function_title(s, page, column, title).map(|_| ()).ok_or_else(|| kxmodel::edit::EditError::Refused("no title".into()))).expect("title added");
+    w.doc
+        .edit_sync(page, |s| kxsdk::api::plant::sheets::add_function_title(s, page, column, title).map(|_| ()).ok_or_else(|| kxmodel::edit::EditError::Refused("no title".into())))
+        .expect("title added");
 }
 
 /// Changes the plant model by hand, as one step.
@@ -96,7 +98,7 @@ fn sheet_texts(w: &Workspace, page: i64) -> Vec<String> {
 }
 
 fn titles(w: &Workspace, page: i64) -> Vec<(i64, String)> {
-    kxsdk::plant::sheets::page_functions(w.doc.store().unwrap(), page).into_iter().map(|f| (f.column, f.title)).collect()
+    kxsdk::api::plant::sheets::page_functions(w.doc.store().unwrap(), page).into_iter().map(|f| (f.column, f.title)).collect()
 }
 
 fn agg_tags(w: &Workspace) -> Vec<String> {
@@ -122,7 +124,7 @@ fn content_box(w: &mut Workspace, page: i64) -> [f64; 4] {
     let m = w.doc.model(page).unwrap();
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     for it in items.iter() {
-        let one = kxsdk::geom::prim_bbox(&it.prim);
+        let one = kxsdk::api::geom::prim_bbox(&it.prim);
         if it.obj.is_some_and(|o| !matches!(m.what(o), What::Form)) && one.iter().all(|v| v.is_finite()) {
             b = [b[0].min(one[0]), b[1].min(one[1]), b[2].max(one[2]), b[3].max(one[3])];
         }
@@ -139,7 +141,7 @@ fn free_spot(w: &mut Workspace) -> [f64; 2] {
 /// Library with the principle symbols (pump FHP001 …) and a workspace that knows it; the folder stays while `_lib` lives.
 fn with_symbols(w: &mut Workspace, tag: &str) -> kxtest::Temp {
     let temp = kxtest::Temp::new(&format!("pr-lib-{tag}"));
-    let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::library::principle::symbols());
+    let group = kxmodel::library::GroupContent::new("P", "Prinzip", kxsdk::api::library::principle::symbols());
     let root = kxadapter::ewf::write_library(temp.path(), &kxmodel::library::LibraryContent::new("Firma HLK", ("FH", "HLK"), vec![group])).unwrap();
     w.doc.book = SymbolBook::load(&[root]);
     temp
@@ -153,7 +155,7 @@ fn place_pumps(w: &mut Workspace, at: [f64; 2]) -> Vec<PlacementId> {
     };
     let mut syms = Vec::new();
     for x in [at[0], at[0] + 300.0] {
-        let ids = w.doc.edit(PAGE, |s| kxsdk::ops::place(s, PAGE, &pump, [x, at[1]], None)).unwrap().value;
+        let ids = w.doc.edit(PAGE, |s| kxsdk::api::ops::place(s, PAGE, &pump, [x, at[1]], None)).unwrap().value;
         let m = w.doc.model(PAGE).unwrap();
         syms.push(ids.iter().find_map(|id| m.device_of(*id).and_then(|d| d.placement)).expect("die Pumpe ist ein Gerät"));
     }
@@ -596,7 +598,7 @@ fn reconcile_reports_and_fixes_model_schema_differences_one_step_each() {
     let r = principle::reconcile(&mut w, Some(&format!("aktion=entfernen;id={id}")));
     assert!(!r.ok && r.message.contains("nicht mehr"), "{}", r.message);
     w.save().unwrap();
-    let side = kxsdk::project::sidecar::KProject::load(&sidecar(&w)).expect("the sidecar");
+    let side = kxsdk::api::project::sidecar::KProject::load(&sidecar(&w)).expect("the sidecar");
     assert!(side.objects.contains("\"number\": \"005\""), "the aggregate is among the own objects");
 }
 

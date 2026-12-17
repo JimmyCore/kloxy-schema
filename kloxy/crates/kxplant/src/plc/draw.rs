@@ -16,7 +16,7 @@ use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Class, Devices, ElementId, Field, PlacementId, PlacementInfo, Role, SheetId};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleType};
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 
 /// A box of a channel row or reference (`LAbb_*`): the linked view of a channel.
 pub fn is_linked_box(p: &PlacementInfo) -> bool {
@@ -78,7 +78,7 @@ pub fn view_of(s: &mut dyn Schematic, p: PlacementId) -> Result<(i64, SheetId, E
 /// channel row or box `p`; its partner follows. A symbol without that text field only has it in the register.
 pub fn set_channel_text(s: &mut dyn Schematic, p: PlacementId, field: Field, text: &str) -> Result<(), String> {
     let (page, _, device) = view_of(s, p)?;
-    match kxsdk::ops::apply(s, page, |sheet| Edit::SetDeviceText { sheet, device, field, text: text.to_string() }) {
+    match kxsdk::api::ops::apply(s, page, |sheet| Edit::SetDeviceText { sheet, device, field, text: text.to_string() }) {
         Ok(_) | Err(kxmodel::edit::EditError::WrongElement(_, "ein Gerät ohne dieses Textfeld")) => Ok(()),
         Err(e) => Err(e.to_string()),
     }
@@ -88,7 +88,7 @@ pub fn set_channel_text(s: &mut dyn Schematic, p: PlacementId, field: Field, tex
 pub fn unlink(s: &mut dyn Schematic, p: PlacementId) -> Result<usize, String> {
     let had = s.devices().placement(p).and_then(|i| i.master).is_some();
     let (page, _, view) = view_of(s, p)?;
-    kxsdk::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view, row: None }).map_err(String::from)?;
+    kxsdk::api::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view, row: None }).map_err(String::from)?;
     Ok(usize::from(had))
 }
 
@@ -107,11 +107,11 @@ pub fn card_page(
     let sheet = s.open_sheet(page).ok_or("Blatt nicht geladen.")?;
     let frame = s.sheet(sheet).map(|d| d.header.frame).ok_or("Blatt nicht geladen.")?;
     let at = [frame[0] + 160.0, frame[1] + frame[3] - 80.0];
-    let range = kxsdk::ops::place(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
+    let range = kxsdk::api::ops::place(s, page, card, at, None).map_err(|e| format!("Karte konnte nicht gesetzt werden: {e}"))?;
     let placement = |s: &dyn Schematic, range: &[ElementId]| s.sheet(sheet).and_then(|d| d.placement_of(range.iter().copied()));
     let card = placement(s, &range).ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
     let first = *range.first().ok_or("Karte ohne Symbolnummer (kein Projekt?).")?;
-    kxsdk::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device: first, article: m.typ.clone() }).map_err(String::from)?;
+    kxsdk::api::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device: first, article: m.typ.clone() }).map_err(String::from)?;
     let tag = s.devices().device_of(card).map(|d| d.tag.clone()).unwrap_or_default();
     let mut rows = 0;
     let mut chans: Vec<&Channel> = m.channels.iter().collect();
@@ -120,10 +120,10 @@ pub fn card_page(
         let ans = ps::row_terminals(m, c);
         let Some(file) = row_symbol(ans.len()) else { continue };
         let pt = [at[0] + 40.0, at[1] - ps::ROW_H * k as f64];
-        let Ok(r) = kxsdk::ops::place(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
+        let Ok(r) = kxsdk::api::ops::place(s, page, &file, pt, (!tag.is_empty()).then_some(tag.as_str())) else { continue };
         let Some(row) = r.first().copied() else { continue };
         let (index, address) = (k as u16, address(station, slot, m, c));
-        if kxsdk::ops::apply(s, page, |sheet| Edit::SeatChannel { sheet, row, card, index, address, pins: ans }).is_ok() {
+        if kxsdk::api::ops::apply(s, page, |sheet| Edit::SeatChannel { sheet, row, card, index, address, pins: ans }).is_ok() {
             rows += 1;
         }
     }
@@ -133,14 +133,14 @@ pub fn card_page(
     };
     let plan = supply(&pins, frame);
     for (name, y) in &plan.rails {
-        kxsdk::ops::add_wires(s, page, &[([plan.x[0], *y], [plan.x[1], *y])], None, false);
+        kxsdk::api::ops::add_wires(s, page, &[([plan.x[0], *y], [plan.x[1], *y])], None, false);
         let Some((sp, sn)) = breaks else { continue };
         for (sym, x, next) in [(sn, plan.x[1], true), (sp, plan.x[0], false)] {
-            kxsdk::wiring::rails::put_break(s, (page, sheet), &kxsdk::ops::symbol(sym), [x, *y], name, next);
+            kxsdk::api::wiring::rails::put_break(s, (page, sheet), &kxsdk::api::ops::symbol(sym), [x, *y], name, next);
         }
     }
     for (a, b) in &plan.wires {
-        kxsdk::ops::add_wires(s, page, &[(*a, *b)], None, false);
+        kxsdk::api::ops::add_wires(s, page, &[(*a, *b)], None, false);
     }
     if !plan.rails.is_empty() {
         let _ = s.apply_sheet(&SheetEdit::LinkBreaks);
@@ -213,12 +213,12 @@ pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, 
         }
         let (page, sheet, elem) = view_of(s, bx)?;
         let before = s.sheet(sheet).and_then(|m| box_side(&m, bx)).unwrap_or(1.0);
-        let done = kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::ops::symbol(file) }).map_err(String::from)?;
+        let done = kxsdk::api::ops::apply(s, page, |sheet| Edit::Swap { sheet, device: elem, symbol: kxsdk::api::ops::symbol(file) }).map_err(String::from)?;
         let m = s.sheet(sheet).ok_or("Blatt nicht geladen.")?;
         bx = m.placement_of(done.new.iter().copied()).ok_or("Box ohne Symbolnummer.")?;
         if box_side(&m, bx).unwrap_or(1.0) != before {
             let ids = m.group_by_placement(bx).map(|d| vec![d.symbol]).unwrap_or_default();
-            kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids, turn: Turn::MirrorY }).map_err(String::from)?;
+            kxsdk::api::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids, turn: Turn::MirrorY }).map_err(String::from)?;
         }
         for (n, v) in &own {
             set_channel_text(s, bx, Field::Text(*n), v)?;
@@ -226,7 +226,7 @@ pub fn relink(s: &mut dyn Schematic, bx: PlacementId, row: Option<PlacementId>, 
     }
     if let Some(row) = row {
         let (page, _, view) = view_of(s, bx)?;
-        kxsdk::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view, row: Some(row) }).map_err(String::from)?;
+        kxsdk::api::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view, row: Some(row) }).map_err(String::from)?;
     }
     Ok(bx)
 }

@@ -10,7 +10,7 @@ use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{Field, TagId};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Channel, ModuleType, PlcProject};
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 use std::collections::HashMap;
 
 /// The side of its terminals a box on sheet `page` lies on: `1.0` when its outline is above the terminals, `-1.0`
@@ -129,7 +129,7 @@ pub fn apply(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, after: &PlcProje
             }
             for sym in std::iter::once(card).chain(rows) {
                 if let Ok((pg, _, elem)) = view_of(s, sym) {
-                    kxsdk::ops::delete(s, pg, &[elem]).map_err(String::from)?;
+                    kxsdk::api::ops::delete(s, pg, &[elem]).map_err(String::from)?;
                     n += 1;
                 }
             }
@@ -220,7 +220,7 @@ pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_re
             continue;
         }
         if let Ok((pg, _, elem)) = view_of(s, rf) {
-            if kxsdk::ops::delete(s, pg, &[elem]).is_ok() {
+            if kxsdk::api::ops::delete(s, pg, &[elem]).is_ok() {
                 n += 1;
             }
         }
@@ -230,9 +230,9 @@ pub fn sync_slot_refs(s: &mut dyn Schematic, cat: &Catalog, d: &Derived, slot_re
         if placed.contains(&card) {
             continue;
         }
-        let Ok(range) = kxsdk::ops::place(s, pg, file, at, None) else { continue };
+        let Ok(range) = kxsdk::api::ops::place(s, pg, file, at, None) else { continue };
         let (Some(view), Some(device)) = (range.first().copied(), s.devices().device_of(card).map(|d| d.id)) else { continue };
-        if kxsdk::ops::apply(s, pg, |sheet| Edit::Link { sheet, view, to: TagId::Device(device) }).is_ok() {
+        if kxsdk::api::ops::apply(s, pg, |sheet| Edit::Link { sheet, view, to: TagId::Device(device) }).is_ok() {
             n += 1;
         }
     }

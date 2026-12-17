@@ -10,9 +10,9 @@ use crate::check::norm_rules::ColourRule;
 use kxadapter::ewf::build_form as build_preset;
 use kxkxp::file::SheetKind;
 use kxkxp::template::SheetTemplate;
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::Standard;
-use kxsdk::standard::forms::{preset_file_name, Paper, Preset, TitleStyle};
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::Standard;
+use kxsdk::api::standard::forms::{preset_file_name, Paper, Preset, TitleStyle};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -103,7 +103,7 @@ fn check(c: &NewCompany) -> Result<(), String> {
     if c.dir.is_file() {
         return Err(format!("{} ist eine Datei, kein Ordner.", c.dir.display()));
     }
-    if super::super::company::standard_in(&c.dir).is_some() || kxsdk::standard::drawing::standard_dir(&c.dir).join(kxsdk::standard::drawing::FILE).exists() {
+    if super::super::company::standard_in(&c.dir).is_some() || kxsdk::api::standard::drawing::standard_dir(&c.dir).join(kxsdk::api::standard::drawing::FILE).exists() {
         return Err(format!("In {} gibt es schon einen Firmenstandard.", c.dir.display()));
     }
     Ok(())

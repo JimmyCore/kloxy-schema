@@ -2,7 +2,7 @@
 
 use kxdocs::project::{self as pd, RuleSwitch};
 use kxmodel::draw::{Color, Item, Prim};
-use kxsdk::project::sidecar::{Attribute, KProject, Target};
+use kxsdk::api::project::sidecar::{Attribute, KProject, Target};
 
 fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
     v.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()

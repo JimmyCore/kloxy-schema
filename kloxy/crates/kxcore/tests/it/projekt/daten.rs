@@ -118,17 +118,17 @@ fn project_data_set_full_table_with_field_target() {
     let mut attrs = d.attributes.clone();
     let a = attrs.iter_mut().find(|a| a.label == "Bearbeiter").unwrap();
     a.value = "T. Muster".into();
-    a.target = kxsdk::project::sidecar::Target::Field { rect: f.rect, label: f.label.clone() };
+    a.target = kxsdk::api::project::sidecar::Target::Field { rect: f.rect, label: f.label.clone() };
     let r = w.project_data_set(attrs.clone(), true);
     assert!(r.ok && !r.changed.is_empty(), "{}", r.message);
     let first = w.doc.page_nums()[0];
     assert!(w.doc.model(first).unwrap().form_items.iter().any(|x| x.text.as_deref() == Some("T. Muster")), "das Feld trägt den Wert");
     // zwei Attribute auf demselben Feld: Hinweis
-    attrs.push(kxsdk::project::sidecar::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
+    attrs.push(kxsdk::api::project::sidecar::Attribute { label: "Doppelt".into(), value: String::new(), target: attrs.iter().find(|a| a.label == "Bearbeiter").unwrap().target.clone() });
     assert!(w.project_data_set(attrs.clone(), false).ok);
     assert_eq!(w.project_data().warnings.len(), 1);
     // Projektkopf-Ziel über 3 geht nicht
-    attrs.last_mut().unwrap().target = kxsdk::project::sidecar::Target::Header(7);
+    attrs.last_mut().unwrap().target = kxsdk::api::project::sidecar::Target::Header(7);
     assert!(!w.project_data_set(attrs, true).ok);
 }
 
@@ -142,7 +142,7 @@ fn company_profile_reads_writes_and_applies() {
     // ohne Angaben: Zusammenfassung, nichts geschrieben
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs}")));
     assert!(r.ok && r.message.contains("Firmenprofil"), "{}", r.message);
-    assert!(!dir.join(kxsdk::standard::company::FILE).exists());
+    assert!(!dir.join(kxsdk::api::standard::company::FILE).exists());
     assert!(!w.doc.company_info(Some(&dir)).exists);
     // Texte und Logo speichern (sofort, ohne Schritt)
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};firma=Muster AG;telefon=044 111 22 33;logo=Muster AG|Haustechnik;logogroesse=30;logofett=nein;auto=ja")));
@@ -157,8 +157,8 @@ fn company_profile_reads_writes_and_applies() {
     let r = projdata::proj_company(&mut w, Some(&format!("ordner={dirs};firma=Muster AG")));
     assert!(r.ok && r.message.contains("nichts geändert"), "{}", r.message);
     // Anwenden: Text-Logo und Zusatz-Ziel ins Schema, ein Rückgängig-Schritt
-    let mut cp = kxsdk::standard::company::CompanyProfile::load(&dir).unwrap();
-    cp.attributes.push(kxsdk::project::sidecar::Attribute { label: "Zusatz".into(), value: "Muster GmbH".into(), target: kxsdk::project::sidecar::Target::Header(2) });
+    let mut cp = kxsdk::api::standard::company::CompanyProfile::load(&dir).unwrap();
+    cp.attributes.push(kxsdk::api::project::sidecar::Attribute { label: "Zusatz".into(), value: "Muster GmbH".into(), target: kxsdk::api::project::sidecar::Target::Header(2) });
     kxcore::projdata::company_save(&cp, Some(&dir)).unwrap();
     let r = check_undo_step(&mut w, |w| projdata::proj_company(w, Some(&format!("ordner={dirs};anwenden"))));
     assert!(r.message.contains("Firmenprofil angewendet"), "{}", r.message);
@@ -182,7 +182,7 @@ fn company_profile_errors_and_picture_logo() {
     assert!(!r.ok && r.message.contains("Firma"), "{}", r.message);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logogroesse=abc"))).ok);
     assert!(!projdata::proj_company(&mut w, Some(&format!("ordner={dirs};logobild={}", dir.join("fehlt.png").display()))).ok);
-    assert!(!dir.join(kxsdk::standard::company::FILE).exists(), "Fehler schreiben nichts");
+    assert!(!dir.join(kxsdk::api::standard::company::FILE).exists(), "Fehler schreiben nichts");
     // ein PNG ins Profil: es wird in den Firmenordner kopiert
     let png = kxprint::png::encode_png(&kxmodel::draw::Raster { w: 2, h: 2, rgba: vec![0, 120, 200, 255, 255, 255, 255, 255, 40, 40, 40, 255, 90, 90, 90, 255] });
     let src = dir.join("quelle.png");
@@ -208,7 +208,7 @@ fn the_company_dir_switch_applies_to_the_thread_that_made_it() {
         assert_eq!(projdata::company_dir(), dir);
         let r = projdata::proj_company(&mut w, Some("firma=Global AG"));
         assert!(r.ok, "{}", r.message);
-        assert_eq!(kxsdk::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
+        assert_eq!(kxsdk::api::standard::company::CompanyProfile::load(&dir).unwrap().attributes[0].value, "Global AG");
     }
     assert!(projdata::company_dir().ends_with("Firma"));
     let _ = std::fs::remove_dir_all(&dir);

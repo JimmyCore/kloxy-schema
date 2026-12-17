@@ -3,7 +3,7 @@
 use super::rig::{Rig, PAGE};
 use kxmodel::edit::{Edit, Splice, Store, Turn};
 use kxmodel::{Class, ElementId, Field, FieldKind, Placement, PlacementId, SheetId, P};
-use kxsdk::sync::SyncStore;
+use kxsdk::api::sync::SyncStore;
 
 /// A point in the free right part of the frame.
 fn spot<S: SyncStore, T: SyncStore>(r: &mut Rig<S, T>, dx: f64, dy: f64) -> P {

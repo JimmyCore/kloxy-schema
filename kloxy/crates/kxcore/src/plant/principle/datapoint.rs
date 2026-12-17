@@ -8,7 +8,7 @@ use crate::out::out;
 use crate::workspace::Workspace;
 use kxmodel::chantext::parse_aks;
 use kxplant::principle::{dirty, Touch};
-use kxsdk::principle::marks;
+use kxsdk::api::principle::marks;
 use std::path::Path;
 
 pub(crate) fn xy_pair(args: &[(String, String)]) -> Result<Option<P>, String> {
@@ -54,7 +54,7 @@ pub fn datapoint(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             Ok(n) => Some(n),
             Err(_) => return out(w, false, format!("Symbolnummer „{s}“ ist keine Zahl."), vec![]),
         },
-        None => w.sel_ids().into_iter().find_map(|i| w.doc.store().and_then(|s| kxsdk::principle::view::placement_of(s, page, i))),
+        None => w.sel_ids().into_iter().find_map(|i| w.doc.store().and_then(|s| kxsdk::api::principle::view::placement_of(s, page, i))),
     };
     let Some(sym) = sym else { return out(w, false, "Zuerst ein Symbol im Prinzipschema wählen.", vec![]) };
     let plant = w.doc.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();

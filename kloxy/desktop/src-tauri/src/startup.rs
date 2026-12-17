@@ -69,7 +69,7 @@ const FORMER_IDENTIFIER: &str = "ch.schemagpt.desktop";
 /// Moves the WebView data of the former identifier to the current one, before the first window opens.
 pub fn take_over_webview_data() {
     if let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        kxsdk::files::take_over(&base.join(FORMER_IDENTIFIER), &base.join(IDENTIFIER));
+        kxsdk::api::files::take_over(&base.join(FORMER_IDENTIFIER), &base.join(IDENTIFIER));
     }
 }
 

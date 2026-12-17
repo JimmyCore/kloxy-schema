@@ -3,7 +3,7 @@
 use kxmodel::draw::{Item, Prim};
 use kxmodel::ElementId;
 use kxmodel::P;
-use kxsdk::geom::prim_bbox;
+use kxsdk::api::geom::prim_bbox;
 
 fn seg_dist(p: P, a: P, b: P) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);

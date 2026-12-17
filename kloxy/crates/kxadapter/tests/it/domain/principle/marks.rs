@@ -5,9 +5,9 @@ use crate::domain::sample;
 use kxcatalog::{Author, Catalog};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::principle::marks::{create, follow, remove, wanted, FollowReport};
-use kxsdk::principle::view::symbol_frame;
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::principle::marks::{create, follow, remove, wanted, FollowReport};
+use kxsdk::api::principle::view::symbol_frame;
 use std::collections::{BTreeMap, HashMap};
 
 fn catalog(name: &str) -> (std::path::PathBuf, Catalog) {

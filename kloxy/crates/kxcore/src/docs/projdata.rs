@@ -1,5 +1,5 @@
 //! Project commands in the workspace; the dialogs read and plan through `kxdocs::project`, the domain logic is in
-//! `kxsdk::project::sidecar`, `kxsdk::standard::company` and the document store:
+//! `kxsdk::api::project::sidecar`, `kxsdk::api::standard::company` and the document store:
 //!
 //! * `proj.data` (project data): read and set the attributes of the project (number, customer, author …) and write
 //!   them into the title block of the schema. A kloxy schematic keeps the three project texts and the other attributes in
@@ -21,7 +21,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Workspace, PROPOSAL_OPEN};
 use kxdocs::project::{self as pd, ProjectData};
-use kxsdk::project::sidecar::{Attribute, Target};
+use kxsdk::api::project::sidecar::{Attribute, Target};
 
 pub(crate) use super::company::replace_company_dir_here;
 pub use super::company::{company_dir, company_save, company_set_logo, proj_company, set_company_dir, CompanyDirHere, CompanyInfo};
@@ -114,7 +114,7 @@ pub(crate) fn write_fields(s: &mut dyn kxmodel::edit::Schematic, values: &[([f64
     }
     let plan = kxmodel::form::plan_fields(models.iter().map(|(n, m)| (*n, &**m)), values);
     for (page, id, text) in &plan {
-        kxsdk::ops::set_text(s, *page, *id, text)?;
+        kxsdk::api::ops::set_text(s, *page, *id, text)?;
     }
     Ok(!plan.is_empty())
 }

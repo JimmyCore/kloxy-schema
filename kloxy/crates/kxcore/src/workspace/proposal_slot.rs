@@ -2,7 +2,7 @@
 //! saving and project-wide work of the user wait until it is accepted or discarded. An AI command runs inside the
 //! proposal and is not held up by it.
 
-use kxsdk::tools::Proposal;
+use kxsdk::api::tools::Proposal;
 
 /// What the user sees when project-wide work waits for an open proposal.
 pub const PROPOSAL_OPEN: &str = "Erst den Vorschlag der KI übernehmen oder verwerfen.";

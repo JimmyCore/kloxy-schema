@@ -24,9 +24,9 @@ use crate::workspace::Workspace;
 use kxmodel::library::{groups_of, Library};
 use kxmodel::symbol::{Graphic, Lettering, Look, SymbolDefinition, SymbolPin, TextField};
 use kxmodel::{Family, Field, Role};
-use kxsdk::library::field::{create_company_library, LIB_NAME, SECTOR};
-use kxsdk::principle::ports::PortTable;
-use kxsdk::symbols::kinds::{self, KINDS};
+use kxsdk::api::library::field::{create_company_library, LIB_NAME, SECTOR};
+use kxsdk::api::principle::ports::PortTable;
+use kxsdk::api::symbols::kinds::{self, KINDS};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -74,7 +74,7 @@ impl SymbolKind {
     }
 }
 
-/// A kind for the window (table `kxsdk::symbols::kinds`).
+/// A kind for the window (table `kxsdk::api::symbols::kinds`).
 #[derive(Serialize, Clone, Debug)]
 pub struct KindRow {
     pub key: String,

@@ -326,7 +326,7 @@ fn resting_pointer_previews_the_links_the_click_will_propose() {
                 found = Some(rested);
                 break;
             }
-            w.doc.edit(PAGE, |s| kxsdk::ops::delete(s, PAGE, &[wire])).expect("the probe wire goes again");
+            w.doc.edit(PAGE, |s| kxsdk::api::ops::delete(s, PAGE, &[wire])).expect("the probe wire goes again");
             assert_eq!(count(&w), n);
         }
         if found.is_some() {

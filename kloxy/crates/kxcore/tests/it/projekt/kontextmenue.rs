@@ -46,7 +46,7 @@ fn probes(w: &mut Workspace, page: i64, id: ElementId) -> Vec<[f64; 2]> {
                 corners.extend(pts.iter().copied());
             }
             Prim::Text { .. } => {
-                let b = kxsdk::geom::prim_bbox(&it.prim);
+                let b = kxsdk::api::geom::prim_bbox(&it.prim);
                 mids.push([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
             }
             _ => {}
@@ -123,7 +123,7 @@ fn typical_mid(w: &mut Workspace, size: [f64; 2]) -> [f64; 2] {
     let m = w.doc.model(PRINCIPLE).unwrap();
     let (mut x0, mut x1, mut y1) = (f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.is_some_and(|o| !matches!(m.what(o), kxmodel::What::Form))) {
-        let b = kxsdk::geom::prim_bbox(&it.prim);
+        let b = kxsdk::api::geom::prim_bbox(&it.prim);
         if b.iter().all(|v| v.is_finite()) {
             (x0, x1, y1) = (x0.min(b[0]), x1.max(b[2]), y1.max(b[3]));
         }
@@ -379,7 +379,7 @@ fn typical_is_placed_on_a_principle_sheet_as_one_undo_step() {
     let sel = w.sel_ids();
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for it in items.iter().filter(|i| i.obj.map(|o| sel.contains(&o)).unwrap_or(false)) {
-        let b = kxsdk::geom::prim_bbox(&it.prim);
+        let b = kxsdk::api::geom::prim_bbox(&it.prim);
         if b.iter().all(|v| v.is_finite()) {
             x0 = x0.min(b[0]);
             y0 = y0.min(b[1]);
@@ -439,14 +439,14 @@ fn rename_changes_model_and_titles_in_one_step_and_refuses_duplicates() {
     // rename: one step
     let r = exec_arg(&mut w, "pr.rename", Some(&format!("id={};nummer=5;name=Umwälzpumpe", a.id)));
     assert!(r.ok, "{}", r.message);
-    let titles: Vec<String> = kxsdk::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
+    let titles: Vec<String> = kxsdk::api::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
     assert!(titles.iter().any(|t| t.starts_with("PU005 Umwälzpumpe")), "{titles:?}");
     assert!(w.doc.plant_model().unwrap().get(a.id).map(|x| x.tag() == "PU005").unwrap_or(false));
     // the old number is not given again
     let again = w.rename_preview(b.id, Some("1".into()), None);
     assert!(!again.ok && again.message.contains("früher vergeben"), "{again:?}");
     assert!(exec(&mut w, "edit.undo").ok);
-    let titles: Vec<String> = kxsdk::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
+    let titles: Vec<String> = kxsdk::api::plant::sheets::page_functions(w.doc.store().unwrap(), PRINCIPLE).into_iter().map(|f| f.title).collect();
     assert!(titles.iter().any(|t| t.starts_with("PU001")) && !titles.iter().any(|t| t.starts_with("PU005")), "{titles:?}");
     // a refused command leaves nothing behind
     let n = w.flags().can_undo;
@@ -464,7 +464,7 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     let t = w.doc.folders_tree();
     assert!(t.available && t.roots.is_empty());
     assert_eq!(t.unsorted.len(), t.pages.len(), "ohne Ordner liegt alles ausserhalb");
-    let file = kxsdk::project::folders::folders_path(w.doc.path.as_ref().unwrap());
+    let file = kxsdk::api::project::folders::folders_path(w.doc.path.as_ref().unwrap());
     assert!(!file.exists());
     assert!(exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok);
     assert!(!exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok, "nur in eine leere Liste");

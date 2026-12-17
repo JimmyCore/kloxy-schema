@@ -3,8 +3,8 @@
 
 use kxmodel::edit::{EditError, FormDef, HeadData, Schematic, SheetEdit, SheetInfo};
 use kxmodel::{Devices, PageHeader};
-use kxsdk::project::sheetkind::SheetKind;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sheetkind::SheetKind;
+use kxsdk::api::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

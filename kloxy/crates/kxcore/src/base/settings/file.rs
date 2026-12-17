@@ -97,7 +97,7 @@ pub fn settings_file() -> Option<PathBuf> {
     if let Some(f) = FILE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
-    kxsdk::files::user_dir().map(|d| d.join("einstellungen.json"))
+    kxsdk::api::files::user_dir().map(|d| d.join("einstellungen.json"))
 }
 
 pub(super) fn legacy_file() -> Option<PathBuf> {

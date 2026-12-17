@@ -32,7 +32,7 @@ fn finds_one(k: &mut Workspace, rule: RuleId, fault: impl Fn(&mut Workspace)) ->
 }
 
 fn edit(w: &mut Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> Edit) -> Vec<ElementId> {
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
 }
 
 fn sheet_edit(w: &mut Workspace, page: i64, e: SheetEdit) {
@@ -232,7 +232,7 @@ fn a_chosen_conductor_colour_against_its_potential_is_a_finding_on_a_kloxy_proje
         m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).map(|c| c.wires[0]).expect("a conductor on L1")
     };
     let wire = on_rail(&k);
-    let set = |w: &mut Workspace, color| w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color }).map(|_| ()));
+    let set = |w: &mut Workspace, color| w.doc.edit(102, |s| kxsdk::api::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color }).map(|_| ()));
     assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
     set(&mut k, Some(CoreColor::Brown)).expect("the right colour");
     assert!(of(&mut k, RuleId::ConnColourPotential).is_empty());
@@ -258,7 +258,7 @@ fn a_chosen_conductor_colour_is_listed_among_what_the_ewf_twin_does_not_keep() {
     let m = w.doc.model(102).unwrap();
     let wire = m.conductors.iter().find(|c| m.nets.get(c.net).and_then(|n| n.potential.as_ref()).is_some_and(|p| p.name.value.trim() == "L1")).map(|c| c.wires[0]).expect("a conductor on L1");
     assert!(w.doc.twin_losses().unwrap().entries.iter().all(|l| l.element != Some(wire)));
-    w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color: Some(CoreColor::Blue) }).map(|_| ())).expect("a colour");
+    w.doc.edit(102, |s| kxsdk::api::ops::apply(s, 102, |sheet| Edit::SetConductorColor { sheet, conductor: wire, color: Some(CoreColor::Blue) }).map(|_| ())).expect("a colour");
     let lost = w.doc.twin_losses().unwrap().entries;
     assert!(lost.iter().any(|l| l.element == Some(wire) && l.text.contains("Farbe der Ader")), "{lost:?}");
     let found = w.doc.run_group(Group::Devices).unwrap().findings;

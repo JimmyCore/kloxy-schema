@@ -1,8 +1,8 @@
 //! What a setting is resolved against: the company folder and, when there is one, the open document.
 
 use crate::workspace::{Document, Workspace};
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::Standard;
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::Standard;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};

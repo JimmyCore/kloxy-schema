@@ -320,7 +320,7 @@ pub fn replace(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let replace_all = |s: &mut dyn kxmodel::edit::Schematic| -> Result<Replaced, kxmodel::edit::EditError> {
         let (mut done, mut fixed) = (Vec::new(), Vec::new());
         for (p, o, new) in &plan {
-            if let Ok(device) = kxsdk::ops::set_text_by_hand(s, *p, *o, new) {
+            if let Ok(device) = kxsdk::api::ops::set_text_by_hand(s, *p, *o, new) {
                 done.push((*p, *o));
                 fixed.extend(device);
             }

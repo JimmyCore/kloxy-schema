@@ -1,7 +1,7 @@
 //! The units to connect, read from a sheet of the twin of the sample project.
 
 use kxmodel::edit::{Book, Store};
-use kxsdk::wiring::autolayout::{connect_units, ConnUnit};
+use kxsdk::api::wiring::autolayout::{connect_units, ConnUnit};
 use std::collections::BTreeSet;
 
 #[test]

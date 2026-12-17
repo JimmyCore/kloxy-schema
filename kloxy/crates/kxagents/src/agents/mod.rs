@@ -98,6 +98,10 @@ pub struct Agent {
     pub effort: String,
     /// the kind of work its tasks do: they are offered only the tools of that work
     pub work: Work,
+    /// None inherits all permitted tools. An empty list grants none.
+    pub tools: Option<Vec<String>>,
+    /// Canonical names, including field devices used as typicals.
+    pub typicals: Option<Vec<String>>,
 }
 
 /// The kind of work of an agent's tasks.
@@ -141,6 +145,8 @@ impl Default for Agent {
             model: String::new(),
             effort: String::new(),
             work: Work::All,
+            tools: None,
+            typicals: None,
         }
     }
 }

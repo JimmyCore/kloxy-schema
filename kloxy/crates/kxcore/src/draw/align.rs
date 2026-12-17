@@ -124,7 +124,7 @@ impl Document {
         let items = self.page_items(page);
         let mut f = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| set.contains(&o))) {
-            let b = kxsdk::geom::prim_bbox(&it.prim);
+            let b = kxsdk::api::geom::prim_bbox(&it.prim);
             if b.iter().all(|v| v.is_finite()) && b[0] <= b[2] {
                 f = [f[0].min(b[0]), f[1].min(b[1]), f[2].max(b[2]), f[3].max(b[3])];
             }

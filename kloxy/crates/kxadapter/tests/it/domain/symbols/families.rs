@@ -1,8 +1,8 @@
 //! Families among the base symbols.
 
 use super::shipped_index;
-use kxsdk::symbols::family::families;
-use kxsdk::symbols::groups::Einordnung;
+use kxsdk::api::symbols::family::families;
+use kxsdk::api::symbols::groups::Einordnung;
 
 /// On the base symbols: the known families form, none grows unwieldy (skipped without `vendor/`).
 #[test]

@@ -7,7 +7,7 @@ use kxmodel::articles::Article;
 use kxmodel::chantext::{AksRule, ChanReport};
 use kxmodel::library::Library;
 use kxmodel::Potentials;
-use kxsdk::symbols::labels::*;
+use kxsdk::api::symbols::labels::*;
 
 /// The label check of an EWF session.
 fn label_report(s: &Session, pot: &Potentials, chan: &ChanReport, templates: &[LabelTemplate], articles: &[Article]) -> LabelReport {

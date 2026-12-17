@@ -36,9 +36,9 @@ fn every_built_symbol_keeps_its_model() {
     let t = kxtest::Temp::new("kxadapter-company-libs");
     let dir = t.path();
     WRITTEN.with(|w| w.borrow_mut().clear());
-    kxsdk::library::electrical::create_electro_library(dir, keep).unwrap();
-    kxsdk::library::field::create_company_library(dir, keep).unwrap();
-    kxsdk::library::plc::ensure_library(dir, kxplc::Catalog::bundled(), keep).unwrap();
+    kxsdk::api::library::electrical::create_electro_library(dir, keep).unwrap();
+    kxsdk::api::library::field::create_company_library(dir, keep).unwrap();
+    kxsdk::api::library::plc::ensure_library(dir, kxplc::Catalog::bundled(), keep).unwrap();
     let written = WRITTEN.with(|w| w.take());
     assert_eq!(written.iter().map(|(_, l)| l.name.as_str()).collect::<Vec<_>>(), ["Firma Elektro", "Firma HLK", "Firma SPS"]);
     let mut total = 0;
@@ -56,7 +56,7 @@ fn the_box_library_keeps_every_pin_of_the_old_symbols() {
     let old = Library::open(&kxtest::vendor("MacSchema_Data/Symbols.ewl"));
     let t = kxtest::Temp::new("kxadapter-boxes");
     WRITTEN.with(|w| w.borrow_mut().clear());
-    let rep = kxsdk::library::boxes::build(t.path(), &old, kxadapter::ewf::read_library_symbol, keep).unwrap();
+    let rep = kxsdk::api::library::boxes::build(t.path(), &old, kxadapter::ewf::read_library_symbol, keep).unwrap();
     assert!(rep.pairs.len() >= 10, "{:?}", rep.pairs.len());
     assert_eq!((rep.new_devices, rep.terminals, rep.cables), (8, 12, 7));
     assert!(rep.pairs.iter().all(|p| !p.from.starts_with("ETX") && !p.from.starts_with("ETW")), "terminals and cables are not swapped automatically");
@@ -91,7 +91,7 @@ fn the_box_library_keeps_every_pin_of_the_old_symbols() {
 fn coils_and_contacts_of_the_company_library_link() {
     use kxewf::session::xref::{library_slots, master_of, que_slots};
     let p = kxtest::Projekt::mehrzweckhalle("company-coil");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
     let load = |id: &str| SymbolFile::load(&lib.find(id).unwrap()).unwrap();
     assert_eq!(library_slots(&load("FEK004")), vec![("NS_0".to_string(), vec!["11".to_string(), "12".into(), "14".into()]), ("NS_0".to_string(), vec!["21".to_string(), "22".into(), "24".into()])]);
     let mut s = kxewf::session::Session::open(p.path()).unwrap();

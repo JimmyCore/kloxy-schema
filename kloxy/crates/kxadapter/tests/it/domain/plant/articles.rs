@@ -6,7 +6,7 @@ use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::library::Library;
 use kxmodel::{ElementId, PlacementId};
-use kxsdk::plant::article::{apply, as_articles, pin_texts};
+use kxsdk::api::plant::article::{apply, as_articles, pin_texts};
 use std::collections::BTreeMap;
 
 /// The symbol of a placed device.
@@ -90,7 +90,7 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
 
 #[test]
 fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
-    use kxsdk::plant::aggregates::PlantModel;
+    use kxsdk::api::plant::aggregates::PlantModel;
     let (_scratch, dir) = sample("articlevals");
     let mut s = Session::open(&dir).unwrap();
     let mut plant = PlantModel::default();
@@ -105,11 +105,11 @@ fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
     let pot = s.potentials().unwrap();
     let chan = s.channel_report_with(&pot, &kxmodel::chantext::AksRule::default());
     // without a product the group has no article
-    let v = kxsdk::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
+    let v = kxsdk::api::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
     assert!(!v.contains_key("artikel.hersteller") && !v.contains_key("typ"), "{v:?}");
     // with it: maker, name, type and the columns
     plant.get_mut(id).unwrap().product_id = Some("prod.grundfos-magna3".into());
-    let v = kxsdk::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
+    let v = kxsdk::api::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01");
     assert_eq!(v.get("artikel.hersteller").map(String::as_str), Some("Grundfos"));
     assert_eq!(v.get("artikel.bezeichnung").map(String::as_str), Some("Grundfos Magna3 32-100"));
     assert_eq!(v.get("typ").map(String::as_str), Some("Magna3 32-100"));
@@ -117,5 +117,5 @@ fn the_product_of_the_aggregate_feeds_the_text_group_of_a_principle_symbol() {
     assert_eq!(v.get("artikel.power_kw").map(String::as_str), Some("0,25"));
     // a product that the catalog no longer has: nothing is invented
     plant.get_mut(id).unwrap().product_id = Some("prod.weg".into());
-    assert!(!kxsdk::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01").contains_key("typ"));
+    assert!(!kxsdk::api::principle::label::values_for(&s, &plant, &chan, &arts, "L01.PU01").contains_key("typ"));
 }

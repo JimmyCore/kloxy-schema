@@ -73,7 +73,7 @@ fn an_ewd_macro_is_inserted_into_a_kloxy_schematic() {
 
 /// An electrical sheet without rails.
 fn bare_sheet(w: &Workspace) -> i64 {
-    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::api::wiring::kits::rails_of(&m).is_empty());
     w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(*p)).expect("an electrical sheet without rails")
 }
 
@@ -88,7 +88,7 @@ fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
 
     let r = kxcore::exec_arg(&mut w, "insert.net", Some(""));
     assert!(r.ok, "{}", r.message);
-    let rails = kxsdk::wiring::kits::rails_of(&w.doc.model(page).unwrap());
+    let rails = kxsdk::api::wiring::kits::rails_of(&w.doc.model(page).unwrap());
     assert!(rails.len() >= 3, "the rails of the first set: {rails:?}");
     assert!(!kxcore::exec_arg(&mut w, "insert.net", Some("")).ok, "the rails are there already");
     assert!(exec(&mut w, "edit.undo").ok);
@@ -98,7 +98,7 @@ fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
     let r = kxcore::exec_arg(&mut w, "insert.kit", Some("Motorabgang 3~@400"));
     assert!(r.ok, "{}", r.message);
     let m = w.doc.model(page).unwrap();
-    assert!(!kxsdk::wiring::kits::rails_of(&m).is_empty() && m.devices.len() >= 2, "rails and devices");
+    assert!(!kxsdk::api::wiring::kits::rails_of(&m).is_empty() && m.devices.len() >= 2, "rails and devices");
     assert!(!w.view.selection().is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(size(&w), n0, "one step takes the kit and its rails back");
@@ -106,7 +106,7 @@ fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
 
 /// An electrical sheet without rails.
 fn bare(w: &Workspace) -> i64 {
-    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::wiring::kits::rails_of(&m).is_empty());
+    let has_rails = |p: i64| w.doc.model(p).is_some_and(|m| !kxsdk::api::wiring::kits::rails_of(&m).is_empty());
     w.info().pages.iter().filter(|p| p.kind == "elektro").map(|p| p.num).find(|p| !has_rails(*p)).expect("an electrical sheet without rails")
 }
 
@@ -146,9 +146,9 @@ fn a_macro_and_an_own_net_saved_from_a_kloxy_schematic_are_inserted_into_an_ewf_
     assert_eq!(devices(&ewf, 102), before);
 
     ewf.view.set_sel_page(page);
-    assert!(kxsdk::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).is_empty());
+    assert!(kxsdk::api::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).is_empty());
     let r = kxcore::exec_arg(&mut ewf, "insert.net", Some(&format!("own:{}", net.display())));
     assert!(r.ok && r.message.contains("eingesetzt"), "{}", r.message);
-    assert!(kxsdk::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).len() >= 3, "the rails of the net");
+    assert!(kxsdk::api::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).len() >= 3, "the rails of the net");
     assert!(!kxcore::exec_arg(&mut ewf, "insert.net", Some(&format!("own:{}", net.display()))).ok, "the same rails twice are refused");
 }

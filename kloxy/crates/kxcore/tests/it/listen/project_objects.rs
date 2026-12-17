@@ -7,7 +7,7 @@ use kxcore::settings::Scope;
 use kxcore::Workspace;
 use kxdocs::lists::{CellSet, ListField, RowRef};
 use kxproject::{PointFunction, Project};
-use kxsdk::project::solution::Choice;
+use kxsdk::api::project::solution::Choice;
 use serde_json::json;
 
 fn rows(w: &mut Workspace, kind: &str) -> (Vec<Vec<String>>, Vec<RowRef>, Vec<String>) {

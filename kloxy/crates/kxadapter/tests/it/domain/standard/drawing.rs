@@ -4,7 +4,7 @@ use crate::domain::{sample, Scratch};
 use kxewf::session::Session;
 use kxmodel::designation::Profile;
 use kxmodel::{Class, Sheet};
-use kxsdk::standard::drawing::{apply_looks_and_moves, check_pages, learn_models, PageInput, Standard, StdFinding, StdFix, StdRule};
+use kxsdk::api::standard::drawing::{apply_looks_and_moves, check_pages, learn_models, PageInput, Standard, StdFinding, StdFix, StdRule};
 
 /// The standard taken from the loaded sheets of an EWF session.
 fn learn(base: &Standard, s: &Session) -> Standard {
@@ -25,7 +25,7 @@ fn check(std: &Standard, s: &Session) -> Vec<StdFinding> {
 fn apply_fixes(s: &mut Session, fixes: &[StdFix], auto_dots: bool) -> std::io::Result<usize> {
     let plugged = s.router.is_none();
     if plugged {
-        s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
+        s.router = Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing));
     }
     let mut n = apply_looks_and_moves(s, fixes, auto_dots);
     if plugged {

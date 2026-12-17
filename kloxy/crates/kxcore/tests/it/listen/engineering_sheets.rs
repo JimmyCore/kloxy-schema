@@ -102,7 +102,7 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     let script = w.doc.engineering_script("H30").unwrap();
     let got = w.engineering_generate("H30").unwrap();
 
-    let made: Vec<i64> = script.steps.iter().filter_map(|s| if let kxsdk::plant::generate::Step::Sheet { number, .. } = s { Some(*number) } else { None }).collect();
+    let made: Vec<i64> = script.steps.iter().filter_map(|s| if let kxsdk::api::plant::generate::Step::Sheet { number, .. } = s { Some(*number) } else { None }).collect();
     assert_eq!(got.sheets, made);
     assert!(made.iter().all(|n| !before.contains(n)) && made.iter().all(|n| w.doc.page_nums().contains(n)));
     assert!(got.skipped.is_empty(), "{:?}", got.skipped);
@@ -141,7 +141,7 @@ fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() 
     // nothing changed: regenerating does nothing
     let calm = w.engineering_regenerate("H30").unwrap();
     assert!(calm.drawn.is_empty() && calm.sheets.is_empty(), "{calm:?}");
-    assert!(calm.actions.iter().all(|a| a.what == kxsdk::plant::regenerate::Do::Keep), "{:?}", calm.actions);
+    assert!(calm.actions.iter().all(|a| a.what == kxsdk::api::plant::regenerate::Do::Keep), "{:?}", calm.actions);
     assert_eq!(w.doc.page_nums(), numbers_before);
     assert_eq!(tags(&w, &first.sheets), state);
 
@@ -150,7 +150,7 @@ fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() 
     crate::projekt::apply_edit(&mut w, feeder.sheet, |sheet| kxmodel::edit::Edit::Delete { sheet, ids: feeder.elements.clone() });
     let again = w.engineering_regenerate("H30").unwrap();
     assert!(again.drawn.is_empty(), "{again:?}");
-    assert!(again.actions.iter().any(|a| a.part == "field" && a.what == kxsdk::plant::regenerate::Do::StaysDeleted), "{:?}", again.actions);
+    assert!(again.actions.iter().any(|a| a.part == "field" && a.what == kxsdk::api::plant::regenerate::Do::StaysDeleted), "{:?}", again.actions);
     assert!(w.doc.model(feeder.sheet).unwrap().devices.iter().all(|d| !feeder.elements.contains(&d.id)), "still gone");
 }
 

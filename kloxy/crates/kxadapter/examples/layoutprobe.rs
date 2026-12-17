@@ -33,20 +33,20 @@ fn main() {
                 ys.dedup();
                 println!("  {k:<10} n={:<3} y={:?}", v.len(), ys);
             }
-            println!("  Schienen: {:?}", kxsdk::wiring::kits::rails_of(&kxewf::model::sheet(doc)).iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect::<Vec<_>>());
+            println!("  Schienen: {:?}", kxsdk::api::wiring::kits::rails_of(&kxewf::model::sheet(doc)).iter().map(|r| (r.name.clone(), r.y, r.x0, r.x1)).collect::<Vec<_>>());
             println!("  Klemmenreihen: {:?}", kxewf::model::sheet(doc).terminal_rows().iter().map(|r| (r.0, r.1.len())).collect::<Vec<_>>());
-            println!("  Aufbau: {:?}", s.model(n).as_deref().and_then(kxsdk::wiring::feeder::layout_of));
+            println!("  Aufbau: {:?}", s.model(n).as_deref().and_then(kxsdk::api::wiring::feeder::layout_of));
         }
     }
     // the learned layout as the agents get it
     let near = only.unwrap_or(1);
     let t = std::time::Instant::now();
-    let a = kxsdk::standard::sheet_layout::learn(&mut s, near);
+    let a = kxsdk::api::standard::sheet_layout::learn(&mut s, near);
     println!("Aufbau um Blatt {near} ({:?}): {a:?}", t.elapsed());
     if let Some(doc) = s.doc(near) {
         println!("{}", a.for_page(&kxewf::model::sheet(doc)).brief(&doc.header()));
-        println!("Stand Blatt {near}: {}", kxsdk::standard::sheet_layout::page_state(&kxewf::model::sheet(doc)));
-        for (h, m) in kxsdk::standard::sheet_layout::check(&a, &kxewf::model::sheet(doc), kxmodel::ElementId::from_u32(0)).into_iter().take(8) {
+        println!("Stand Blatt {near}: {}", kxsdk::api::standard::sheet_layout::page_state(&kxewf::model::sheet(doc)));
+        for (h, m) in kxsdk::api::standard::sheet_layout::check(&a, &kxewf::model::sheet(doc), kxmodel::ElementId::from_u32(0)).into_iter().take(8) {
             println!("  Befund {h}: {m}");
         }
     }

@@ -3,7 +3,7 @@
 use super::super::open_sample;
 use kxewf::session::Session;
 use kxmodel::P;
-use kxsdk::wiring::arrange::plan_arrange_devices;
+use kxsdk::api::wiring::arrange::plan_arrange_devices;
 use std::collections::BTreeSet;
 
 const PAGE: i64 = 102;

@@ -72,8 +72,8 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
     let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
-    let symbol = kxsdk::ops::symbol(&sym);
-    let new = match w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Swap { sheet, device, symbol })) {
+    let symbol = kxsdk::api::ops::symbol(&sym);
+    let new = match w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Swap { sheet, device, symbol })) {
         Ok(done) => done.value.new,
         Err(e) => return no(w, e.to_string()),
     };

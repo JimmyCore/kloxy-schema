@@ -1,6 +1,6 @@
 //! Insert and swap as commands: net (rails, own nets), kit (set of parts below the rails), macro,
 //! date and swap symbol. Each command is one undo step; if it does nothing the step is taken back.
-//! The domain logic is in `kxsdk::wiring::kits` and the document store (swap, paste, xref); this file only wires it
+//! The domain logic is in `kxsdk::api::wiring::kits` and the document store (swap, paste, xref); this file only wires it
 //! to the library, the selection and undo.
 //!
 //! Placing with the pointer (kit, macro): the core gives the plan (`kit_plan`) and the application (`apply_kit_at`,
@@ -35,13 +35,13 @@ impl Document {
         let idx = self.book.index();
         // in the order of the libraries (without a setting: the own ones first), offered before hidden
         let prep = self.book.prepared();
-        let pick = |f: &dyn Fn(&kxsdk::tools::SymInfo) -> bool| {
+        let pick = |f: &dyn Fn(&kxsdk::api::tools::SymInfo) -> bool| {
             idx.iter().enumerate().filter(|(_, s)| f(s)).min_by_key(|(i, _)| (prep[*i].off || prep[*i].shadowed_by.is_some(), prep[*i].rank)).map(|(_, s)| s)
         };
         pick(&|s| s.name.trim() == name && s.kind.trim() == kind).or_else(|| pick(&|s| s.name.trim() == name)).map(|s| (s.id.clone(), s.path.clone()))
     }
 
-    /// Symbol of a role (`kxsdk::symbols::roles`) with its file.
+    /// Symbol of a role (`kxsdk::api::symbols::roles`) with its file.
     pub(crate) fn role_symbol(&mut self, key: &str) -> Option<Rc<SymbolDefinition>> {
         let info = self.book.role(key)?;
         self.book.symbol(&info.path)

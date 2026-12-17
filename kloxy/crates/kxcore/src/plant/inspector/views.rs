@@ -85,13 +85,13 @@ pub(super) fn views(devs: &Devices, view: PlacementId, ty: Option<&DeviceType>, 
     if matches!(p.role, Role::Other) {
         return None;
     }
-    let mut out = ViewsDetail { part: p.role != Role::Main, terminal: kxsdk::library::electrical::DEVICE_TERMINAL, ..Default::default() };
+    let mut out = ViewsDetail { part: p.role != Role::Main, terminal: kxsdk::api::library::electrical::DEVICE_TERMINAL, ..Default::default() };
     if out.part {
-        out.offer = kxsdk::devices::link_candidates(devs, view).into_iter().take(OFFER).filter_map(|d| devs.tagged_by_id(d)).map(|d| shown(d.tag())).collect();
+        out.offer = kxsdk::api::devices::link_candidates(devs, view).into_iter().take(OFFER).filter_map(|d| devs.tagged_by_id(d)).map(|d| shown(d.tag())).collect();
     }
     if let Some(d) = devs.device_of(view) {
         out.tag = shown(&d.tag);
-        out.conns = kxsdk::devices::typed_connections(devs, d.id, ty, chosen)
+        out.conns = kxsdk::api::devices::typed_connections(devs, d.id, ty, chosen)
             .into_iter()
             .map(|c| ConnRow {
                 at: c.views.iter().filter_map(|v| devs.placement(*v)).map(|v| ViewRef { label: format!("/{}", v.location), page: v.page, sym: v.id, here: v.id == view }).collect(),
@@ -107,7 +107,7 @@ pub(super) fn views(devs: &Devices, view: PlacementId, ty: Option<&DeviceType>, 
             out.options = t
                 .options
                 .iter()
-                .filter(|o| !kxsdk::devices::mounting::is_addon_key(&o.key))
+                .filter(|o| !kxsdk::api::devices::mounting::is_addon_key(&o.key))
                 .map(|o| OptionRow { key: o.key.clone(), label: o.label.clone(), on: chosen.iter().any(|k| k.eq_ignore_ascii_case(&o.key)) })
                 .collect();
         }
@@ -130,7 +130,7 @@ pub(super) fn plc_channels(w: &crate::workspace::Workspace, devs: &Devices, view
         .map(|c| ChannelRow {
             at: c.row.into_iter().chain(c.boxes.iter().copied()).filter_map(at).collect(),
             place: format!("station={station};steckplatz={slot};kanal={}", c.channel),
-            symbol: kxsdk::library::plc::box_for(c.terminals.len()),
+            symbol: kxsdk::api::library::plc::box_for(c.terminals.len()),
             terminals: c.terminals.join(", "),
             kind: c.kind,
             name: c.channel,

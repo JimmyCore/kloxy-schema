@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 fn company(tag: &str) -> (PathBuf, PathBuf) {
     let company = std::env::temp_dir().join(format!("kxcore-def-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    let lib = kxsdk::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
+    let lib = kxsdk::api::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
     (company, lib)
 }
 

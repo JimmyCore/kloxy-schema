@@ -2,7 +2,7 @@
 
 use kxcore::Workspace;
 use kxplant::io as pio;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 
 /// Runs `f` with the wiring of the open project.
 fn with_wiring<T>(w: &mut Workspace, f: impl FnOnce(&pio::Wiring) -> T) -> T {

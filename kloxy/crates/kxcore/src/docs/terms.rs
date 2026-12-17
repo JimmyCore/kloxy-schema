@@ -9,7 +9,7 @@ use crate::workspace::Workspace;
 use kxmodel::connections::Severity;
 use kxmodel::edit::{EditError, Schematic};
 use kxmodel::wirelist::{CableCore, Numbering};
-use kxsdk::plant::numbering::{self, Numbered};
+use kxsdk::api::plant::numbering::{self, Numbered};
 use std::collections::HashMap;
 
 /// Common flow: the change is one undo step, none when it changed nothing. `f` gives the number of changes
@@ -135,7 +135,7 @@ type Restyle = (i64, kxmodel::ElementId, String, std::rc::Rc<kxmodel::symbol::Sy
 const FOLLOWING_ROLES: [&str; 5] = ["klemme.folgende", "klemme.n", "klemme.pe", "klemme.trenn", "klemme.sicherung"];
 
 /// Terminals of all pages that are not drawn with a terminal symbol of the company standard, each with the symbol of
-/// its role (`kxsdk::symbols::roles::terminal_role`).
+/// its role (`kxsdk::api::symbols::roles::terminal_role`).
 fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
     let first_id = w.doc.book.role("klemme.erste").map(|i| i.id.to_uppercase());
     let following_ids: Vec<String> = FOLLOWING_ROLES.iter().filter_map(|r| w.doc.book.role(r).map(|i| i.id.to_uppercase())).collect();
@@ -159,7 +159,7 @@ fn foreign_terminals(w: &mut Workspace) -> std::io::Result<Vec<Restyle>> {
         if (first && first_id.as_deref() == Some(have.as_str())) || (!first && following_ids.contains(&have)) {
             continue;
         }
-        let mut role = kxsdk::symbols::roles::terminal_role(first, &symbol, kind);
+        let mut role = kxsdk::api::symbols::roles::terminal_role(first, &symbol, kind);
         if !wanted.contains_key(role) {
             let sym = w.doc.book.role(role).and_then(|i| w.doc.book.symbol(&i.path).map(|f| (i.id, f)));
             wanted.insert(role, sym);
@@ -195,7 +195,7 @@ pub fn term_standard(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
         let mut done = 0;
         let mut kept: Vec<String> = Vec::new();
         for (page, device, label, sym) in &todo {
-            match kxsdk::ops::apply(s, *page, |sheet| kxmodel::edit::Edit::Redraw { sheet, device: *device, symbol: kxsdk::ops::symbol(sym) }) {
+            match kxsdk::api::ops::apply(s, *page, |sheet| kxmodel::edit::Edit::Redraw { sheet, device: *device, symbol: kxsdk::api::ops::symbol(sym) }) {
                 Ok(_) => done += 1,
                 Err(e) => kept.push(format!("{label}: {e}")),
             }
@@ -307,11 +307,11 @@ fn wire_numbers_in_kloxy(w: &mut Workspace, num: &Numbering, remove: bool, nothi
     let removed: usize = old.iter().map(|o| o.1.len()).sum();
     let done = w.doc.edit(first, |s| {
         for (page, ids) in &old {
-            kxsdk::ops::delete(s, *page, ids)?;
+            kxsdk::api::ops::delete(s, *page, ids)?;
         }
         for (page, at, label) in &places {
-            let new = kxsdk::ops::apply(s, *page, |sheet| Edit::AddText { sheet, at: *at, text: label.clone(), size: WIRE_NUMBER_SIZE })?.new;
-            kxsdk::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: new.clone(), look: Look::TextColor(color) })?;
+            let new = kxsdk::api::ops::apply(s, *page, |sheet| Edit::AddText { sheet, at: *at, text: label.clone(), size: WIRE_NUMBER_SIZE })?.new;
+            kxsdk::api::ops::apply(s, *page, |sheet| Edit::Restyle { sheet, ids: new.clone(), look: Look::TextColor(color) })?;
         }
         Ok(())
     });

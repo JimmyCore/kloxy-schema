@@ -467,7 +467,7 @@ type Records = (Vec<file::DeviceRec>, Vec<file::CableRec>, Vec<file::PlacementRe
 
 /// The device register as records; placements name their sheet by id.
 /// What the project file next to the schematic keeps of the devices comes along.
-fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::project::sidecar::KProject>) -> Records {
+fn register(s: &Session, numbers: &HashMap<i64, u32>, kp: Option<&kxsdk::api::project::sidecar::KProject>) -> Records {
     let reg = s.devices();
     let devices = reg
         .devices()
@@ -502,7 +502,7 @@ pub fn to_kloxy(s: &mut Session) -> Converted {
 }
 
 /// [`to_kloxy`] with the project records `kp` instead of the project file: those of an open project, saved or not.
-pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>) -> Converted {
+pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::api::project::sidecar::KProject>) -> Converted {
     let pages = s.page_nums();
     for p in &pages {
         let _ = s.ensure_loaded(*p);
@@ -545,7 +545,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         next_potential: potentials.len() as u32 + 1,
         sheets: entries,
         tag_rule: file::TagRule { prefix: s.tag_format().prefix, upper: s.tag_format().upper },
-        path_tags: kxsdk::pathtags::ewf_settings(&s.tag_format().mode, kp),
+        path_tags: kxsdk::api::pathtags::ewf_settings(&s.tag_format().mode, kp),
         texts: s.project_header(),
         levels: kp.map(wide::levels_rec).unwrap_or_default(),
         tag_profile: kp.map(|k| k.tag_profile.clone()).unwrap_or_default(),
@@ -716,7 +716,7 @@ pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> R
     p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
     p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));
     p.set_forms(Some(std::sync::Arc::new(EwfForms)));
-    p.set_router(Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing)));
+    p.set_router(Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing)));
     Ok(p)
 }
 
@@ -727,7 +727,7 @@ pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {
 }
 
 /// [`write_kxs`] with the project records `kp` instead of the project file.
-pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProject>, dir: &Path) -> Result<Report, String> {
+pub fn write_kxs_with(s: &mut Session, kp: Option<&kxsdk::api::project::sidecar::KProject>, dir: &Path) -> Result<Report, String> {
     if dir.exists() {
         return Err(format!("{} gibt es schon.", dir.display()));
     }

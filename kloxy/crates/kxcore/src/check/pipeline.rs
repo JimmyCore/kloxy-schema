@@ -62,9 +62,9 @@ impl Document {
     /// EWF project and for the twin of one, so the twin and the EWF project use the same file.
     pub fn pipeline_dir(&self) -> Option<PathBuf> {
         match (&self.twin, &self.kloxy, &self.path) {
-            (Some(t), ..) => Some(kxsdk::files::companion_dir(&t.ewf)),
+            (Some(t), ..) => Some(kxsdk::api::files::companion_dir(&t.ewf)),
             (None, Some(k), _) => Some(k.folder.dir().to_path_buf()),
-            (None, None, Some(p)) => Some(kxsdk::files::companion_dir(p)),
+            (None, None, Some(p)) => Some(kxsdk::api::files::companion_dir(p)),
             _ => None,
         }
     }

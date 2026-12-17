@@ -4,8 +4,8 @@ use super::engine::Record;
 use kxmodel::termplan::{terminal_links, PinAt, TerminalLinks};
 use kxmodel::words::{natural_key, TerminalOrder};
 use kxmodel::{Class, Devices, PlacementId, Tagged};
-use kxsdk::plant::sheets::{page_functions, page_groups};
-use kxsdk::sync::SyncStore;
+use kxsdk::api::plant::sheets::{page_functions, page_groups};
+use kxsdk::api::sync::SyncStore;
 use std::collections::{BTreeMap, HashMap};
 
 /// A tag as the lists print it: `=plant-tag`, `-tag`, or `+place` for something that has only a place.

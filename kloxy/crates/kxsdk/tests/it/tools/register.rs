@@ -1,7 +1,7 @@
 //! The register: every tool once, schema from the argument type, permissions, call by name.
 
-use kxsdk::tools::registry::Need;
-use kxsdk::tools::tools;
+use kxsdk::api::tools::registry::Need;
+use kxsdk::api::tools::tools;
 use serde_json::json;
 
 #[test]

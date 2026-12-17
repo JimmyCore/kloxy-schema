@@ -3,7 +3,7 @@
 use super::{ewf_library, principle_sheet};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
-use kxsdk::principle::media::{medium_of, style, MEDIA};
+use kxsdk::api::principle::media::{medium_of, style, MEDIA};
 
 /// Two principle symbols on a sheet: their ports attract the wire tool, a medium line between two of them reads back
 /// as the medium.

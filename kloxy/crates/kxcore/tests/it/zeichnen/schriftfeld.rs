@@ -12,7 +12,7 @@ fn title_block_fields_show_and_open_their_dialog() {
     let items = w.doc.page_items(PAGE);
     let center = |o: kxmodel::ElementId| {
         let it = items.iter().find(|it| it.obj == Some(o)).unwrap();
-        let r = kxsdk::geom::prim_bbox(&it.prim);
+        let r = kxsdk::api::geom::prim_bbox(&it.prim);
         [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
     };
     let targets = [(center(pro), "Projekt", "proj.data"), (center(tit), "Blatttitel", "sheet.props")];

@@ -7,7 +7,7 @@ use kxewf::session::Session;
 use kxkxp::file::{Item, SheetKind};
 use kxkxp::template::SheetTemplate;
 use kxmodel::edit::Book;
-use kxsdk::wiring::template::add_from_template;
+use kxsdk::api::wiring::template::add_from_template;
 
 use super::parity::PAGE;
 

@@ -44,3 +44,40 @@ pub async fn agent_move(core: State<'_, CoreHandle>, id: u64, to: usize) -> Resu
 pub async fn agents_restore_standard(core: State<'_, CoreHandle>) -> Result<usize, String> {
     core.call_r(|c| c.agents_restore_standard()).await
 }
+
+use kxcore::ai::automation::Binding;
+use serde_json::Value;
+
+#[tauri::command]
+pub async fn studio_info(core: State<'_, CoreHandle>, agent: u64) -> Result<Value, String> {
+    core.call_r(move |c| c.studio_info(agent)).await
+}
+#[tauri::command]
+pub async fn company_agent(core: State<'_, CoreHandle>, name: String) -> Result<Agent, String> {
+    core.call_r(move |c| c.company_agent(&name)).await
+}
+#[tauri::command]
+pub async fn studio_load(core: State<'_, CoreHandle>, name: String, agent: u64) -> Result<Binding, String> {
+    core.call_r(move |c| c.studio_load(name, agent)).await
+}
+#[tauri::command]
+pub async fn studio_save(core: State<'_, CoreHandle>, binding: Binding, previous: Option<String>) -> Result<(), String> {
+    core.call_r(move |c| c.studio_save(binding, previous)).await
+}
+#[tauri::command]
+pub async fn studio_run(core: State<'_, CoreHandle>, agent: u64, code: String) -> Result<Value, String> {
+    core.call_r(move |c| c.studio_run(agent, &code, c.view.page(), true)).await
+}
+#[tauri::command]
+pub async fn studio_disable(core: State<'_, CoreHandle>, name: String) -> Result<(), String> {
+    core.call_r(move |c| c.studio_disable(&name)).await
+}
+
+#[tauri::command]
+pub async fn studio_record(core: State<'_, CoreHandle>) -> Result<Option<String>, String> {
+    core.call(|c| c.automations.toggle_recording()).await
+}
+#[tauri::command]
+pub async fn studio_request(core: State<'_, CoreHandle>, agent: u64, request: String) -> Result<u64, String> {
+    core.call_r(move |c| c.studio_request(agent, &request)).await
+}

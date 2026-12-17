@@ -4,8 +4,8 @@ use super::super::catalog::ALL;
 use super::super::cx::{CompanyData, Cx};
 use super::super::def::Scope;
 use super::super::view::find;
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::{Change, ChangeKind, Standard};
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::{Change, ChangeKind, Standard};
 use serde_json::Value;
 
 /// The company layer as a set of files holds it, for a comparison.

@@ -65,7 +65,7 @@ impl Document {
         let Some((first, ..)) = plan.replace.first() else { return Ok(TransResult::new(0, plan.unknown)) };
         self.edit(*first, |s| {
             for (page, id, text) in &plan.replace {
-                kxsdk::ops::set_text(s, *page, *id, text)?;
+                kxsdk::api::ops::set_text(s, *page, *id, text)?;
             }
             Ok(())
         })

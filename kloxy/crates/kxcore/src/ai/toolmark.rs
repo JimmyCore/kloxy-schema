@@ -6,8 +6,8 @@ use kxkxp::history::Mark;
 use kxmodel::edit::{Book, History, Undo};
 use kxmodel::op::{Change, Count};
 use kxmodel::ElementId;
-use kxsdk::rules::Refusal;
-use kxsdk::tools::{Author, Gate, Proposal};
+use kxsdk::api::rules::Refusal;
+use kxsdk::api::tools::{Author, Gate, Proposal};
 
 /// The state of the open project before a tool ran: the schematic's store and how many project changes the proposal held.
 pub(crate) struct ToolMark {
@@ -31,10 +31,10 @@ impl Document {
         self.kloxy.as_ref().map(|k| ToolMark { store: Box::new(k.mark()), project })
     }
 
-    /// The rules of the schematic for what changed since `mark` (`kxsdk::rules`).
+    /// The rules of the schematic for what changed since `mark` (`kxsdk::api::rules`).
     pub(crate) fn tool_rules(&mut self, mark: &ToolMark) -> Result<(), Refusal> {
         match self.kloxy.as_mut() {
-            Some(k) => kxsdk::rules::check_since(k, mark, &|k, p| k.devices().device_of(p).map(|d| format!("-{}", d.tag))),
+            Some(k) => kxsdk::api::rules::check_since(k, mark, &|k, p| k.devices().device_of(p).map(|d| format!("-{}", d.tag))),
             None => Ok(()),
         }
     }
@@ -113,7 +113,7 @@ impl Document {
     }
 
     /// What the checks before accepting find in the project as it is now.
-    pub(crate) fn gate(&mut self, std: Option<&kxsdk::standard::drawing::Standard>) -> Gate {
+    pub(crate) fn gate(&mut self, std: Option<&kxsdk::api::standard::drawing::Standard>) -> Gate {
         // a kloxy project has no consistency check against a project database; its sheets are the project
         let connections = self.connection_findings().unwrap_or_default();
         let standard = std.and_then(|st| self.std_findings(st).ok());
@@ -162,7 +162,7 @@ impl Document {
 
     /// The gate of the state without the AI's changes (they come back afterwards); `None` when there was nothing to take
     /// back.
-    fn gate_without_ai(&mut self, p: &Proposal, std: Option<&kxsdk::standard::drawing::Standard>) -> Option<Gate> {
+    fn gate_without_ai(&mut self, p: &Proposal, std: Option<&kxsdk::api::standard::drawing::Standard>) -> Option<Gate> {
         let back = p.take_back_ai(self.kloxy.as_mut()?)?;
         self.touch_all();
         let gate = self.gate(std);

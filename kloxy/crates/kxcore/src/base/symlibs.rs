@@ -1,14 +1,14 @@
 //! Bibliotheken verwalten (Einstellungen › Bibliotheken): alle geladenen
 //! Bibliotheken in ihrer Reihenfolge mit Name, ein/aus, Zahl der Symbole und der ausgeblendeten Doppel; Reihenfolge,
 //! Namen und ein/aus setzen; einen Bibliotheksordner hinzufügen oder wieder entfernen. Die Regeln stehen in
-//! `kxsdk::symbols::libs`, das Symbolbuch wendet sie an (Suche, Explorer, KI, Nachschlagen).
+//! `kxsdk::api::symbols::libs`, das Symbolbuch wendet sie an (Suche, Explorer, KI, Nachschlagen).
 //!
 //! Gespeichert wird in den Einstellungen (`symbols.libraries`, `symbols.show_duplicates`, `paths.libraries`), sobald sie
 //! in Gebrauch sind; für die Sitzung gilt die Wahl sofort.
 
 use super::symbols::{is_own_library, library_label, library_paths, SymbolBook};
 use crate::workspace::{Document, Workspace};
-use kxsdk::symbols::libs::{key_of, LibPref};
+use kxsdk::api::symbols::libs::{key_of, LibPref};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ pub struct LibRow {
     /// nicht angeboten
     pub off: bool,
     /// Fachgebiet (Elektro, Prinzip; `auto`: am Namen der Gruppe erkannt)
-    pub field: kxsdk::symbols::groups::Field,
+    pub field: kxsdk::api::symbols::groups::Field,
     /// davon Prinzip-Symbole (nach dem Fachgebiet)
     pub principle: usize,
     /// Zahl der Symbole

@@ -194,11 +194,11 @@ pub fn replace_in_project(w: &mut Workspace, old: &str, new: &str) -> Result<Str
     if found.is_empty() {
         return Err(format!("Kein Gerät im Projekt benutzt {old}."));
     }
-    let symbol = kxsdk::ops::symbol(&sym);
+    let symbol = kxsdk::api::ops::symbol(&sym);
     let swapped = w.doc.edit(found[0].0, |s| {
         let (mut pages, mut failed) = (std::collections::BTreeSet::new(), Vec::new());
         for (page, device) in &found {
-            match kxsdk::ops::apply(s, *page, |sheet| Edit::Swap { sheet, device: *device, symbol: symbol.clone() }) {
+            match kxsdk::api::ops::apply(s, *page, |sheet| Edit::Swap { sheet, device: *device, symbol: symbol.clone() }) {
                 Ok(_) => {
                     pages.insert(*page);
                 }

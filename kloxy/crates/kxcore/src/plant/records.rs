@@ -1,8 +1,8 @@
 //! What the project keeps besides its sheets: its project records.
 
 use crate::workspace::Document;
-use kxsdk::project::sheetkind::SheetKind;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sheetkind::SheetKind;
+use kxsdk::api::project::sidecar::KProject;
 use std::collections::BTreeMap;
 
 impl Document {

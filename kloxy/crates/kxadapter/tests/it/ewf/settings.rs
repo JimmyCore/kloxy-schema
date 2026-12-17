@@ -3,7 +3,7 @@
 
 use super::open;
 use kxadapter::ewf as convert;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 use serde_json::json;
 
 #[test]

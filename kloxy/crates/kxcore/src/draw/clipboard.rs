@@ -116,7 +116,7 @@ pub fn cut(w: &mut Workspace) -> CommandOut {
         Err(e) => return no(w, e),
     };
     let sel = w.sel_ids();
-    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &sel)) {
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &sel)) {
         return no(w, e.to_string());
     }
     w.view.clear_selection();

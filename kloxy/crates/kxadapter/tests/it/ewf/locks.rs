@@ -49,9 +49,9 @@ fn a_change_to_a_locked_element_is_refused_with_the_same_message_on_both_stores(
         let (before, was) = (s.before(), Store::sheet(&k, sheet).unwrap());
         step(&mut s, &mut k, sheet, &edit);
         let (was_ewf, now_ewf) = (before.model(&s, PAGE), s.model(PAGE).unwrap());
-        let on_ewf = kxsdk::rules::check_sheet(PAGE, was_ewf.as_deref(), &now_ewf, &|_| None).unwrap_err();
-        let on_kloxy = kxsdk::rules::check_sheet(PAGE, Some(&was), &Store::sheet(&k, sheet).unwrap(), &|_| None).unwrap_err();
-        assert_eq!((on_ewf.rule, on_ewf.page, &on_ewf.ids), (kxsdk::rules::Rule::Locked, PAGE, &on_kloxy.ids), "{edit:?}");
+        let on_ewf = kxsdk::api::rules::check_sheet(PAGE, was_ewf.as_deref(), &now_ewf, &|_| None).unwrap_err();
+        let on_kloxy = kxsdk::api::rules::check_sheet(PAGE, Some(&was), &Store::sheet(&k, sheet).unwrap(), &|_| None).unwrap_err();
+        assert_eq!((on_ewf.rule, on_ewf.page, &on_ewf.ids), (kxsdk::api::rules::Rule::Locked, PAGE, &on_kloxy.ids), "{edit:?}");
         assert_eq!(on_ewf.text, on_kloxy.text);
         assert!(on_ewf.text.contains("ist gesperrt und würde"), "{}", on_ewf.text);
     }

@@ -51,13 +51,13 @@ fn tagging_by_path_gives_the_tags_of_the_ewf_rule_on_both_stores() {
         let mut k = kloxy_copy(&mut ops, &b.dir().join("copy.kxs"));
         let want = ewf.apply_path_tags(&none, opts).unwrap();
         assert!(!want.renamed.is_empty(), "{opts:?}: the spoiled tags change");
-        let got = kxsdk::pathtags::apply(&mut ops, &none, opts).unwrap();
+        let got = kxsdk::api::pathtags::apply(&mut ops, &none, opts).unwrap();
         assert_eq!(sorted(&got.renamed), sorted(&want.renamed), "{opts:?}: on the EWF store");
         assert_eq!(tags(&ops), tags(&ewf), "{opts:?}: on the EWF store");
-        let got = kxsdk::pathtags::apply(&mut k, &none, opts).unwrap();
+        let got = kxsdk::api::pathtags::apply(&mut k, &none, opts).unwrap();
         assert_eq!(sorted(&got.renamed), sorted(&want.renamed), "{opts:?}: on the kloxy store");
         assert_eq!(tags(&k), tags(&ewf), "{opts:?}: on the kloxy store");
-        assert!(kxsdk::pathtags::apply(&mut k, &none, opts).unwrap().renamed.is_empty(), "{opts:?}: a second run changes nothing");
+        assert!(kxsdk::api::pathtags::apply(&mut k, &none, opts).unwrap().renamed.is_empty(), "{opts:?}: a second run changes nothing");
     }
 }
 
@@ -68,7 +68,7 @@ fn a_fixed_device_keeps_its_tag() {
     let mut k = kloxy_copy(&mut s, &p.dir().join("copy.kxs"));
     let spoiled: Vec<(i64, String)> = tags(&k).into_iter().filter(|(_, t)| t.ends_with("90")).collect();
     let fixed: HashSet<kxmodel::DeviceId> = spoiled.iter().map(|(id, _)| kxmodel::DeviceId::from_i64(*id)).collect();
-    kxsdk::pathtags::apply(&mut k, &fixed, &PathTagOptions::default()).unwrap();
+    kxsdk::api::pathtags::apply(&mut k, &fixed, &PathTagOptions::default()).unwrap();
     for d in &spoiled {
         assert!(tags(&k).contains(d), "{d:?} stays");
     }
@@ -140,11 +140,11 @@ fn splitting_strips_by_path_gives_the_result_of_the_ewf_rule_on_both_stores() {
         let after = terminals(&mut ewf);
         assert!(strips(&after) > strips(&before), "{opts:?}: the terminals apart are a strip of their own ({main:?})");
         for (store, tag) in [("ewf", &mut ops as &mut dyn Schematic), ("kloxy", &mut k as &mut dyn Schematic)] {
-            let rep = kxsdk::pathtags::apply(tag, &none, opts).unwrap();
+            let rep = kxsdk::api::pathtags::apply(tag, &none, opts).unwrap();
             assert_eq!(sorted(&rep.renamed), sorted(&want.renamed), "{opts:?}: renamed on the {store} store");
             assert_eq!(rep.terminals, want.terminals, "{opts:?}: renumbered terminals on the {store} store");
             assert_eq!(terminals(tag), after, "{opts:?}: tags and numbers on the {store} store");
-            assert!(kxsdk::pathtags::apply(tag, &none, opts).unwrap().renamed.is_empty(), "{opts:?}: a second run on the {store} store changes nothing");
+            assert!(kxsdk::api::pathtags::apply(tag, &none, opts).unwrap().renamed.is_empty(), "{opts:?}: a second run on the {store} store changes nothing");
         }
     }
 }
@@ -199,10 +199,10 @@ fn setting_a_text_by_hand_says_whose_tag_it_set_on_both_stores() {
     let motor = |m: &kxmodel::Sheet| m.devices.iter().find(|d| d.class == Class::Field(kxmodel::FieldKind::Motor)).map(|d| (d.text(&kxmodel::Field::Tag).unwrap().id, d.placement.unwrap())).unwrap();
     for (store, m) in [(&mut s as &mut dyn Schematic, ma), (&mut k as &mut dyn Schematic, mb)] {
         let (text, placement) = motor(&m);
-        let got = kxsdk::ops::set_text_by_hand(store, PAGE, text, "-M99").unwrap();
+        let got = kxsdk::api::ops::set_text_by_hand(store, PAGE, text, "-M99").unwrap();
         assert!(got.is_some() && got == store.devices().placement(placement).and_then(|p| p.device), "the device the view shows now");
         assert_eq!(store.devices().device(got.unwrap()).map(|d| d.tag.as_str()), Some("M99"));
-        assert_eq!(kxsdk::ops::set_text_by_hand(store, PAGE, free, "Hinweis").unwrap(), None, "a free text is no tag");
+        assert_eq!(kxsdk::api::ops::set_text_by_hand(store, PAGE, free, "Hinweis").unwrap(), None, "a free text is no tag");
     }
 }
 
@@ -221,15 +221,15 @@ fn the_preview_gives_the_tag_the_placed_device_gets_on_both_stores() {
         let width = Store::sheet(&k, sheet).unwrap().header.path_width();
         for (i, at) in [[o[0], o[1]], [o[0] + width, o[1]], [o[0] + width, o[1] - 40.0], [o[0] - width, o[1]]].into_iter().enumerate() {
             let default = k.default_tag(sheet, &coil).expect("a main device has a tag");
-            let a = kxsdk::pathtags::preview(&mut s, PAGE, at, &default, &none, opts);
-            let b = kxsdk::pathtags::preview(&mut k, PAGE, at, &default, &none, opts);
+            let a = kxsdk::api::pathtags::preview(&mut s, PAGE, at, &default, &none, opts);
+            let b = kxsdk::api::pathtags::preview(&mut k, PAGE, at, &default, &none, opts);
             assert_eq!(a, b, "{opts:?} place {i}: both stores preview the same");
             let shown = a.expect("a device in a path gets a tag");
             let edit = Edit::Place { sheet, symbol: coil.clone(), at, tag: None, turn: vec![], splice: Splice::default() };
             let new = s.apply(&edit).unwrap().new;
             assert_eq!(k.apply(&edit).unwrap().new, new);
-            kxsdk::pathtags::apply(&mut s, &none, opts).unwrap();
-            kxsdk::pathtags::apply(&mut k, &none, opts).unwrap();
+            kxsdk::api::pathtags::apply(&mut s, &none, opts).unwrap();
+            kxsdk::api::pathtags::apply(&mut k, &none, opts).unwrap();
             for store in [&mut s as &mut dyn Schematic, &mut k as &mut dyn Schematic] {
                 let m = store.sheet(sheet).unwrap();
                 let placed = m.devices.iter().find(|d| new.contains(&d.id)).and_then(|d| d.placement).expect("the new device");
@@ -296,11 +296,11 @@ fn splits_like_the_ewf_rule(what: &str, make: impl Fn(&str) -> (Session, kxtest:
     let strips = |t: &std::collections::BTreeMap<i64, (String, String)>| t.values().map(|v| v.0.clone()).collect::<HashSet<_>>().len();
     assert!(strips(&after) > strips(&before), "{what}: a strip of its own is made");
     for (store, tag) in [("ewf", &mut ops as &mut dyn Schematic), ("kloxy", &mut k as &mut dyn Schematic)] {
-        let rep = kxsdk::pathtags::apply(tag, &none, &opts).unwrap();
+        let rep = kxsdk::api::pathtags::apply(tag, &none, &opts).unwrap();
         assert_eq!(sorted(&rep.renamed), sorted(&want.renamed), "{what}: renamed on the {store} store");
         assert_eq!(rep.terminals, want.terminals, "{what}: renumbered terminals on the {store} store");
         assert_eq!(terminals(tag), after, "{what}: tags and numbers on the {store} store");
-        assert!(kxsdk::pathtags::apply(tag, &none, &opts).unwrap().renamed.is_empty(), "{what}: a second run on the {store} store changes nothing");
+        assert!(kxsdk::api::pathtags::apply(tag, &none, &opts).unwrap().renamed.is_empty(), "{what}: a second run on the {store} store changes nothing");
     }
     after
 }

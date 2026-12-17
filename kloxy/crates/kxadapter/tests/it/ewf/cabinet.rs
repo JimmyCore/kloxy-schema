@@ -47,7 +47,7 @@ fn a_cabinet_view_comes_into_the_kloxy_copy_and_goes_into_a_new_ewf_project_unch
     let housing = Library::open(&kxtest::vendor("MacSchema_Data/Symbols.ewl")).find("ESA003").and_then(|f| SymbolFile::load(&f).ok()).expect("the housing");
     let made = kxadapter::ewf::add_view(&mut s, VIEW, &form, "Schrank", PLACE, &kxadapter::ewf::definition_of(&housing).unwrap()).expect("the view");
     assert_eq!(made.added.len(), 8);
-    let rails = kxsdk::cabinet::rails(&mut s, PLACE).expect("rails");
+    let rails = kxsdk::api::cabinet::rails(&mut s, PLACE).expect("rails");
 
     // into the kloxy copy: the view with its list, the types, and the housing as a placement
     let c = convert::to_kloxy(&mut s);
@@ -61,12 +61,12 @@ fn a_cabinet_view_comes_into_the_kloxy_copy_and_goes_into_a_new_ewf_project_unch
     let target = p.dir().join("Cabinet.ewf");
     let (mut back, report) = convert::to_ewf(&c.data, &c.sheets, p.path(), &form_path, &target).expect("written");
     assert!(!report.notes.iter().any(|n| n.contains("Schaltschrank") || n.contains("Arbeitsfeld") || n.contains("Gerätetext")), "{:?}", report.notes);
-    assert_eq!(kxsdk::cabinet::places(&mut back), vec![PLACE.to_string()]);
-    let again = kxsdk::cabinet::rails(&mut back, PLACE).expect("rails of the new project");
+    assert_eq!(kxsdk::api::cabinet::places(&mut back), vec![PLACE.to_string()]);
+    let again = kxsdk::api::cabinet::rails(&mut back, PLACE).expect("rails of the new project");
     let tags = |r: &[kxmodel::CabRail]| r.iter().map(|r| r.groups.iter().map(|g| (g.tag.clone(), g.typ.clone())).collect::<Vec<_>>()).collect::<Vec<_>>();
     assert_eq!(tags(&again), tags(&rails));
     assert_eq!(back.cabinets().types, s.cabinets().types);
-    assert_eq!(kxsdk::cabinet::page_of(&mut back, PLACE), kxsdk::cabinet::page_of(&mut s, PLACE));
+    assert_eq!(kxsdk::api::cabinet::page_of(&mut back, PLACE), kxsdk::api::cabinet::page_of(&mut s, PLACE));
 }
 
 #[test]

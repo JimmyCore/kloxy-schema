@@ -7,8 +7,8 @@
 
 use super::super::cx::CompanyData;
 use super::{changes, files};
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::{Change, Standard};
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::{Change, Standard};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -77,7 +77,7 @@ fn allowed(path: &str) -> bool {
         return false;
     }
     path == STANDARD_PATH
-        || path == kxsdk::files::COMPANY_FILE
+        || path == kxsdk::api::files::COMPANY_FILE
         || path == crate::check::pipeline::FILE
         || (!path.contains('/') && path.to_lowercase().ends_with(".png"))
         || files::FOLDERS.iter().any(|f| path.starts_with(&format!("{f}/")))
@@ -124,7 +124,7 @@ pub fn export(dir: &Path) -> Result<Vec<u8>, String> {
     parts.push((STANDARD_PATH.to_string(), serde_json::to_vec_pretty(&plain).map_err(|e| e.to_string())?));
     for p in files::paths(dir) {
         let bytes = std::fs::read(dir.join(&p)).map_err(|e| format!("{p}: {e}"))?;
-        parts.push((p.clone(), if p == kxsdk::files::COMPANY_FILE { relative_profile(&bytes, dir) } else { bytes }));
+        parts.push((p.clone(), if p == kxsdk::api::files::COMPANY_FILE { relative_profile(&bytes, dir) } else { bytes }));
     }
     let company = CompanyProfile::load(dir).and_then(|p| p.attributes.into_iter().find(|a| a.label == "Firma").map(|a| a.value)).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Firma".into());
     let manifest = Manifest {
@@ -221,7 +221,7 @@ pub fn import(dir: &Path, bytes: &[u8]) -> Result<Imported, String> {
     let (expected, log, old_files) = before.standard.as_ref().map_or((0, Vec::new(), Default::default()), |s| (s.version, s.log.clone(), s.files.clone()));
     let mut written = 0;
     for (path, data) in parts.iter().filter(|(p, _)| p != STANDARD_PATH) {
-        let data = if path == kxsdk::files::COMPANY_FILE { absolute_profile(data, dir)? } else { data.clone() };
+        let data = if path == kxsdk::api::files::COMPANY_FILE { absolute_profile(data, dir)? } else { data.clone() };
         if write_file(dir, path, &data)? {
             written += 1;
         }

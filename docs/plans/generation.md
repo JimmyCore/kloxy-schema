@@ -95,7 +95,7 @@ Levels of automation a company climbs, one per typical it adds:
   (E5.2, E5.3).
 - Plant types, bus kinds, device profiles, typicals and the sheet structure are company master data and go behind
   the repositories of [DATA](../archive/master-data.md); generator and typicals are part of the public interface of
-  [SDK](sdk.md), so a company automation can run "on new aggregate, place its typical".
+  [SDK](../archive/sdk.md), so a company automation can run "on new aggregate, place its typical".
 - Already built and reused: catalog with aggregate types, data point templates and the `BUS` channel (`kxcatalog`),
   plant model and reconciliation (`kxsdk::plant`), kits and field feeders (`kxsdk::wiring`), principle typicals
   (`kxsdk::principle::typical`), unit chains (`kxplant::chain`), automatic channel assignment (`kxplc::assign`),

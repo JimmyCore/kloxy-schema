@@ -4,10 +4,10 @@
 use super::{Step, Touch};
 use kxcatalog::repository::{AggregateHistory, AggregateTypes};
 use kxmodel::datapoints::DataPoint;
-use kxsdk::plant::aggregates::{self, PlantCatalog, PlantModel};
-use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
-use kxsdk::plant::rename;
-use kxsdk::sync::SyncStore;
+use kxsdk::api::plant::aggregates::{self, PlantCatalog, PlantModel};
+use kxsdk::api::plant::reconcile::{self, Finding, Kind, Severity};
+use kxsdk::api::plant::rename;
+use kxsdk::api::sync::SyncStore;
 use serde::Serialize;
 
 /// An action for a finding: label and the `arg` that goes to `pr.reconcile`.
@@ -83,7 +83,7 @@ pub fn finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggreg
     let agg = f.aggregate.and_then(|id| plant.get(id));
     let code = f.tag.get(..2).unwrap_or("");
     let mut actions: Vec<ReconAction> = Vec::new();
-    let follow = |a: &kxsdk::plant::aggregates::Aggregate, p: &aggregates::Proposal| {
+    let follow = |a: &kxsdk::api::plant::aggregates::Aggregate, p: &aggregates::Proposal| {
         format!("aktion=nachfuehren;id={};nummer={};name={}", a.id, p.num, if p.name.is_empty() { a.name.clone() } else { p.name.clone() })
     };
     match &f.kind {

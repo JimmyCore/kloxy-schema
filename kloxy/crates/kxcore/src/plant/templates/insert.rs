@@ -5,8 +5,8 @@ use crate::pages::PageOut;
 use crate::workspace::Workspace;
 use kxkxp::file::SheetKind as FileKind;
 use kxkxp::template::SheetTemplate;
-use kxsdk::wiring::drawing::DrawingPlaced;
-use kxsdk::wiring::template::add_from_template;
+use kxsdk::api::wiring::drawing::DrawingPlaced;
+use kxsdk::api::wiring::template::add_from_template;
 use std::path::Path;
 
 impl Workspace {

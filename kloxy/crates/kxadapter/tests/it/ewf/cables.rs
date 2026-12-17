@@ -93,7 +93,7 @@ fn a_core_goes_to_another_cable_and_never_to_a_device_on_both_stores() {
     let devs = s.devices();
     // as in EWF a core without a cable symbol to its left takes the tag of the last cable on the sheet
     let own = devs.cable_of(placement).map(|c| c.id).expect("the last cable of the sheet");
-    let offered = kxsdk::devices::link_candidates(&devs, placement);
+    let offered = kxsdk::api::devices::link_candidates(&devs, placement);
     let Some(&TagId::Cable(cable)) = offered.first() else { panic!("a cable is offered first: {offered:?}") };
     assert!(offered.iter().all(|c| matches!(c, TagId::Cable(x) if *x != own)), "only other cables: {offered:?}");
     let device = devs.devices().iter().find(|d| !d.placements.is_empty()).expect("a device").id;

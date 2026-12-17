@@ -73,7 +73,7 @@ pub(crate) fn kxs_of(path: &std::path::Path) -> kxcore::Workspace {
 /// Applies the edit `make` builds for the sheet `page` through the store-neutral write path, as one undo step, and gives
 /// the ids it added.
 pub(crate) fn apply_edit(w: &mut kxcore::Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> kxmodel::edit::Edit) -> Vec<kxmodel::ElementId> {
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, make)).unwrap_or_else(|e| panic!("edit on sheet {page}: {e:?}")).value.new
 }
 
 /// The EWF project `ewf` read afresh through the adapter, as a kloxy schematic of its own (not the twin the project may

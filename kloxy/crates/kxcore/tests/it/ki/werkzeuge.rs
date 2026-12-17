@@ -109,7 +109,7 @@ fn connect_takes_the_tap_with_the_fewest_bends() {
         w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
         let tmp = kxtest::Temp::new("kxcore-coil");
         let mut libs = kxcore::symbols::library_paths();
-        libs.push(kxsdk::library::electrical::create_electro_library(tmp.path(), kxadapter::ewf::write_library).unwrap());
+        libs.push(kxsdk::api::library::electrical::create_electro_library(tmp.path(), kxadapter::ewf::write_library).unwrap());
         w.doc.reload_libraries(&libs);
         let (v, _) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": "FEK004", "x": 900, "y": 700, "free": true})).unwrap();
         let tag = v["tag"].as_str().unwrap().to_string();

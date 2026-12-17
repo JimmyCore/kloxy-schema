@@ -5,7 +5,7 @@ use super::twin_prinzip::{after, catalog_arg};
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, exec_arg, Workspace};
 use kxmodel::{Class, ElementId, Field};
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 
 /// What a move of a counterpart left: the reference of the break point before and after, and where the device stood before.
 struct Moved {
@@ -105,7 +105,7 @@ fn a_step_on_records_alone_marks_the_project_unsaved() {
     let (_cat, ca) = catalog_arg("follow-rec");
     let record = format!("typ=PU;nummer=9;name=Pumpe Sued;anlage=L01;{ca}");
     let p = kxtest::Projekt::mehrzweckhalle("follow-rec");
-    let sidecar = kxsdk::project::sidecar::sidecar_path(p.path());
+    let sidecar = kxsdk::api::project::sidecar::sidecar_path(p.path());
     let on_disk = std::fs::read(&sidecar).ok();
     let mut w = Workspace::open(p.path());
     assert!(!w.flags().dirty, "open and unchanged");

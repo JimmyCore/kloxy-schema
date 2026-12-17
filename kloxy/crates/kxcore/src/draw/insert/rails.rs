@@ -6,11 +6,11 @@ use crate::out::{no, ok};
 use crate::workspace::{Document, Workspace};
 use kxmodel::edit::EditError;
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::wiring::kits::{goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
+use kxsdk::api::wiring::kits::{goes_on, missing_rails, put_rails, rails_of, BreakSyms, Rail, RailSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// Folder of the company macros (`<company>/Makros`). The company folder is the standard folder (`kxsdk::standard::company::default_dir`).
+/// Folder of the company macros (`<company>/Makros`). The company folder is the standard folder (`kxsdk::api::standard::company::default_dir`).
 pub fn macro_dir() -> PathBuf {
     crate::base::settings::company_dir().join("Makros")
 }
@@ -61,7 +61,7 @@ impl Document {
     /// The break point symbols rails are drawn with.
     pub(super) fn rail_break_syms(&mut self) -> Result<BreakSyms, String> {
         let (back, onward) = self.break_symbols().ok_or("Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.")?;
-        Ok(BreakSyms { back: kxsdk::ops::symbol(&back), onward: kxsdk::ops::symbol(&onward) })
+        Ok(BreakSyms { back: kxsdk::api::ops::symbol(&back), onward: kxsdk::api::ops::symbol(&onward) })
     }
 
     pub(super) fn page_rails(&self, page: i64) -> Vec<Rail> {
@@ -159,7 +159,7 @@ fn insert_own_net_drawing(w: &mut Workspace, page: i64, path: &Path, name: &str)
     let have = w.doc.page_rails(page);
     let done = w.doc.edit(page, |s| {
         let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
-        let placed = kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, [0.0, 0.0]);
+        let placed = kxsdk::api::wiring::drawing::place_drawing(s, sheet, &drawing, [0.0, 0.0]);
         // a break point of the net that names a rail the sheet has already
         let new: std::collections::HashSet<_> = placed.objects.iter().copied().collect();
         let named: Vec<String> = s

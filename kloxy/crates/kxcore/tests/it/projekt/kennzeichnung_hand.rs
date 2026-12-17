@@ -204,7 +204,7 @@ fn a_placed_device_has_its_tag_by_the_rule_at_once() {
     let w = &mut k;
     let before = tags(w);
     let place = |s: &mut dyn kxmodel::edit::Schematic| {
-        kxsdk::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::Place { sheet, symbol: kxmodel::edit::Symbol::Named(symbol.clone()), at, tag: None, turn: vec![], splice: Default::default() })
+        kxsdk::api::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::Place { sheet, symbol: kxmodel::edit::Symbol::Named(symbol.clone()), at, tag: None, turn: vec![], splice: Default::default() })
     };
     w.doc.edit(PAGE, place).expect("placed");
     let mut now = tags(w);

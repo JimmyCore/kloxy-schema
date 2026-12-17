@@ -3,9 +3,9 @@
 use super::book::{rev, SymbolBook};
 use super::hit::{SymHit, SymVariant};
 use super::paths::{is_own_library, library_label};
-use kxsdk::symbols::find::{self, Origin, Prepared, Query};
-use kxsdk::symbols::libs;
-use kxsdk::tools::SymInfo;
+use kxsdk::api::symbols::find::{self, Origin, Prepared, Query};
+use kxsdk::api::symbols::libs;
+use kxsdk::api::tools::SymInfo;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -78,7 +78,7 @@ impl SymbolBook {
     }
 
     /// Family of a symbol (`None`: stands alone).
-    pub fn family(&mut self, id: &str) -> Option<kxsdk::symbols::family::Member> {
+    pub fn family(&mut self, id: &str) -> Option<kxsdk::api::symbols::family::Member> {
         let idx = self.index();
         let prep = self.prepared();
         idx.iter().position(|s| s.id.eq_ignore_ascii_case(id.trim())).and_then(|i| prep[i].family.clone())
@@ -107,7 +107,7 @@ impl SymbolBook {
         }
     }
 
-    /// Search (`kxsdk::symbols::find`, the same for explorer, insert, picker and AI): own libraries before foreign ones,
+    /// Search (`kxsdk::api::symbols::find`, the same for explorer, insert, picker and AI): own libraries before foreign ones,
     /// symbols of the sheet kind before the others, then how well the words match and how often the symbol was placed.
     pub fn search(&mut self, query: &str, principle: bool, max: usize) -> Vec<SymHit> {
         self.find_symbols(query, Some(principle), max)
@@ -136,8 +136,8 @@ impl SymbolBook {
         }
         // the roles of the sheet kind: the same symbol as the terminal tool, the parts bar and the field feeder
         let chosen = self.chosen_roles().clone();
-        for r in kxsdk::symbols::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
-            if let Some(s) = kxsdk::symbols::roles::resolve(&idx, &chosen, r.key) {
+        for r in kxsdk::api::symbols::roles::ROLES.iter().filter(|r| r.principle == principle && !r.short.is_empty()) {
+            if let Some(s) = kxsdk::api::symbols::roles::resolve(&idx, &chosen, r.key) {
                 if let Some(p) = at(s).filter(|_| !out.iter().any(|h| h.id == s.id)) {
                     out.push(Self::hit(s, &p, if principle { "Häufig" } else { r.short }));
                 }

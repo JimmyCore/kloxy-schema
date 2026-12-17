@@ -5,8 +5,8 @@ use kxcore::settings::admin::{self, Colours, Letters, NewCompany};
 use kxcore::settings::{self, Cx, Existing, Scope, SettingsHere};
 use kxcore::users::{Role, SignedIn, SignedInHere};
 use kxcore::{projdata::CompanyDirHere, Workspace};
-use kxsdk::standard::drawing::ChangeKind;
-use kxsdk::standard::forms::Paper;
+use kxsdk::api::standard::drawing::ChangeKind;
+use kxsdk::api::standard::forms::Paper;
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -274,7 +274,7 @@ fn the_company_and_its_files_make_one_file_and_back_the_same_standard() {
     let names = |m: &BTreeMap<String, String>| m.keys().cloned().collect::<Vec<_>>();
     assert_eq!(names(&fa), names(&fb));
     for (k, v) in &fa {
-        if k != kxsdk::files::COMPANY_FILE {
+        if k != kxsdk::api::files::COMPANY_FILE {
             assert_eq!(fb.get(k), Some(v), "{k}");
         }
     }

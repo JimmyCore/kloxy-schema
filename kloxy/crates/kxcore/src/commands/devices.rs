@@ -8,7 +8,7 @@ use kxcatalog::repository::{Articles, DeviceTypes};
 use kxcatalog::DeviceType;
 use kxmodel::edit::EditError;
 use kxmodel::{DeviceId, Devices, ElementId, PlacementId};
-use kxsdk::devices::link_candidates;
+use kxsdk::api::devices::link_candidates;
 
 /// The device of the selected symbol; further terminals of a strip and contacts give the device of their main symbol.
 pub(crate) fn selected_register_device(w: &Workspace) -> Option<(DeviceId, String)> {
@@ -50,8 +50,8 @@ fn store_attrs(w: &mut Workspace, dev: DeviceId, attrs: &kxmodel::DeviceAttrs) -
 
 /// The device type of a device (company catalog first, then the PLC module data) and the options chosen for it.
 pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> (Option<DeviceType>, Vec<String>) {
-    let ty = match kxsdk::devices::article_of(devs, dev) {
-        Some(_) => kxsdk::devices::type_of(devs, dev, kxcatalog::store::device_types(&crate::base::settings::catalog_dir()).device_types(), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
+    let ty = match kxsdk::api::devices::article_of(devs, dev) {
+        Some(_) => kxsdk::api::devices::type_of(devs, dev, kxcatalog::store::device_types(&crate::base::settings::catalog_dir()).device_types(), |a| crate::plant::plc::plc_catalog().get(a).cloned()),
         None => None,
     };
     (ty, w.doc.device_attrs(dev).options)
@@ -59,27 +59,27 @@ pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> 
 
 /// What the wiring rules know of each device beyond the sheets: its type with the chosen options (company catalog
 /// first, then the PLC module data) and the power of its article.
-pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &Devices) -> kxsdk::rules::wiring::FactsOf {
+pub(crate) fn facts_of(kp: Option<&kxsdk::api::project::sidecar::KProject>, devs: &Devices) -> kxsdk::api::rules::wiring::FactsOf {
     let root = crate::base::settings::catalog_dir();
     let cat = kxcatalog::store::company(&root);
     let plc = crate::plant::plc::plc_catalog();
     devs.devices()
         .iter()
         .filter_map(|d| {
-            let article = kxsdk::devices::article_of(devs, d.id)?;
-            let ty = kxsdk::devices::type_of(devs, d.id, cat.device_types(), |a| plc.get(a).cloned());
+            let article = kxsdk::api::devices::article_of(devs, d.id)?;
+            let ty = kxsdk::api::devices::type_of(devs, d.id, cat.device_types(), |a| plc.get(a).cloned());
             let va = cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
             let chosen = kp.map(|k| k.options_of(d.id).to_vec()).unwrap_or_default();
             // add-ons bring their connections as chosen options
             let addons: Vec<kxcatalog::DeviceType> = kp.map(|k| k.addons_of(d.id).into_iter().filter_map(|id| cat.device_type(id).cloned()).collect()).unwrap_or_default();
             let (ty, chosen) = match ty {
                 Some(t) if !addons.is_empty() => {
-                    let (t, chosen) = kxsdk::devices::mounting::with_addons(&t, &chosen, &addons);
+                    let (t, chosen) = kxsdk::api::devices::mounting::with_addons(&t, &chosen, &addons);
                     (Some(t), chosen)
                 }
                 ty => (ty, chosen),
             };
-            (ty.is_some() || va.is_some()).then_some((d.id, kxsdk::rules::wiring::DeviceFacts { ty, chosen, va }))
+            (ty.is_some() || va.is_some()).then_some((d.id, kxsdk::api::rules::wiring::DeviceFacts { ty, chosen, va }))
         })
         .collect()
 }
@@ -133,7 +133,7 @@ pub(crate) fn effective_type(w: &Workspace, devs: &Devices, dev: DeviceId) -> (O
     let (ty, chosen) = type_and_options(w, devs, dev);
     let Some(ty) = ty else { return (None, chosen) };
     let addons = addons_of(w, dev, kxcatalog::store::device_types(&crate::base::settings::catalog_dir()).device_types());
-    let (ty, chosen) = kxsdk::devices::mounting::with_addons(&ty, &chosen, &addons);
+    let (ty, chosen) = kxsdk::api::devices::mounting::with_addons(&ty, &chosen, &addons);
     (Some(ty), chosen)
 }
 
@@ -171,7 +171,7 @@ pub(super) fn set_addon(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let devs = w.doc.book().map(|b| b.devices()).unwrap_or_default();
     let Some(carrier) = type_and_options(w, &devs, dev).0 else { return failed(w, format!("{label} hat keinen Gerätetyp: zuerst den Artikel setzen.")) };
-    if let Err(why) = kxsdk::devices::mounting::can_mount(&carrier, &addon, &mounted.iter().collect::<Vec<_>>()) {
+    if let Err(why) = kxsdk::api::devices::mounting::can_mount(&carrier, &addon, &mounted.iter().collect::<Vec<_>>()) {
         return failed(w, format!("{label}: {why}"));
     }
     attrs.addons.push(addon.meta.id.clone());
@@ -227,7 +227,7 @@ pub(super) fn set_seat(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 
 /// The slot findings of the project: cards in slots that do not take them, doubly used slots, buses carrying more
 /// than their carrier supplies.
-pub(crate) fn seat_findings(seats: &[kxsdk::project::sidecar::Seat], devs: &Devices) -> Vec<kxsdk::devices::mounting::SeatFinding> {
+pub(crate) fn seat_findings(seats: &[kxsdk::api::project::sidecar::Seat], devs: &Devices) -> Vec<kxsdk::api::devices::mounting::SeatFinding> {
     if seats.is_empty() {
         return vec![];
     }
@@ -235,11 +235,11 @@ pub(crate) fn seat_findings(seats: &[kxsdk::project::sidecar::Seat], devs: &Devi
     let plc = crate::plant::plc::plc_catalog();
     let mut types = std::collections::HashMap::new();
     for d in seats.iter().flat_map(|s| [s.card, s.carrier]) {
-        if let Some(t) = kxsdk::devices::type_of(devs, d, catalog.device_types(), |a| plc.get(a).cloned()) {
+        if let Some(t) = kxsdk::api::devices::type_of(devs, d, catalog.device_types(), |a| plc.get(a).cloned()) {
             types.insert(d, t);
         }
     }
-    kxsdk::devices::mounting::check_seats(seats, &types, |d| devs.device(d).map(|x| shown(&x.tag)).unwrap_or_default())
+    kxsdk::api::devices::mounting::check_seats(seats, &types, |d| devs.device(d).map(|x| shown(&x.tag)).unwrap_or_default())
 }
 
 /// The selected symbols that can be views of a device, with their placement.
@@ -272,7 +272,7 @@ fn shown(tag: &str) -> String {
 }
 
 /// `dev.link`: links the selected symbols to the device or cable with the tag in `geraet=` (or bare); without one each
-/// to its likeliest (`kxsdk::devices::link_candidates`). One undo step.
+/// to its likeliest (`kxsdk::api::devices::link_candidates`). One undo step.
 pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let views = selected_views(w);
@@ -292,7 +292,7 @@ pub(super) fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         let (mut tags, mut error) = (Vec::new(), None);
         for (el, p) in views {
             let Some(dev) = target.or_else(|| link_candidates(&devs, p).first().copied()) else { continue };
-            match kxsdk::devices::link(s, page, el, dev) {
+            match kxsdk::api::devices::link(s, page, el, dev) {
                 Ok(()) => tags.push(devs.tagged_by_id(dev).map(|d| shown(d.tag())).unwrap_or_default()),
                 Err(e) => error = Some(e.to_string()),
             }
@@ -334,7 +334,7 @@ pub(super) fn frame(w: &mut Workspace) -> CommandOut {
     let tag = devs.device(dev).map(|d| shown(&d.tag)).unwrap_or_default();
     let page = w.view.sel_page();
     let ids: Vec<ElementId> = views.iter().map(|v| v.0).collect();
-    match w.doc.edit(page, |s| kxsdk::devices::frame(s, page, &ids, dev)) {
+    match w.doc.edit(page, |s| kxsdk::api::devices::frame(s, page, &ids, dev)) {
         Ok(edited) => {
             w.select_ids(page, edited.value);
             done(w, format!("{tag} umrahmt."), vec![page])
@@ -354,7 +354,7 @@ pub(super) fn add_view(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((dev, tag)) = dev else { return failed(w, "Erst ein Gerät wählen (oder geraet=-K1 angeben).") };
     let pins: Vec<String> =
         get(&args, &["anschluss", "anschlüsse", "anschluesse"]).or_else(|| bare(&args)).unwrap_or_default().split([' ', ',', ';']).map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect();
-    if let Err(e) = w.start_place(kxsdk::library::electrical::DEVICE_TERMINAL) {
+    if let Err(e) = w.start_place(kxsdk::api::library::electrical::DEVICE_TERMINAL) {
         return failed(w, e);
     }
     let first = pins.first().cloned();
@@ -371,7 +371,7 @@ pub(crate) fn view_placed(w: &mut Workspace, page: i64, new: &[ElementId]) -> Op
     }
     let symbol = w.doc.model(page)?.device_of(*new.first()?)?.symbol;
     // part of the step that placed the symbol
-    if let Err(e) = w.doc.edit_joined(page, true, |s| kxsdk::devices::make_view(s, page, symbol, dev, pin.as_deref())) {
+    if let Err(e) = w.doc.edit_joined(page, true, |s| kxsdk::api::devices::make_view(s, page, symbol, dev, pin.as_deref())) {
         return Some(e.to_string());
     }
     let tag = w.doc.book()?.devices().device(dev).map(|d| shown(&d.tag)).unwrap_or_default();

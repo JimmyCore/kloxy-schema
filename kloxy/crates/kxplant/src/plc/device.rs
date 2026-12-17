@@ -5,7 +5,7 @@ use super::native::Derived;
 use super::view::is_box;
 use kxmodel::{Class, Devices, PlacementId, Role};
 use kxplc::Catalog;
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 
 /// A channel of a card: its terminals and where it is drawn.
 #[derive(Clone, Debug, PartialEq)]

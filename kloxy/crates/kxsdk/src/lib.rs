@@ -16,22 +16,95 @@
 //! - [`geom`]      small geometry helpers shared by the planning modules
 //! - [`sync`]      one store of a project made equal to another (kloxy and its EWF original) by operations
 
-pub mod cabinet;
-pub mod cables;
-pub mod checks;
-pub mod devices;
-pub mod editing;
-pub mod files;
-pub mod geom;
-pub mod library;
-pub mod ops;
-pub mod pathtags;
-pub mod plant;
-pub mod principle;
-pub mod project;
-pub mod rules;
-pub mod standard;
-pub mod symbols;
-pub mod sync;
-pub mod tools;
-pub mod wiring;
+mod cabinet;
+mod cables;
+mod checks;
+mod devices;
+mod editing;
+mod files;
+mod geom;
+mod library;
+mod ops;
+mod pathtags;
+mod plant;
+mod principle;
+mod project;
+mod rules;
+mod standard;
+mod symbols;
+mod sync;
+mod tools;
+mod wiring;
+
+/// Domain services shared by the app, agents and script registry.
+pub mod api {
+    /// One source for script bindings and editor completion. The host supplies the
+    /// tools that require workspace state in addition to the document tools.
+    pub fn script_specs<'a, C: ?Sized>(host: &[tools::registry::Spec<'a, C>]) -> Vec<(&'static str, String, serde_json::Value)> {
+        use tools::registry::Reach;
+        tools::tools()
+            .iter()
+            .filter(|t| t.reach == Reach::Sheet)
+            .map(|t| (t.name, t.doc.clone(), t.schema()))
+            .chain(host.iter().filter(|t| t.reach == Reach::Sheet && t.name != "run_script").map(|t| (t.name, t.doc.clone(), t.schema())))
+            .collect()
+    }
+
+    pub mod cabinet {
+        pub use crate::cabinet::*;
+    }
+    pub mod cables {
+        pub use crate::cables::*;
+    }
+    pub mod checks {
+        pub use crate::checks::*;
+    }
+    pub mod devices {
+        pub use crate::devices::*;
+    }
+    pub mod editing {
+        pub use crate::editing::*;
+    }
+    pub mod files {
+        pub use crate::files::*;
+    }
+    pub mod geom {
+        pub use crate::geom::*;
+    }
+    pub mod library {
+        pub use crate::library::*;
+    }
+    pub mod ops {
+        pub use crate::ops::*;
+    }
+    pub mod pathtags {
+        pub use crate::pathtags::*;
+    }
+    pub mod plant {
+        pub use crate::plant::*;
+    }
+    pub mod principle {
+        pub use crate::principle::*;
+    }
+    pub mod project {
+        pub use crate::project::*;
+    }
+    pub mod rules {
+        pub use crate::rules::*;
+    }
+    pub mod standard {
+        pub use crate::standard::*;
+    }
+    pub mod symbols {
+        pub use crate::symbols::*;
+    }
+    pub mod sync {
+        pub use crate::sync::*;
+    }
+    pub mod tools {
+        pub use crate::tools::*;
+    }
+    pub mod wiring {
+        pub use crate::wiring::*;
+    }
+}

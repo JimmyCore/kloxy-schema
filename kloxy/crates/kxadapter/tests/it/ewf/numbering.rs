@@ -4,7 +4,7 @@ use super::open;
 use super::parity::kloxy_copy;
 use kxmodel::edit::Schematic;
 use kxmodel::{Class, DeviceId, ElementId};
-use kxsdk::plant::numbering::{self, Numbered};
+use kxsdk::api::plant::numbering::{self, Numbered};
 
 /// Names of the first connection of every terminal and cable symbol, by sheet and element.
 fn names(s: &mut dyn Schematic) -> Vec<(i64, ElementId, String)> {

@@ -8,7 +8,7 @@
 use kxmodel::datapoints::{channel_of, default_patterns};
 use kxmodel::IoClass as Channel;
 use kxmodel::{norm_tag, PlacementId, Potentials};
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -55,7 +55,7 @@ impl ControllerInfo {
 
 /// Controller patterns as the I/O list uses them: those of the project file, otherwise the defaults.
 pub fn patterns(kp: Option<&KProject>) -> Vec<String> {
-    kxsdk::project::sidecar::io_patterns(kp)
+    kxsdk::api::project::sidecar::io_patterns(kp)
 }
 
 /// The patterns for the controllers `own` of a project: those, otherwise the defaults.

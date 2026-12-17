@@ -9,7 +9,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxplant::io::{self as pio, ControllerInfo};
-use kxsdk::wiring::linemode::LineMode;
+use kxsdk::api::wiring::linemode::LineMode;
 use std::path::{Path, PathBuf};
 
 /// Ids of aggregates the schematic itself still keeps start here, so they never meet an id of the project.
@@ -44,8 +44,8 @@ impl crate::workspace::Document {
     }
 
     /// The open schematic as the store the principle commands read.
-    pub fn store(&self) -> Option<&dyn kxsdk::sync::SyncStore> {
-        self.kloxy.as_ref().map(|k| k as &dyn kxsdk::sync::SyncStore)
+    pub fn store(&self) -> Option<&dyn kxsdk::api::sync::SyncStore> {
+        self.kloxy.as_ref().map(|k| k as &dyn kxsdk::api::sync::SyncStore)
     }
 }
 
@@ -206,14 +206,14 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (grid, _) = w.doc.grid_of(cpage);
     let obstacles = if mode == LineMode::Auto {
         let items = w.doc.page_items(cpage);
-        w.doc.model(cpage).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        w.doc.model(cpage).map(|m| kxsdk::api::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         Vec::new()
     };
-    let path = kxsdk::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
+    let path = kxsdk::api::wiring::linemode::route(mode, false, a, b, &obstacles, grid);
     let pieces: Vec<([f64; 2], [f64; 2])> = path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
     // the pieces come first, the junction dots after them
-    let new = match w.doc.edit(cpage, |s| Ok(kxsdk::ops::add_wires(s, cpage, &pieces, None, true))) {
+    let new = match w.doc.edit(cpage, |s| Ok(kxsdk::api::ops::add_wires(s, cpage, &pieces, None, true))) {
         Ok(done) => done.value,
         Err(e) => return out(w, false, e.to_string(), vec![]),
     };

@@ -6,10 +6,10 @@ use crate::out::{current_page, out};
 use crate::plant::principle::plant_edit;
 use crate::workspace::Workspace;
 use kxplant::principle::Touch;
-use kxsdk::plant::aggregates::plant_key;
-use kxsdk::plant::sheets;
-use kxsdk::principle::media::MediaTable;
-use kxsdk::principle::typical;
+use kxsdk::api::plant::aggregates::plant_key;
+use kxsdk::api::plant::sheets;
+use kxsdk::api::principle::media::MediaTable;
+use kxsdk::api::principle::typical;
 use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug)]
@@ -68,8 +68,8 @@ fn point(v: &str) -> Option<[f64; 2]> {
     (p.len() == 2 && v.split(',').count() == 2).then(|| [p[0], p[1]])
 }
 
-pub(crate) fn princ_templates() -> Vec<kxsdk::principle::label::PrincipleTemplate> {
-    Some(crate::base::settings::PRINCIPLE_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::principle::label::starter_templates)
+pub(crate) fn princ_templates() -> Vec<kxsdk::api::principle::label::PrincipleTemplate> {
+    Some(crate::base::settings::PRINCIPLE_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::api::principle::label::starter_templates)
 }
 
 /// `pr.typical`: place a typical on the page (see the module head).

@@ -6,7 +6,7 @@ use crate::commands::Inspect;
 use crate::workspace::Workspace;
 use kxmodel::edit::Fill;
 use kxmodel::{Align, ElementId, Field, ShapeKind, Sheet, What};
-use kxsdk::geom::prim_bbox;
+use kxsdk::api::geom::prim_bbox;
 use std::collections::BTreeSet;
 
 fn same<T: PartialEq + Clone>(v: &[T]) -> Option<T> {
@@ -265,7 +265,7 @@ pub(crate) fn detail(w: &mut Workspace) -> Option<InspectDetail> {
         let (i, kind) = singles[0];
         if kind == Single::Line {
             if let Some((p, q)) = m.line_ends(i) {
-                let (len, ang) = kxsdk::wiring::linemode::length_angle(p, q);
+                let (len, ang) = kxsdk::api::wiring::linemode::length_angle(p, q);
                 let free = w.doc.fabric(page).map(|f| [f.end_free(i, 0), f.end_free(i, 1)]).unwrap_or_default();
                 d.line = Some(LineDetail { obj: i, line: [p[0], p[1], q[0], q[1]], free, length: len, angle: ang });
                 d.sub = format!("{} pt, {}°", (len * 10.0).round() / 10.0, (ang * 10.0).round() / 10.0);

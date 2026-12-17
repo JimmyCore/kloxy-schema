@@ -2,7 +2,7 @@
 
 use kxmodel::edit::{Book, Store};
 use kxmodel::ElementId;
-use kxsdk::editing::arrange::arrange_units;
+use kxsdk::api::editing::arrange::arrange_units;
 use std::collections::BTreeSet;
 
 #[test]

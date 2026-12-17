@@ -11,7 +11,7 @@ use kxplant::plc::ewf as ew;
 use kxplant::plc::native::Derived;
 use kxplant::plc::view::PlcSelection;
 use kxplc::ModuleKind;
-use kxsdk::library::plc as ps;
+use kxsdk::api::library::plc as ps;
 
 /// Whether `sym` is a box (`LAbb_*`).
 pub fn is_box(w: &Workspace, sym: kxmodel::PlacementId) -> bool {

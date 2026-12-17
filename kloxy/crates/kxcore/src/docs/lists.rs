@@ -48,7 +48,7 @@ impl Workspace {
     pub(crate) fn write_table_on(&mut self, key: &str, spec: &TableSpec, form_path: &Path, first: Option<i64>) -> Result<TableOut, String> {
         let form = kxadapter::ewf::form_def(form_path)?;
         let first = first.unwrap_or_else(|| self.doc.next_page_num());
-        let area = kxsdk::standard::forms::FormExtras::load(form_path)?.area_for(key);
+        let area = kxsdk::api::standard::forms::FormExtras::load(form_path)?.area_for(key);
         match self.doc.edit_tables(key, |s, existing| li::write_table_sheets(s, first, existing, spec, &form, area)) {
             Ok(done) => {
                 self.doc.touch_all();
@@ -168,7 +168,7 @@ impl Document {
         let form =
             form.map(Path::to_path_buf).or_else(|| self.form_for(SheetType::of(kxmodel::SheetKind::List, Some(kind)))).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let bytes = std::fs::read(&form).map_err(|e| format!("Das Formular {} lässt sich nicht lesen: {e}", form.display()))?;
-        let area = kxsdk::standard::forms::FormExtras::load(&form)?.area_for(kind);
+        let area = kxsdk::api::standard::forms::FormExtras::load(&form)?.area_for(kind);
         Ok((kxadapter::ewf::table_pages(&spec, &bytes, &self.pdf_sheets(), area)?, spec.rows.len()))
     }
 
@@ -283,7 +283,7 @@ impl Document {
         };
         let path = self.form_for(sheet_type).ok_or("Kein Formular gefunden (Ordner „Formulare“ neben den Symbolen).")?;
         let form = kxadapter::ewf::form_def(&path)?;
-        let area = kxsdk::standard::forms::FormExtras::load(&path)?.area_for(key);
+        let area = kxsdk::api::standard::forms::FormExtras::load(&path)?.area_for(key);
         Ok(TableJob { key: key.to_string(), spec, form, area })
     }
 

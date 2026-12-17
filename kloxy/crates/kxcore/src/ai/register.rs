@@ -1,6 +1,6 @@
 //! Register of the tools of the agent runtime: flow, typicals, symbol libraries, article master and
 //! lists. They need the whole workspace (libraries, company folder, proposal), not only the schematic; that is why
-//! they are here and not in `kxsdk::tools`. The registers are built alike (`kxsdk::tools::registry::Spec`):
+//! they are here and not in `kxsdk::api::tools`. The registers are built alike (`kxsdk::api::tools::registry::Spec`):
 //! the AI's tool list, permission, name in the history, team and execution come from one place.
 //!
 //! Who may call which tool is decided in `rights.rs`, for the tool list and for every call.
@@ -22,8 +22,8 @@ use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
 use kxagents::plan::{MakePlan, PlanStep, StepStatus};
-use kxsdk::tools::args::SearchSymbols;
-use kxsdk::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult, Topic};
+use kxsdk::api::tools::args::SearchSymbols;
+use kxsdk::api::tools::registry::{Info, Need, NoArgs, Reach, Spec, Team, ToolResult, Topic};
 use serde_json::json;
 use std::sync::OnceLock;
 
@@ -433,7 +433,7 @@ pub(crate) fn run(w: &mut Workspace, si: usize, name: &str, input: &serde_json::
 /// Name, permission, word and team of all tools of both registers (built once).
 pub(crate) fn infos() -> &'static [Info] {
     static ALL: OnceLock<Vec<Info>> = OnceLock::new();
-    ALL.get_or_init(|| kxsdk::tools::tools().iter().map(|t| t.info()).chain(tools().iter().map(|t| t.info())).collect())
+    ALL.get_or_init(|| kxsdk::api::tools::tools().iter().map(|t| t.info()).chain(tools().iter().map(|t| t.info())).collect())
 }
 
 /// A tool of one of the two registers.

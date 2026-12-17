@@ -31,7 +31,7 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     // double click in the middle of the text
     let items = w.doc.page_items(PAGE);
     let last = items.iter().rev().find(|i| matches!(i.prim, Prim::Text { .. })).expect("text not drawn");
-    let b = kxsdk::geom::prim_bbox(&last.prim);
+    let b = kxsdk::api::geom::prim_bbox(&last.prim);
     let at = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
     let out = w.input(ev("double", at[0], at[1]));
     let (id, text) = out.edit_text.expect("no change dialog asked for");

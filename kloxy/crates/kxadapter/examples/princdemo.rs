@@ -5,8 +5,8 @@ use kxewf::library::SymbolFile;
 
 use kxewf::session::Session;
 use kxmodel::library::Library;
-use kxsdk::library::field::create_company_library;
-use kxsdk::principle::ports::PortTable;
+use kxsdk::api::library::field::create_company_library;
+use kxsdk::api::principle::ports::PortTable;
 use std::path::Path;
 
 fn main() {

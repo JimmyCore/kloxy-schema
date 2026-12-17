@@ -200,7 +200,7 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_follows_the_link() 
     let parts = Store::sheet(&t.project, sheet).unwrap().devices.iter().find(|d| d.id == id).map(|d| d.members.len()).unwrap();
     assert_eq!(locked.len(), parts, "the device as a whole");
     assert!(locked.contains(&id));
-    assert!(kxsdk::editing::locks::locks_path(p.path()).is_file());
+    assert!(kxsdk::api::editing::locks::locks_path(p.path()).is_file());
     // the link follows the file; written again without a change touches nothing
     assert_eq!(t.link.hashes, hash_files(p.path()).unwrap());
     assert!(t.link.is_current(&t.kxs));
@@ -212,7 +212,7 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_follows_the_link() 
     t.project.apply(&Edit::SetLock { sheet, ids: vec![id], on: false }).expect("unlocked");
     write_back(&mut t.project, &mut t.link, None).unwrap();
     assert!(locked_in_ewf(p.path()).is_empty());
-    assert!(!kxsdk::editing::locks::locks_path(p.path()).exists());
+    assert!(!kxsdk::api::editing::locks::locks_path(p.path()).exists());
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn tags_given_by_the_rule_in_a_twin_reach_the_ewf_project_as_the_ewf_rule_gives_
     let b = spoiled("twin-rule-twin");
     let mut t = open_twin(b.path(), None).unwrap();
     assert_eq!(ewf_tags(b.path()), spoiled_tags);
-    let got = kxsdk::pathtags::apply(&mut t.project, &none, &opts).unwrap();
+    let got = kxsdk::api::pathtags::apply(&mut t.project, &none, &opts).unwrap();
     assert_eq!(got.renamed.len(), want.renamed.len());
     let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
     assert!(saved && losses.is_empty(), "saved {saved}: {:?}", losses.lines());
@@ -330,7 +330,7 @@ fn a_strip_split_in_a_twin_reaches_the_ewf_project_as_the_ewf_rule_splits_it() {
         let (mut s, b) = make(&format!("twin-split-{what}-twin"));
         s.save().unwrap();
         let mut t = open_twin(b.path(), None).unwrap();
-        kxsdk::pathtags::apply(&mut t.project, &none, &opts).unwrap();
+        kxsdk::api::pathtags::apply(&mut t.project, &none, &opts).unwrap();
         let WriteBack::Done { saved, losses, .. } = write_back(&mut t.project, &mut t.link, None).unwrap() else { panic!("written") };
         assert!(saved && losses.is_empty(), "{what}: saved {saved}: {:?}", losses.lines());
         let mut written = Session::open(b.path()).unwrap();

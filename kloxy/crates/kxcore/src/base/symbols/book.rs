@@ -3,10 +3,10 @@
 use super::paths::{company_symbols_dir, is_own_library};
 use kxmodel::library::Library;
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::symbols::find::Prepared;
-use kxsdk::symbols::groups::{Einordnung, Entry};
-use kxsdk::symbols::libs::{self, Arranged, Lib, LibPref};
-use kxsdk::tools::{sym_index, SymInfo};
+use kxsdk::api::symbols::find::Prepared;
+use kxsdk::api::symbols::groups::{Einordnung, Entry};
+use kxsdk::api::symbols::libs::{self, Arranged, Lib, LibPref};
+use kxsdk::api::tools::{sym_index, SymInfo};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -84,11 +84,11 @@ impl SymbolBook {
 
     /// The symbol at `path`; `None` when it cannot be read or the model has no place for a part.
     pub fn symbol(&mut self, path: &Path) -> Option<Rc<SymbolDefinition>> {
-        kxsdk::tools::cached_symbol(&mut self.cache, Self::READ, path)
+        kxsdk::api::tools::cached_symbol(&mut self.cache, Self::READ, path)
     }
 
     pub fn named_definition(&mut self, id: &str) -> Option<Rc<SymbolDefinition>> {
-        use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+        use kxsdk::api::symbols::{SymbolLibrary, SymbolRef};
         self.definition(SymbolRef::Named(id))
     }
 
@@ -144,7 +144,7 @@ impl SymbolBook {
     /// Principle symbol by the field of its library (settings › libraries; without a choice by the name of the group).
     pub fn principle_of(&self, s: &SymInfo) -> bool {
         let field = self.library_of(&s.path).and_then(|l| self.arranged().get(l).map(|a| a.field)).unwrap_or_default();
-        kxsdk::symbols::groups::principle_in(s, field)
+        kxsdk::api::symbols::groups::principle_in(s, field)
     }
 
     /// Position of the library of a symbol in [`Self::libraries`].
@@ -170,15 +170,15 @@ impl SymbolBook {
     }
 }
 
-impl kxsdk::symbols::SymbolLibrary for SymbolBook {
-    fn placement_symbol(&mut self, id: &str) -> Option<kxsdk::symbols::PlacementSymbol> {
+impl kxsdk::api::symbols::SymbolLibrary for SymbolBook {
+    fn placement_symbol(&mut self, id: &str) -> Option<kxsdk::api::symbols::PlacementSymbol> {
         let info = self.find(id)?;
         let variants = self.variants(&info.id).len();
-        Some(kxsdk::symbols::PlacementSymbol { id: info.id, name: info.name, variants })
+        Some(kxsdk::api::symbols::PlacementSymbol { id: info.id, name: info.name, variants })
     }
 
-    fn definition(&mut self, reference: kxsdk::symbols::SymbolRef<'_>) -> Option<Rc<SymbolDefinition>> {
-        use kxsdk::symbols::SymbolRef;
+    fn definition(&mut self, reference: kxsdk::api::symbols::SymbolRef<'_>) -> Option<Rc<SymbolDefinition>> {
+        use kxsdk::api::symbols::SymbolRef;
         let info = match reference {
             SymbolRef::Role(key) => self.role(key),
             SymbolRef::Named(id) => self.find(id),

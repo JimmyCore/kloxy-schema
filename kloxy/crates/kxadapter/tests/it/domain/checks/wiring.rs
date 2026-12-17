@@ -5,8 +5,8 @@ use super::attributes::{named, set_potential, Sample};
 use kxcatalog::{Conn, ConnRole, Current, DeviceType, Limits, Meta, Origin, Status};
 use kxmodel::connections::Severity;
 use kxmodel::{DeviceId, FieldKind, Known, PotentialKind, Signal};
-use kxsdk::checks::attributes::check as attributes;
-use kxsdk::rules::wiring::{check, DeviceFacts, FactsOf, WiringFinding, WiringRule};
+use kxsdk::api::checks::attributes::check as attributes;
+use kxsdk::api::rules::wiring::{check, DeviceFacts, FactsOf, WiringFinding, WiringRule};
 
 fn conn(name: &str, role: ConnRole, limits: Limits) -> Conn {
     Conn { name: name.into(), role, limits, origin: Origin::DataSheet, ..Default::default() }

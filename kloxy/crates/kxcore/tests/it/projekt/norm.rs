@@ -104,10 +104,10 @@ fn the_standard_gives_the_findings_it_gave_before() {
 #[test]
 fn the_kinds_of_each_check_are_rules_of_its_group_with_the_labels_the_lists_showed() {
     use kxmodel::chantext::ChanKind;
-    use kxsdk::checks::attributes::AttrRule;
-    use kxsdk::principle::xrefs::XrefKind;
-    use kxsdk::rules::wiring::WiringRule;
-    use kxsdk::standard::drawing::StdRule;
+    use kxsdk::api::checks::attributes::AttrRule;
+    use kxsdk::api::principle::xrefs::XrefKind;
+    use kxsdk::api::rules::wiring::WiringRule;
+    use kxsdk::api::standard::drawing::StdRule;
     let label_of = |id: RuleId| (id.rule().group, id.label());
     let chan = [
         (ChanKind::WrongDevice, "Falsches Gerät"),

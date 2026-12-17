@@ -7,8 +7,8 @@ use kxplc::catalog::{family, Filter, FAMILIES};
 use kxplc::check::{check, CheckContext, Finding, Severity};
 use kxplc::layout::layout;
 use kxplc::{Catalog, Demand, IoClass, ModuleKind, ModuleType, Signal};
-use kxsdk::library::plc::{self as ps, PlcRole};
-use kxsdk::plant::aggregates::{AggregateCatalog, PlantModel};
+use kxsdk::api::library::plc::{self as ps, PlcRole};
+use kxsdk::api::plant::aggregates::{AggregateCatalog, PlantModel};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 

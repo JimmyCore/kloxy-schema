@@ -7,9 +7,9 @@ use kxewf::session::Session;
 use kxmodel::articles::Article;
 use kxmodel::chantext::{AksRule, ChanReport};
 use kxmodel::library::Library;
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::principle::label::*;
-use kxsdk::principle::view::symbol_frame;
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::principle::label::*;
+use kxsdk::api::principle::view::symbol_frame;
 use std::collections::{BTreeMap, HashMap};
 
 struct Rig {
@@ -211,7 +211,7 @@ fn principle_symbols_are_recognised_by_kind_and_connection_points() {
     assert!(!is_principle_symbol(&load(&elk, "ETR016")), "an electrical sensor has a kind");
     assert!(!is_principle_symbol(&load(&fluid, "FT1001")), "no kind but no connection points: not asked");
     // the company principle symbols
-    for (_, def) in kxsdk::library::principle::symbols() {
+    for (_, def) in kxsdk::api::library::principle::symbols() {
         assert!(is_principle_symbol(&def), "{}", def.id);
     }
 }
@@ -280,7 +280,7 @@ fn a_symbol_without_aggregate_gets_a_placeholder_group_that_the_real_one_replace
 fn the_group_stays_clear_of_the_pipes() {
     let mut r = rig("pipes");
     // a company pump: connection points at the middle of the left and right edge
-    let (_, def) = kxsdk::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").unwrap();
+    let (_, def) = kxsdk::api::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").unwrap();
     let file = kxewf::symdef::symbol_file_of(&def).unwrap();
     let range = r.s.place_symbol(50, &file, [500.0, 300.0], None).unwrap();
     let sym = placement_in(&r.s, 50, &range);

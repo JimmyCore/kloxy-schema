@@ -11,7 +11,7 @@ use kxewf::session::SymbolLookupFn;
 use kxkxp::store::Project;
 use kxmodel::edit::Book;
 use kxmodel::SheetId;
-use kxsdk::sync::{differences, fingerprints, rematch, sync, DifferenceKind, IdMap, Report, Scope};
+use kxsdk::api::sync::{differences, fingerprints, rematch, sync, DifferenceKind, IdMap, Report, Scope};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

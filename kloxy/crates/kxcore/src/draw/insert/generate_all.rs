@@ -6,7 +6,7 @@ use crate::plant::principle::catalog_dir;
 use crate::workspace::{Document, Workspace};
 use kxproject::derive::MissingKind;
 use kxproject::ObjectId;
-use kxsdk::plant::sheet_plan::natural_key;
+use kxsdk::api::plant::sheet_plan::natural_key;
 use serde::Serialize;
 
 /// How far a plant is.

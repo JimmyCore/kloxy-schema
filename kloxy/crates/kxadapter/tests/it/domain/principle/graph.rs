@@ -7,16 +7,16 @@ use kxewf::session::Session;
 use kxmodel::connections::Severity;
 use kxmodel::norm::RuleId;
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::principle::arrows::{arrow_points, place_arrow};
-use kxsdk::principle::graph::{build_from, check_model, PGraph};
-use kxsdk::principle::label::PrincipleLabel;
-use kxsdk::principle::media::{MediaTable, Medium, MEDIA};
-use kxsdk::principle::ports::{PortName, PortTable};
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::principle::arrows::{arrow_points, place_arrow};
+use kxsdk::api::principle::graph::{build_from, check_model, PGraph};
+use kxsdk::api::principle::label::PrincipleLabel;
+use kxsdk::api::principle::media::{MediaTable, Medium, MEDIA};
+use kxsdk::api::principle::ports::{PortName, PortTable};
 
 /// The EWF style of a line of a medium.
 fn style(m: &Medium) -> kxewf::style::Style {
-    kxewf::session::store::style_of_stroke(&kxsdk::principle::media::style(m))
+    kxewf::session::store::style_of_stroke(&kxsdk::api::principle::media::style(m))
 }
 
 /// An arrow polygon: filled in the colour of the medium, 1 pt outline.
@@ -225,7 +225,7 @@ fn an_arrow_at_the_suction_port_must_point_to_the_pump_and_the_model_is_compared
 fn a_pump_with_different_media_on_its_sides_and_an_aggregate_without_pipe_are_findings() {
     let (_scratch, dir) = sample("pgraph_model");
     // the company pump: connection points at the middle of the left and right edge
-    let (_, def) = kxsdk::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").expect("the company pump");
+    let (_, def) = kxsdk::api::library::principle::symbols().into_iter().find(|(_, d)| d.id == "FHP001").expect("the company pump");
     assert!(def.ports.len() >= 2, "{:?}", def.ports);
     let two = kxewf::symdef::symbol_file_of(&def).unwrap();
     let mut s = Session::open(&dir).unwrap();

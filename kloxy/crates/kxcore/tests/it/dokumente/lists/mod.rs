@@ -31,7 +31,7 @@ pub fn records(s: &mut Project, src: Sources, def: &ListDef) -> Result<Vec<Recor
         Subject::Object(ObjectKind::ProjectArticle) if src.project.is_none() => Vec::new(),
         Subject::Object(_) | Subject::IssuedDoc | Subject::OfferPosition => li::project_subject_records(src.project.ok_or(li::NO_PROJECT_FILE)?, subject, src.schematic)?,
         Subject::Device => {
-            let places = kxsdk::cabinet::sheet_places(s);
+            let places = kxsdk::api::cabinet::sheet_places(s);
             li::device_records(&s.devices(), &index(s), &places, src)
         }
         // the sample has no controller with channel pins: the points are those of the project file

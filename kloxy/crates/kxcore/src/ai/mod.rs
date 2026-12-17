@@ -4,6 +4,7 @@
 pub mod access;
 pub mod agents;
 pub mod articles;
+pub mod automation;
 mod binding;
 pub mod brief;
 pub mod chat;

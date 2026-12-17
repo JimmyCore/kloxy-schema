@@ -6,7 +6,7 @@ use kxadapter::ewf as convert;
 use kxadapter::ewf::companions::schema_path;
 use kxmodel::edit::{History, Undo};
 use kxmodel::{CardRec, PlacementId, PlcRecord, Signal, StationRec, UseRec};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 
 fn record() -> PlcRecord {
     PlcRecord {

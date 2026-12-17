@@ -11,7 +11,7 @@ use super::{changes, files, Pin, PIN_KEY};
 use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::{Workspace, PROPOSAL_OPEN};
-use kxsdk::standard::drawing::{ChangeKind, Standard};
+use kxsdk::api::standard::drawing::{ChangeKind, Standard};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -196,7 +196,7 @@ impl Workspace {
             if let Some(id) = &letters {
                 let profile = kxmodel::designation::Profile::from_id(id);
                 if existing == Existing::Follow {
-                    renamed = kxsdk::plant::designation::apply_profile(k, profile, false)?;
+                    renamed = kxsdk::api::plant::designation::apply_profile(k, profile, false)?;
                 }
                 k.set_tag_profile(profile.id());
             }

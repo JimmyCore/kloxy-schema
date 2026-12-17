@@ -7,7 +7,7 @@ use kxadapter::ewf::{open_twin, reread, write_back, WriteBack};
 use kxmodel::edit::{Book, Edit, SheetEdit, Store, Wires};
 use kxmodel::{CardRec, PlacementId, PlcRecord, Signal, StationRec, UseRec};
 use kxmodel::{Class, Role};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 
 /// A record about two placements of the sample (a station's CPU and a card), which the twin and the EWF project number alike.
 fn record(name: &str, (cpu, card): (PlacementId, PlacementId)) -> PlcRecord {
@@ -141,12 +141,12 @@ fn a_new_and_a_moved_card_carry_their_type_in_the_project_record_as_ewf_does() {
     assert!(!ewf.is_empty() && ewf.iter().all(|(_, record, sheet)| !record.is_empty() && record == sheet), "{ewf:?}");
 
     let dir = p.dir().join("plc-library");
-    let (root, _) = kxsdk::library::plc::ensure_library(&dir, kxplc::Catalog::bundled(), kxadapter::ewf::write_library).unwrap();
+    let (root, _) = kxsdk::api::library::plc::ensure_library(&dir, kxplc::Catalog::bundled(), kxadapter::ewf::write_library).unwrap();
     // EWF finds the symbols of the PLC library, with the type they carry, as it does with the company library
     let lib_root = root.clone();
     let lookup: kxewf::session::SymbolLookupFn = std::sync::Arc::new(move |id: &str| kxewf::library::Library::open(&lib_root).find(id).and_then(|f| kxewf::library::SymbolFile::load(&f).ok()));
     let mut t = open_twin(p.path(), Some(lookup.clone())).unwrap();
-    let id = kxsdk::library::plc::native_id(&dir, "PCD2.E110").expect("the card in the library");
+    let id = kxsdk::api::library::plc::native_id(&dir, "PCD2.E110").expect("the card in the library");
     let card = kxadapter::ewf::read_library_symbol(&kxewf::library::Library::open(&root).find(&id).expect("the symbol")).unwrap();
     // the CPU of the sample moves, a new card comes
     let devs = t.project.devices();
@@ -159,8 +159,8 @@ fn a_new_and_a_moved_card_carry_their_type_in_the_project_record_as_ewf_does() {
     let page = 990;
     let target = t.project.apply_sheet(&SheetEdit::Add { number: page, title: "Karte".into(), form: form.into() }).expect("the card page").expect("its sheet");
     let at = Store::sheet(&t.project, target).map(|m| [m.header.frame[0] + 160.0, m.header.frame[1] + m.header.frame[3] - 80.0]).unwrap();
-    let placed = kxsdk::ops::place(&mut t.project, page, &card, at, None).expect("the card is placed");
-    kxsdk::ops::apply(&mut t.project, page, |sheet| Edit::SetArticle { sheet, device: placed[0], article: "PCD2.E110".into() }).expect("typed");
+    let placed = kxsdk::api::ops::place(&mut t.project, page, &card, at, None).expect("the card is placed");
+    kxsdk::api::ops::apply(&mut t.project, page, |sheet| Edit::SetArticle { sheet, device: placed[0], article: "PCD2.E110".into() }).expect("typed");
     write_back(&mut t.project, &mut t.link, Some(lookup)).expect("written back");
 
     let mut now = card_types(p.path());

@@ -1,5 +1,5 @@
 //! Cabinet views on an EWF project: adding a view with its housing sheet from the housing symbol file, and drawing a view
-//! from the symbol files of its housing and devices. The plans are `kxsdk::cabinet`.
+//! from the symbol files of its housing and devices. The plans are `kxsdk::api::cabinet`.
 
 use kxewf::library::SymbolFile;
 use kxmodel::edit::{Edit, EditError, FormDef, HeadData, Schematic, SheetEdit, Splice};
@@ -53,11 +53,11 @@ pub fn add_view<S: Schematic + ?Sized>(s: &mut S, number: i64, form: &Arc<FormDe
     head.place = place.to_string();
     s.apply_sheet(&SheetEdit::SetHead { sheet, head })?;
     let known: HashSet<PlacementId> = s.devices().placements().iter().map(|p| p.id).collect();
-    s.apply(&Edit::Place { sheet, symbol: kxsdk::ops::symbol(def), at: HOUSING_AT, tag: None, turn: vec![], splice: Splice::default() })?;
+    s.apply(&Edit::Place { sheet, symbol: kxsdk::api::ops::symbol(def), at: HOUSING_AT, tag: None, turn: vec![], splice: Splice::default() })?;
     let placement = s.devices().placements().iter().find(|p| p.page == number && !known.contains(&p.id)).map(|p| p.id).ok_or_else(|| refused("Das Gehäuse konnte nicht platziert werden."))?;
     let rec = kxewf::cabview::new_view(housing, placement, place, HOUSING_AT);
     s.apply_cabinet(&CabinetEdit::Add { rec })?;
-    kxsdk::cabinet::update(s, place)
+    kxsdk::api::cabinet::update(s, place)
 }
 
 /// The primitives and positions of the view of `place`; `symbol` finds a symbol of the libraries by its id. `None` when

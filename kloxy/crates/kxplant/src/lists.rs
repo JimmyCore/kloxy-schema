@@ -2,10 +2,10 @@
 //! per state and computes them on a worker.
 
 use kxmodel::datapoints::DataPoint;
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::plant::navigator;
-use kxsdk::plant::reconcile;
-use kxsdk::wiring::feeder;
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::plant::navigator;
+use kxsdk::api::plant::reconcile;
+use kxsdk::api::wiring::feeder;
 use serde::Serialize;
 
 /// One navigator row: a device/aggregate with its representations in the schematic.
@@ -112,7 +112,7 @@ pub fn nav_info(rows: &[navigator::NavRow]) -> Vec<NavInfo> {
 
 /// Findings from the result of the connection check, the sheets, and, with a project, the schematic to compare with
 /// the plant model; on either store.
-pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, &kxmodel::Sheet)], store: Option<&dyn kxsdk::sync::SyncStore>, plant: &PlantModel) -> Vec<Problem> {
+pub fn problems_over(found: Vec<kxmodel::connections::Finding>, sheets: &[(i64, &kxmodel::Sheet)], store: Option<&dyn kxsdk::api::sync::SyncStore>, plant: &PlantModel) -> Vec<Problem> {
     use kxmodel::connections::Severity;
     let mut out: Vec<Problem> = Vec::new();
     for f in found {

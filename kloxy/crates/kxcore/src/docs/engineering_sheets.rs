@@ -7,8 +7,8 @@ use crate::workspace::Document;
 use kxadapter::ewf::macro_drawing;
 use kxcatalog::{PartKind, Typical};
 use kxkxp::drawing::Drawing;
-use kxsdk::plant::generate::{script, Script};
-use kxsdk::plant::sheet_plan::{default_width, plan_sheets, Plan};
+use kxsdk::api::plant::generate::{script, Script};
+use kxsdk::api::plant::sheet_plan::{default_width, plan_sheets, Plan};
 
 /// Width of a drawn part: the box of its drawing, or the default when the drawing cannot be read.
 fn drawn_width(part: &PartKind) -> f64 {

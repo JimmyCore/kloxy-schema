@@ -7,8 +7,8 @@ use crate::out::out;
 use crate::plant::principle::*;
 use crate::workspace::Workspace;
 use kxmodel::edit::EditError;
-use kxsdk::principle::media::{self, MediaTable, Medium};
-use kxsdk::wiring::linemode::LineMode;
+use kxsdk::api::principle::media::{self, MediaTable, Medium};
+use kxsdk::api::wiring::linemode::LineMode;
 use serde::Serialize;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -81,7 +81,7 @@ pub fn pipe_ports(w: &Workspace, page: i64) -> Vec<PipePort> {
 
 /// Point and symbol of every pipe connection on the page, on either store.
 fn port_points(w: &Workspace, page: i64) -> Vec<(P, Option<kxmodel::PlacementId>)> {
-    w.doc.model(page).map(|m| kxsdk::principle::ports::points_of(&m).into_iter().map(|(_, pt, sym)| (pt, sym)).collect()).unwrap_or_default()
+    w.doc.model(page).map(|m| kxsdk::api::principle::ports::points_of(&m).into_iter().map(|(_, pt, sym)| (pt, sym)).collect()).unwrap_or_default()
 }
 
 /// The route of a pipe before it is drawn.
@@ -112,17 +112,17 @@ pub fn pipe_plan(w: &mut Workspace, page: i64, from: P, to: P, medium: Option<&s
     }
     let mode = w.line_mode();
     let (grid, _) = w.doc.grid_of(page);
-    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sheet.placement(sy)?.frame).and_then(|b| kxsdk::principle::arrows::facing_of(b, p, 3.0));
+    let facing = |p: P, sym: Option<kxmodel::PlacementId>| sym.and_then(|sy| sheet.placement(sy)?.frame).and_then(|b| kxsdk::api::principle::arrows::facing_of(b, p, 3.0));
     let path = match (facing(a, sa), facing(c, sc)) {
-        (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::principle::arrows::route_ports(a, da, c, dc, grid),
+        (Some(da), Some(dc)) if mode != LineMode::Free => kxsdk::api::principle::arrows::route_ports(a, da, c, dc, grid),
         _ => {
             let obstacles = if mode == LineMode::Auto {
                 let items = w.doc.page_items(page);
-                w.doc.model(page).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+                w.doc.model(page).map(|m| kxsdk::api::geom::device_frames(&m, &items)).unwrap_or_default()
             } else {
                 Vec::new()
             };
-            kxsdk::wiring::linemode::route(mode, false, a, c, &obstacles, grid)
+            kxsdk::api::wiring::linemode::route(mode, false, a, c, &obstacles, grid)
         }
     };
     Ok(PipePlan { page, medium: m.map(|m| m.name.to_string()), path, from_port: sa.is_some(), to_port: sc.is_some() })
@@ -150,7 +150,7 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
     let pieces: Vec<([f64; 2], [f64; 2])> = plan.path.windows(2).filter(|seg| seg[0] != seg[1]).map(|seg| (seg[0], seg[1])).collect();
     let page = plan.page;
     let drawn = w.doc.edit(page, |s| {
-        if pieces.is_empty() || kxsdk::ops::add_wires(s, page, &pieces, style.as_ref(), true).is_empty() {
+        if pieces.is_empty() || kxsdk::api::ops::add_wires(s, page, &pieces, style.as_ref(), true).is_empty() {
             return Err(EditError::Refused("Es konnte kein Rohr gezeichnet werden.".into()));
         }
         // the longest straight segment carries arrow and short name
@@ -158,12 +158,12 @@ pub fn apply_pipe(w: &mut Workspace, plan: &PipePlan, arrow: Option<bool>, label
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
         let mut extra = Vec::new();
         if let (Some(m), Some(along)) = (medium.as_ref(), arrow) {
-            if kxsdk::principle::arrows::place_arrow(s, page, m, a, b, mid, along).is_some() {
+            if kxsdk::api::principle::arrows::place_arrow(s, page, m, a, b, mid, along).is_some() {
                 extra.push("Fliesspfeil");
             }
         }
         if let (Some(m), true) = (medium.as_ref(), label) {
-            if kxsdk::principle::arrows::place_label(s, page, m, a, b, mid).is_some() {
+            if kxsdk::api::principle::arrows::place_label(s, page, m, a, b, mid).is_some() {
                 extra.push("Kürzel");
             }
         }

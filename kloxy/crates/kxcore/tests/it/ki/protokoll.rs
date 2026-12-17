@@ -90,7 +90,7 @@ fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
     // two steps: move a device that can move (a refused move changes nothing), then delete a wire
     'search: for dev in m.devices.iter().filter(|d| d.tag().starts_with('-')) {
         for by in [[20.0, 0.0], [0.0, 20.0], [-20.0, 0.0], [0.0, -20.0], [7.0, 7.0], [47.0, 13.0]] {
-            let done = w.doc.edit(102, |s| kxsdk::ops::apply(s, 102, |sheet| kxmodel::edit::Edit::Move { sheet, ids: dev.members.clone(), by, wires: kxmodel::edit::Wires::Stay }));
+            let done = w.doc.edit(102, |s| kxsdk::api::ops::apply(s, 102, |sheet| kxmodel::edit::Edit::Move { sheet, ids: dev.members.clone(), by, wires: kxmodel::edit::Wires::Stay }));
             if done.is_ok() {
                 moved_dev = Some(dev.clone());
                 break 'search;
@@ -100,7 +100,7 @@ fn undo_and_redo_run_on_the_changes_and_say_what_they_take_back() {
     let dev = moved_dev.expect("a device that moves");
     let wire = m.wires.iter().find(|x| !dev.pins.iter().any(|p| x.ends_at(p.at))).unwrap().id;
     let moved = pages_now(&w);
-    w.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[wire])).unwrap();
+    w.doc.edit(102, |s| kxsdk::api::ops::delete(s, 102, &[wire])).unwrap();
     let deleted = pages_now(&w);
 
     let out = exec(&mut w, "edit.undo");

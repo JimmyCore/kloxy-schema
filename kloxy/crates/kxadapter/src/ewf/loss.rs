@@ -1,7 +1,7 @@
 //! What an EWF project cannot keep of the kloxy twin: the things the sync left over or the EWF project refused.
 
 use kxmodel::{ElementId, SheetId};
-use kxsdk::sync::{DifferenceKind, Report};
+use kxsdk::api::sync::{DifferenceKind, Report};
 use serde::Serialize;
 
 /// Why something is not in the EWF project.
@@ -82,7 +82,7 @@ impl LossList {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxsdk::sync::Difference;
+    use kxsdk::api::sync::Difference;
 
     fn diff(sheet: i64, id: u32, kind: DifferenceKind) -> Difference {
         Difference { sheet: Some(sheet), element: Some(ElementId::from_u32(id)), kind, detail: format!("d{id}") }

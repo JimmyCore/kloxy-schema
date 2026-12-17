@@ -1,5 +1,5 @@
 //! Insert a typical, rename a unit and the folder tree of the pages as core commands. The domain logic is in
-//! `kxsdk::{principle::typical, plant::rename, project::folders}`; here are the data for the windows, the arguments and the undo rules.
+//! `kxsdk::api::{principle::typical, plant::rename, project::folders}`; here are the data for the windows, the arguments and the undo rules.
 //!
 //! * `pr.typical`: `typ=<id>;anlage=H12;blatt=24` and the spot: `x=..;y=..` (origin lower left) or `mitte=x,y`
 //!   (the pointer is the middle). Without a spot it sits lower left at (90, 260). One undo step for page and model,

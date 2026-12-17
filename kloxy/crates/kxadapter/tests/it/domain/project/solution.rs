@@ -3,8 +3,8 @@
 
 use kxewf::session::Session;
 use kxproject::{find_project, AttributeOf, Holder, Id, LocationLevel, PlantScope, Project, Schematic, Value};
-use kxsdk::project::sidecar::{sidecar_path, KProject};
-use kxsdk::project::solution::{self as so, Choice, Fact};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::solution::{self as so, Choice, Fact};
 use std::collections::BTreeMap;
 use std::path::Path;
 

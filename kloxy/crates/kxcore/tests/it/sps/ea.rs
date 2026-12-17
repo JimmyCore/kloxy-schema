@@ -42,7 +42,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
 
 /// The project file next to the EWF project.
 fn sidecar(p: &kxtest::Projekt) -> PathBuf {
-    kxsdk::project::sidecar::sidecar_path(p.path())
+    kxsdk::api::project::sidecar::sidecar_path(p.path())
 }
 
 /// Removes all lines at pin `pin` of device `tag` on sheet `page` (the channel is free afterwards).
@@ -59,7 +59,7 @@ fn free_pin(w: &mut Workspace, page: i64, tag: &str, pin: &str) {
         .unwrap_or_else(|| panic!("Anschluss {pin} von {tag} fehlt"));
     let wires: Vec<kxmodel::ElementId> = m.wires.iter().filter(|x| x.ends_at(pt)).map(|x| x.id).collect();
     assert!(!wires.is_empty(), "keine Leitung an {tag}:{pin} bei {pt:?}");
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Delete { sheet, ids: wires }).map(|_| ())).expect("the lines are deleted");
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Delete { sheet, ids: wires }).map(|_| ())).expect("the lines are deleted");
 }
 
 #[test]

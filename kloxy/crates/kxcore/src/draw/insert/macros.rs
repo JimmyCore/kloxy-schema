@@ -126,7 +126,7 @@ fn apply_drawing_at(w: &mut Workspace, page: i64, path: &Path, at: Option<P>, na
     };
     let done = w.doc.edit(page, |s| {
         let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
-        Ok(kxsdk::wiring::drawing::place_drawing(s, sheet, &drawing, by))
+        Ok(kxsdk::api::wiring::drawing::place_drawing(s, sheet, &drawing, by))
     });
     let placed = match done {
         Ok(d) => d.value,

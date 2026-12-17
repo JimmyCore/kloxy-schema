@@ -1,4 +1,4 @@
-use kxsdk::files::{companion_dir, companion_file, company_file, user_dir_in, COMPANY_FILE};
+use kxsdk::api::files::{companion_dir, companion_file, company_file, user_dir_in, COMPANY_FILE};
 use kxtest::Temp;
 
 #[test]

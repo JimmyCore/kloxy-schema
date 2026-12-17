@@ -3,7 +3,7 @@
 use super::super::open_sample;
 use kxewf::session::Session;
 use kxmodel::{PlacementId, Role, TagId};
-use kxsdk::devices::{connections, findings, link, link_candidates, DeviceFinding};
+use kxsdk::api::devices::{connections, findings, link, link_candidates, DeviceFinding};
 
 #[test]
 fn sample_project_strips_and_their_loose_terminals() {
@@ -26,8 +26,8 @@ fn sample_project_strips_and_their_loose_terminals() {
 /// Places a symbol of Firma Elektro (built from its description, without writing the library) with a tag and gives its
 /// placement on the sheet.
 fn place(s: &mut Session, id: &str, page: i64, at: [f64; 2], tag: &str) -> kxmodel::ElementId {
-    let def = kxsdk::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
-    let new = kxsdk::ops::place(s, page, &def, at, Some(tag)).unwrap();
+    let def = kxsdk::api::library::electrical::groups().into_iter().flat_map(|g| g.symbols).map(|(_, x)| x).find(|x| x.id == id).unwrap();
+    let new = kxsdk::api::ops::place(s, page, &def, at, Some(tag)).unwrap();
     s.model(page).unwrap().device_of(new[0]).unwrap().id
 }
 
@@ -36,7 +36,7 @@ fn name_pins(s: &mut Session, page: i64, dev: kxmodel::ElementId, names: &[&str]
     let pins: Vec<kxmodel::ElementId> = s.model(page).unwrap().devices.iter().find(|d| d.id == dev).unwrap().texts.iter().filter(|t| t.field == kxmodel::Field::Pin).map(|t| t.id).collect();
     assert_eq!(pins.len(), names.len(), "pins of {dev:?}");
     for (pin, name) in pins.into_iter().zip(names) {
-        kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: name.to_string() }).unwrap();
+        kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::SetPinName { sheet, pin, name: name.to_string() }).unwrap();
     }
 }
 
@@ -64,7 +64,7 @@ fn a_heat_pump_shown_in_parts_on_two_sheets_is_one_device() {
 
     // the tag typed at one terminal renames the device, as F2 and the AI do it
     let tag_text = s.model(103).unwrap().devices.iter().find(|d| d.id == t11).unwrap().text(&kxmodel::Field::Tag).unwrap().id;
-    kxsdk::ops::set_text(&mut s, 103, tag_text, "-WP2").unwrap();
+    kxsdk::api::ops::set_text(&mut s, 103, tag_text, "-WP2").unwrap();
     assert!(s.devices().by_tag("WP1").is_none(), "no view keeps the old name");
     assert_eq!(shown(&s, "WP2"), vec!["L", "N", "PE", "11", "14"]);
     let tag_on = |s: &Session, page: i64, dev: kxmodel::ElementId| s.model(page).unwrap().devices.iter().find(|d| d.id == dev).unwrap().tag().to_string();

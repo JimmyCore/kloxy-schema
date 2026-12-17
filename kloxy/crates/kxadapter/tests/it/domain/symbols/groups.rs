@@ -1,8 +1,8 @@
 //! Discipline groups of the base symbols.
 
 use super::shipped_index;
-use kxsdk::symbols::groups::classify;
-use kxsdk::tools::SymInfo;
+use kxsdk::api::symbols::groups::classify;
+use kxsdk::api::tools::SymInfo;
 use std::collections::BTreeMap;
 
 /// The base symbols of EWF almost all land in a discipline group; «Weitere» stays small (skipped without `vendor/`).

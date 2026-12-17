@@ -2,8 +2,8 @@
 
 use super::super::open_sample;
 use super::catalog;
-use kxsdk::plant::aggregates::{locations, plant_key, schema_tags, PlantCatalog, PlantModel};
-use kxsdk::plant::rename::{apply_rename, plan_rename, plan_reset_titles, RenameError, RenameRequest};
+use kxsdk::api::plant::aggregates::{locations, plant_key, schema_tags, PlantCatalog, PlantModel};
+use kxsdk::api::plant::rename::{apply_rename, plan_rename, plan_reset_titles, RenameError, RenameRequest};
 use std::collections::BTreeMap;
 
 fn pump_type() -> kxcatalog::AggregateType {
@@ -64,8 +64,8 @@ fn renaming_rewrites_every_title_of_the_plant_and_the_model_once() {
     assert_eq!(m.next_num(&anl, "PU", &[]), "006");
     // the model and the schema agree again: nothing to reconcile for this aggregate
     let (_cat, c) = catalog("rename");
-    let f = kxsdk::plant::reconcile::reconcile(&s, &m, Some(&c), None);
-    assert!(!f.iter().any(|x| x.aggregate == Some(id) && matches!(x.kind, kxsdk::plant::reconcile::Kind::NameDiffers { .. } | kxsdk::plant::reconcile::Kind::ViewMissing)), "{f:?}");
+    let f = kxsdk::api::plant::reconcile::reconcile(&s, &m, Some(&c), None);
+    assert!(!f.iter().any(|x| x.aggregate == Some(id) && matches!(x.kind, kxsdk::api::plant::reconcile::Kind::NameDiffers { .. } | kxsdk::api::plant::reconcile::Kind::ViewMissing)), "{f:?}");
 }
 
 #[test]

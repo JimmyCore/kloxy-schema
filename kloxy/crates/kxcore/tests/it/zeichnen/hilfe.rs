@@ -37,7 +37,7 @@ pub(crate) fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 /// Adds a free text through the edit path both stores share; gives its id.
 pub(crate) fn add_text(w: &mut Workspace, page: i64, at: P, text: &str, size: f64) -> kxmodel::ElementId {
-    let done = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at, text: text.into(), size })).expect("a text");
+    let done = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at, text: text.into(), size })).expect("a text");
     done.value.new[0]
 }
 
@@ -113,11 +113,11 @@ pub(crate) fn move_with_wires(w: &mut Workspace, ids: &[kxmodel::ElementId], by:
     let ids = ids.to_vec();
     let grid = w.doc.header(PAGE).expect("the test sheet").grid;
     let wires = kxmodel::edit::Wires::FollowOn { grid, dots: true };
-    w.doc.edit(PAGE, |s| kxsdk::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids, by, wires })).expect("the move");
+    w.doc.edit(PAGE, |s| kxsdk::api::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids, by, wires })).expect("the move");
 }
 
 pub(crate) fn put_line(w: &mut Workspace, a: P, b: P) -> usize {
-    let done = w.doc.edit(PAGE, |s| Ok(kxsdk::ops::add_wires(s, PAGE, &[(a, b)], None, false))).expect("Leitung");
+    let done = w.doc.edit(PAGE, |s| Ok(kxsdk::api::ops::add_wires(s, PAGE, &[(a, b)], None, false))).expect("Leitung");
     pos(w, done.value[0])
 }
 

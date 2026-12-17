@@ -51,7 +51,7 @@ pub(crate) fn put_line(w: &mut Workspace, page: i64, a: P, b: P) -> usize {
 
 /// Like [`put_line`] in the style of a wire (`None`: the default).
 pub(crate) fn put_styled(w: &mut Workspace, page: i64, a: P, b: P, style: Option<&kxmodel::edit::Stroke>) -> usize {
-    let done = w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &[(a, b)], style, false))).expect("wire");
+    let done = w.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &[(a, b)], style, false))).expect("wire");
     w.doc.model(page).and_then(|m| m.pos_of(done.value[0])).expect("the new wire")
 }
 
@@ -91,5 +91,5 @@ pub(crate) fn move_following(w: &mut Workspace, page: i64, ids: &[ElementId], by
     let ids = ids.to_vec();
     let grid = w.doc.grid_of(page).0;
     let wires = kxmodel::edit::Wires::FollowOn { grid, dots: true };
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids, by, wires })).expect("the move");
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids, by, wires })).expect("the move");
 }

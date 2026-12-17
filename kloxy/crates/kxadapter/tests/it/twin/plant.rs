@@ -4,7 +4,7 @@
 use super::{changed, snapshot};
 use kxadapter::ewf::{losses, open_twin, write_back, LossKind, LossList, TwinState, WriteBack};
 use kxmodel::PlacementId;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 
 fn sidecar_plant(p: &kxtest::Projekt) -> kxmodel::PlantModel {
     KProject::load(&sidecar_path(p.path())).expect("the sidecar of the sample").plant
@@ -84,7 +84,7 @@ fn a_twin_made_before_it_kept_the_plant_model_takes_it_from_the_sidecar() {
 #[test]
 fn what_a_schematic_received_from_its_project_goes_into_the_twin_and_back_into_the_sidecar() {
     use kxkxp::file::{ReceivedFact, ReceivedRec, ReceivedValue};
-    use kxsdk::project::solution::Fact;
+    use kxsdk::api::project::solution::Fact;
     let p = kxtest::Projekt::mehrzweckhalle("twin-received");
     let value = |fact: ReceivedFact, v: &str| ReceivedValue { fact, value: v.into() };
     // from the sidecar into the twin

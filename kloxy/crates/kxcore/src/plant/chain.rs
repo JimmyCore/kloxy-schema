@@ -27,7 +27,7 @@ use crate::workspace::Workspace;
 use kxmodel::edit::EditError;
 use kxmodel::P;
 use kxplant::chain::{self as ch, ChainSrc};
-use kxsdk::principle::{label, view};
+use kxsdk::api::principle::{label, view};
 use std::rc::Rc;
 
 impl Workspace {
@@ -94,7 +94,7 @@ impl Workspace {
         let tx2 = Some(r.text(2).to_string()).filter(|t| !t.is_empty()).or_else(|| label::aggregate_for(&plant, &aks).map(|a| a.name.trim().to_string())).unwrap_or_default();
         // field device
         let idx = self.doc.book.index();
-        let devs = kxsdk::wiring::feeder::field_devices(&idx);
+        let devs = kxsdk::api::wiring::feeder::field_devices(&idx);
         if devs.is_empty() {
             return Err("Keine Feldgeräte in den Bibliotheken.".into());
         }
@@ -181,7 +181,7 @@ impl Workspace {
         let what = if src.aks.is_empty() { String::new() } else { format!("{} ", src.aks) };
         let plc = if src.plc {
             // the box symbols are looked up before the edit: it holds the document
-            let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> = kxsdk::library::plc::BOXES.iter().filter_map(|id| self.doc.book.named_definition(id).map(|f| (*id, f))).collect();
+            let boxes: Vec<(&str, Rc<kxmodel::symbol::SymbolDefinition>)> = kxsdk::api::library::plc::BOXES.iter().filter_map(|id| self.doc.book.named_definition(id).map(|f| (*id, f))).collect();
             let nat = super::plc::native(self).unwrap_or_default();
             self.doc
                 .edit_plant(page, true, |s, _| {

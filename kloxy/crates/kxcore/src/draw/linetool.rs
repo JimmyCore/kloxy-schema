@@ -13,8 +13,8 @@ use crate::workspace::{Document, Workspace};
 use kxmodel::graph::PageGraph;
 use kxmodel::wireplan::plan_wires_on;
 use kxmodel::P;
-use kxsdk::geom::device_frames;
-use kxsdk::wiring::linemode::{self, LineMode};
+use kxsdk::api::geom::device_frames;
+use kxsdk::api::wiring::linemode::{self, LineMode};
 
 use serde::Serialize;
 use std::cell::RefCell;
@@ -94,6 +94,7 @@ impl Workspace {
             Some((tp, prev, id)) if tp == page && id == top => {
                 self.tool.line_trail.pop();
                 if self.undo() {
+                    self.automations.line_back();
                     self.tool.line_from = Some((page, prev));
                     out.snap = Some(prev);
                     out.committed = Some(self.doc.gen);
@@ -319,7 +320,7 @@ impl Workspace {
                         let dots = crate::base::settings::auto_dots();
                         let drawn = self.doc.edit(page, |s| {
                             for seg in &segs {
-                                kxsdk::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
+                                kxsdk::api::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
                             }
                             Ok(())
                         });
@@ -328,6 +329,7 @@ impl Workspace {
                             return;
                         }
                         out.committed = Some(self.doc.gen);
+                        self.automations.drawn(page, "draw_wire", || serde_json::json!({"points":path}));
                         self.tool.line_trail.push((page, a, self.doc.step_mark()));
                         // an end at a pin ends the wire, else it goes on from the end point
                         if on_pin {
@@ -374,5 +376,5 @@ impl Workspace {
 
 /// The pieces of a route (without pieces of length zero).
 fn segments_of(path: &[P]) -> Vec<[f64; 4]> {
-    path.windows(2).filter(|w| !kxsdk::geom::same(w[0], w[1])).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect()
+    path.windows(2).filter(|w| !kxsdk::api::geom::same(w[0], w[1])).map(|w| [w[0][0], w[0][1], w[1][0], w[1][1]]).collect()
 }

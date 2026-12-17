@@ -55,7 +55,7 @@ fn locks_sheet_kinds_and_plant_names_follow_undo_and_redo() {
     assert!(exec(&mut w, "mod.protect").ok);
     let n = w.doc.locked_set(102).len();
     assert!(n > 0);
-    let locks_file = kxsdk::editing::locks::locks_path(&orig);
+    let locks_file = kxsdk::api::editing::locks::locks_path(&orig);
     assert!(!locks_file.exists(), "the file is written with the schematic");
     w.save().unwrap();
     assert!(locks_file.is_file());

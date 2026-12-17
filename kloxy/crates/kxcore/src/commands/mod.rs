@@ -6,8 +6,8 @@ pub use crate::out::CommandOut;
 use crate::out::{no as failed, ok as done};
 use crate::workspace::Workspace;
 use kxmodel::edit::Turn;
-use kxsdk::editing::arrange::Align;
-use kxsdk::wiring::linemode::LineMode;
+use kxsdk::api::editing::arrange::Align;
+use kxsdk::api::wiring::linemode::LineMode;
 use serde::Serialize;
 
 mod arrange;
@@ -369,7 +369,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
                 return failed(w, "Nichts gewählt.");
             }
             let sel = w.sel_ids();
-            if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &sel)) {
+            if let Err(e) = w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &sel)) {
                 return failed(w, e.to_string());
             }
             w.view.clear_selection();

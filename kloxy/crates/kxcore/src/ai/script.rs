@@ -8,10 +8,10 @@
 
 use super::register;
 use crate::workspace::Workspace;
-use kxsdk::tools::registry::{Reach, ToolResult};
+use kxsdk::api::tools::registry::{Reach, ToolResult};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
 /// How many lines of the single calls the result names.
 const STEP_LINES: usize = 60;
@@ -24,6 +24,9 @@ pub(crate) struct RunScript {
     /// Objekt; ein Fehler wirft eine Ausnahme. Das Ergebnis des Skripts gibst du mit return zurück, Zwischenstände mit
     /// console.log.
     pub code: String,
+    /// Bei Auftrag für eine Automation deren Namen angeben. Der erfolgreiche Probelauf kommt als Entwurf in den Skripteditor. Nur der Nutzer kann speichern und aktivieren.
+    #[serde(default)]
+    pub automation: Option<String>,
 }
 
 /// May a script take the tool `name`? Only what stays in the proposal; scripts do not nest.
@@ -33,12 +36,7 @@ pub(crate) fn in_scripts(name: &str) -> bool {
 
 /// The type file of the scripts for all tools a script can take.
 pub fn script_types() -> String {
-    let specs: Vec<(&'static str, String, Value)> = kxsdk::tools::tools()
-        .iter()
-        .map(|t| (t.name, t.doc.clone(), t.schema()))
-        .chain(register::tools().iter().map(|t| (t.name, t.doc.clone(), t.schema())))
-        .filter(|(n, _, _)| in_scripts(n))
-        .collect();
+    let specs = kxsdk::api::script_specs(&register::tools());
     let docs: Vec<kxscript::ToolDoc> = specs.iter().map(|(name, doc, schema)| kxscript::ToolDoc { name, doc, schema }).collect();
     kxscript::dts(&docs)
 }
@@ -46,13 +44,16 @@ pub fn script_types() -> String {
 impl Workspace {
     /// Names of the tools a script can call: those that stay in the proposal. Whether this task may take one is decided per
     /// call, as for a direct call (`may_call`).
-    fn script_tools(&self) -> Vec<&'static str> {
-        register::infos().iter().map(|i| i.name).filter(|n| in_scripts(n)).collect()
+    fn script_tools(&self, si: usize) -> Vec<&'static str> {
+        register::infos().iter().map(|i| i.name).filter(|n| in_scripts(n) && self.declared(si, n, false)).collect()
     }
 
     /// `run_script`: the script as one step; if it aborts, it takes everything back.
     pub(crate) fn ai_run_script(&mut self, si: usize, a: RunScript) -> ToolResult {
-        let refs = self.script_tools();
+        if a.automation.is_some() && (self.mode_of(si) != kxagents::flow::Mode::Approve || self.ai.sessions[si].parent.is_some()) {
+            return Err("Automationen im Vorschlagsmodus des Hauptauftrags entwerfen.".into());
+        }
+        let refs = self.script_tools(si);
         let tx = self.doc.tool_mark();
         let had_proposal = self.doc.proposal.current.is_some();
         // an aborted script also leaves the task on its sheet (open_page, add_page)
@@ -67,6 +68,9 @@ impl Workspace {
         });
         match r {
             Ok(o) => {
+                if let Some(name) = a.automation {
+                    self.automations.draft = Some((self.ai.sessions[si].agent, name, a.code, o.log.join("\n")));
+                }
                 let n = o.calls;
                 let more = steps.len().saturating_sub(STEP_LINES);
                 steps.truncate(STEP_LINES);

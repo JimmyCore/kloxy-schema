@@ -8,8 +8,8 @@ use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxdocs::project as pd;
 use kxkxp::file::LogoRec;
 use kxplant::structure::FormInfo;
-use kxsdk::project::sidecar::{Attribute, Target, HEADER_NAMES};
-use kxsdk::standard::company::{self, CompanyProfile};
+use kxsdk::api::project::sidecar::{Attribute, Target, HEADER_NAMES};
+use kxsdk::api::standard::company::{self, CompanyProfile};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -33,7 +33,7 @@ pub fn set_company_dir(dir: Option<PathBuf>) {
 }
 
 /// The company folder: the thread's ([`CompanyDirHere`]), otherwise the one set, otherwise `%APPDATA%\kloxy\Firma`
-/// (`kxsdk::standard::company::default_dir`).
+/// (`kxsdk::api::standard::company::default_dir`).
 pub fn company_dir() -> PathBuf {
     COMPANY_DIR_HERE.with(|c| c.borrow().clone()).or_else(|| COMPANY_DIR.lock().ok().and_then(|g| g.clone())).unwrap_or_else(company::default_dir)
 }

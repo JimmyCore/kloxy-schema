@@ -287,9 +287,9 @@ fn break_points_are_paired_the_same_on_both_stores() {
     apply(&mut s, &mut k, &SheetEdit::LinkBreaks);
 
     // a rail that ends on the sample sheet and goes on two sheets later, of a new potential
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
-    let sym = |kind: &str| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let index = kxsdk::api::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let sym = |kind: &str| kxsdk::api::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
     let later = Book::sheets(&s).iter().map(|i| i.number).find(|n| *n > PAGE + 1).expect("a later sheet");
     let later = s.open_sheet(later).zip(k.open_sheet(later)).map(|(a, _)| a).unwrap();
     let (ms, mk) = (s.mark(), k.mark());

@@ -1,6 +1,6 @@
 use kxadapter::ewf::{hash_files, open_twin, twin_path, EwfLink, TwinState, LINK_FILE};
 use kxewf::session::Session;
-use kxsdk::sync::differences;
+use kxsdk::api::sync::differences;
 
 #[test]
 fn an_ewf_project_without_a_twin_is_converted_and_linked() {

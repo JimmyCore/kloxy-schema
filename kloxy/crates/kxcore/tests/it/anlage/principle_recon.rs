@@ -4,7 +4,7 @@ use kxcatalog::Catalog;
 use kxkxp::store::Project;
 use kxplant::principle::recon as rc;
 use kxplant::principle::{dirty, Fail, Touch};
-use kxsdk::plant::aggregates::PlantModel;
+use kxsdk::api::plant::aggregates::PlantModel;
 use std::collections::BTreeMap;
 
 /// The sample project opened on its twin: its kloxy store.

@@ -29,7 +29,7 @@ fn loose_symbols_are_marked_and_the_inspector_shows_where_connections_are() {
     let v = views(&mut w, 101, loose);
     assert!(v.tag.is_empty() && v.part, "{v:?}");
     assert_eq!(v.offer.first().map(String::as_str), Some("-101X1"), "{:?}", v.offer);
-    assert_eq!(v.terminal, kxsdk::library::electrical::DEVICE_TERMINAL);
+    assert_eq!(v.terminal, kxsdk::api::library::electrical::DEVICE_TERMINAL);
 
     // linked (what the tag field does with an offered tag), it shows the strip's connections, itself among them
     assert!(exec_arg(&mut w, "dev.link", Some("geraet=-101X1")).ok);

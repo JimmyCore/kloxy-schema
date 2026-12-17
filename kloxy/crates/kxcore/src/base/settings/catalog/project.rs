@@ -10,8 +10,8 @@ use crate::commands::tag_command;
 use crate::workspace::Workspace;
 use kxdocs::revisions::RevSettings;
 use kxproject::bus::BusRules;
-use kxsdk::standard::sheet_structure::SheetStructure;
-use kxsdk::wiring::kits::{default_rail_sets, RailSet};
+use kxsdk::api::standard::sheet_structure::SheetStructure;
+use kxsdk::api::wiring::kits::{default_rail_sets, RailSet};
 
 const PROJECT_ONLY: &[Scope] = &[Scope::Project];
 

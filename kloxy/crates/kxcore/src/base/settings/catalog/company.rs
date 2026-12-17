@@ -6,13 +6,13 @@ use super::super::def::{Area, Kind, Level, Meta, Preview, Scope, Touch};
 use super::super::setting::{CompanyField, ProjectField, Setting};
 use super::super::sheets::{dccs_of, forms_of, set_dccs, set_forms};
 use super::opt;
-use kxsdk::project::sidecar::Attribute;
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::{Standard, TextStyle};
-use kxsdk::standard::sheet_layout::Aufbau;
-use kxsdk::symbols::labels::{self, LabelTemplate};
-use kxsdk::symbols::style::StyleMap;
-use kxsdk::wiring::feeder::Bands;
+use kxsdk::api::project::sidecar::Attribute;
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::{Standard, TextStyle};
+use kxsdk::api::standard::sheet_layout::Aufbau;
+use kxsdk::api::symbols::labels::{self, LabelTemplate};
+use kxsdk::api::symbols::style::StyleMap;
+use kxsdk::api::wiring::feeder::Bands;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -165,14 +165,14 @@ pub static SYMBOLS_LABEL_TEMPLATES: Setting<Vec<LabelTemplate>> = Setting {
     project: None,
 };
 
-pub static PRINCIPLE_TEMPLATES: Setting<Vec<kxsdk::principle::label::PrincipleTemplate>> = Setting {
+pub static PRINCIPLE_TEMPLATES: Setting<Vec<kxsdk::api::principle::label::PrincipleTemplate>> = Setting {
     meta: Meta::firm("principle.templates", Area::Style, Level::Experte, "Textgruppen im Prinzipschema", "Welche Texte ein Prinzipsymbol zeigt und in welcher Reihenfolge")
         .section("Prinzipschema")
         .scopes(COMPANY_ONLY)
         .unlockable()
         .synonyms(&["Prinzipschema", "Beschriftung"]),
     kind: Kind::Record { name: "principle_templates" },
-    default: kxsdk::principle::label::starter_templates,
+    default: kxsdk::api::principle::label::starter_templates,
     user: None,
     company: Some(CompanyField::Profile { get: |p| p.princ_templates.clone(), set: |p, v| p.princ_templates = v }),
     project: None,

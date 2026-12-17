@@ -34,14 +34,14 @@ fn the_terminal_plan_follows_a_wire_drawn_on_the_sheet() {
     let wired_row = wired.rows[row(&wired)].clone();
 
     // the wire is gone: the row loses its target
-    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &wires)).unwrap();
+    w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &wires)).unwrap();
     let loose = w.doc.table_data("klemmen").unwrap();
     let loose_row = loose.rows[row(&loose)].clone();
     assert_ne!(loose_row, wired_row, "the terminal shows no target without its wire");
 
     // drawn again on the same course: the target is back
     let pieces: Vec<(P, P)> = path.windows(2).map(|s| (s[0], s[1])).collect();
-    assert!(!w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &pieces, None, false))).unwrap().value.is_empty());
+    assert!(!w.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &pieces, None, false))).unwrap().value.is_empty());
     let again = w.doc.table_data("klemmen").unwrap();
     assert_eq!(again.rows[row(&again)], wired_row, "the row of the terminal shows its target again");
     assert!(w.undo());

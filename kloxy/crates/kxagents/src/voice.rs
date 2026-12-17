@@ -251,7 +251,7 @@ impl TtsJob {
 
 /// Datei der Spracheinstellung.
 pub fn voice_file() -> Option<PathBuf> {
-    kxsdk::files::user_dir().map(|d| d.join("sprache.json"))
+    kxsdk::api::files::user_dir().map(|d| d.join("sprache.json"))
 }
 
 #[derive(Serialize, Deserialize)]

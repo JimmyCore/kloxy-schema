@@ -6,9 +6,9 @@ use crate::out::{current_page, out};
 use crate::plant::principle::plant_edit;
 use crate::workspace::Workspace;
 use kxplant::principle::Touch;
-use kxsdk::plant::aggregates::{parse_title, plant_key};
-use kxsdk::plant::rename::{self, RenameRequest};
-use kxsdk::plant::sheets;
+use kxsdk::api::plant::aggregates::{parse_title, plant_key};
+use kxsdk::api::plant::rename::{self, RenameRequest};
+use kxsdk::api::plant::sheets;
 use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug)]

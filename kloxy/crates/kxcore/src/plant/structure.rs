@@ -1,5 +1,5 @@
 //! Plant, page and levels as commands; the checks are in `kxplant::structure`, the sheet operations
-//! in the book of the model (`kxmodel::edit::Book`) and `kxsdk::project::sheetkind`:
+//! in the book of the model (`kxmodel::edit::Book`) and `kxsdk::api::project::sheetkind`:
 //!
 //! * `proj.plant.new` (Neue Anlage): create the pages of a plant `=H12` (with place `+SGK01`) by trade.
 //! * `proj.plant.change` (Anlage/Ort ändern): `=plant` and `+place` for pages from to; the devices follow.
@@ -18,8 +18,8 @@ use crate::workspace::Document;
 use crate::workspace::{Workspace, WorkspaceInfo};
 use kxmodel::edit::{Book, SheetEdit};
 use kxplant::structure::{self as st, code, LevelsInfo, PagePatch, PageProps, PageRow, PageSource, PlaceLevel, PlantLevel, PlantNew, StructureInfo};
-use kxsdk::project::sheetkind::SheetKind;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sheetkind::SheetKind;
+use kxsdk::api::project::sidecar::KProject;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 

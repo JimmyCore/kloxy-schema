@@ -6,7 +6,7 @@ use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
 use kxmodel::ElementId;
-use kxsdk::geom::prim_bbox;
+use kxsdk::api::geom::prim_bbox;
 use std::collections::BTreeSet;
 
 /// `obj.pos`: `x=…;y=…`: lower left corner of the selection; what is missing stays.
@@ -85,7 +85,7 @@ pub fn obj_size(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if size == [r[2], r[3]] {
         return out(w, true, "Grösse unverändert.", vec![]);
     }
-    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Resize { sheet, id: obj, size })) {
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::Resize { sheet, id: obj, size })) {
         return out(w, false, e.to_string(), vec![]);
     }
     out(w, true, "Grösse geändert.", vec![page])

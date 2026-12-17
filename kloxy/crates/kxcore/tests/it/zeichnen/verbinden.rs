@@ -112,7 +112,7 @@ fn connect_all_stacked_plain() {
     // frame of the devices (with texts)
     let items = w.doc.page_items(PAGE);
     let m = w.doc.model(PAGE).unwrap();
-    let fr = kxsdk::geom::device_frames(&m, &items);
+    let fr = kxsdk::api::geom::device_frames(&m, &items);
     eprintln!("Rahmen am Probe-Ort: {:?}", fr.iter().filter(|f| f[0] > 5800.0 && f[1] > 5800.0).collect::<Vec<_>>());
 }
 
@@ -185,7 +185,7 @@ fn autoconnect_proposes_links_for_a_placed_device_and_enter_draws_them_in_one_st
                 break;
             }
             // gone again
-            w.doc.edit(PAGE, |s| kxsdk::ops::delete(s, PAGE, &[wire])).expect("the wire goes");
+            w.doc.edit(PAGE, |s| kxsdk::api::ops::delete(s, PAGE, &[wire])).expect("the wire goes");
         }
         if found {
             break;

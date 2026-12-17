@@ -1,5 +1,5 @@
 //! Checks: designation letters by profile, channel texts of the I/O boxes and the pipe network of the principle sheets.
-//! The domain logic is in the model (designation, channel texts) and `kxsdk::principle::graph`. Checking changes
+//! The domain logic is in the model (designation, channel texts) and `kxsdk::api::principle::graph`. Checking changes
 //! nothing; only switching and correcting are one undo step each. Corrections go by the number of the check (`gen` must still match: when the
 //! schema changed meanwhile, nothing changes and the UI checks again).
 
@@ -52,7 +52,7 @@ pub(crate) fn find_symbol(libs: &[kxmodel::library::Library], id: &str) -> Optio
     if id.is_empty() {
         return None;
     }
-    kxsdk::tools::find_symbol(libs, crate::base::symbols::SymbolBook::READ, id)
+    kxsdk::api::tools::find_symbol(libs, crate::base::symbols::SymbolBook::READ, id)
 }
 
 // ------------------------------------------------------------------ designation letters
@@ -124,7 +124,7 @@ impl Workspace {
         let per_plant = false;
         let Some(page) = self.doc.page_nums().first().copied() else { return out(self, false, "Kein Schema geöffnet.", vec![]) };
         let done = self.doc.edit_kloxy(page, false, |k| {
-            let n = kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+            let n = kxsdk::api::plant::designation::apply_profile(k, prof, per_plant)?;
             k.set_tag_profile(prof.id());
             Ok(n)
         });
@@ -213,7 +213,7 @@ fn set_repaired_text(s: &mut dyn Schematic, channels: &std::collections::HashMap
     };
     match numbered {
         Some(number) => s.apply(&Edit::SetNumberedText { sheet, device: fix.obj, number, text: fix.text.clone() }).map(|_| ()),
-        None => kxsdk::ops::set_text(s, fix.page, fix.obj, &fix.text),
+        None => kxsdk::api::ops::set_text(s, fix.page, fix.obj, &fix.text),
     }
 }
 
@@ -237,15 +237,15 @@ impl Workspace {
         let xf = self.doc.xref_findings(&r);
         let base = r.findings.len();
         if let Some(i) = idx.filter(|i| *i >= base) {
-            use kxsdk::principle::xrefs::XrefFix;
+            use kxsdk::api::principle::xrefs::XrefFix;
             let Some(fix) = xf.get(i - base).and_then(|f| f.fix.clone()) else { return out(self, false, "Dieser Befund lässt sich nicht automatisch korrigieren.", vec![]) };
             return match fix {
                 XrefFix::Link { page, sym, ken } => crate::plant::principle_marks::link_at(self, page, sym, Some(ken)),
-                XrefFix::SetText { page, obj, text } => match self.doc.edit(page, |s| kxsdk::ops::set_text(s, page, obj, &text)) {
+                XrefFix::SetText { page, obj, text } => match self.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, obj, &text)) {
                     Ok(_) => out(self, true, "Verweis zurückgesetzt.", vec![page]),
                     Err(e) => out(self, false, e.to_string(), vec![]),
                 },
-                XrefFix::Delete { page, obj } => match self.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[obj]).map(|_| ())) {
+                XrefFix::Delete { page, obj } => match self.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &[obj]).map(|_| ())) {
                     Ok(_) => out(self, true, "Verweistext gelöscht.", vec![page]),
                     Err(e) => out(self, false, e.to_string(), vec![]),
                 },
@@ -301,8 +301,8 @@ impl Document {
 
     /// The rules of the pipe network. Media and the connection table come from the company folder.
     pub(super) fn pipes_run(&mut self) -> Result<Run, String> {
-        use kxsdk::principle::media::MediaTable;
-        use kxsdk::principle::ports::PortTable;
+        use kxsdk::api::principle::media::MediaTable;
+        use kxsdk::api::principle::ports::PortTable;
         let company = crate::docs::projdata::company_dir();
         let table = MediaTable::load(&company);
         let ports = PortTable::load(&company.join("Symbole"));
@@ -317,8 +317,8 @@ impl Document {
         let mut findings: Vec<Found> = Vec::new();
         for page in &pages {
             let Some(sheet) = self.model(*page) else { continue };
-            let g = kxsdk::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            let model = plant.as_deref().map(|p| kxsdk::principle::graph::check_model(&g, p)).unwrap_or_default();
+            let g = kxsdk::api::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
+            let model = plant.as_deref().map(|p| kxsdk::api::principle::graph::check_model(&g, p)).unwrap_or_default();
             findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
         }
         let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
@@ -326,7 +326,7 @@ impl Document {
     }
 
     /// The wiring rules over all sheets: connections of the devices against what their types say.
-    fn wiring_check(&self) -> Vec<kxsdk::rules::wiring::WiringFinding> {
+    fn wiring_check(&self) -> Vec<kxsdk::api::rules::wiring::WiringFinding> {
         if !self.has_project() {
             return vec![];
         }
@@ -336,9 +336,9 @@ impl Document {
             return vec![];
         }
         let models = self.sheet_models();
-        let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
-        let report = kxsdk::checks::attributes::check(&views, &devs);
-        kxsdk::rules::wiring::check(&views, &devs, &report, &facts)
+        let views: Vec<kxsdk::api::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::api::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+        let report = kxsdk::api::checks::attributes::check(&views, &devs);
+        kxsdk::api::rules::wiring::check(&views, &devs, &report, &facts)
     }
 
     /// The symbols of the placements `views` on `page`.
@@ -362,7 +362,7 @@ impl Document {
         }
         let wiring = self.wiring_check();
         let devs = self.devices();
-        let found = kxsdk::devices::findings(&devs);
+        let found = kxsdk::api::devices::findings(&devs);
         let mut items: Vec<Found> = Vec::with_capacity(found.len());
         for f in found {
             let pages_of = |views: &[kxmodel::PlacementId]| -> String {
@@ -376,24 +376,24 @@ impl Document {
             };
             let tag_of = |device: kxmodel::DeviceId| devs.device(device).map(|d| d.tag.trim().trim_start_matches('-').to_string()).unwrap_or_default();
             let (views, text) = match &f {
-                kxsdk::devices::DeviceFinding::ShownTwice { device, name, views } if views.windows(2).all(|w| w[0] == w[1]) => {
+                kxsdk::api::devices::DeviceFinding::ShownTwice { device, name, views } if views.windows(2).all(|w| w[0] == w[1]) => {
                     (views.clone(), format!("-{}: Anschluss {name} ist am selben Symbol {}-mal gezeichnet (Blatt {}).", tag_of(*device), views.len(), pages_of(&views[..1])))
                 }
-                kxsdk::devices::DeviceFinding::ShownTwice { device, name, views } => {
+                kxsdk::api::devices::DeviceFinding::ShownTwice { device, name, views } => {
                     (views.clone(), format!("-{}: Anschluss {name} ist {}-mal gezeichnet (Blatt {}).", tag_of(*device), views.len(), pages_of(views)))
                 }
-                kxsdk::devices::DeviceFinding::Loose { view } => {
+                kxsdk::api::devices::DeviceFinding::Loose { view } => {
                     let pins: Vec<&str> = devs.placement(*view).map(|p| p.pins.iter().map(String::as_str).filter(|n| !n.trim().is_empty()).collect()).unwrap_or_default();
                     let what = if pins.is_empty() { String::new() } else { format!(" ({})", pins.join(", ")) };
                     (vec![*view], format!("Teilsymbol{what} gehört zu keinem Gerät: mit einem Gerät verknüpfen."))
                 }
-                kxsdk::devices::DeviceFinding::TagTwice { tag, views, .. } => (views.clone(), format!("Kennzeichen {tag} ist doppelt vergeben (Blatt {}).", pages_of(views))),
-                kxsdk::devices::DeviceFinding::ContactNoCoil { view } => {
+                kxsdk::api::devices::DeviceFinding::TagTwice { tag, views, .. } => (views.clone(), format!("Kennzeichen {tag} ist doppelt vergeben (Blatt {}).", pages_of(views))),
+                kxsdk::api::devices::DeviceFinding::ContactNoCoil { view } => {
                     let (page, pins) = devs.placement(*view).map(|p| (p.page, p.pins.iter().map(String::as_str).filter(|n| !n.trim().is_empty()).collect::<Vec<_>>().join(", "))).unwrap_or_default();
                     let tag = devs.device_of(*view).map(|d| format!("-{} ", d.tag.trim().trim_start_matches('-'))).unwrap_or_default();
                     (vec![*view], format!("Kontakt {tag}({pins}) auf Blatt {page} hat keine Spule."))
                 }
-                kxsdk::devices::DeviceFinding::ChannelTwice { address, views } => {
+                kxsdk::api::devices::DeviceFinding::ChannelTwice { address, views } => {
                     let what = if address.is_empty() { "Ein Kanal".to_string() } else { format!("Kanal {address}") };
                     (views.clone(), format!("{what} ist mehrfach belegt (Blatt {}).", pages_of(views)))
                 }
@@ -431,7 +431,7 @@ impl Document {
         if !self.has_project() {
             return vec![];
         }
-        let views = kxsdk::devices::loose_on(&self.devices(), page);
+        let views = kxsdk::api::devices::loose_on(&self.devices(), page);
         if views.is_empty() {
             return vec![];
         }
@@ -439,18 +439,18 @@ impl Document {
         m.devices.iter().filter(|d| d.placement.is_some_and(|p| views.contains(&p))).filter_map(|d| m.extent(d.symbol)).collect()
     }
 
-    /// Findings of the references principle ↔ electrical (`kxsdk::principle::xrefs`), empty without principle labels.
+    /// Findings of the references principle ↔ electrical (`kxsdk::api::principle::xrefs`), empty without principle labels.
     /// The same on either store.
-    fn xref_findings(&mut self, chan: &kxmodel::chantext::ChanReport) -> Vec<kxsdk::principle::xrefs::XrefFinding> {
+    fn xref_findings(&mut self, chan: &kxmodel::chantext::ChanReport) -> Vec<kxsdk::api::principle::xrefs::XrefFinding> {
         let plant = self.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
         if plant.princ_labels.is_empty() && self.principle_pages().is_empty() {
             return vec![];
         }
         let Some(s) = self.store() else { return vec![] };
         let arts = kxdocs::articles::articles_data(&crate::docs::articles::default_paths());
-        let pvals = kxsdk::principle::label::collect_values(s, &plant, chan, &arts, &plant.princ_labels, &[]);
+        let pvals = kxsdk::api::principle::label::collect_values(s, &plant, chan, &arts, &plant.princ_labels, &[]);
         let ptpls = crate::plant::plantcmd::princ_templates();
-        kxsdk::principle::xrefs::findings(s, chan, &plant.princ_labels, &plant.elec_refs, &pvals, &ptpls)
+        kxsdk::api::principle::xrefs::findings(s, chan, &plant.princ_labels, &plant.elec_refs, &pvals, &ptpls)
     }
 
     /// The rule of the designation letters: the tags that differ from the project's profile.
@@ -471,8 +471,8 @@ impl Document {
             return Err("Kein Schema geöffnet.".into());
         }
         let models = self.sheet_models();
-        let views: Vec<kxsdk::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
-        let report = kxsdk::checks::attributes::check(&views, &self.devices());
+        let views: Vec<kxsdk::api::checks::attributes::SheetView> = models.iter().map(|(id, page, sheet)| kxsdk::api::checks::attributes::SheetView { id: *id, page: *page, sheet }).collect();
+        let report = kxsdk::api::checks::attributes::check(&views, &self.devices());
         let findings = report.findings.into_iter().map(|f| finding_on_first_sheet(f.rule.rule(), f.severity, &f.objs, f.text)).collect();
         Ok(Run { gen: self.gen, findings, note: String::new() })
     }

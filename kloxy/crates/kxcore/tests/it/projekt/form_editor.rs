@@ -5,7 +5,7 @@
 use kxcore::{InputEv, Workspace};
 use kxmodel::form::layout::{Form, ListArea};
 use kxmodel::form::FieldKey;
-use kxsdk::standard::forms::{AreaFor, Paper, Preset, TitleStyle};
+use kxsdk::api::standard::forms::{AreaFor, Paper, Preset, TitleStyle};
 
 fn click(page: i64, at: [f64; 2]) -> InputEv {
     InputEv { kind: "down".into(), page, x: at[0], y: at[1], tol: 3.0, shift: false, alt: false, ctrl: false }

@@ -2,7 +2,7 @@
 
 use super::{done, failed, CommandOut};
 use crate::workspace::Workspace;
-use kxsdk::editing::arrange::{align_plan, arrange_units, distribute_plan, Align};
+use kxsdk::api::editing::arrange::{align_plan, arrange_units, distribute_plan, Align};
 use std::collections::BTreeSet;
 
 /// Moves units (devices, single objects) by their offsets as one undo step; wires follow. Ids stay when moving, so the
@@ -15,7 +15,7 @@ fn move_units(w: &mut Workspace, page: i64, moves: Vec<(Vec<kxmodel::ElementId>,
     }
 }
 
-fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::editing::arrange::Unit> {
+fn units_of(w: &mut Workspace, page: i64) -> Vec<kxsdk::api::editing::arrange::Unit> {
     let items = w.doc.page_items(page);
     let sel: BTreeSet<kxmodel::ElementId> = w.sel_ids().into_iter().collect();
     match w.doc.model(page) {

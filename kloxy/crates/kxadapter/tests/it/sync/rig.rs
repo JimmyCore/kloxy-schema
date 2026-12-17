@@ -5,7 +5,7 @@ use kxadapter::ewf;
 use kxewf::session::Session;
 use kxmodel::edit::{Edit, FormDef, Schematic, SheetEdit, Symbol, SymbolBody, SymbolDef};
 use kxmodel::{ElementId, SheetId};
-use kxsdk::sync::{differences, sync, IdMap, Options, Report, SyncStore};
+use kxsdk::api::sync::{differences, sync, IdMap, Options, Report, SyncStore};
 use std::collections::HashMap;
 use std::sync::Arc;
 

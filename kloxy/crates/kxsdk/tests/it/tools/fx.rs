@@ -2,7 +2,7 @@
 
 use kxmodel::library::Library;
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::tools::{run_tool, Proposal, SymInfo, ToolCtx};
+use kxsdk::api::tools::{run_tool, Proposal, SymInfo, ToolCtx};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -39,7 +39,7 @@ impl Fx {
             session_id: 1,
             agent: "Zeichner".to_string(),
             page: 10,
-            rails: kxsdk::wiring::kits::default_rail_sets(),
+            rails: kxsdk::api::wiring::kits::default_rail_sets(),
             grid: 10.0,
             changed: false,
             clear_selection: false,

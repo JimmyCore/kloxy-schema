@@ -25,9 +25,9 @@
 
 use crate::workspace::{Document, Workspace};
 use kxmodel::chantext::{aks_text_fixes, apply_text_fixes, ChanBaseline, ChanReport, TextFix};
-use kxsdk::principle::label::{self, PrincipleTemplate};
-use kxsdk::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
-use kxsdk::sync::SyncStore;
+use kxsdk::api::principle::label::{self, PrincipleTemplate};
+use kxsdk::api::symbols::labels::{label_report_with, LabelBaseline, LabelReport, LabelSources, LabelTemplate};
+use kxsdk::api::sync::SyncStore;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -120,7 +120,7 @@ pub struct FollowOut {
 
 /// Label templates of the company, else the starter templates.
 pub(crate) fn label_templates() -> Vec<LabelTemplate> {
-    Some(crate::base::settings::SYMBOLS_LABEL_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::symbols::labels::starter_templates)
+    Some(crate::base::settings::SYMBOLS_LABEL_TEMPLATES.value()).filter(|t| !t.is_empty()).unwrap_or_else(kxsdk::api::symbols::labels::starter_templates)
 }
 
 fn princ_templates() -> Vec<PrincipleTemplate> {
@@ -141,7 +141,7 @@ fn principle_places(devs: &kxmodel::Devices, princ_labels: &[label::PrincipleLab
     out.into_iter()
         .map(|(k, mut v)| {
             v.sort();
-            (k, kxsdk::symbols::labels::place_refs(&v))
+            (k, kxsdk::api::symbols::labels::place_refs(&v))
         })
         .collect()
 }
@@ -170,10 +170,10 @@ pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
     let mut out = PlantFollow::default();
     if !plant.dp_marks.is_empty() {
         let wanted: HashMap<String, Vec<(String, String)>> = match cat {
-            Some(c) => plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::principle::marks::wanted(plant, c, &m.aks))).collect(),
+            Some(c) => plant.dp_marks.iter().map(|m| (m.aks.to_ascii_uppercase(), kxsdk::api::principle::marks::wanted(plant, c, &m.aks))).collect(),
             None => HashMap::new(),
         };
-        let rep = kxsdk::principle::marks::follow(s, &mut plant.dp_marks, &wanted);
+        let rep = kxsdk::api::principle::marks::follow(s, &mut plant.dp_marks, &wanted);
         out.changed |= rep.changed > 0;
         out.stale |= rep.changed > 0;
         out.note = rep.notes.first().cloned();
@@ -190,11 +190,11 @@ pub(crate) fn follow_plant<S: SyncStore + ?Sized>(
         }
         out.note = rep.notes.first().cloned().or(out.note);
         // reference texts at the electrical device ("/3.4"): one record per linked device, then update
-        let links = kxsdk::principle::xrefs::links(s, chan, &labs);
+        let links = kxsdk::api::principle::xrefs::links(s, chan, &labs);
         let mut recs = std::mem::take(&mut plant.elec_refs);
-        kxsdk::principle::xrefs::sync_elec(s, &links, &mut recs);
-        let evals = kxsdk::principle::xrefs::elec_values(s, &links);
-        let rep = label::follow(s, &mut recs, &[kxsdk::principle::xrefs::elec_template()], &evals, &[]);
+        kxsdk::api::principle::xrefs::sync_elec(s, &links, &mut recs);
+        let evals = kxsdk::api::principle::xrefs::elec_values(s, &links);
+        let rep = label::follow(s, &mut recs, &[kxsdk::api::principle::xrefs::elec_template()], &evals, &[]);
         plant.elec_refs = recs;
         if rep.changed > 0 {
             out.changed = true;
@@ -302,14 +302,14 @@ impl Document {
     /// Where a reference text principle ↔ electrical points to (page, `Sym`). Empty when the object is none.
     pub fn xref_text_targets(&mut self, page: i64, id: kxmodel::ElementId) -> Vec<(i64, kxmodel::PlacementId)> {
         let has = self.plant_model().is_some_and(|p| !p.princ_labels.is_empty());
-        let is_text = self.model(page).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::principle::xrefs::is_place_text(&t.text)));
+        let is_text = self.model(page).is_some_and(|m| m.texts.iter().any(|t| t.id == id && kxsdk::api::principle::xrefs::is_place_text(&t.text)));
         if !has || !is_text {
             return vec![];
         }
         let Ok(chan) = self.chan_report() else { return vec![] };
         let Some(plant) = self.plant_model() else { return vec![] };
         match self.kloxy.as_ref() {
-            Some(k) => kxsdk::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
+            Some(k) => kxsdk::api::principle::xrefs::text_targets(k, &chan, &plant.princ_labels, &plant.elec_refs, page, id),
             None => vec![],
         }
     }
@@ -334,10 +334,10 @@ impl Document {
         let Some(plant) = self.plant_model() else { return out };
         for &n in nums {
             let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match self.kloxy.as_ref() {
-                Some(k) => kxsdk::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
+                Some(k) => kxsdk::api::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
                     .into_iter()
                     .filter_map(|(i, (pg, sym))| {
-                        let r = kxsdk::principle::view::text_rect(k, n, i)?;
+                        let r = kxsdk::api::principle::view::text_rect(k, n, i)?;
                         Some(([r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0], pg, sym))
                     })
                     .collect(),
@@ -358,7 +358,7 @@ fn follow_articles(cat: Option<&(dyn kxcatalog::repository::CatalogView + Send +
         // an own list only with a catalog (the article data are large, else shared)
         Some(c) if !c.products().is_empty() => {
             let mut v: Vec<kxmodel::articles::Article> = base.as_ref().clone();
-            v.extend(kxsdk::plant::article::as_articles(c.products()));
+            v.extend(kxsdk::api::plant::article::as_articles(c.products()));
             std::sync::Arc::new(v)
         }
         _ => base,

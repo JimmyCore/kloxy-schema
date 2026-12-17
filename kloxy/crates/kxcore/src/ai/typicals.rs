@@ -22,8 +22,8 @@ use kxagents::fit::{Requirement, Variant};
 use kxagents::requests::{self, ItemState};
 use kxcatalog::Product;
 use kxmodel::op::{Act, Change};
-use kxsdk::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
-use kxsdk::wiring::kits::{rails_of, KITS};
+use kxsdk::api::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
+use kxsdk::api::wiring::kits::{rails_of, KITS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -41,7 +41,7 @@ pub struct Typical {
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Part {
-    /// Paket unter den Schienen (Name aus `kxsdk::wiring::kits::KITS`)
+    /// Paket unter den Schienen (Name aus `kxsdk::api::wiring::kits::KITS`)
     pub paket: String,
     /// Feldgerät der Bibliothek (Name oder Teil davon)
     pub feldgeraet: String,
@@ -230,8 +230,8 @@ impl Workspace {
     /// `list_typicals`: what there is (own, delivered, field devices).
     pub(crate) fn ai_list_typicals(&mut self, si: usize) -> Result<(Value, String), String> {
         let list = all_in(&company_typicals_dir());
-        let devices = self.field_device_names(si);
-        let v: Vec<Value> = list.iter().map(|t| json!({ "name": t.name, "description": t.beschreibung, "alias": t.alias })).collect();
+        let devices: Vec<_> = self.field_device_names(si).into_iter().filter(|n| self.declared(si, n, true)).collect();
+        let v: Vec<Value> = list.iter().filter(|t| self.declared(si, &t.name, true)).map(|t| json!({ "name": t.name, "description": t.beschreibung, "alias": t.alias })).collect();
         let n = v.len() + devices.len();
         Ok((
             json!({ "typicals": v, "field_devices": devices, "note": "Jedes Feldgerät ist auch ein Typical (Feldabgang: Klemmen, Kabel, Gerät). build_typicals setzt eine ganze Liste in einem Aufruf." }),
@@ -253,7 +253,7 @@ impl Workspace {
         let devices: Vec<String> = kinds.iter().map(|(n, _)| n.clone()).collect();
         let pairs: Vec<(&str, &str)> = kinds.iter().map(|(n, k)| (n.as_str(), k.as_str())).collect();
         // a field device by name, else by the role the word means ("Stellventil" → the valve of the library)
-        let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::wiring::feeder::by_role(&pairs, want).map(str::to_string));
+        let device = |want: &str| best_device(&devices, want).cloned().or_else(|| kxsdk::api::wiring::feeder::by_role(&pairs, want).map(str::to_string));
         let mut plan: Vec<Item> = Vec::new();
         let mut unknown = Vec::new();
         for (asked, key) in items.iter().zip(keys) {
@@ -271,6 +271,14 @@ impl Workspace {
                     .collect(),
                 None => device(want).map(|d| vec![Step::Feeder(d)]),
             };
+            let canonical = match (typical, steps.as_deref()) {
+                (Some(t), _) => &t.name,
+                (None, Some([Step::Feeder(d)])) => d,
+                _ => want,
+            };
+            if !self.declared(si, canonical, true) {
+                return Err(format!("Typical '{canonical}' ist für diesen Auftrag nicht freigegeben."));
+            }
             // chosen by role: say which device it became
             let chosen = match steps.as_deref() {
                 Some([Step::Feeder(d)]) if find(&list, want).is_none() && !d.eq_ignore_ascii_case(want) => format!(" → {d}"),
@@ -384,7 +392,7 @@ impl Workspace {
             let start = if used > f64::MIN { used + 40.0 } else { f[0] + 60.0 };
             // packages hang on the rails: not left of their start (existing ones or those the first package creates)
             let rail_x0 = on_sheet.iter().map(|r| r.x0).fold(f64::MAX, f64::min);
-            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { self.doc.with_schematic(|s| kxsdk::wiring::kits::rail_geometry(s, page).0).ok_or("Kein Schema geöffnet.")? };
+            let rail_x0 = if rail_x0 < f64::MAX { rail_x0 } else { self.doc.with_schematic(|s| kxsdk::api::wiring::kits::rail_geometry(s, page).0).ok_or("Kein Schema geöffnet.")? };
             let start = start.max(rail_x0 + 20.0);
             // path 0 is the margin (references of the rails): devices only from the first numbered path, otherwise they get
             // no tag by path

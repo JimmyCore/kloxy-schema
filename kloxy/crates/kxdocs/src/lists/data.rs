@@ -8,7 +8,7 @@ use super::kinds::kind_by_id;
 use kxmodel::table::{TableOutput, TableSpec};
 use kxmodel::{PlacementId, TagId};
 use kxproject::Project;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 use serde::{Deserialize, Serialize};
 
 /// Data of a list (header, relative column widths, rows) for display, CSV and table sheet.

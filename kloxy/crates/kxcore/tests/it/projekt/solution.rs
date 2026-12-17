@@ -2,7 +2,7 @@
 //! when it opens, deviations are asked for, and a project field edited alone is told apart.
 
 use kxcore::Workspace;
-use kxsdk::project::solution::{Choice, Fact};
+use kxsdk::api::project::solution::{Choice, Fact};
 use std::path::{Path, PathBuf};
 
 fn open(path: &Path) -> Workspace {
@@ -220,7 +220,7 @@ fn a_project_field_changed_in_the_project_data_is_undone_in_the_project_file_and
     attrs[i].value = "Halle Nord, Umbau".into();
     let r = w.project_data_set(attrs, true);
     assert!(r.message.contains("ändert das Projekt"), "{}", r.message);
-    let name = |f: &Path| kxsdk::project::solution::project_values(&kxproject::Project::read(f).unwrap(), None).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
+    let name = |f: &Path| kxsdk::api::project::solution::project_values(&kxproject::Project::read(f).unwrap(), None).get(&Fact::Attribute("Projektname".into())).cloned().unwrap_or_default();
     assert_eq!(name(&file), "Halle Nord, Umbau");
     assert!(w.undo());
     assert_eq!(name(&file), before, "the project file goes back");

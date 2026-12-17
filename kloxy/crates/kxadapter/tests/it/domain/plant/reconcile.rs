@@ -3,8 +3,8 @@
 use super::super::open_sample;
 use super::catalog;
 use kxcatalog::Author;
-use kxsdk::plant::aggregates::{plant_key, PlantCatalog, PlantModel};
-use kxsdk::plant::reconcile::{reconcile, Finding, Kind, Severity};
+use kxsdk::api::plant::aggregates::{plant_key, PlantCatalog, PlantModel};
+use kxsdk::api::plant::reconcile::{reconcile, Finding, Kind, Severity};
 use std::collections::BTreeMap;
 
 #[test]

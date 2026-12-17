@@ -2,7 +2,7 @@
 
 use kxkxp::store::Project;
 use kxmodel::edit::Book;
-use kxsdk::plant::designation::{apply_profile, check_register, Profile};
+use kxsdk::api::plant::designation::{apply_profile, check_register, Profile};
 
 fn open(tag: &str) -> (Project, kxtest::Projekt) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("desig-{tag}"));

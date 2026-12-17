@@ -40,7 +40,7 @@ pub(super) fn channels(w: &Workspace, pages: &[i64]) -> (Channels, Shown) {
 }
 
 fn apply(w: &mut Workspace, page: i64, edit: impl FnOnce(kxmodel::SheetId) -> Edit) {
-    let r = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, edit).map(|_| ()));
+    let r = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, edit).map(|_| ()));
     assert!(r.is_ok(), "{:?}", r.err());
 }
 
@@ -50,7 +50,7 @@ fn channel_texts_and_links_follow_each_other_with_undo() {
     let (mut w, _p, _firm, page, form) = open_sample("channels");
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
-    let one = kxsdk::library::plc::BOX_ONE;
+    let one = kxsdk::api::library::plc::BOX_ONE;
     let (b1, b2) = (put_on(&mut w, page, one, 800.0, 400.0), put_on(&mut w, page, one, 800.0, 200.0));
     // the first box shows channel E0 as the command links it
     select_placement(&mut w, page, b1);

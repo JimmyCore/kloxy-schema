@@ -10,7 +10,7 @@ use kxmodel::edit::{Book, Edit, EditError, RegisterEdit, Schematic, SheetEdit};
 use kxmodel::form::FieldKey;
 use kxmodel::norm::{Finding, RuleId};
 use kxmodel::{CableId, CoreColor, ElementId, FormKind, Tagged};
-use kxsdk::devices::DeviceFinding;
+use kxsdk::api::devices::DeviceFinding;
 use std::collections::HashSet;
 
 /// A fix block: what it repairs.
@@ -162,7 +162,7 @@ impl Document {
     fn plan_renumber(&mut self, p: &mut FixProposal) {
         let devs = self.devices();
         let mut taken: Vec<String> = devs.tagged().map(|t| t.tag().to_string()).collect();
-        for f in kxsdk::devices::findings(&devs) {
+        for f in kxsdk::api::devices::findings(&devs) {
             let DeviceFinding::TagTwice { tag, tagged, .. } = f else { continue };
             for id in tagged.iter().skip(1) {
                 let Some(t) = devs.tagged_by_id(*id) else { continue };
@@ -297,7 +297,7 @@ fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
     for op in ops {
         match op {
             Op::Rename { page, device, tag } => {
-                let r = kxsdk::ops::apply(s, *page, |sheet| Edit::RenameDevice { sheet, device: *device, tag: tag.clone() }).map(|_| ());
+                let r = kxsdk::api::ops::apply(s, *page, |sheet| Edit::RenameDevice { sheet, device: *device, tag: tag.clone() }).map(|_| ());
                 note(r.map_err(|e| e.to_string()), &mut done, &mut failed);
             }
             Op::RenameCable { cable, tag } => {
@@ -305,7 +305,7 @@ fn apply_ops(s: &mut dyn Schematic, ops: &[Op]) -> (usize, Vec<String>) {
                 note(r.map_err(|e| e.to_string()), &mut done, &mut failed);
             }
             Op::ConductorColor { page, conductor, color } => {
-                let r = kxsdk::ops::apply(s, *page, |sheet| Edit::SetConductorColor { sheet, conductor: *conductor, color: Some(*color) }).map(|_| ());
+                let r = kxsdk::api::ops::apply(s, *page, |sheet| Edit::SetConductorColor { sheet, conductor: *conductor, color: Some(*color) }).map(|_| ());
                 note(r.map_err(|e| e.to_string()), &mut done, &mut failed);
             }
             Op::SheetTitle { page, title } => {

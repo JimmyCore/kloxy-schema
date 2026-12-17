@@ -37,7 +37,7 @@ pub fn insert_date(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let (g, _) = w.doc.grid_of(page);
     let g = g.max(1.0);
     let at = [(x / g).round() * g, (y / g).round() * g];
-    let added = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: d.clone(), size: 12.0 }));
+    let added = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::AddText { sheet, at, text: d.clone(), size: 12.0 }));
     let Some(i) = added.ok().and_then(|a| a.value.new.first().copied()) else {
         return no(w, "Datum einfügen nicht möglich.");
     };

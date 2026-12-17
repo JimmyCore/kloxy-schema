@@ -8,8 +8,8 @@
 use crate::base::geometry::hit;
 use crate::plant::inspector::detail;
 use crate::workspace::{Document, Workspace};
-use kxsdk::principle::media::MediaTable;
-use kxsdk::{plant::navigator, principle::arrows};
+use kxsdk::api::principle::media::MediaTable;
+use kxsdk::api::{plant::navigator, principle::arrows};
 use serde::Serialize;
 
 type P = [f64; 2];
@@ -218,7 +218,7 @@ impl Workspace {
         let mut v = Vec::new();
         if info.role != kxmodel::Role::Main {
             let tag = |d: kxmodel::TagId| devs.tagged_by_id(d).map(|x| format!("-{}", x.tag().trim().trim_start_matches('-'))).unwrap_or_default();
-            let cands = kxsdk::devices::link_candidates(&devs, place);
+            let cands = kxsdk::api::devices::link_candidates(&devs, place);
             if let Some(first) = cands.first() {
                 v.push(MenuItem::with_arg(format!("Verknüpfen mit {}", tag(*first)), "dev.link", tag(*first)));
             }
@@ -419,7 +419,7 @@ impl Document {
         };
         let linked = native.as_ref().map(|n| n.0).or_else(|| label.as_ref().and_then(|l| l.ken));
         let label = match (&native, label) {
-            (Some((ken, aks)), _) => Some(kxsdk::principle::label::PrincipleLabel { aks: aks.clone(), ..kxsdk::principle::label::native_marker(page, sym, *ken) }),
+            (Some((ken, aks)), _) => Some(kxsdk::api::principle::label::PrincipleLabel { aks: aks.clone(), ..kxsdk::api::principle::label::native_marker(page, sym, *ken) }),
             (None, l) => l,
         };
         match label {
@@ -452,7 +452,7 @@ impl Document {
         }
         // chain: draw terminals, cable and field device in the circuit diagram, the symbol becomes part of the device
         if linked.is_none() {
-            let devs = kxsdk::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
+            let devs = kxsdk::api::wiring::feeder::field_devices(&self.book.index()).into_iter().map(|d| (d.name.trim().to_string(), d.kind.trim().to_string())).collect::<Vec<_>>();
             if !devs.is_empty() {
                 let (sign, name) = self.devices().placement(sym).map(|p| (p.symbol.clone(), p.name.clone())).unwrap_or_default();
                 let letter = kxplant::chain::device_letter(&sign, &name);

@@ -31,7 +31,7 @@ fn pins_always_gives_the_connection_points_of_a_page_for_the_overlay() {
     let (mut w, _p) = open("pins");
     // eine Leitung weg: ihre Anschlüsse sind dann frei (die Mehrzweckhalle ist sonst ganz verdrahtet)
     let wire = w.doc.model(102).unwrap().wires[0].id;
-    w.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[wire])).expect("the wire goes");
+    w.doc.edit(102, |s| kxsdk::api::ops::delete(s, 102, &[wire])).expect("the wire goes");
     assert!(!settings::pins_always());
     assert!(w.pin_overlay(102).is_empty(), "aus: nichts");
     let r = exec_arg(&mut open("pins-cmd").0, "app.settings", Some("anschlusspunkte=ja"));

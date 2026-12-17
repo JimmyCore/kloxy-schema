@@ -1,7 +1,7 @@
 //! Project attributes written into the free fields of the forms, on a kloxy project and on its EWF original.
 
 use kxcore::{exec, Workspace};
-use kxsdk::project::sidecar::{Attribute, Target};
+use kxsdk::api::project::sidecar::{Attribute, Target};
 
 /// A converted sample next to its original, both open.
 fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
@@ -98,7 +98,7 @@ fn a_company_text_aimed_at_a_free_field_is_written_into_every_sheet() {
     let firm = kxtest::Temp::new("kxs-company-field-dir");
     let _firm = kxcore::projdata::CompanyDirHere::enter(firm.path());
     let field = k.project_data().fields.first().cloned().expect("a free field");
-    let mut profile = kxsdk::standard::company::CompanyProfile::default();
+    let mut profile = kxsdk::api::standard::company::CompanyProfile::default();
     profile.attributes.push(Attribute { label: "Firma".into(), value: "Muster AG".into(), target: Target::Field { rect: field.rect, label: field.label } });
     profile.save(firm.path()).expect("profile saved");
     let before = fields(&k);

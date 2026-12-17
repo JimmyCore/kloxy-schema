@@ -7,7 +7,7 @@ use crate::docs::engineering::own_text;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
 use kxproject::{DataPoint, Delta, Edit, Object, Project};
-use kxsdk::project::solution::Choice;
+use kxsdk::api::project::solution::Choice;
 use serde::Serialize;
 
 /// An own data point the project file holds differently, for the dialog.

@@ -5,7 +5,7 @@ use crate::workspace::{Document, Workspace};
 use kxagents::answer::Revision;
 use kxagents::query::{self, Source};
 use kxmodel::{Devices, Sheet, SheetId};
-use kxsdk::tools::registry::ToolResult;
+use kxsdk::api::tools::registry::ToolResult;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use std::borrow::Cow;

@@ -10,7 +10,7 @@ use kxproject::fields::project::object_values;
 use kxproject::fields::project::scope_key;
 use kxproject::fields::{class_code, role_code, Subject};
 use kxproject::{AttributeOf, Holder, ObjectId, ObjectKind, Project, Scope};
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 use std::collections::HashMap;
 
 /// What the records are read from besides the schematic.
@@ -201,9 +201,9 @@ fn locations(devs: &kxmodel::Devices, placements: &[kxmodel::PlacementId]) -> St
     lagen.join(", ")
 }
 
-/// The register with the type data of every cable from the article master ([`kxsdk::cables::typed`]).
+/// The register with the type data of every cable from the article master ([`kxsdk::api::cables::typed`]).
 pub fn typed_cables(devs: &kxmodel::Devices, src: Sources) -> kxmodel::Devices {
-    kxsdk::cables::typed(devs, Some(&kxcatalog::store::company(&src.articles.catalog)))
+    kxsdk::api::cables::typed(devs, Some(&kxcatalog::store::company(&src.articles.catalog)))
 }
 
 /// One record per cable of the register, drawn or not: its attributes with the type data of its article, and of its
@@ -333,7 +333,7 @@ pub fn core_records(drawn: &[kxmodel::wirelist::CableCore], devs: &kxmodel::Devi
         .collect();
     for cable in devs.cables() {
         let shown = format!("-{}", cable.tag.trim_start_matches('-'));
-        let article = kxsdk::cables::article_of(devs, cable);
+        let article = kxsdk::api::cables::article_of(devs, cable);
         for k in cable.cores.iter().filter(|k| !drawn.iter().any(|c| c.core == k.name && typed_core(c).is_some_and(|x| x.0 == cable.id))) {
             let mut r = Record::new(true);
             r.text("cable.tag", &shown).text("cable.article", &article).text("name", &k.name);

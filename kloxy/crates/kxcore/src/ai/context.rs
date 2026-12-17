@@ -156,7 +156,7 @@ fn device_texts(before: &Sheet, after: &Sheet, id: ElementId) -> Vec<String> {
     for t in &a.texts {
         let was = b.texts.iter().find(|x| x.id == t.id).map(|x| x.text.as_str());
         if was != Some(t.text.as_str()) {
-            let label = kxsdk::symbols::kinds::field_label(&t.field);
+            let label = kxsdk::api::symbols::kinds::field_label(&t.field);
             out.push(format!("{tag} {label}: „{}“ → „{}“", was.unwrap_or("").trim(), t.text.trim()));
         }
     }

@@ -332,7 +332,7 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
         None => crate::base::symbols::own_electro_library(&company_dir()),
     };
     if !root.join("_index.txt").is_file() && same_path(&root, &crate::base::symbols::own_electro_library(&company_dir())) {
-        kxsdk::library::electrical::create_electro_library(&company_dir(), kxadapter::ewf::write_library).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
+        kxsdk::api::library::electrical::create_electro_library(&company_dir(), kxadapter::ewf::write_library).map_err(|e| format!("Firmenbibliothek konnte nicht angelegt werden: {e}"))?;
     }
     ensure_library(&root)?;
     let mut def = definition_of_source(w, id)?;
@@ -355,12 +355,13 @@ pub fn copy_symbol(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
 pub fn use_for_roles(w: &mut Workspace, id: &str, keys: &[String]) -> Result<String, String> {
     let id = id.trim().to_uppercase();
     let sym = w.doc.book.find(&id).ok_or_else(|| format!("Symbol «{id}» nicht gefunden."))?;
-    let defs: Vec<&kxsdk::symbols::roles::RoleDef> = keys.iter().map(|k| kxsdk::symbols::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
+    let defs: Vec<&kxsdk::api::symbols::roles::RoleDef> =
+        keys.iter().map(|k| kxsdk::api::symbols::roles::def(k.trim()).ok_or_else(|| format!("Rolle «{k}» gibt es nicht."))).collect::<Result<_, _>>()?;
     if defs.is_empty() {
         return Err("Keine Rolle gewählt.".into());
     }
     for d in &defs {
-        if !kxsdk::symbols::roles::kind_fits(d, &sym) {
+        if !kxsdk::api::symbols::roles::kind_fits(d, &sym) {
             return Err(format!("{id} passt nicht zur Rolle «{}»: Art {} statt {}.", d.label, sym.kind.trim(), d.kind));
         }
     }

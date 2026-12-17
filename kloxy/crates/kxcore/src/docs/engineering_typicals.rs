@@ -207,7 +207,7 @@ impl Document {
             for d in &drawings {
                 let Some(b) = d.bbox() else { continue };
                 let by = [x - b[0], snap(at[1]) - b[1]];
-                placed.extend(kxsdk::wiring::drawing::place_drawing(s, sheet, d, by).objects);
+                placed.extend(kxsdk::api::wiring::drawing::place_drawing(s, sheet, d, by).objects);
                 x += b[2] - b[0] + g * 2.0;
             }
             Ok(())

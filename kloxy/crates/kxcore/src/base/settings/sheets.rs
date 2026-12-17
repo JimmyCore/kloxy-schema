@@ -3,7 +3,7 @@
 
 use crate::workspace::Document;
 use kxmodel::form::SheetType;
-use kxsdk::standard::company::{CompanyProfile, SheetTypeRule};
+use kxsdk::api::standard::company::{CompanyProfile, SheetTypeRule};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

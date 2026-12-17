@@ -141,7 +141,7 @@ impl Workspace {
     /// AI tools for symbol libraries (see module header).
     /// `search_symbols`: the same search as explorer and Insert (`SymbolBook::find_symbols`), with company folder,
     /// sidecar file and count; symbols of the task's sheet kind first.
-    pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::tools::args::SearchSymbols) -> Result<(Value, String), String> {
+    pub(crate) fn ai_search_symbols(&mut self, si: usize, a: kxsdk::api::tools::args::SearchSymbols) -> Result<(Value, String), String> {
         let terms = a.terms()?;
         if self.doc.book.index().is_empty() {
             return Err("Keine Symbolbibliothek geladen (Datei > Symbolbibliothek hinzufügen)".into());
@@ -149,14 +149,14 @@ impl Workspace {
         let page = self.ai.sessions[si].ctx_page;
         let principle = self.doc.book().is_some_and(|b| b.is_principle(page));
         let idx = self.doc.book.index();
-        Ok(kxsdk::tools::symbol_search(&terms, |q, max| {
+        Ok(kxsdk::api::tools::symbol_search(&terms, |q, max| {
             let mut hits: Vec<Value> = Vec::new();
             for h in &self.doc.book.search_symbols(q, Some(principle), max) {
                 let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
                 // family: the other variants with id (contactor -10/-01/-11)
                 let fam = self.doc.book.family(&h.id);
                 let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
-                hits.push(kxsdk::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
+                hits.push(kxsdk::api::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
             }
             hits
         }))

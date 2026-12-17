@@ -1,7 +1,7 @@
 //! Locks kept by what an element is and where it lies, in their file beside the schematic.
 
 use super::super::open_sample;
-use kxsdk::editing::locks::{locks_path, Locks};
+use kxsdk::api::editing::locks::{locks_path, Locks};
 
 const PAGE: i64 = 102;
 

@@ -3,7 +3,7 @@
 //! subtask) are decided by the same check.
 
 use crate::agents::{Perms, Work};
-use kxsdk::tools::registry::{Info, Need, Team, Topic};
+use kxsdk::api::tools::registry::{Info, Need, Team, Topic};
 
 /// The rights of one task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +57,7 @@ impl Rights {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxsdk::tools::registry::Reach;
+    use kxsdk::api::tools::registry::Reach;
 
     fn info(need: Need, topic: Topic, team: Team, catalogue: bool) -> Info {
         Info { name: "t", need, word: "Werkzeug", team, reach: Reach::Sheet, topic, catalogue }

@@ -4,7 +4,7 @@
 //! list_field_devices, search_symbols) and often guessed it wrong: motors below the protection instead of down in the
 //! field. Now it gets three things ready:
 //!
-//! - the **sheet layout** of the project (`kxsdk::standard::sheet_layout`): at which height rails, protection, PLC channels,
+//! - the **sheet layout** of the project (`kxsdk::api::standard::sheet_layout`): at which height rails, protection, PLC channels,
 //!   contactors, terminals, cables and field devices lie. Learned once per project from the wiring sheets; without such
 //!   sheets the layout of the company standard, else the default. In the system prompt (fixed per conversation).
 //! - the **building blocks**: typicals and field devices by name, so `build_typicals` can be the first call.
@@ -13,7 +13,7 @@
 //! The drawing tools keep the same heights (`ToolCtx::layout`): knowing and enforcing come from one source.
 
 use crate::workspace::Workspace;
-use kxsdk::standard::sheet_layout::Aufbau;
+use kxsdk::api::standard::sheet_layout::Aufbau;
 
 impl Workspace {
     /// Sheet layout of the project: learned once (around sheet `near`), then from the cache.
@@ -24,10 +24,10 @@ impl Workspace {
                 return a.clone();
             }
         }
-        let learned = self.doc.with_schematic(|s| kxsdk::standard::sheet_layout::learn(s, near));
+        let learned = self.doc.with_schematic(|s| kxsdk::api::standard::sheet_layout::learn(s, near));
         let a = match learned {
             // a project with uniform wiring sheets is its own model
-            Some(a) if a.sheets >= 2 && a.is_learned(kxsdk::standard::sheet_layout::Band::Terminals) => a,
+            Some(a) if a.sheets >= 2 && a.is_learned(kxsdk::api::standard::sheet_layout::Band::Terminals) => a,
             // else the layout of the company standard, else what could be learned (or the default)
             other => crate::base::settings::company::layout(&self.doc).or(other).unwrap_or_default(),
         };
@@ -49,11 +49,11 @@ impl Workspace {
         // of the project (a distorted sheet is no model)
         let h = &m.header;
         if !self.doc.proposal.ai_command {
-            if let Some((k, b)) = kxsdk::wiring::feeder::layout_of(&m) {
+            if let Some((k, b)) = kxsdk::api::wiring::feeder::layout_of(&m) {
                 return Some((k, b.map(|b| b.device).unwrap_or(a.bands_at(h, k).device)));
             }
         }
-        let k = a.y(h, kxsdk::standard::sheet_layout::Band::Terminals);
+        let k = a.y(h, kxsdk::api::standard::sheet_layout::Band::Terminals);
         Some((k, a.bands_at(h, k).device))
     }
 
@@ -61,11 +61,11 @@ impl Workspace {
     pub(crate) fn protect_line(&mut self, page: i64) -> Option<f64> {
         let base = self.sheet_layout(page);
         // only a learned height: the default stays 60 pt below the rails of the package
-        if !base.is_learned(kxsdk::standard::sheet_layout::Band::Protect) {
+        if !base.is_learned(kxsdk::api::standard::sheet_layout::Band::Protect) {
             return None;
         }
         let m = self.doc.have_page(page).then(|| self.doc.model(page)).flatten()?;
-        Some(base.for_page(&m).y(&m.header, kxsdk::standard::sheet_layout::Band::Protect))
+        Some(base.for_page(&m).y(&m.header, kxsdk::api::standard::sheet_layout::Band::Protect))
     }
 
     /// Text of the task brief for the system prompt of a drawing agent that starts on sheet `page`.
@@ -74,7 +74,7 @@ impl Workspace {
         let mut out = String::new();
         // heights of the project (not of a single sheet): exactly these the tools set on a new sheet. The model
         // sheet only gives the form (frame, zero point), not the cover sheet the user may be on.
-        if let Some(model) = self.doc.with_schematic(|s| kxsdk::standard::sheet_layout::model_sheet(s, page)) {
+        if let Some(model) = self.doc.with_schematic(|s| kxsdk::api::standard::sheet_layout::model_sheet(s, page)) {
             if let Some(h) = self.doc.header(model) {
                 out.push_str(&base.brief(&h));
             }
@@ -109,11 +109,11 @@ impl Workspace {
         let base = self.sheet_layout(page);
         let title = self.doc.book().and_then(|b| b.sheets().into_iter().find(|p| p.number == page)).map(|p| p.title).unwrap_or_default();
         let Some(m) = self.doc.have_page(page).then(|| self.doc.model(page)).flatten() else { return String::new() };
-        let mut line = format!(" Blatt {page} „{}“: {}", title.trim(), kxsdk::standard::sheet_layout::page_state(&m));
+        let mut line = format!(" Blatt {page} „{}“: {}", title.trim(), kxsdk::api::standard::sheet_layout::page_state(&m));
         // own heights of the sheet where the tools follow them (same source as `for_page` in the tools)
         let h = m.header.clone();
         let own = base.for_page(&m);
-        use kxsdk::standard::sheet_layout::Band;
+        use kxsdk::api::standard::sheet_layout::Band;
         let differ: Vec<String> = [Band::Protect, Band::Switch, Band::Terminals, Band::Cable, Band::Field]
             .into_iter()
             .filter(|b| (own.y(&h, *b) - base.y(&h, *b)).abs() > 0.5)
@@ -123,7 +123,7 @@ impl Workspace {
             line.push_str(&format!(" Auf diesem Blatt setzen die Werkzeuge Neues auf seine eigenen Höhen: {}.", differ.join(", ")));
         }
         // what the agent should notice without searching for it
-        if let Some(d) = kxsdk::standard::sheet_layout::deviations(&base, &m) {
+        if let Some(d) = kxsdk::api::standard::sheet_layout::deviations(&base, &m) {
             line.push_str(&format!(" Auffällig, neben dem Blattaufbau: {d}."));
         }
         line

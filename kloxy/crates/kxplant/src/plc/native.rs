@@ -9,7 +9,7 @@ use kxmodel::plcnative::{parse_address, NatBox, NatCard, NatChannel, NatDevice, 
 use kxmodel::{Class, Devices, PlacementInfo, PlcRecord, Role};
 use kxplc::layout::layout;
 use kxplc::{Catalog, ChannelUse, IoClass, ModuleKind, ModuleType, Placed, PlcProject, Station};
-use kxsdk::project::sidecar::Seat;
+use kxsdk::api::project::sidecar::Seat;
 use std::collections::{BTreeMap, HashMap};
 
 /// PLC data derived from the schematic and where each part is drawn.

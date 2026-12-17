@@ -3,7 +3,7 @@ use kxadapter::ewf::{open_twin, reread, resolve, write_back, Choice, SheetChange
 use kxewf::session::Session;
 use kxmodel::edit::{Book, Edit, FormDef, SheetEdit, Splice, Store, Symbol, Wires};
 use kxmodel::{Class, ElementId, FieldKind, SheetId, P};
-use kxsdk::sync::differences;
+use kxsdk::api::sync::differences;
 use std::path::Path;
 
 const PAGE: i64 = 102;
@@ -11,7 +11,7 @@ const PAGE: i64 = 102;
 /// The EWF project edited the way MacSchema would: a plain EWF session that saves.
 fn in_macschema(ewf: &Path, f: impl FnOnce(&mut Session)) {
     let mut s = Session::open(ewf).unwrap();
-    s.router = Some(std::sync::Arc::new(kxsdk::wiring::follow::Routing));
+    s.router = Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing));
     for n in s.page_nums() {
         s.ensure_loaded(n).unwrap();
     }
@@ -51,7 +51,7 @@ fn same_as_ewf(t: &mut Twin, ewf: &Path) {
     }
     s.apply_lock_keys(&kxadapter::ewf::companions::load_locks(&s).pages);
     // what only kloxy keeps is no difference here
-    let left: Vec<_> = differences(&mut t.project, &mut s, &t.link.ids).into_iter().filter(|d| d.kind != kxsdk::sync::DifferenceKind::Attribute).collect();
+    let left: Vec<_> = differences(&mut t.project, &mut s, &t.link.ids).into_iter().filter(|d| d.kind != kxsdk::api::sync::DifferenceKind::Attribute).collect();
     assert!(left.is_empty(), "{}", left.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("\n"));
 }
 

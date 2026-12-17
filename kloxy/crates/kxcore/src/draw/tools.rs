@@ -4,7 +4,7 @@
 use crate::workspace::{Document, Workspace};
 use kxmodel::follow::WireEdit;
 use kxmodel::P;
-use kxsdk::wiring::linemode::{self, LineMode};
+use kxsdk::api::wiring::linemode::{self, LineMode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::time::Instant;
@@ -88,7 +88,7 @@ pub struct ToolState {
     /// like a double click, places no second device on it)
     pub(crate) place_last: Option<PlaceLast>,
     /// symbols of this field device from the library (searched once per device, not per move)
-    pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::wiring::feeder::FieldPaths>)>,
+    pub(crate) feeder_paths: Option<(String, std::rc::Rc<kxsdk::api::wiring::feeder::FieldPaths>)>,
     /// unit chain: the next field branch becomes a device of this principle symbol (`pr.chain`)
     pub(crate) chain: Option<kxplant::chain::ChainSrc>,
     /// spot where the next text is inserted
@@ -488,10 +488,10 @@ pub fn follow_route(a: P, c: P, axis: bool) -> Vec<P> {
 
 impl Document {
     /// Router for the wires that follow a move of `moved` by `d` on `page`: around the other nets of the sheet as it is now.
-    pub(crate) fn follow_router(&self, page: i64, moved: &[kxmodel::ElementId], d: P) -> kxsdk::wiring::follow::FollowRouter {
+    pub(crate) fn follow_router(&self, page: i64, moved: &[kxmodel::ElementId], d: P) -> kxsdk::api::wiring::follow::FollowRouter {
         let grid = self.grid_of(page).0;
         let m = self.model(page).unwrap_or_default();
-        kxsdk::wiring::follow::FollowRouter::new(&m, moved, d, grid)
+        kxsdk::api::wiring::follow::FollowRouter::new(&m, moved, d, grid)
     }
 
     /// What happens to the wires when `moved` moves by `d` on `page`, the following ones laid with `route`.
@@ -505,7 +505,7 @@ impl Document {
     /// wires follow around the other nets.
     pub(crate) fn drag(&mut self, page: i64, moved: &[kxmodel::ElementId], d: P, join: bool) -> Result<(), kxmodel::edit::EditError> {
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
-        self.edit_joined(page, join, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
+        self.edit_joined(page, join, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: moved.to_vec(), by: d, wires })).map(|_| ())
     }
 
     /// Moves each group of `moves` by its offset as one undo step; the attached wires follow. Gives how
@@ -518,7 +518,7 @@ impl Document {
         let wires = kxmodel::edit::Wires::FollowOn { grid: self.grid_of(page).0, dots: true };
         let moved = self.edit(page, |s| {
             for (ids, d) in &moves {
-                kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: ids.clone(), by: *d, wires })?;
+                kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::MoveParts { sheet, ids: ids.clone(), by: *d, wires })?;
             }
             Ok(moves.len())
         });

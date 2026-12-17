@@ -43,7 +43,7 @@ fn list_areas_set_in_the_kloxy_project_are_what_its_form_says() {
 /// Every form kloxy makes, written to a scratch folder.
 fn preset_forms(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     use kxadapter::ewf::form_bytes as bytes;
-    use kxsdk::standard::forms::{Division, FormSpec, TitleStyle};
+    use kxsdk::api::standard::forms::{Division, FormSpec, TitleStyle};
     std::fs::create_dir_all(dir).unwrap();
     let mut out = Vec::new();
     for title in TitleStyle::ALL {

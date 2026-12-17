@@ -1,5 +1,5 @@
 //! Company standard: check the schematic against the company rules, correct findings one by one or all, edit the
-//! rules. The domain logic is in `kxsdk::standard::drawing`.
+//! rules. The domain logic is in `kxsdk::api::standard::drawing`.
 //! The standard is in the company folder (`<company>/Standard/standard.json`, see `projdata::company_dir`). Checking
 //! only reads (and notes the checked version in the project: `<Name>.kx/standard.json`); correcting is one undo
 //! step; findings are addressed by the number of the check (`gen` must still match).
@@ -11,7 +11,7 @@ use crate::out::out;
 use crate::workspace::{Document, Workspace, PROPOSAL_OPEN};
 use kxmodel::designation::check_register;
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
+use kxsdk::api::standard::drawing::{self, PageInput, ProjectStamp, Standard, StdFinding, StdFix, StdRule, TEXT_KINDS};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -122,13 +122,13 @@ impl Workspace {
             .edit_kloxy(page, false, |k| {
                 let mut n = drawing::apply_looks_and_moves(k, &fixes, true);
                 let devices = kxmodel::edit::Book::devices(k);
-                let shown = kxsdk::symbols::style::shown_in(&devices);
-                let (swapped, left) = kxsdk::symbols::style::apply_swaps(k, &fixes, &shown, &|id| syms.get(id.trim()).cloned());
+                let shown = kxsdk::api::symbols::style::shown_in(&devices);
+                let (swapped, left) = kxsdk::api::symbols::style::apply_swaps(k, &fixes, &shown, &|id| syms.get(id.trim()).cloned());
                 n += swapped;
                 not_swapped = left;
                 if let Some(id) = &profile {
                     let prof = kxmodel::designation::Profile::from_id(id);
-                    n += kxsdk::plant::designation::apply_profile(k, prof, per_plant)?;
+                    n += kxsdk::api::plant::designation::apply_profile(k, prof, per_plant)?;
                     k.set_tag_profile(prof.id());
                 }
                 Ok(n)
@@ -178,7 +178,7 @@ impl Document {
         let devices = self.devices();
         let issues = if std.check_tags && self.has_project() { check_register(&devices, std.profile()) } else { vec![] };
         let syms = if std.check_symbols { self.std_symbols(std) } else { HashMap::new() };
-        let shown = kxsdk::symbols::style::shown_in(&devices);
+        let shown = kxsdk::api::symbols::style::shown_in(&devices);
         let style = |n: i64| match sheets.iter().find(|s| s.0 == n) {
             Some((_, m, _)) if std.check_symbols && self.has_project() => drawing::symbol_findings(std, n, m, &shown, &|id| syms.get(id.trim()).cloned()),
             _ => vec![],
@@ -206,7 +206,7 @@ impl Document {
     /// The new symbols of the mapping, loaded once (for the findings and the fix).
     fn std_symbols(&self, std: &Standard) -> HashMap<String, SymbolDefinition> {
         let libs = self.book.libraries();
-        kxsdk::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
+        kxsdk::api::symbols::style::new_symbols(&std.symbol_map, &|id| find_symbol(libs, id))
     }
 
     fn std_stamp_path(&self) -> Option<std::path::PathBuf> {
@@ -280,10 +280,10 @@ impl Document {
             m.to = m.to.trim().to_uppercase();
         }
         // roles: only known ones, an empty choice = default
-        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
+        std.symbol_roles = std.symbol_roles.iter().filter(|(k, v)| kxsdk::api::symbols::roles::def(k).is_some() && !v.trim().is_empty()).map(|(k, v)| (k.clone(), v.trim().to_uppercase())).collect();
         // sizes: only known roles and steps; 100 % is the default
         std.symbol_scales =
-            std.symbol_scales.iter().filter(|(k, p)| kxsdk::symbols::roles::def(k).is_some() && **p != 100 && kxmodel::scale::STEPS.contains(p)).map(|(k, p)| (k.clone(), *p)).collect();
+            std.symbol_scales.iter().filter(|(k, p)| kxsdk::api::symbols::roles::def(k).is_some() && **p != 100 && kxmodel::scale::STEPS.contains(p)).map(|(k, p)| (k.clone(), *p)).collect();
         let expected = std.version;
         crate::base::settings::company::save_standard(&mut std, expected, note)?;
         self.book.set_roles(std.symbol_roles.clone());

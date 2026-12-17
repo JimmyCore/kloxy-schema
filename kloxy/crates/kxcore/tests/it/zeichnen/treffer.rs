@@ -34,7 +34,8 @@ fn hits_through_the_grid_are_the_hits_of_the_full_search() {
         let items = w.doc.page_items(page);
         let grid = item_grid(&items);
         let paper = w.doc.header(page).unwrap().paper;
-        let anchors: Vec<[f64; 2]> = items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
+        let anchors: Vec<[f64; 2]> =
+            items.iter().filter(|it| it.obj.is_some()).map(|it| kxsdk::api::geom::prim_bbox(&it.prim)).filter(|b| b.iter().all(|v| v.is_finite())).map(|b| [b[0], b[1]]).collect();
         for k in 0..300 {
             let p = if k % 3 == 0 || anchors.is_empty() {
                 [paper[0] + r.next() * paper[2], paper[1] + r.next() * paper[3]]
@@ -70,7 +71,7 @@ fn hover_t_without_dot() {
     assert_eq!(marks, vec![([6100.0, 6004.0], "end_open".to_string()), ([6100.0, 6104.0], "end_open".to_string())]);
     assert!(out.hover_text.as_deref().is_some_and(|t| t.ends_with("offenes Ende")), "{:?}", out.hover_text);
     // with a dot the T is connected
-    w.doc.edit(PAGE, |s| kxsdk::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::AddJunction { sheet, at: [6100.0, 6004.0] })).expect("dot");
+    w.doc.edit(PAGE, |s| kxsdk::api::ops::apply(s, PAGE, |sheet| kxmodel::edit::Edit::AddJunction { sheet, at: [6100.0, 6004.0] })).expect("dot");
     let out = w.input(ev("move", 6100.0, 6055.0));
     let marks: Vec<(P, String)> = out.hover_marks.iter().map(|m| (m.p, m.kind.to_string())).collect();
     assert_eq!(marks, vec![([6100.0, 6004.0], "end_joined".to_string()), ([6100.0, 6104.0], "end_open".to_string())]);

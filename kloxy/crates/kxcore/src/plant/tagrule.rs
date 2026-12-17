@@ -75,9 +75,9 @@ impl Workspace {
     pub fn set_text_by_hand(&mut self, page: i64, obj: kxmodel::ElementId, text: &str) -> Result<(), EditError> {
         let tag = self.doc.is_tag_text(page, obj);
         if !tag {
-            return self.doc.edit(page, |s| kxsdk::ops::set_text(s, page, obj, text)).map(|_| ());
+            return self.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, obj, text)).map(|_| ());
         }
-        self.edit_by_hand(page, |s| Ok(((), kxsdk::ops::set_text_by_hand(s, page, obj, text)?.into_iter().collect())))
+        self.edit_by_hand(page, |s| Ok(((), kxsdk::api::ops::set_text_by_hand(s, page, obj, text)?.into_iter().collect())))
     }
 
     /// Runs `change` as one undo step; the tags of the devices it returns are given by hand from now on and the path

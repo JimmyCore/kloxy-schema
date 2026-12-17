@@ -66,7 +66,7 @@ fn a_unit_is_renamed_and_its_title_follows() {
     let id = k.doc.plant_model().unwrap().aggregates.last().unwrap().id;
     let r = run(&mut k, "pr.rename", &format!("id={id};nummer=7;name=Ladepumpe"));
     assert!(r.ok && r.message.contains("Umbenannt"), "{}", r.message);
-    let titles = kxsdk::plant::sheets::page_functions(k.doc.store().unwrap(), 105);
+    let titles = kxsdk::api::plant::sheets::page_functions(k.doc.store().unwrap(), 105);
     assert!(titles.iter().any(|t| t.title == "PU007 Ladepumpe"), "{titles:?}");
     for arg in ["id=9999;nummer=1".to_string(), format!("id={id};nummer=abc"), "nummer=3".to_string()] {
         assert!(!run(&mut k, "pr.rename", &arg).ok, "{arg}");
@@ -83,7 +83,7 @@ fn a_typical_is_placed_in_one_step() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("typical");
     let at = free_spot(&k);
-    let id = kxsdk::principle::typical::all().first().expect("a typical").meta.id.clone();
+    let id = kxsdk::api::principle::typical::all().first().expect("a typical").meta.id.clone();
     let start = shown(&k);
     for arg in [format!("typ=NIX;blatt={PAGE}"), format!("typ={id};blatt=102;anlage=L01"), format!("typ={id};blatt={PAGE};x=abc;y=1;anlage=L01")] {
         assert!(!run(&mut k, "pr.typical", &arg).ok, "{arg}");

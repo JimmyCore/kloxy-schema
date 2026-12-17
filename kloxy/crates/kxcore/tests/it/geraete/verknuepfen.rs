@@ -19,7 +19,7 @@ fn loose(w: &mut Workspace, page: i64) -> Vec<ElementId> {
 fn connections(w: &Workspace, tag: &str) -> Vec<(String, Vec<i64>)> {
     let devs = w.doc.devices();
     let d = devs.by_tag(tag).unwrap();
-    kxsdk::devices::connections(&devs, d.id).into_iter().map(|c| (c.name, c.views.iter().filter_map(|v| devs.placement(*v)).map(|p| p.page).collect())).collect()
+    kxsdk::api::devices::connections(&devs, d.id).into_iter().map(|c| (c.name, c.views.iter().filter_map(|v| devs.placement(*v)).map(|p| p.page).collect())).collect()
 }
 
 #[test]
@@ -28,7 +28,7 @@ fn symbols_are_linked_to_devices_and_devices_show_terminals_elsewhere() {
     let p = kxtest::Projekt::mehrzweckhalle("link");
     let firma = p.firma();
     kxcore::settings::update(&json!({ "paths": { "company_dir": firma.display().to_string() } })).unwrap();
-    kxsdk::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
+    kxsdk::api::library::electrical::create_electro_library(&firma, kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
 

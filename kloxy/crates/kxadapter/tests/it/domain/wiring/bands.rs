@@ -4,7 +4,7 @@
 use super::super::sample;
 use kxewf::session::Session;
 use kxmodel::{ElementId, Sheet, P};
-use kxsdk::wiring::feeder::{check_bands, snap_line, Bands};
+use kxsdk::api::wiring::feeder::{check_bands, snap_line, Bands};
 
 /// Lays following wires straight from the fixed end to the new place.
 struct Straight;
@@ -49,8 +49,8 @@ fn a_cable_off_its_band_is_found_and_moved_back() {
     let f = check_bands(&s.model(104).unwrap(), &Bands::default());
     assert_eq!(f.len(), 1, "{f:#?}");
     assert!(f[0].text.contains("50 pt statt 40 pt"), "{}", f[0].text);
-    let fixes = kxsdk::standard::drawing::StdFix::Moves { page: 104, moves: f[0].moves.clone() };
+    let fixes = kxsdk::api::standard::drawing::StdFix::Moves { page: 104, moves: f[0].moves.clone() };
     s.router = Some(std::sync::Arc::new(Straight));
-    kxsdk::standard::drawing::apply_looks_and_moves(&mut s, &[fixes], false);
+    kxsdk::api::standard::drawing::apply_looks_and_moves(&mut s, &[fixes], false);
     assert!(check_bands(&s.model(104).unwrap(), &Bands::default()).is_empty());
 }

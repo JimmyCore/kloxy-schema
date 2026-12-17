@@ -12,7 +12,7 @@ use kxmodel::edit::Edit;
 use kxmodel::follow::WireEdit;
 use kxmodel::ElementId;
 use kxmodel::P;
-use kxsdk::wiring::linemode::{self, LineMode};
+use kxsdk::api::wiring::linemode::{self, LineMode};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Grab {
@@ -247,7 +247,7 @@ impl Workspace {
         if ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2)).sqrt() > tol * 3.0 {
             return;
         }
-        let split = self.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::SplitWire { sheet, wire: idx, at: q }));
+        let split = self.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::SplitWire { sheet, wire: idx, at: q }));
         if split.is_ok() {
             self.select_ids(page, self.doc.wire_chain(page, idx));
             out.committed = Some(self.doc.gen);
@@ -366,6 +366,6 @@ impl Document {
 
     /// Changes the wires of page `page` as `plan` says, as one undo step; new pieces get their dots.
     pub(crate) fn rewire(&mut self, page: i64, plan: WireEdit) -> Result<(), kxmodel::edit::EditError> {
-        self.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Rewire { sheet, plan, junctions: true })).map(|_| ())
+        self.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Rewire { sheet, plan, junctions: true })).map(|_| ())
     }
 }

@@ -4,7 +4,7 @@ use crate::draw::terminals::attach;
 use crate::draw::tools::{InputEv, InputOut, Tool};
 use crate::workspace::{Document, Workspace};
 use kxmodel::P;
-use kxsdk::geom::same;
+use kxsdk::api::geom::same;
 
 /// The parallel wires from the marked points to the target.
 fn multi_paths(pts: &[P], target: P) -> Vec<(P, P)> {
@@ -86,7 +86,7 @@ impl Workspace {
                     return;
                 }
                 let page = ev.page;
-                let drawn = match self.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &paths, None, true))) {
+                let drawn = match self.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &paths, None, true))) {
                     Ok(done) => done.value.len().min(paths.len()),
                     Err(e) => {
                         self.set_message(e.to_string());

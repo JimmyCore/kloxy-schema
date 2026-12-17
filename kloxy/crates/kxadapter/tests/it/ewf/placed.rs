@@ -6,7 +6,7 @@ use kxkxp::drawing::Drawing;
 use kxkxp::file::Item;
 use kxmodel::edit::Book;
 use kxmodel::ElementId;
-use kxsdk::wiring::drawing::place_drawing;
+use kxsdk::api::wiring::drawing::place_drawing;
 
 /// The elements of sheet `page` that are not the form.
 fn drawn(s: &kxewf::session::Session, page: i64) -> Vec<ElementId> {

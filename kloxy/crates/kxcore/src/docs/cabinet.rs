@@ -102,7 +102,7 @@ impl Document {
         self.cab_guard()?;
         let orts = match ort.map(clean_ort).filter(|o| !o.is_empty()) {
             Some(o) => vec![o],
-            None => self.with_store(|s| kxsdk::cabinet::places(s)).unwrap_or_default(),
+            None => self.with_store(|s| kxsdk::api::cabinet::places(s)).unwrap_or_default(),
         };
         if orts.is_empty() {
             return Err("Das Projekt hat keine Schaltschrank-Ansicht (Blatt „Schaltkasten“).".into());
@@ -124,7 +124,7 @@ impl Document {
         let mv = req.mv()?;
         let tag = self.with_store(|s| cab::tag_of(s, &ort, req.sym)).unwrap_or_default();
         let page = self.cabinet_page(&ort);
-        self.edit(page.unwrap_or(0), |s| kxsdk::cabinet::move_device(s, &ort, req.sym, mv))?;
+        self.edit(page.unwrap_or(0), |s| kxsdk::api::cabinet::move_device(s, &ort, req.sym, mv))?;
         let ch = page.map(|p| vec![p]).unwrap_or_else(|| self.page_nums());
         Ok(self.cab_out(cab::moved_message(&tag, mv), ch, None))
     }
@@ -193,7 +193,7 @@ pub fn cab_move(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let want = dev.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
             let hit = w
                 .doc
-                .with_store(|s| kxsdk::cabinet::rails(s, &ort).ok())
+                .with_store(|s| kxsdk::api::cabinet::rails(s, &ort).ok())
                 .flatten()
                 .and_then(|rails| rails.into_iter().flat_map(|r| r.groups).find(|g| g.tag.trim_start_matches(['-', '=', '+']).to_lowercase() == want));
             match hit {

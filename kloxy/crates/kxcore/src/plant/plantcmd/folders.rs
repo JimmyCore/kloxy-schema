@@ -4,7 +4,7 @@ use crate::base::args::{get, parse_args, yes};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::{Document, Workspace};
-use kxsdk::project::folders::{folders_path, Folders, PageInfo, Rule, DEFAULT_TREE};
+use kxsdk::api::project::folders::{folders_path, Folders, PageInfo, Rule, DEFAULT_TREE};
 use serde::Serialize;
 
 #[derive(Serialize, Clone, Debug)]

@@ -7,10 +7,10 @@ use crate::plc::draw;
 use kxmodel::edit::{Edit, NewField};
 use kxmodel::plcnative::{parse_address, NatChannel, NativePlc};
 use kxmodel::symbol::SymbolDefinition;
-use kxsdk::library::plc as ps;
-use kxsdk::principle::view;
-use kxsdk::sync::SyncStore;
-use kxsdk::wiring::feeder::STUB;
+use kxsdk::api::library::plc as ps;
+use kxsdk::api::principle::view;
+use kxsdk::api::sync::SyncStore;
+use kxsdk::api::wiring::feeder::STUB;
 use std::rc::Rc;
 
 /// Where the chain comes from: the principle symbol and what the device should carry.
@@ -227,7 +227,7 @@ pub fn supply<S: SyncStore + ?Sized>(s: &mut S, page: i64, k: f64, cores: &[(f64
         }
     }
     if !pieces.is_empty() {
-        kxsdk::ops::add_wires(s, page, &pieces, None, true);
+        kxsdk::api::ops::add_wires(s, page, &pieces, None, true);
     }
     let mut msg = String::new();
     if !pieces.is_empty() {
@@ -301,7 +301,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
     if ch.text.is_empty() && !src.texts[1].is_empty() {
         draw::set_channel_text(s, ch.row, Field::Text(3), &src.texts[1])?;
     }
-    let placed = kxsdk::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
+    let placed = kxsdk::api::ops::place(s, page, &file, at, None).map_err(|e| e.to_string())?;
     let bx = view::model(s, page).and_then(|m| m.placement_of(placed.iter().copied())).ok_or("SPS-Box ohne Symbolnummer.")?;
     draw::relink(s, bx, Some(ch.row), None)?;
     // signal core(s) from above the terminals to the box terminals
@@ -318,7 +318,7 @@ pub fn plc_box(s: &mut dyn SyncStore, nat: &NativePlc, branch: &Branch, src: &Ch
             pieces.push(([pin[0], knee], pin));
         }
     }
-    kxsdk::ops::add_wires(s, page, &pieces, None, false);
+    kxsdk::api::ops::add_wires(s, page, &pieces, None, false);
     let card = nat.cards.iter().find(|c| c.channels.iter().any(|x| x.row == ch.row)).map(|c| c.tag.clone()).unwrap_or_default();
     Ok(format!("; SPS-Box {card} {} verknüpft", ch.address))
 }
@@ -364,11 +364,11 @@ pub fn princlabel_geometry<S: SyncStore + ?Sized>(s: &S, page: i64, sym: kxmodel
 pub fn label_device<S: SyncStore + ?Sized>(s: &mut S, page: i64, dev: kxmodel::PlacementId, src: &ChainSrc) -> Result<(), String> {
     let view = view::model(s, page).and_then(|m| m.placement(dev).map(|p| p.symbol)).ok_or("Das Gerät steht nicht auf diesem Blatt.")?;
     for (i, t) in src.texts.iter().enumerate() {
-        kxsdk::ops::apply(s, page, |sheet| Edit::SetNumberedText { sheet, device: view, number: i as u8 + 1, text: t.clone() }).map_err(|e| e.to_string())?;
+        kxsdk::api::ops::apply(s, page, |sheet| Edit::SetNumberedText { sheet, device: view, number: i as u8 + 1, text: t.clone() }).map_err(|e| e.to_string())?;
     }
     let fields = device_text_fields(s, page, dev, src);
     if !fields.is_empty() {
-        kxsdk::ops::apply(s, page, |sheet| Edit::AddFields { sheet, view, fields }).map_err(|e| e.to_string())?;
+        kxsdk::api::ops::apply(s, page, |sheet| Edit::AddFields { sheet, view, fields }).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

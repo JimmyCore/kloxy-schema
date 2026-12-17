@@ -147,7 +147,7 @@ pub fn has_code(text: &str, code: &str) -> bool {
 pub fn layout_findings(w: &mut Workspace, page: i64, from: kxmodel::ElementId) -> Vec<String> {
     let lay = w.ai_sheet_layout(page);
     let Some(m) = w.doc.model(page) else { return Vec::new() };
-    kxsdk::standard::sheet_layout::check(&lay, &m, from).into_iter().map(|f| f.1).collect()
+    kxsdk::api::standard::sheet_layout::check(&lay, &m, from).into_iter().map(|f| f.1).collect()
 }
 
 pub fn page_list(w: &Workspace) -> Vec<(i64, String)> {
@@ -328,7 +328,7 @@ fn style_setup(w: &mut Workspace) -> Result<(), String> {
     w.doc
         .edit(104, |s| {
             for (id, size) in &targets {
-                kxsdk::ops::apply(s, 104, |sheet| Edit::Restyle { sheet, ids: vec![*id], look: Look::TextSize(*size) })?;
+                kxsdk::api::ops::apply(s, 104, |sheet| Edit::Restyle { sheet, ids: vec![*id], look: Look::TextSize(*size) })?;
             }
             Ok(())
         })
@@ -372,7 +372,7 @@ fn terms_setup(w: &mut Workspace) -> Result<(), String> {
     w.doc
         .edit(102, |s| {
             for (k, pin) in targets.iter().enumerate() {
-                kxsdk::ops::apply(s, 102, |sheet| Edit::SetPinName { sheet, pin: *pin, name: scrambled[k % scrambled.len()].into() })?;
+                kxsdk::api::ops::apply(s, 102, |sheet| Edit::SetPinName { sheet, pin: *pin, name: scrambled[k % scrambled.len()].into() })?;
             }
             Ok(())
         })
@@ -403,7 +403,7 @@ const BROKEN: [f64; 4] = [700.0, 1000.0, 700.0, 600.0];
 
 fn broken_setup(w: &mut Workspace) -> Result<(), String> {
     let piece = [([BROKEN[0], BROKEN[1]], [BROKEN[2], BROKEN[3]])];
-    w.doc.edit(101, |s| Ok(kxsdk::ops::add_wires(s, 101, &piece, None, false))).map(|_| ()).map_err(|e| e.to_string())
+    w.doc.edit(101, |s| Ok(kxsdk::api::ops::add_wires(s, 101, &piece, None, false))).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn broken_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {

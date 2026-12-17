@@ -5,6 +5,7 @@
 import { ArrowDown, ArrowUp, MagnifyingGlass, Plus, UsersThree } from "@phosphor-icons/react";
 import { store } from "../state";
 import { ChoicePicker } from "../design/ChoicePicker";
+import { ScriptStudio } from "./ScriptStudio";
 import { AgentModel } from "./AgentModel";
 import { shortModel } from "./chat/status";
 import { useEffect, useState } from "react";
@@ -112,7 +113,7 @@ export function AgentsPanel() {
 
   const index = ov && row ? ov.agents.findIndex((r) => r.agent.id === row.agent.id) : -1;
   const scopeValue = !cur ? "global" : cur.scope === "Global" ? "global" : ov && typeof cur.scope === "object" && cur.scope.Project === ov.project ? "project" : "other";
-  const tabs = cur?.builtin ? ["Profil", "Rechte"] : ["Profil", "Modell", "Rechte"];
+  const tabs = cur?.builtin ? ["Profil", "Rechte"] : ["Profil", "Modell", "Rechte", "Skripte"];
   const active = tabs.includes(tab) ? tab : tabs[0];
   const filtered = ov?.agents.filter(r => [r.agent.name, r.agent.desc, r.model].join(" ").toLowerCase().includes(filter.trim().toLowerCase()));
   return (
@@ -179,8 +180,19 @@ export function AgentsPanel() {
                   </label>}
                 </div>
               )}
+              {active === "Skripte" && <ScriptStudio agent={cur.id} importAgent={a => {
+                setDrafts({ ...drafts, new: a }); setSel("new"); setTab("Profil"); setFilter("");
+              }} />}
               {active === "Modell" && <AgentModel agent={cur} overview={ov} edit={edit} />}
               {active === "Rechte" && <div className="ap-rights">
+                <label className="sg-cb"><input type="checkbox" checked={cur.work === "engineering"} onChange={e => edit({ work: e.target.checked ? "engineering" : "all" })} />Nur Engineering ohne Stammdatenpflege</label>
+                {(["tools", "typicals"] as const).map(key => <div key={key}>
+                  <label className="sg-cb"><input type="checkbox" checked={cur[key] != null}
+                    onChange={e => edit({ [key]: e.target.checked ? [] : null })} />
+                    {key === "tools" ? "Werkzeuge einschränken" : "Typicals einschränken"}</label>
+                  {cur[key] != null && <label>Namen mit Komma trennen (leer sperrt alle)
+                    <input className="sg-input" value={cur[key].join(",")} onChange={e => edit({ [key]: e.target.value.split(",") })} /></label>}
+                </div>)}
                 <label className="sg-cb"><input type="checkbox" checked={cur.perms.read} disabled={cur.perms.draw || cur.perms.tag || cur.perms.save} onChange={(e) => editPerms({ read: e.target.checked })} />Schema lesen und prüfen</label>
                   <label className="sg-cb"><input type="checkbox" checked={cur.perms.draw} onChange={(e) => editPerms({ draw: e.target.checked })} />Zeichnen und löschen (als Vorschlag)</label>
                   <label className="sg-cb"><input type="checkbox" checked={cur.perms.tag} onChange={(e) => editPerms({ tag: e.target.checked })} />Kennzeichen, Klemmen und Kabel ändern</label>

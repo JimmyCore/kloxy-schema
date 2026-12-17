@@ -7,7 +7,7 @@
 //! * `pr.arrow`: `obj=N;x=..;y=..;weg=1|0`: flow arrow on the wire (with or against its direction).
 //! * `pr.label`: `obj=N;x=..;y=..`: code of the medium next to the wire.
 //! * `pr.link`: `bmk=-B7` links the selected principle symbol with the electrical device (also without AKS); the principle then shows
-//!   "-B7" and "/12.3", the device "/3.4" (`kxsdk::principle::xrefs`). `aktion=entfernen` removes the link.
+//!   "-B7" and "/12.3", the device "/3.4" (`kxsdk::api::principle::xrefs`). `aktion=entfernen` removes the link.
 
 use crate::base::args::{get, parse_args};
 use crate::commands::CommandOut;
@@ -17,9 +17,9 @@ use crate::workspace::Workspace;
 use kxmodel::chantext::parse_aks;
 use kxmodel::edit::{Edit, EditError, Look};
 use kxplant::principle::{dirty, Touch};
-use kxsdk::principle::media::{self, MediaTable};
-use kxsdk::sync::SyncStore;
-use kxsdk::{principle::arrows, principle::label, principle::view};
+use kxsdk::api::principle::media::{self, MediaTable};
+use kxsdk::api::sync::SyncStore;
+use kxsdk::api::{principle::arrows, principle::label, principle::view};
 
 /// The single selected device: (page, symbol number).
 fn selected_symbol(w: &mut Workspace) -> Option<(i64, kxmodel::PlacementId)> {
@@ -56,7 +56,7 @@ pub(crate) fn ken_for_tag<S: SyncStore + ?Sized>(s: &S, input: &str) -> Result<k
         .filter(|d| anl.as_deref().is_none_or(|a| d.plant.trim_matches('=').eq_ignore_ascii_case(a.trim().trim_matches('='))))
         .filter(|d| ort.as_deref().is_none_or(|o| d.place.trim_matches('+').eq_ignore_ascii_case(o.trim().trim_matches('+'))))
         .map(|d| d.id)
-        .filter(|k| !kxsdk::principle::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle(kxsdk::principle::label::page_of_sym_pub(s, *d))))
+        .filter(|k| !kxsdk::api::principle::xrefs::syms_of_ken(s, *k).iter().all(|d| s.is_principle(kxsdk::api::principle::label::page_of_sym_pub(s, *d))))
         .collect();
     hits.sort();
     match hits.len() {
@@ -150,7 +150,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
             return Ok(("Verknüpfung gelöst.".to_string(), Touch::All));
         };
         // the main symbol of the device in the circuit diagram
-        let master = kxsdk::principle::xrefs::syms_of_ken(s, ken)
+        let master = kxsdk::api::principle::xrefs::syms_of_ken(s, ken)
             .into_iter()
             .find(|d| {
                 let pg = label::page_of_sym_pub(s, *d);
@@ -170,7 +170,7 @@ pub(crate) fn link_at(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, k
 /// for the reference at the device. Returns the tag the symbol now shows.
 pub(crate) fn link_native<S: SyncStore + ?Sized>(
     s: &mut S,
-    m: &mut kxsdk::plant::aggregates::PlantModel,
+    m: &mut kxsdk::api::plant::aggregates::PlantModel,
     page: i64,
     sym: kxmodel::PlacementId,
     master: kxmodel::PlacementId,
@@ -193,7 +193,7 @@ pub(crate) fn link_native<S: SyncStore + ?Sized>(
 
 /// Removes the reference text into the principle at device `dev` (text and record). If another principle symbol still points to
 /// the device, the follow-up sets it again.
-fn drop_elec_ref<S: SyncStore + ?Sized>(s: &mut S, m: &mut kxsdk::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
+fn drop_elec_ref<S: SyncStore + ?Sized>(s: &mut S, m: &mut kxsdk::api::plant::aggregates::PlantModel, dev: kxmodel::PlacementId) {
     for r in m.elec_refs.iter().filter(|r| r.sym == dev) {
         label::remove(s, r);
     }
@@ -212,7 +212,7 @@ fn assign_native(w: &mut Workspace, page: i64, sym: kxmodel::PlacementId, master
     let (Some(a), Some(b)) = (element_of(w, sym), element_of(w, master)) else { return out(w, false, "Symbol nicht gefunden.", vec![]) };
     let done = w.doc.edit_sync(page, |s| {
         for (at, id) in [a, b] {
-            kxsdk::ops::apply(s, at, |sheet| Edit::SetNumberedText { sheet, device: id, number: 3, text: aks.clone() })?;
+            kxsdk::api::ops::apply(s, at, |sheet| Edit::SetNumberedText { sheet, device: id, number: 3, text: aks.clone() })?;
         }
         // a symbol without a field for the AKS gets one
         let has = view::model(s, page).is_some_and(|m| m.texts_of(sym).any(|t| t.field == kxmodel::Field::Text(3)));
@@ -242,7 +242,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         let page = w.view.sel_page();
         let at = w.doc.model(page).and_then(|m| w.sel_ids().into_iter().find(|i| m.field_of(*i) == Some(&kxmodel::Field::Text(1))));
         let Some(idx) = at else { return out(w, false, "Dieses Symbol hat kein Textfeld für die AKS (Text 1).", vec![]) };
-        return match w.doc.edit(page, |s| kxsdk::ops::set_text(s, page, idx, &aks)) {
+        return match w.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, idx, &aks)) {
             Ok(_) => out(w, true, format!("AKS {aks} eingetragen."), vec![page]),
             Err(e) => out(w, false, e.to_string(), vec![]),
         };
@@ -341,7 +341,7 @@ fn set_medium(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
     }
     let done = w.doc.edit(page, |s| {
         for look in [Look::LineWidth(stroke.width), Look::LineColor(stroke.color), Look::Dash(stroke.dash)] {
-            kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look })?;
+            kxsdk::api::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids: lines.clone(), look })?;
         }
         Ok(())
     });

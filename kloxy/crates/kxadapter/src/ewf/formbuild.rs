@@ -1,12 +1,12 @@
 //! Own page forms as EWF form files (`.ewp`): drawn by the program, nothing taken over. The result is an ordinary form of
 //! locked objects (`Line_lck`, `Rect_lck`, `Text_lck`, `Feld_lck`, `Logo_lck`), so the other program fills the fields
 //! itself too. What the forms look like (frame after ISO 5457, title block after ISO 7200, paper, paths) is decided by
-//! `kxsdk::standard::forms`; this file draws it.
+//! `kxsdk::api::standard::forms`; this file draws it.
 
 use kxewf::doc::{Doc, Obj};
 use kxewf::style::{Attr, Style};
 use kxewf::text::Encoding;
-use kxsdk::standard::forms::{Division, FormSpec, Paper, Preset, TitleStyle};
+use kxsdk::api::standard::forms::{Division, FormSpec, Paper, Preset, TitleStyle};
 
 /// Paper edge, frame (outside) and drawing frame (inside) of a form, the field division between them, and the zero
 /// point of the path grid.
@@ -366,7 +366,7 @@ fn leiste(pen: &mut Pen, g: &Geo) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxsdk::standard::forms::preset_file_name;
+    use kxsdk::api::standard::forms::preset_file_name;
 
     #[test]
     fn every_form_reads_back_and_has_its_fields() {

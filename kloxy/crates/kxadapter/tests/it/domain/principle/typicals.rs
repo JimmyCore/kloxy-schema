@@ -4,11 +4,11 @@ use super::principle_sheet;
 use crate::domain::sample;
 use kxcatalog::{Author, Catalog};
 use kxewf::session::Session;
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::principle::graph;
-use kxsdk::principle::media::MediaTable;
-use kxsdk::principle::ports::PortTable;
-use kxsdk::principle::typical::{all, default_template, heating_group_mixed, place};
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::principle::graph;
+use kxsdk::api::principle::media::MediaTable;
+use kxsdk::api::principle::ports::PortTable;
+use kxsdk::api::principle::typical::{all, default_template, heating_group_mixed, place};
 
 /// The pipe network of a page of an EWF session.
 fn graph_of(s: &Session, page: i64, media: &MediaTable, ports: &PortTable, find: &dyn Fn(&str) -> Option<kxmodel::symbol::SymbolDefinition>) -> graph::PGraph {
@@ -90,7 +90,7 @@ fn every_typical_makes_a_clean_network() {
         principle_sheet(&mut s, 102, page, &format!("Prinzip {}", t.name));
         let mut plant = PlantModel::default();
         let placed = place(&mut s, page, [100.0, 300.0], &t, "L01", &mut plant, &cat, &table, &default_template()).unwrap_or_else(|e| panic!("{}: {e}", t.name));
-        let aggregates = kxsdk::principle::typical::aggregates_of(&t).len();
+        let aggregates = kxsdk::api::principle::typical::aggregates_of(&t).len();
         assert_eq!(placed.aggregates.len(), aggregates, "{}", t.name);
         assert_eq!(plant.princ_labels.len(), aggregates, "{}", t.name);
         let g = graph_of(&s, page, &table, &PortTable::default(), &|_| None);

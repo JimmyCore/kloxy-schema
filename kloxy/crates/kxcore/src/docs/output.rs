@@ -93,7 +93,7 @@ impl Document {
         let grow = |r: [f64; 4]| [r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0];
         let mut out = Vec::new();
         for &id in m.order.iter().filter(|id| kxmodel::links::is_link(&m, **id)) {
-            let Some(rect) = kxsdk::principle::view::text_rect(k, n, id) else { continue };
+            let Some(rect) = kxsdk::api::principle::view::text_rect(k, n, id) else { continue };
             let target = self.link_targets(n, id).into_iter().find_map(|t| Some((t.page, self.model(t.page)?.placement(t.placement)?.at))).or_else(|| {
                 let (page, col) = kxmodel::links::place_text(&m, id).and_then(|t| kxmodel::links::place_of_text(&t, &self.page_nums()))?;
                 let h = self.header(page)?;
@@ -110,7 +110,7 @@ impl Document {
             }
         }
         for t in m.texts.iter() {
-            if let (Some(uri), Some(rect)) = (kxmodel::words::url_in(&t.text), kxsdk::principle::view::text_rect(k, n, t.id)) {
+            if let (Some(uri), Some(rect)) = (kxmodel::words::url_in(&t.text), kxsdk::api::principle::view::text_rect(k, n, t.id)) {
                 out.push(PdfLink { rect: grow(rect), uri: Some(uri), ..Default::default() });
             }
         }

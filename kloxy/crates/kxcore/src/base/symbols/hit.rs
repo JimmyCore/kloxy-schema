@@ -1,7 +1,7 @@
 //! What the picker shows: hits, variants of a family, roles, and what counts as a principle symbol.
 
-use kxsdk::symbols::groups;
-use kxsdk::tools::SymInfo;
+use kxsdk::api::symbols::groups;
+use kxsdk::api::tools::SymInfo;
 use serde::Serialize;
 
 /// A hit for the picker.
@@ -15,7 +15,7 @@ pub struct SymHit {
     pub device: bool,
     /// label of the quick pick, otherwise empty
     pub label: String,
-    /// trade group (`kxsdk::symbols::groups::FACH`, `antriebe`)
+    /// trade group (`kxsdk::api::symbols::groups::FACH`, `antriebe`)
     pub fach: String,
     /// from an own library (company folder)
     pub own: bool,
@@ -31,7 +31,7 @@ pub struct SymHit {
     pub variants: Vec<SymVariant>,
 }
 
-/// A variant of a family (`kxsdk::symbols::family`).
+/// A variant of a family (`kxsdk::api::symbols::family`).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct SymVariant {
     pub id: String,
@@ -39,7 +39,7 @@ pub struct SymVariant {
     pub label: String,
 }
 
-/// A role (`kxsdk::symbols::roles`) that a symbol serves.
+/// A role (`kxsdk::api::symbols::roles`) that a symbol serves.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct RoleUse {
     /// key in the company standard (`klemme.erste`)

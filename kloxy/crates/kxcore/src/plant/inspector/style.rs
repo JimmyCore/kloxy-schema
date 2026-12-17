@@ -136,7 +136,7 @@ pub fn obj_style(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         return out(w, true, "Darstellung unverändert.", vec![]);
     }
     let ids = targets.clone();
-    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids, look })) {
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Restyle { sheet, ids, look })) {
         return out(w, false, e.to_string(), vec![]);
     }
     out(w, true, format!("Darstellung geändert ({} Objekte).", targets.len()), vec![page])

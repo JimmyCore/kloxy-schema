@@ -4,13 +4,13 @@
 //! list definitions of the company define it too. The standard records a fingerprint of each at every version, so a file
 //! someone changed by hand shows as a change of its own.
 
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::{Change, ChangeKind, Standard};
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::{Change, ChangeKind, Standard};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Single files of the company folder: the profile and the pipeline.
-const SINGLE: [&str; 2] = [kxsdk::files::COMPANY_FILE, crate::check::pipeline::FILE];
+const SINGLE: [&str; 2] = [kxsdk::api::files::COMPANY_FILE, crate::check::pipeline::FILE];
 
 /// Folders whose files all belong: forms, sheet templates, list definitions.
 pub(super) const FOLDERS: [&str; 3] = ["Formulare", "Vorlagen", kxdocs::lists::FOLDER];

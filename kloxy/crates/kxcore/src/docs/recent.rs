@@ -28,7 +28,7 @@ fn recent_file() -> Option<PathBuf> {
     if let Some(f) = RECENT_FILE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(f);
     }
-    kxsdk::files::user_dir().map(|d| d.join("zuletzt.json"))
+    kxsdk::api::files::user_dir().map(|d| d.join("zuletzt.json"))
 }
 
 fn same_path(a: &str, b: &str) -> bool {

@@ -3,7 +3,7 @@
 use crate::kern::CoreHandle;
 use kxcore::symbols::SymHit;
 use kxcore::{CommandOut, InputEv, Inspect, WorkspaceInfo};
-use kxsdk::plant::numbering::Numbered;
+use kxsdk::api::plant::numbering::Numbered;
 use tauri::ipc::Response;
 use tauri::State;
 
@@ -15,13 +15,13 @@ pub async fn workspace(core: State<'_, CoreHandle>) -> Result<WorkspaceInfo, Str
 /// Runs a command from the registry (ribbon, command line, keys).
 #[tauri::command]
 pub async fn exec(core: State<'_, CoreHandle>, id: String) -> Result<CommandOut, String> {
-    core.call(move |c| kxcore::exec(c, &id)).await
+    core.call(move |c| c.studio_command(&id, None)).await
 }
 
 /// Command with an argument (`tool.place` with a symbol id, `dev.tag` with a tag).
 #[tauri::command]
 pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> Result<CommandOut, String> {
-    core.call(move |c| kxcore::exec_arg(c, &id, Some(&arg))).await
+    core.call(move |c| c.studio_command(&id, Some(&arg))).await
 }
 
 /// Frames of the objects the user locked on a page (for marking them in the picture).
@@ -106,7 +106,11 @@ pub async fn output_name(core: State<'_, CoreHandle>, page: i64, ext: String) ->
 /// Writes the PDF (page = 0: all pages); returns the number of pages.
 #[tauri::command]
 pub async fn export_pdf(core: State<'_, CoreHandle>, path: String, page: i64, reason: Option<String>) -> Result<usize, String> {
-    core.call_r(move |c| c.export_pdf_with(std::path::Path::new(&path), if page > 0 { Some(page) } else { None }, reason.as_deref())).await
+    core.call_r(move |c| {
+        c.studio_trigger("export", if page > 0 { page } else { c.view.page() })?;
+        c.export_pdf_with(std::path::Path::new(&path), if page > 0 { Some(page) } else { None }, reason.as_deref())
+    })
+    .await
 }
 
 /// Writes the page as DXF.
@@ -140,7 +144,7 @@ pub async fn form_fields() -> Result<Vec<kxcore::formedit::FieldChoice>, String>
 }
 
 #[tauri::command]
-pub async fn form_new(core: State<'_, CoreHandle>, preset: kxsdk::standard::forms::Preset) -> Result<String, String> {
+pub async fn form_new(core: State<'_, CoreHandle>, preset: kxsdk::api::standard::forms::Preset) -> Result<String, String> {
     core.call_r(move |c| c.form_new(preset, None).map(|p| p.to_string_lossy().into_owned())).await
 }
 
@@ -160,7 +164,7 @@ pub async fn form_import_frame(core: State<'_, CoreHandle>, file: String) -> Res
 }
 
 #[tauri::command]
-pub async fn form_set_list_areas(core: State<'_, CoreHandle>, areas: Vec<kxsdk::standard::forms::AreaFor>) -> Result<String, String> {
+pub async fn form_set_list_areas(core: State<'_, CoreHandle>, areas: Vec<kxsdk::api::standard::forms::AreaFor>) -> Result<String, String> {
     core.call_r(move |c| c.form_set_list_areas(areas)).await
 }
 
@@ -176,7 +180,11 @@ pub async fn page_set_form(core: State<'_, CoreHandle>, pages: Vec<i64>, form: S
 
 #[tauri::command]
 pub async fn page_new(core: State<'_, CoreHandle>, num: i64, title: String, form: String) -> Result<kxcore::pages::PageOut, String> {
-    core.call_r(move |c| c.page_new(num, &title, &form)).await
+    core.call_r(move |c| {
+        let out = c.page_new(num, &title, &form)?;
+        Ok(c.studio_sheet(num, out))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -197,12 +205,20 @@ pub async fn pages_remove(core: State<'_, CoreHandle>, nums: Vec<i64>) -> Result
 /// Adds a sheet from a sheet template (`.kxt`, or an old `.ewd` page of the company).
 #[tauri::command]
 pub async fn page_from_template(core: State<'_, CoreHandle>, num: i64, path: String, title: String) -> Result<kxcore::pages::PageOut, String> {
-    core.call_r(move |c| c.page_from_template(num, std::path::Path::new(&path), &title)).await
+    core.call_r(move |c| {
+        let out = c.page_from_template(num, std::path::Path::new(&path), &title)?;
+        Ok(c.studio_sheet(num, out))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn page_insert(core: State<'_, CoreHandle>, num: i64, src: String, src_num: i64, title: String) -> Result<kxcore::pages::PageOut, String> {
-    core.call_r(move |c| c.page_insert(num, &src, src_num, &title)).await
+    core.call_r(move |c| {
+        let out = c.page_insert(num, &src, src_num, &title)?;
+        Ok(c.studio_sheet(num, out))
+    })
+    .await
 }
 
 /// Pages of another schematic (for inserting).

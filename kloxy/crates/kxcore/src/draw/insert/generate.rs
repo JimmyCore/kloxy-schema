@@ -8,13 +8,13 @@ use kxmodel::form::SheetType;
 use kxmodel::ElementId;
 use kxmodel::Field;
 use kxproject::ObjectId;
-use kxsdk::plant::generate::{Gap, Origin, Step};
-use kxsdk::plant::regenerate::{decide, look, Action, Do, Now, Recorded, Wanted};
-use kxsdk::standard::sheet_layout::Band;
-use kxsdk::standard::sheet_structure::SheetRole;
-use kxsdk::wiring::feeder::{self, FieldSyms};
-use kxsdk::wiring::group::{self, Layout, Part};
-use kxsdk::wiring::kits::{BreakSyms, KitSyms, KITS};
+use kxsdk::api::plant::generate::{Gap, Origin, Step};
+use kxsdk::api::plant::regenerate::{decide, look, Action, Do, Now, Recorded, Wanted};
+use kxsdk::api::standard::sheet_layout::Band;
+use kxsdk::api::standard::sheet_structure::SheetRole;
+use kxsdk::api::wiring::feeder::{self, FieldSyms};
+use kxsdk::api::wiring::group::{self, Layout, Part};
+use kxsdk::api::wiring::kits::{BreakSyms, KitSyms, KITS};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -53,11 +53,11 @@ struct Prepared {
     kits: BTreeMap<usize, KitSyms>,
     feeders: BTreeMap<String, FeederSyms>,
     breaks: Option<BreakSyms>,
-    rail_sets: Vec<kxsdk::wiring::kits::RailSet>,
+    rail_sets: Vec<kxsdk::api::wiring::kits::RailSet>,
 }
 
 impl group::Symbols for Prepared {
-    fn kit(&mut self, k: usize, _: &kxsdk::wiring::kits::KitGeometry) -> Result<KitSyms, String> {
+    fn kit(&mut self, k: usize, _: &kxsdk::api::wiring::kits::KitGeometry) -> Result<KitSyms, String> {
         self.kits.get(&k).cloned().ok_or_else(|| format!("{}: Symbole nicht vorbereitet.", KITS[k].name))
     }
     fn feeder(&mut self, device: &str) -> Result<(Vec<(String, [f64; 2])>, FieldSyms), String> {
@@ -66,7 +66,7 @@ impl group::Symbols for Prepared {
     fn breaks(&mut self) -> Result<BreakSyms, String> {
         self.breaks.clone().ok_or_else(|| "Keine Unterbrechungsstellen (Verweis < / >) in der Bibliothek gefunden.".to_string())
     }
-    fn rail_sets(&mut self) -> Vec<kxsdk::wiring::kits::RailSet> {
+    fn rail_sets(&mut self) -> Vec<kxsdk::api::wiring::kits::RailSet> {
         self.rail_sets.clone()
     }
 }
@@ -127,7 +127,7 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
 }
 
 impl Workspace {
-    fn prepare_symbols(&mut self, script: &kxsdk::plant::generate::Script) -> Result<Prepared, String> {
+    fn prepare_symbols(&mut self, script: &kxsdk::api::plant::generate::Script) -> Result<Prepared, String> {
         let mut p = Prepared { kits: BTreeMap::new(), feeders: BTreeMap::new(), breaks: None, rail_sets: crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc) };
         let index = self.doc.book.index();
         let roles = self.doc.std_load().map(|s| s.symbol_roles).unwrap_or_default();
@@ -148,7 +148,7 @@ impl Workspace {
                         continue;
                     }
                     let fp = feeder::resolve(&index, &roles, device)?;
-                    let mut load = |path: &std::path::Path| self.doc.book.symbol(path).map(|d| kxsdk::ops::symbol(&d)).ok_or_else(|| format!("Symbol {} ist defekt.", path.display()));
+                    let mut load = |path: &std::path::Path| self.doc.book.symbol(path).map(|d| kxsdk::api::ops::symbol(&d)).ok_or_else(|| format!("Symbol {} ist defekt.", path.display()));
                     let syms = FieldSyms {
                         device: load(&fp.device)?,
                         term_first: load(&fp.term_first)?,
@@ -221,7 +221,7 @@ impl Workspace {
                     let form = match assigned.iter().find(|(t, _)| *t == want) {
                         Some((_, f)) => f.clone().map_err(EditError::Refused)?,
                         None => {
-                            let model = kxsdk::standard::sheet_layout::model_sheet(s, *number);
+                            let model = kxsdk::api::standard::sheet_layout::model_sheet(s, *number);
                             let id = s.open_sheet(model).ok_or_else(|| EditError::Refused("Kein Blatt als Vorbild für die Form.".into()))?;
                             s.form_definition(id).ok_or_else(|| EditError::Refused("Das Vorbild hat keine Form.".into()))?
                         }
@@ -364,7 +364,7 @@ impl Workspace {
 /// kind are named in `skipped`.
 fn draw_part<S: kxmodel::edit::Schematic + ?Sized>(
     s: &mut S,
-    base: &kxsdk::standard::sheet_layout::Aufbau,
+    base: &kxsdk::api::standard::sheet_layout::Aufbau,
     syms: &mut Prepared,
     step: &Step,
     skipped: &mut Vec<String>,

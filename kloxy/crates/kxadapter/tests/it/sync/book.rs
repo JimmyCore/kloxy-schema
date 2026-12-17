@@ -3,7 +3,7 @@
 use super::rig::{Rig, PAGE};
 use kxmodel::edit::{Edit, HeadData, SheetEdit, Splice, Store};
 use kxmodel::{Class, SheetId};
-use kxsdk::sync::{DifferenceKind, SyncStore};
+use kxsdk::api::sync::{DifferenceKind, SyncStore};
 
 /// A new sheet with a wire, a text and a device on it.
 fn new_sheet<S: SyncStore, T: SyncStore>(mut r: Rig<S, T>) -> (Rig<S, T>, SheetId) {

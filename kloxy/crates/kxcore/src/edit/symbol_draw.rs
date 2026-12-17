@@ -255,7 +255,7 @@ pub fn symbol_draw(w: &mut Workspace, id: &str, library: Option<&str>) -> Result
 
 /// The template of a kind for the canvas (menu «Neu»): drawing, pins and fields, without an id.
 pub fn template_draw(key: &str, letter: &str) -> Result<SymbolDraw, String> {
-    let def = kxsdk::symbols::kinds::template(key, letter).ok_or_else(|| format!("Unbekannte Vorlage „{key}“."))?;
+    let def = kxsdk::api::symbols::kinds::template(key, letter).ok_or_else(|| format!("Unbekannte Vorlage „{key}“."))?;
     Ok(draw_of_definition("", &def))
 }
 

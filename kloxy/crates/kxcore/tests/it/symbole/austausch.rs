@@ -18,7 +18,7 @@ fn head(p: &Path) -> SymbolHead {
 }
 
 fn elektro(dir: &Path) -> PathBuf {
-    kxsdk::library::electrical::create_electro_library(dir, kxadapter::ewf::write_library).unwrap()
+    kxsdk::api::library::electrical::create_electro_library(dir, kxadapter::ewf::write_library).unwrap()
 }
 
 fn file(path: &Path) -> ImportSource {

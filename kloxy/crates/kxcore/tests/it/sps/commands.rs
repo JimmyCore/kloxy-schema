@@ -48,7 +48,7 @@ pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata:
         let r = exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz={slot};typ={typ};blatt={sheet};formular={form}")));
         assert!(r.ok, "{typ}: {}", r.message);
     }
-    let b1 = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    let b1 = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 800.0, 400.0);
     select_placement(&mut w, page, b1);
     let r = exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0"));
     assert!(r.ok, "{}", r.message);

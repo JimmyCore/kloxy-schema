@@ -28,7 +28,7 @@ impl RevisionFolder {
 
     /// The folder beside the project file `schema` (`<name>.kx`).
     pub fn beside(schema: &Path) -> Option<Self> {
-        Some(RevisionFolder::new(kxsdk::editing::locks::locks_path(schema).parent()?.to_path_buf()))
+        Some(RevisionFolder::new(kxsdk::api::editing::locks::locks_path(schema).parent()?.to_path_buf()))
     }
 
     pub fn dir(&self) -> &Path {

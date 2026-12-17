@@ -101,7 +101,7 @@ fn a_new_company_lists_the_person_who_set_it_up() {
         manager: "Anna Muster".into(),
         letters: settings::admin::Letters::Iec2020,
         colours: settings::admin::Colours::En60204,
-        paper: kxsdk::standard::forms::Paper::A3Landscape,
+        paper: kxsdk::api::standard::forms::Paper::A3Landscape,
     };
     settings::admin::set_up_company(&spec).unwrap();
     let listed = users::list(&spec.dir).unwrap();

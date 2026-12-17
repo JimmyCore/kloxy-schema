@@ -17,4 +17,4 @@ there is no sharing between companies and no marketplace for now.
 ## Consequences
 Breaking the public interface needs a new major version and fails the compatibility suite. Rights in the manifest are
 checked by the script runtime; signatures are not needed while extensions stay inside one company. Plan:
-[SDK](../plans/sdk.md).
+[SDK](../archive/sdk.md).

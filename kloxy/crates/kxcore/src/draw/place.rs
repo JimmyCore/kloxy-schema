@@ -217,7 +217,7 @@ impl Workspace {
                 return Some(g.clone());
             }
         }
-        use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+        use kxsdk::api::symbols::{SymbolLibrary, SymbolRef};
         let sym = self.doc.book.definition(SymbolRef::Named(&id))?;
         let ops = ops_of(rot, mirror);
         let turned = |extra: Option<Transform>| -> Vec<P> {
@@ -236,7 +236,7 @@ impl Workspace {
         // the image, and a connection from an edge pin outwards would count as "through the device"
         let mut frame = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         for prim in kxadapter::ewf::symbol_prims(&sym, [0.0, 0.0], &ops) {
-            let b = kxsdk::geom::prim_bbox(&prim);
+            let b = kxsdk::api::geom::prim_bbox(&prim);
             if b.iter().all(|v| v.is_finite()) {
                 frame = [frame[0].min(b[0]), frame[1].min(b[1]), frame[2].max(b[2]), frame[3].max(b[3])];
             }
@@ -401,7 +401,7 @@ impl Workspace {
                     return;
                 }
                 // PLC symbols are devices: on a principle sheet they would be a mere picture (no tag, no reference, no card)
-                if kxsdk::library::plc::is_plc_symbol(&id) && self.doc.is_principle_sheet(ev.page) {
+                if kxsdk::api::library::plc::is_plc_symbol(&id) && self.doc.is_principle_sheet(ev.page) {
                     self.set_message(format!(
                         "Nicht gesetzt: Blatt {} ist ein Prinzipschema. SPS-Karten und Kanal-Boxen gehören auf ein Elektroblatt (dort werden sie Geräte mit Kennzeichen und Verweis).",
                         ev.page
@@ -416,6 +416,7 @@ impl Workspace {
                 match placed {
                     Ok(Placed { ids, plc, said }) => {
                         self.select_ids(ev.page, self.doc.device_parts(ev.page, &ids));
+                        self.automations.drawn(ev.page, "place_symbol", || serde_json::json!({"symbol_id":id,"x":plan.at[0],"y":plan.at[1],"free":true}));
                         self.doc.book.remember(&id);
                         out.committed = Some(self.doc.gen);
                         self.propose_autoconnect(ev.page);
@@ -468,13 +469,13 @@ impl Workspace {
     /// links contacts and views.
     fn place_on_kloxy(&mut self, page: i64, plan: &PlacePlan, g: &PlaceGeom, bind: bool) -> Result<Placed, String> {
         let splice = if bind { Splice::Cut { keep: self.doc.locked_set(page).iter().copied().collect() } } else { Splice::Lay };
-        let (symbol, turn, at) = (kxsdk::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
+        let (symbol, turn, at) = (kxsdk::api::ops::symbol(&g.sym), Turn::pose(g.rot, g.mirror), plan.at);
         // the size the company draws a symbol of its role at; a symbol that does not offer it stays as the library has it
         let percent = if g.sym.device { crate::draw::modify::standard_size(self, &g.sym.id) } else { 100 };
         let place = move |s: &mut dyn kxmodel::edit::Schematic| {
-            let new = kxsdk::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })?.new;
+            let new = kxsdk::api::ops::apply(s, page, |sheet| Edit::Place { sheet, symbol, at, tag: None, turn, splice })?.new;
             if let Some(device) = new.first().filter(|_| percent != 100) {
-                let _ = kxsdk::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent });
+                let _ = kxsdk::api::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent });
             }
             Ok(new)
         };
@@ -513,12 +514,12 @@ impl Document {
     /// the rule gives it there.
     pub(crate) fn default_tag(&mut self, page: i64, sym: &SymbolDefinition, at: P) -> Option<String> {
         let k = self.kloxy.as_ref()?;
-        let next = k.default_tag(k.sheet_numbered(page)?, &kxsdk::ops::symbol(sym))?;
+        let next = k.default_tag(k.sheet_numbered(page)?, &kxsdk::api::ops::symbol(sym))?;
         if !self.tag_rule_live() {
             return Some(next);
         }
         let (fixed, opts) = (self.path_rule()?.fixed(), self.tag_options());
-        let named = self.kloxy.as_mut().and_then(|k| kxsdk::pathtags::preview(k, page, at, &next, &fixed, &opts));
+        let named = self.kloxy.as_mut().and_then(|k| kxsdk::api::pathtags::preview(k, page, at, &next, &fixed, &opts));
         Some(named.map(|n| self.tag_text(&n)).unwrap_or(next))
     }
 
@@ -535,7 +536,7 @@ impl Document {
 }
 
 /// Command `tool.place.variant` (Tab) and `tool.place.variant.back` (Shift+Tab): swap the floating symbol for the
-/// next (previous) variant of its family (`kxsdk::symbols::family`, contactor -10 → -01 → -11). Rotation and
+/// next (previous) variant of its family (`kxsdk::api::symbols::family`, contactor -10 → -01 → -11). Rotation and
 /// mirroring are kept.
 pub fn variant(w: &mut Workspace, back: bool) -> CommandOut {
     let Some(id) = w.tool.place.clone().filter(|_| w.tool.tool == Tool::Place) else {

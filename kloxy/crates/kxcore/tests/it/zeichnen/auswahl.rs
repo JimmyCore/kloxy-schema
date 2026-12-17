@@ -37,7 +37,7 @@ fn inside_point(w: &mut Workspace, page: i64) -> Option<(kxmodel::Placement, [f6
         for it in items.iter().filter(|it| it.obj.is_some_and(|o| d.members.contains(&o))) {
             let Prim::Path { pts, closed, fill: None, .. } = &it.prim else { continue };
             let ring = *closed || (pts.len() > 3 && pts.first() == pts.last());
-            let b = kxsdk::geom::prim_bbox(&it.prim);
+            let b = kxsdk::api::geom::prim_bbox(&it.prim);
             let (wd, ht) = (b[2] - b[0], b[3] - b[1]);
             if !ring || pts.len() < 3 || wd.min(ht) < 10.0 || wd.max(ht) > 60.0 {
                 continue;
@@ -102,7 +102,7 @@ fn selection_stays_on_the_device_when_objects_before_it_are_deleted() {
     assert_eq!(ids.len(), before.len());
     assert_eq!(w.sel(), before);
 
-    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &[wire])).expect("the wire goes");
+    w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &[wire])).expect("the wire goes");
 
     assert_eq!(w.view.selection(), ids, "die Kennungen der Auswahl bleiben");
     let after = w.sel();
@@ -120,7 +120,7 @@ fn deleted_objects_drop_out_of_the_selection() {
     let wires: Vec<kxmodel::ElementId> = m.wires.iter().take(2).map(|l| l.id).collect();
     assert_eq!(wires.len(), 2);
     w.select_ids(page, wires.clone());
-    w.doc.edit(page, |s| kxsdk::ops::delete(s, page, &wires[..1])).expect("the wire goes");
+    w.doc.edit(page, |s| kxsdk::api::ops::delete(s, page, &wires[..1])).expect("the wire goes");
     assert_eq!(w.sel().len(), 1, "nur die übrige Leitung bleibt gewählt");
 }
 

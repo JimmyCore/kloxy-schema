@@ -10,7 +10,7 @@ use kxmodel::plants::{compact_pages, plant_pages_of, plants_of};
 use kxmodel::words::swap_words;
 use kxmodel::PlantModel;
 use kxplant::structure::{forms_in, FormInfo};
-use kxsdk::sync::SyncStore;
+use kxsdk::api::sync::SyncStore;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 

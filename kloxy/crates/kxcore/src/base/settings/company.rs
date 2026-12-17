@@ -4,9 +4,9 @@
 //! saved as it is. Nothing else in the program reads or writes these files.
 
 use super::cx::CompanyData;
-use kxsdk::standard::company::CompanyProfile;
-use kxsdk::standard::drawing::repository::{CompanyFolder, Revision, StandardRepository};
-use kxsdk::standard::drawing::Standard;
+use kxsdk::api::standard::company::CompanyProfile;
+use kxsdk::api::standard::drawing::repository::{CompanyFolder, Revision, StandardRepository};
+use kxsdk::api::standard::drawing::Standard;
 use std::path::Path;
 
 /// The company standard as it is saved, or the default while there is none. `Err` when the file cannot be read: a
@@ -31,7 +31,7 @@ pub fn standard_in(dir: &Path) -> Option<Standard> {
 }
 
 /// The page layout the company set, `None` while it set none.
-pub fn layout(doc: &crate::workspace::Document) -> Option<kxsdk::standard::sheet_layout::Aufbau> {
+pub fn layout(doc: &crate::workspace::Document) -> Option<kxsdk::api::standard::sheet_layout::Aufbau> {
     let r = super::STANDARD_LAYOUT.resolve(&super::Cx::of(doc));
     (r.origin != super::Origin::Default).then_some(r.value)
 }

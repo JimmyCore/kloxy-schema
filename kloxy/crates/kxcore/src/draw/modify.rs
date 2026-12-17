@@ -5,9 +5,9 @@ use crate::commands::CommandOut;
 use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
 use kxmodel::edit::{Edit, Turn};
-use kxsdk::geom::same;
-use kxsdk::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnUnit, ConnectIssue, End};
-use kxsdk::wiring::linemode::LineMode;
+use kxsdk::api::geom::same;
+use kxsdk::api::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnUnit, ConnectIssue, End};
+use kxsdk::api::wiring::linemode::LineMode;
 use std::collections::BTreeSet;
 
 type P = [f64; 2];
@@ -59,7 +59,7 @@ pub fn transform(w: &mut Workspace, turn: Turn, what: &str) -> CommandOut {
         return no(w, "Nichts gewählt.");
     }
     let sel = w.sel_ids();
-    match w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn })) {
+    match w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: sel, turn })) {
         Err(e) => no(w, e.to_string()),
         Ok(done) if done.changed == 0 => no(w, "Die Auswahl lässt sich nicht so ändern."),
         Ok(done) => ok(w, format!("{what}: {} Objekte.", done.changed), page),
@@ -119,7 +119,7 @@ pub fn scale(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     }
     let done = w.doc.edit(page, |s| {
         for (device, percent) in &sizes {
-            kxsdk::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent: *percent })?;
+            kxsdk::api::ops::apply(s, page, |sheet| Edit::Scale { sheet, device: *device, percent: *percent })?;
         }
         Ok(())
     });
@@ -146,7 +146,7 @@ pub fn order(w: &mut Workspace, front: bool) -> CommandOut {
     }
     let sel = w.sel_ids();
     // the ids stay, only the places in the drawing order change: the selection still holds
-    if let Err(e) = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front })) {
+    if let Err(e) = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Order { sheet, ids: sel, front })) {
         return no(w, e.to_string());
     }
     ok(w, if front { "Nach vorne gebracht." } else { "Nach hinten gestellt." }, page)
@@ -187,14 +187,14 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let grid = w.doc.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
         let items = w.doc.page_items(page);
-        w.doc.model(page).map(|m| kxsdk::geom::device_frames(&m, &items)).unwrap_or_default()
+        w.doc.model(page).map(|m| kxsdk::api::geom::device_frames(&m, &items)).unwrap_or_default()
     } else {
         vec![]
     };
     let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
     let pieces: Vec<(P, P)> = paths.iter().flat_map(|path| path.windows(2).filter(|seg| !same(seg[0], seg[1])).map(|seg| (seg[0], seg[1]))).collect();
     // the pieces come first, the junction dots after them
-    let mut new = match w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &pieces, None, true))) {
+    let mut new = match w.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &pieces, None, true))) {
         Ok(done) => done.value,
         Err(e) => return no(w, e.to_string()),
     };

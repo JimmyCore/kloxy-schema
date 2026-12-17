@@ -1,11 +1,11 @@
-//! Task brief and sheet layout (`ai/brief.rs`, `kxsdk::standard::sheet_layout`): every drawing agent knows from the start at
+//! Task brief and sheet layout (`ai/brief.rs`, `kxsdk::api::standard::sheet_layout`): every drawing agent knows from the start at
 //! which height what lies, and the tools keep to it. No motor in the middle of the sheet, no new sheet with the
 //! form of the cover sheet, no numbering of the whole project by accident.
 
 use kxagents::agents::Store;
 use kxai::{AiConfig, ProviderConfig, ProviderKind};
 use kxcore::Workspace;
-use kxsdk::standard::sheet_layout::Band;
+use kxsdk::api::standard::sheet_layout::Band;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::time::Instant;
@@ -108,7 +108,7 @@ fn a_drawing_agent_starts_with_the_sheet_layout_and_the_state_of_its_sheet() {
     let other = reqs[1]["messages"][0]["content"].as_str().unwrap();
     assert!(!other.contains("Blattaufbau (") && !reqs[1]["messages"][1].to_string().contains("Freie Pfade"));
     // whether read off or default (the sample's sheets are not uniform): cabinet on top, field below
-    let a = w.doc.edit(page, |s| Ok(kxsdk::standard::sheet_layout::learn(s, page))).unwrap().value;
+    let a = w.doc.edit(page, |s| Ok(kxsdk::api::standard::sheet_layout::learn(s, page))).unwrap().value;
     assert!(a.sheets >= 2, "{a:?}");
     assert!(a.rails > a.protect && a.protect > a.terminals && a.terminals > a.cable && a.cable > a.field && a.field > 0.0, "{a:?}");
     assert_eq!(sys.contains("abgelesen aus"), a.is_learned(Band::Terminals), "die Mappe sagt ehrlich, woher die Höhen stammen");
@@ -123,7 +123,7 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     w.ai.sessions.iter_mut().find(|s| s.id == z).unwrap().ctx_page = page;
     // what the sheet demands
     let (field, terminals, top) = {
-        let a = w.doc.edit(page, |s| Ok(kxsdk::standard::sheet_layout::learn(s, page))).unwrap().value;
+        let a = w.doc.edit(page, |s| Ok(kxsdk::api::standard::sheet_layout::learn(s, page))).unwrap().value;
         let h = w.doc.header(page).unwrap();
         let a = a.for_page(&w.doc.model(page).unwrap());
         (a.y(&h, Band::Field), a.y(&h, Band::Terminals), h.frame[1] + h.frame[3])

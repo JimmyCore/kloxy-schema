@@ -22,7 +22,7 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
 fn library(tag: &str) -> PathBuf {
     let company = std::env::temp_dir().join(format!("kxcore-se-lib-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    kxsdk::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap()
+    kxsdk::api::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap()
 }
 
 /// Projekt, dessen Symbolbuch die Temp-Bibliothek kennt (und die echten, soweit vorhanden).
@@ -49,7 +49,7 @@ fn select_shapes(w: &mut Workspace, page: i64) -> Vec<kxmodel::ElementId> {
         .edit(page, |s| {
             let mut ids = Vec::new();
             for figure in figures {
-                ids.extend(kxsdk::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None })?.new);
+                ids.extend(kxsdk::api::ops::apply(s, page, |sheet| Edit::AddShape { sheet, figure, stroke: Stroke::default(), fill: Fill::None })?.new);
             }
             Ok(ids)
         })
@@ -462,8 +462,8 @@ fn the_ai_may_not_use_libraries_outside_the_allowed_folders() {
 fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     let company = std::env::temp_dir().join(format!("kxcore-se-firma-kopie-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&company);
-    let elektro = kxsdk::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
-    let hlk = kxsdk::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
+    let elektro = kxsdk::api::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
+    let hlk = kxsdk::api::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
     let (mut w, _p) = open("kopie", &hlk);
     let mut paths = library_paths();
     paths.extend([elektro.clone(), hlk.clone()]);
@@ -481,7 +481,7 @@ fn a_symbol_is_copied_into_its_group_and_survives_the_refresh() {
     assert!(w.doc.book.find("FEK101").is_some());
 
     // der Programmstart erneuert die mitgelieferten Symbole, die Kopie bleibt
-    kxsdk::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
+    kxsdk::api::library::electrical::create_electro_library(&company, kxadapter::ewf::write_library).unwrap();
     assert!(Library::open(&elektro).find("FEK101").is_some(), "Kopie überlebt das Erneuern");
 
     // über den Befehl, in die HLK-Bibliothek
@@ -585,7 +585,7 @@ fn polygons_and_arcs_are_drawn_and_read_back() {
 #[test]
 fn replace_in_project_switches_every_device_in_one_step() {
     let p = kxtest::Projekt::mehrzweckhalle("se-ersetzen");
-    let lib = kxsdk::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
+    let lib = kxsdk::api::library::field::create_company_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap();
     let mut w = Workspace::open(p.path());
     assert!(w.doc.is_open(), "{:?}", w.doc.error);
     let mut paths = library_paths();

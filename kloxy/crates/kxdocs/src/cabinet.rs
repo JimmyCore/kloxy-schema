@@ -1,7 +1,7 @@
 //! Cabinet views: a sheet „Schaltkasten“ per place (`+place`) with housing, DIN rails and ducts; the devices of the place
 //! stand on the rails. Adding a view, completing it with missing devices, moving a device to another position or rail,
 //! planning a move on a snapshot (preview of the rails afterwards) and where devices and rails are on the sheet for
-//! dragging with the mouse. The domain logic is `kxsdk::cabinet` over the plans of `kxmodel::cabinet`.
+//! dragging with the mouse. The domain logic is `kxsdk::api::cabinet` over the plans of `kxmodel::cabinet`.
 
 use kxmodel::edit::Schematic;
 use kxmodel::CabMove;
@@ -237,23 +237,23 @@ pub fn target_at(g: &CabGeo, master: kxmodel::PlacementId, p: [f64; 2]) -> Optio
 
 /// Sheet that carries the view of `ort`.
 pub fn page_of(s: &mut dyn Schematic, ort: &str) -> Option<i64> {
-    kxsdk::cabinet::page_of(s, &clean_ort(ort))
+    kxsdk::api::cabinet::page_of(s, &clean_ort(ort))
 }
 
 /// Places with views and their rails, and places without a view yet. `form_ok`: a form for new sheets exists.
 pub fn overview(s: &mut dyn Schematic, form_ok: bool) -> CabinetOverview {
-    let orts = kxsdk::cabinet::places(s);
+    let orts = kxsdk::api::cabinet::places(s);
     let mut views = Vec::new();
     for ort in &orts {
         let page = page_of(s, ort).unwrap_or(0);
-        let (rails, error) = match kxsdk::cabinet::rails(s, ort) {
+        let (rails, error) = match kxsdk::api::cabinet::rails(s, ort) {
             Ok(r) => (rail_infos(r), String::new()),
             Err(e) => (vec![], e),
         };
         views.push(CabViewInfo { ort: ort.clone(), page, rails, error });
     }
     // places of sheets that have no view yet
-    let mut free: Vec<String> = kxsdk::cabinet::sheet_places(s).into_values().filter(|o| !o.is_empty() && !orts.contains(o)).collect();
+    let mut free: Vec<String> = kxsdk::api::cabinet::sheet_places(s).into_values().filter(|o| !o.is_empty() && !orts.contains(o)).collect();
     free.sort();
     free.dedup();
     CabinetOverview { is_project: true, views, free_orts: free, form_ok }
@@ -273,7 +273,7 @@ pub fn update(s: &mut dyn Schematic, orts: &[String]) -> Result<(usize, String),
     let mut parts: Vec<String> = Vec::new();
     let mut added = 0;
     for ort in orts {
-        let u = kxsdk::cabinet::update(s, ort)?;
+        let u = kxsdk::api::cabinet::update(s, ort)?;
         if u.added.is_empty() {
             parts.push(format!("+{ort}: nichts zu ergänzen"));
             continue;
@@ -289,7 +289,7 @@ pub fn update(s: &mut dyn Schematic, orts: &[String]) -> Result<(usize, String),
 
 /// Tag of a device of the view (empty when it is not there).
 pub fn tag_of(s: &mut dyn Schematic, ort: &str, sym: kxmodel::PlacementId) -> String {
-    match kxsdk::cabinet::rails(s, ort) {
+    match kxsdk::api::cabinet::rails(s, ort) {
         Ok(rails) => rails.iter().flat_map(|r| r.groups.iter()).find(|g| g.sym == sym).map(|g| g.tag.clone()).unwrap_or_default(),
         Err(_) => String::new(),
     }
@@ -313,7 +313,7 @@ pub fn plan_move(s: &mut dyn Schematic, req: &MoveReq) -> MovePlan {
         Ok(m) => m,
         Err(e) => return fail(e),
     };
-    let before = match kxsdk::cabinet::rails(s, &ort) {
+    let before = match kxsdk::api::cabinet::rails(s, &ort) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
@@ -323,7 +323,7 @@ pub fn plan_move(s: &mut dyn Schematic, req: &MoveReq) -> MovePlan {
     // the device may be named by a part device: the main device stands in the view
     let Some((from_rail, from_pos, tag)) = find(&before, req.sym) else { return fail("Das Gerät steht auf keiner Schiene (oder hat keine Maße).".into()) };
     let main_sym = before[from_rail].groups[from_pos].sym;
-    let after = match kxsdk::cabinet::preview_move(s, &ort, main_sym, mv) {
+    let after = match kxsdk::api::cabinet::preview_move(s, &ort, main_sym, mv) {
         Ok(a) => a,
         Err(e) => return MovePlan { ok: false, error: e, tag, from_rail, to_rail: from_rail, position: from_pos, same: false, overfull: false, rails: rail_infos(before) },
     };
@@ -336,7 +336,7 @@ pub fn plan_move(s: &mut dyn Schematic, req: &MoveReq) -> MovePlan {
 /// Rails and devices of a sheet in sheet points (for dragging with the mouse); `draw` draws the view of a place and gives
 /// where its parts stand.
 pub fn geometry(s: &mut dyn Schematic, page: i64, draw: &dyn Fn(&mut dyn Schematic, &str) -> Option<kxmodel::CabGeometry>) -> Vec<CabGeo> {
-    let here: Vec<String> = kxsdk::cabinet::places(s).into_iter().filter(|ort| kxsdk::cabinet::page_of(s, ort) == Some(page)).collect();
+    let here: Vec<String> = kxsdk::api::cabinet::places(s).into_iter().filter(|ort| kxsdk::api::cabinet::page_of(s, ort) == Some(page)).collect();
     here.iter()
         .filter_map(|ort| draw(s, ort))
         .map(|g| CabGeo {

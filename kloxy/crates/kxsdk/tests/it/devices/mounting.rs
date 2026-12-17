@@ -2,8 +2,8 @@
 
 use kxcatalog::{BusAmount, Conn, ConnRole, DeviceType, Meta, Mount, Place, SlotDef};
 use kxmodel::DeviceId;
-use kxsdk::devices::mounting::{can_mount, check_seats, with_addons};
-use kxsdk::project::sidecar::Seat;
+use kxsdk::api::devices::mounting::{can_mount, check_seats, with_addons};
+use kxsdk::api::project::sidecar::Seat;
 use std::collections::HashMap;
 
 fn ty(typ: &str) -> DeviceType {
@@ -104,12 +104,12 @@ fn cards_drawing_more_than_the_carrier_supplies_are_a_finding() {
 fn a_saia_cpu_and_module_map_to_slots_budget_and_card_kind() {
     let (cat, _) = kxplc::Catalog::with_company(std::path::Path::new(""));
     let cpu = cat.all().iter().find(|m| m.slots > 0 && m.budget_5v.is_some()).expect("a Saia CPU with slots and budget");
-    let t = kxsdk::devices::types::from_module(cpu);
+    let t = kxsdk::api::devices::types::from_module(cpu);
     assert_eq!(t.slots.len(), cpu.slots as usize);
     assert_eq!(t.budgets.iter().find(|b| b.bus == "+5V").map(|b| b.ma), cpu.budget_5v);
     assert!(t.card_kind.is_empty());
     let io = cat.all().iter().find(|m| m.kind == kxplc::ModuleKind::Io && m.bus_5v.is_some()).expect("an I/O module with bus load");
-    let t = kxsdk::devices::types::from_module(io);
+    let t = kxsdk::api::devices::types::from_module(io);
     assert_eq!(t.card_kind, "E/A");
     assert_eq!(t.bus_load.iter().find(|b| b.bus == "+5V").map(|b| b.ma), io.bus_5v);
 }

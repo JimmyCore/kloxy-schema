@@ -28,7 +28,7 @@ pub fn apply_type<S: Schematic + ?Sized>(s: &mut S, page: i64, obj: ElementId, t
         let done = article::apply(s, page, obj, &p);
         return if done.found { Ok(done.text(typ)) } else { Err(EditError::NoElement(obj)) };
     }
-    kxsdk::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device: obj, article: typ.to_string() })?;
+    kxsdk::api::ops::apply(s, page, |sheet| Edit::SetArticle { sheet, device: obj, article: typ.to_string() })?;
     Ok(if typ.is_empty() { "Artikeltyp entfernt.".to_string() } else { format!("Artikeltyp {typ} gesetzt.") })
 }
 

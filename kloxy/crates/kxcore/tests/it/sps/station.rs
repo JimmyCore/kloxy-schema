@@ -64,7 +64,7 @@ pub(super) fn select_placement(w: &mut Workspace, page: i64, p: PlacementId) {
 /// Edits a text field of the symbol `p` on sheet `page` as typing it would.
 fn set_field(w: &mut Workspace, page: i64, p: PlacementId, field: Field, text: &str) {
     let view = element_of(w, page, p);
-    let r = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::SetDeviceText { sheet, device: view, field, text: text.into() }).map(|_| ()));
+    let r = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::SetDeviceText { sheet, device: view, field, text: text.into() }).map(|_| ()));
     assert!(r.is_ok(), "{:?}", r.err());
 }
 
@@ -87,7 +87,7 @@ pub(super) fn put_on(w: &mut Workspace, page: i64, id: &str, x: f64, y: f64) -> 
 
 /// A CPU of the library at (300, 600): the station 1 of a sheet.
 pub(super) fn put_cpu(w: &mut Workspace, page: i64) -> PlacementId {
-    let id = kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+    let id = kxsdk::api::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
     put_on(w, page, &id, 300.0, 600.0)
 }
 
@@ -175,22 +175,22 @@ fn old_up_boxes_become_the_mirrored_io_box() {
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
     let row = native(&w).cards[0].channels[0].row;
-    let old = kxsdk::library::plc::native_box("SPB003", "SPS oben", 1);
-    let placed = w.doc.edit(page, |s| kxsdk::ops::place(s, page, &old, [800.0, 500.0], None)).expect("the old box is placed").value;
+    let old = kxsdk::api::library::plc::native_box("SPB003", "SPS oben", 1);
+    let placed = w.doc.edit(page, |s| kxsdk::api::ops::place(s, page, &old, [800.0, 500.0], None)).expect("the old box is placed").value;
     let bx = w.doc.model(page).unwrap().placement_of(placed.iter().copied()).expect("the old box is a placement");
     // the old box had its outline below the terminal
     let sym = element_of(&w, page, bx);
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: vec![sym], turn: Turn::MirrorY }).map(|_| ())).expect("mirrored");
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::Turn { sheet, ids: vec![sym], turn: Turn::MirrorY }).map(|_| ())).expect("mirrored");
     assert_eq!(kxplant::plc::ewf::box_side(&w.doc.model(page).unwrap(), bx), Some(-1.0));
-    w.doc.edit(page, |s| Ok(kxsdk::ops::add_wires(s, page, &[([800.0, 500.0], [800.0, 400.0])], None, false))).expect("a wire at the terminal");
-    let r = w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view: sym, row: Some(row) }).map(|_| ()));
+    w.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &[([800.0, 500.0], [800.0, 400.0])], None, false))).expect("a wire at the terminal");
+    let r = w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| Edit::LinkChannel { sheet, view: sym, row: Some(row) }).map(|_| ()));
     assert!(r.is_ok(), "{:?}", r.err());
     let wires = |w: &Workspace| w.doc.model(page).unwrap().wires.len();
     let before = wires(&w);
     kxcore::plc::on_open(&mut w);
     let devs = w.doc.devices();
     let nb = devs.placements().iter().find(|p| p.master == Some(row)).expect("the box still shows the channel");
-    assert_eq!(nb.symbol.trim(), kxsdk::library::plc::BOX_ONE);
+    assert_eq!(nb.symbol.trim(), kxsdk::api::library::plc::BOX_ONE);
     let m = w.doc.model(page).unwrap();
     assert_eq!(kxplant::plc::ewf::box_side(&m, nb.id), Some(-1.0), "mirrored");
     let pin = m.devices.iter().find(|d| d.placement == Some(nb.id)).unwrap().pins[0].at;
@@ -256,7 +256,7 @@ fn the_written_ewf_project_reads_back_with_the_same_cards_channels_and_boxes() {
     let (mut w, p, _firm, page, form) = open_sample("reader");
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
-    put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 800.0, 400.0);
     w.save().expect("saved");
     let model = native(&w);
     let (_t, again) = crate::projekt::ewf_read(p.path());
@@ -291,7 +291,7 @@ pub(super) fn shared_firm() -> kxcore::projdata::CompanyDirHere {
         let dir = std::env::temp_dir().join("kxtest").join(format!("plc-firma-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _here = kxcore::projdata::CompanyDirHere::enter(&dir);
-        kxsdk::library::plc::ensure_library(&dir, &plc::plc_catalog(), kxadapter::ewf::write_library).expect("SPS-Bibliothek");
+        kxsdk::api::library::plc::ensure_library(&dir, &plc::plc_catalog(), kxadapter::ewf::write_library).expect("SPS-Bibliothek");
         dir
     });
     kxcore::projdata::CompanyDirHere::enter(dir)
@@ -344,7 +344,7 @@ fn texts_stay_equal_on_box_and_row() {
     let row = native(&w).cards[0].channels[0].row;
     let r = exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E0;dp=L01.VE21.SM01;klasse=DI;text=Störung"));
     assert!(r.ok, "{}", r.message);
-    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    let bx = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 800.0, 400.0);
     select_placement(&mut w, page, bx);
     assert!(exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     // typed at the box: the channel row follows
@@ -372,7 +372,7 @@ fn the_row_shows_where_the_box_moved() {
     put_cpu(&mut w, page);
     assert!(exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}"))).ok);
     let row = native(&w).cards[0].channels[0].row;
-    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 800.0, 400.0);
+    let bx = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 800.0, 400.0);
     select_placement(&mut w, page, bx);
     assert!(exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     let place_of = |w: &Workspace| w.doc.devices().placement(bx).map(|p| p.location.clone()).unwrap_or_default();
@@ -417,7 +417,7 @@ fn a_card_sheet_is_drawn_and_a_box_is_linked_to_its_row() {
     let st = &o.stations[0];
     assert_eq!(st.slots.iter().filter(|s| s.module.is_some()).count(), 2);
     // place a box (1 terminal) and link it with the first W380 channel: it becomes the box with 2 terminals
-    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 400.0, 300.0);
+    let bx = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 400.0, 300.0);
     select_placement(&mut w, page, bx);
     let s = plc::overview(&w).selected.expect("a box is selected");
     assert_eq!(s.role, "kanal");
@@ -429,7 +429,7 @@ fn a_card_sheet_is_drawn_and_a_box_is_linked_to_its_row() {
     let nb = linked(&w).expect("the row has its box");
     let devs = w.doc.devices();
     let (b, r) = (devs.placement(nb).unwrap(), devs.placement(row).unwrap());
-    assert_eq!(b.symbol.trim(), kxsdk::library::plc::BOX_TWO, "swapped to 2 terminals");
+    assert_eq!(b.symbol.trim(), kxsdk::api::library::plc::BOX_TWO, "swapped to 2 terminals");
     assert_eq!((b.master, r.master), (Some(row), Some(nb)));
     assert_eq!(b.channel.as_ref().and_then(|c| c.address.as_ref()).map(|a| a.value.trim().to_string()).as_deref(), Some("AS1.Slot01.AI00"));
     assert_eq!(devs.device_of(nb).map(|d| d.id), devs.device_of(row).map(|d| d.id), "box and row show the card");
@@ -484,7 +484,7 @@ fn the_plc_commands_write_into_the_drawing() {
     assert!(r.ok, "{}", r.message);
     assert_eq!((field(&w, 990, e0, Field::Text(1)), field(&w, 990, e0, Field::Text(3))), ("L01.VE21.SM01".into(), "Störung".into()));
     // link a box, then move the card: address on row and box
-    let free = put_on(&mut w, page, kxsdk::library::plc::BOX_ONE, 400.0, 300.0);
+    let free = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 400.0, 300.0);
     select_placement(&mut w, page, free);
     assert!(exec_arg(&mut w, "plc.link", Some("station=1;steckplatz=0;kanal=E0")).ok);
     let bx = w.doc.devices().placement(e0).and_then(|r| r.master).expect("the row has its box");
@@ -517,7 +517,7 @@ fn a_box_text_fills_an_empty_channel() {
     let (mut w, _p, _firm, page, form) = open_sample("boxtext");
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=0;blatt=990;formular={form}"))).ok);
     let row = native(&w).cards[0].channels[0].row;
-    let bx = put_on(&mut w, page, kxsdk::library::plc::BOX_TWO, 400.0, 500.0);
+    let bx = put_on(&mut w, page, kxsdk::api::library::plc::BOX_TWO, 400.0, 500.0);
     set_field(&mut w, page, bx, Field::Text(3), "Betrieb");
     select_placement(&mut w, page, bx);
     assert!(exec(&mut w, "mod.flip").ok);
@@ -528,7 +528,7 @@ fn a_box_text_fills_an_empty_channel() {
     assert_eq!(w.doc.devices().placement(row).unwrap().text(3), "Betrieb");
     assert_eq!(field(&w, 990, row, Field::Text(3)), "Betrieb");
     let nb = w.doc.devices().placement(row).and_then(|r| r.master).expect("the row has its box");
-    assert_eq!(w.doc.devices().placement(nb).unwrap().symbol.trim(), kxsdk::library::plc::BOX_ONE, "swapped to 1 terminal");
+    assert_eq!(w.doc.devices().placement(nb).unwrap().symbol.trim(), kxsdk::api::library::plc::BOX_ONE, "swapped to 1 terminal");
     assert_eq!(side(&w, nb), Some(-1.0), "still mirrored");
     assert_eq!(field(&w, page, nb, Field::Text(3)), "Betrieb");
     assert_eq!(field(&w, page, nb, Field::Desc), "AS1.Slot00.DI00");
@@ -552,7 +552,7 @@ fn a_cpu_alone_is_a_station() {
 /// The card references in the CPU's slots of the sheet `page`: the reference and the card it names.
 fn slot_refs(w: &Workspace) -> Vec<(PlacementId, Option<PlacementId>)> {
     let devs = w.doc.devices();
-    devs.placements().iter().filter(|p| p.symbol.trim() == kxsdk::library::plc::SLOT_REF).map(|p| (p.id, p.master)).collect()
+    devs.placements().iter().filter(|p| p.symbol.trim() == kxsdk::api::library::plc::SLOT_REF).map(|p| (p.id, p.master)).collect()
 }
 
 /// Card reference in the CPU's slot (follows a move, goes on remove), supply rails L+ / M on the card page, channel
@@ -560,7 +560,7 @@ fn slot_refs(w: &Workspace) -> Vec<(PlacementId, Option<PlacementId>)> {
 #[test]
 fn slot_refs_supply_and_rows_move_with_the_card() {
     let (mut w, _p, _firm, page, form) = open_sample("refs");
-    let cpu = put_on(&mut w, page, &kxsdk::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap(), 300.0, 700.0);
+    let cpu = put_on(&mut w, page, &kxsdk::api::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap(), 300.0, 700.0);
     let at = at_of(&w, page, cpu);
     let r = exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;station=1;steckplatz=1;blatt=990;formular={form}")));
     assert!(r.ok, "{}", r.message);
@@ -570,7 +570,7 @@ fn slot_refs_supply_and_rows_move_with_the_card() {
     let refs = slot_refs(&w);
     assert_eq!(refs.len(), 1, "{refs:?}");
     assert_eq!(refs[0].1, Some(card));
-    let rel = kxsdk::library::plc::station_slot_ref_at(&m, 1).unwrap();
+    let rel = kxsdk::api::library::plc::station_slot_ref_at(&m, 1).unwrap();
     assert_eq!(at_of(&w, page, refs[0].0), [at[0] + rel[0], at[1] + rel[1]]);
     assert!(field(&w, page, refs[0].0, Field::Location).starts_with("/990"), "{}", field(&w, page, refs[0].0, Field::Location));
     assert_eq!(field(&w, page, refs[0].0, Field::Type), "PCD2.E110");
@@ -591,7 +591,7 @@ fn slot_refs_supply_and_rows_move_with_the_card() {
     assert!(r.ok, "{}", r.message);
     let refs = slot_refs(&w);
     assert_eq!(refs.len(), 1, "{refs:?}");
-    let rel = kxsdk::library::plc::station_slot_ref_at(&m, 3).unwrap();
+    let rel = kxsdk::api::library::plc::station_slot_ref_at(&m, 3).unwrap();
     assert_eq!(at_of(&w, page, refs[0].0), [at[0] + rel[0], at[1] + rel[1]]);
     // a click on the card body selects the rows too; moving takes them along
     let row = native(&w).cards[0].channels[0].row;
@@ -617,8 +617,8 @@ fn slot_refs_supply_and_rows_move_with_the_card() {
 fn a_slot_ref_sits_in_the_holder() {
     let (mut w, _p, _firm, page, form) = open_sample("holder");
     let lib = kxcore::projdata::company_dir();
-    put_on(&mut w, page, &kxsdk::library::plc::native_id(&lib, "PCD2.M4560").unwrap(), 300.0, 700.0);
-    let holder = put_on(&mut w, page, &kxsdk::library::plc::native_id(&lib, "PCD2.C1000").unwrap(), 300.0, 400.0);
+    put_on(&mut w, page, &kxsdk::api::library::plc::native_id(&lib, "PCD2.M4560").unwrap(), 300.0, 700.0);
+    let holder = put_on(&mut w, page, &kxsdk::api::library::plc::native_id(&lib, "PCD2.C1000").unwrap(), 300.0, 400.0);
     let at = at_of(&w, page, holder);
     let o = plc::overview(&w);
     assert_eq!(o.stations[0].holders, vec!["PCD2.C1000".to_string()]);
@@ -627,6 +627,6 @@ fn a_slot_ref_sits_in_the_holder() {
     let refs = slot_refs(&w);
     assert_eq!(refs.len(), 1, "{refs:?}");
     let m = kxcore::plc::module_detail("PCD2.C1000").unwrap();
-    let rel = kxsdk::library::plc::station_slot_ref_at(&m, 0).unwrap();
+    let rel = kxsdk::api::library::plc::station_slot_ref_at(&m, 0).unwrap();
     assert_eq!(at_of(&w, page, refs[0].0), [at[0] + rel[0], at[1] + rel[1]]);
 }

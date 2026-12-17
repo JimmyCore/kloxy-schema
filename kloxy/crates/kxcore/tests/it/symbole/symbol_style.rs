@@ -4,8 +4,8 @@
 use kxcore::settings::SettingsHere;
 use kxcore::{exec, Workspace};
 use kxmodel::ElementId;
-use kxsdk::standard::drawing::{Standard, StdRule};
-use kxsdk::symbols::style::{pin_difference, StyleMap};
+use kxsdk::api::standard::drawing::{Standard, StdRule};
+use kxsdk::api::symbols::style::{pin_difference, StyleMap};
 
 /// A main device of the sample with a library symbol of the same kind that has its pins exactly where the device has
 /// them: the device, its page, the id of its symbol and the id of the new one.

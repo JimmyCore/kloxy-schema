@@ -5,7 +5,7 @@ use kxagents::agents::{Status, Who};
 use kxagents::requests::ItemState;
 use kxai::Message;
 use kxdocs::versions::{Note, VerKind};
-use kxsdk::tools::Proposal;
+use kxsdk::api::tools::Proposal;
 use std::time::Instant;
 
 impl Workspace {
@@ -82,6 +82,10 @@ impl Workspace {
     /// Accepts; with `force` also when the check gate reports new findings (the user decides, the findings
     /// then stand in the history and in the check).
     pub fn accept_proposal_with(&mut self, force: bool) -> Result<String, String> {
+        self.accept_checked(force, true)
+    }
+
+    pub(super) fn accept_checked(&mut self, force: bool, version: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
         let new = self.gate_findings(&p);
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
@@ -107,10 +111,11 @@ impl Workspace {
         };
         self.finish_proposal_session(session_id, "Vorschlag übernommen.");
         self.doc.touch(page);
+        self.automations.accepted(session_id, self.doc.gen);
         self.ai.changed_pages.insert(page);
         // accepting is a version with the task's title (saves the schema)
         let title = self.task_title(session_id);
-        let note = self.ver_note(Note { ai: true, ..Note::new(VerKind::Ki, &title, &agent) });
+        let note = version.then(|| self.ver_note(Note { ai: true, ..Note::new(VerKind::Ki, &title, &agent) })).flatten();
         self.ai.bump();
         self.release_write_waiters();
         Ok(format!("Vorschlag von {agent} übernommen ({n} neu{extra}).{forced} Rückgängig mit Strg+Z.{}", note.map(|n| format!(" {n}")).unwrap_or_default()))

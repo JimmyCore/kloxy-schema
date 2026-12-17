@@ -1,7 +1,7 @@
 //! Settings of the project (header of `main.ewm`) and the checked plan that changes them.
 
 use kxmodel::designation::Profile;
-use kxsdk::project::sidecar::KProject;
+use kxsdk::api::project::sidecar::KProject;
 use serde::Serialize;
 
 /// Words of the line `option` in the project header of `main.ewm` (view options of EWF).

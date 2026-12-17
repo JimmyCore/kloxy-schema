@@ -43,7 +43,7 @@ fn core_cost_per_move_with_3000_objects() {
         let b = if r.next() < 0.5 { [a[0] + 10.0 * (1.0 + (r.next() * 8.0).floor()), a[1]] } else { [a[0], a[1] + 10.0 * (1.0 + (r.next() * 8.0).floor())] };
         pieces.push((a, b));
     }
-    w.doc.edit(page, |s| kxsdk::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddWires { sheet, pieces, stroke: None, junctions: false })).expect("wires");
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, |sheet| kxmodel::edit::Edit::AddWires { sheet, pieces, stroke: None, junctions: false })).expect("wires");
     let n = w.doc.model(page).unwrap().order.len();
     println!("Objekte: {n0} -> {n}");
     // Symbol-Werkzeug: ein dreipoliges Gerät (Motorschutzschalter) und ein einpoliges (Schliesser), auf einem Blatt mit 3000 Leitungen

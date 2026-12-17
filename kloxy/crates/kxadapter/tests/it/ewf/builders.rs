@@ -3,19 +3,19 @@
 use super::parity::{both, compare, spot, PAGE};
 use kxewf::library::Library;
 use kxmodel::edit::{Book, Store};
-use kxsdk::wiring::feeder::{self, Bands, FieldSyms};
-use kxsdk::wiring::group;
-use kxsdk::wiring::kits::{self, KitSyms, KITS};
+use kxsdk::api::wiring::feeder::{self, Bands, FieldSyms};
+use kxsdk::api::wiring::group;
+use kxsdk::api::wiring::kits::{self, KitSyms, KITS};
 use std::collections::BTreeMap;
 
 #[test]
 fn a_field_feeder_gives_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("feeder");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let index = kxsdk::api::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let device = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor in the company library").name.clone();
     let fp = feeder::resolve(&index, &BTreeMap::new(), &device).unwrap();
-    let sym = |path: &std::path::Path| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap());
+    let sym = |path: &std::path::Path| kxsdk::api::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap());
     let syms = FieldSyms {
         device: sym(&fp.device),
         term_first: sym(&fp.term_first),
@@ -50,9 +50,9 @@ fn a_field_feeder_gives_the_same_model_on_both_stores() {
 #[test]
 fn kits_under_the_rails_give_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("kits");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
-    let sym = |path: &std::path::Path| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap());
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let index = kxsdk::api::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let sym = |path: &std::path::Path| kxsdk::api::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap());
     let named = |name: &str, kind: &str| sym(&index.iter().find(|i| i.name.trim() == name && i.kind.trim() == kind).unwrap_or_else(|| panic!("{name} ({kind}) in the company library")).path);
     // terminals and cable cores of the company standard, as the field feeder takes them
     let motor = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor").name.clone();
@@ -93,9 +93,9 @@ fn kits_under_the_rails_give_the_same_model_on_both_stores() {
 fn new_rails_and_their_break_points_give_the_same_project_on_both_stores() {
     let (mut s, mut k, _, p) = both("rails");
     k.load_all().unwrap();
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
-    let sym = |kind: &str| kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let index = kxsdk::api::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let sym = |kind: &str| kxsdk::api::ops::symbol(&kxadapter::ewf::read_library_symbol(&index.iter().find(|i| i.kind.trim() == kind).unwrap_or_else(|| panic!("{kind}")).path).unwrap());
     let y = kits::BreakSyms { back: sym("lAbb_prv"), onward: sym("lAbb_nxt") };
     let bare: Vec<i64> = Book::sheets(&s).iter().map(|i| i.number).filter(|n| *n > PAGE && kits::missing_rails(&mut s, *n, &kits::default_rail_sets()[0]).len() == 5).collect();
     assert!(bare.len() >= 2, "two sheets without rails after the sample sheet: {bare:?}");
@@ -117,12 +117,12 @@ fn new_rails_and_their_break_points_give_the_same_project_on_both_stores() {
 
 /// Library symbols of the company library, as the group builder asks for them.
 struct Company {
-    index: Vec<kxsdk::tools::SymInfo>,
+    index: Vec<kxsdk::api::tools::SymInfo>,
 }
 
 impl Company {
     fn sym(path: &std::path::Path) -> kxmodel::edit::Symbol {
-        kxsdk::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap())
+        kxsdk::api::ops::symbol(&kxadapter::ewf::read_library_symbol(path).unwrap())
     }
     fn named(&self, name: &str, kind: &str) -> Result<kxmodel::edit::Symbol, String> {
         let i = self.index.iter().find(|i| i.name.trim() == name && i.kind.trim() == kind).ok_or_else(|| format!("{name} ({kind}) fehlt"))?;
@@ -147,7 +147,7 @@ impl group::Symbols for Company {
             cable: KITS[k].cable.then(|| (Self::sym(&fp.cab_first), Self::sym(&fp.cab_next))),
         })
     }
-    fn feeder(&mut self, device: &str) -> Result<(Vec<(String, kxsdk::geom::P)>, FieldSyms), String> {
+    fn feeder(&mut self, device: &str) -> Result<(Vec<(String, kxsdk::api::geom::P)>, FieldSyms), String> {
         let fp = self.paths(device)?;
         let syms = FieldSyms {
             device: Self::sym(&fp.device),
@@ -169,8 +169,8 @@ impl group::Symbols for Company {
 #[test]
 fn a_group_of_typicals_in_one_call_gives_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, p) = both("group");
-    let lib = Library::open(&kxsdk::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
-    let index = kxsdk::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
+    let lib = Library::open(&kxsdk::api::library::electrical::create_electro_library(&p.dir().join("firma"), kxadapter::ewf::write_library).unwrap());
+    let index = kxsdk::api::tools::build_sym_index(std::slice::from_ref(&lib), kxadapter::ewf::read_library_symbol);
     let motor = feeder::field_devices(&index).into_iter().find(|d| d.kind.trim().starts_with("MGer_M")).expect("a motor").name.clone();
     let heating = KITS.iter().position(|k| k.name == "Heizung 3~").unwrap();
     let list = vec![
@@ -199,9 +199,9 @@ fn a_group_of_typicals_in_one_call_gives_the_same_model_on_both_stores() {
 
 #[test]
 fn pipes_arrows_and_codes_of_a_principle_diagram_give_the_same_model_on_both_stores() {
-    use kxsdk::principle::arrows::{place_arrow, place_label, route_pipe};
-    use kxsdk::principle::media::{style, MEDIA};
-    use kxsdk::wiring::linemode::LineMode;
+    use kxsdk::api::principle::arrows::{place_arrow, place_label, route_pipe};
+    use kxsdk::api::principle::media::{style, MEDIA};
+    use kxsdk::api::wiring::linemode::LineMode;
     let (mut s, mut k, sheet, _p) = both("pipes");
     let hv = &MEDIA[0];
     let from = spot(&s, 0.0, 0.0);

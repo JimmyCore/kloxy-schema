@@ -90,6 +90,7 @@ pub struct Workspace {
     pub view: View,
     pub(crate) tool: ToolState,
     pub ai: kxagents::runtime::AiRuntime,
+    pub automations: crate::ai::automation::Studio,
     /// saving leaves the write-back into an EWF project to a worker ([`Workspace::write_back_job`]) instead of doing it
     /// before it returns
     pub write_behind: bool,
@@ -245,10 +246,10 @@ impl Workspace {
             track: self.track(),
             show_grid: self.show_grid(),
             line_mode: match self.line_mode() {
-                kxsdk::wiring::linemode::LineMode::Ortho => "90",
-                kxsdk::wiring::linemode::LineMode::Auto => "auto",
-                kxsdk::wiring::linemode::LineMode::Deg45 => "45",
-                kxsdk::wiring::linemode::LineMode::Free => "frei",
+                kxsdk::api::wiring::linemode::LineMode::Ortho => "90",
+                kxsdk::api::wiring::linemode::LineMode::Auto => "auto",
+                kxsdk::api::wiring::linemode::LineMode::Deg45 => "45",
+                kxsdk::api::wiring::linemode::LineMode::Free => "frei",
             },
             tool: self.tool(),
             sel_units: self.sel_units(),

@@ -3,7 +3,7 @@
 
 use kxmodel::edit::{Book, Store};
 use kxmodel::{ChannelAttrs, Class, Devices, ElementId, IoClass, Known, Placement, PlacementId, PlacementInfo, Potential, PotentialKind, Role, Sheet, SheetId, Signal, TerminalKind};
-use kxsdk::checks::attributes::*;
+use kxsdk::api::checks::attributes::*;
 
 /// The models and the device register of a working copy, which a test may change before it checks.
 pub(super) struct Sample {

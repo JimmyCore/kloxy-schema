@@ -3,7 +3,7 @@
 
 use super::open;
 use kxadapter::ewf as convert;
-use kxsdk::project::sidecar::{sidecar_path, KProject};
+use kxsdk::api::project::sidecar::{sidecar_path, KProject};
 
 #[test]
 fn the_plant_model_survives_the_way_to_kloxy_and_back_to_a_new_ewf_project() {

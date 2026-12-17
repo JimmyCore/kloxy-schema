@@ -1,7 +1,7 @@
 //! Project data: the attributes of the sidecar and the dialog data „Projektdaten“.
 
 use kxkxp::file::{AttributeRec, FieldRec};
-use kxsdk::project::sidecar::{default_attributes, Attribute, Target, HEADER_NAMES};
+use kxsdk::api::project::sidecar::{default_attributes, Attribute, Target, HEADER_NAMES};
 use serde::Serialize;
 
 /// A free form field of the sheet that an attribute can have as its target.

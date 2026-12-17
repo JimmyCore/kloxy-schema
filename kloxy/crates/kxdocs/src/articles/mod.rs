@@ -13,7 +13,7 @@ use kxcatalog::repository::Articles;
 use kxcatalog::{Author, Meta, Product, Status};
 use kxmodel::articles::{load_articles, Article};
 use kxmodel::ElementId;
-use kxsdk::plant::article;
+use kxsdk::api::plant::article;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -87,7 +87,7 @@ pub fn articles_data(src: &ArtPaths) -> Arc<Vec<Article>> {
 
 /// The company's old article list (in the company folder).
 pub fn price_file(company: &Path) -> PathBuf {
-    company.join(kxsdk::files::former::PRICE_LIST)
+    company.join(kxsdk::api::files::former::PRICE_LIST)
 }
 
 /// Marker in the catalog: the company list has been taken over.

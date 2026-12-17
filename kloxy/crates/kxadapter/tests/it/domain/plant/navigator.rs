@@ -8,9 +8,9 @@ use kxmodel::chantext::{AksRule, ChanReport};
 use kxmodel::edit::{Book, Edit, FormDef, Store, SymbolBody};
 use kxmodel::library::Library;
 use kxmodel::{CabSlot, CabType, CabinetEdit, PlacementId, Role};
-use kxsdk::plant::aggregates::PlantModel;
-use kxsdk::plant::navigator::{build_from, cabinet_in, counts, group_by_anlage, CabRef, DevRef, NavFilter, NavRow, NavSource};
-use kxsdk::principle::label::{create, starter_template, values_for};
+use kxsdk::api::plant::aggregates::PlantModel;
+use kxsdk::api::plant::navigator::{build_from, cabinet_in, counts, group_by_anlage, CabRef, DevRef, NavFilter, NavRow, NavSource};
+use kxsdk::api::principle::label::{create, starter_template, values_for};
 use std::collections::BTreeMap as Map;
 use std::sync::Arc;
 
@@ -124,7 +124,7 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     assert!(by("L01.TF21").product.is_none());
     assert_eq!(last.target_aks(), Some("L01.VE001"));
     assert_eq!(by("L01.TF21").target_aks(), Some("L01.TF21"));
-    assert!(kxsdk::principle::label::aggregate_for(&plant, &last.suggest).is_some());
+    assert!(kxsdk::api::principle::label::aggregate_for(&plant, &last.suggest).is_some());
     // the filters and the counts
     assert!(NavFilter::NoPrinciple.keeps(tf) && !NavFilter::NoPrinciple.keeps(pu));
     assert!(NavFilter::NoElectrical.keeps(pu) && !NavFilter::NoElectrical.keeps(tf));
