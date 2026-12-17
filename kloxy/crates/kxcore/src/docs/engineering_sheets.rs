@@ -7,6 +7,7 @@ use crate::workspace::Document;
 use kxadapter::ewf::macro_drawing;
 use kxcatalog::{Catalog, PartKind, Typical};
 use kxkxp::drawing::Drawing;
+use kxsdk::plant::generate::{script, Script};
 use kxsdk::plant::sheet_plan::{default_width, plan_sheets, Plan};
 
 /// Width of a drawn part: the box of its drawing, or the default when the drawing cannot be read.
@@ -31,5 +32,20 @@ impl Document {
         let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         plan_sheets(&project, &typicals, &structure, &self.page_nums(), &drawn_width)
+    }
+
+    /// What generating plant `plant` (its code) draws: the sheets that do not exist yet and the parts of its typicals,
+    /// with the placeholders filled. Changes nothing.
+    pub fn engineering_script(&self, plant: &str) -> Result<Script, String> {
+        let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
+        let cat = Catalog::open(&catalog_dir());
+        let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
+        let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
+        let taken = self.page_nums();
+        let plan = plan_sheets(&project, &typicals, &structure, &taken, &drawn_width)?;
+        if !plan.sheets.iter().any(|s| s.plant == plant) {
+            return Err(format!("Die Anlage «{plant}» gibt es im Projekt nicht."));
+        }
+        script(&project, &cat, &typicals, &plan, plant, &taken)
     }
 }

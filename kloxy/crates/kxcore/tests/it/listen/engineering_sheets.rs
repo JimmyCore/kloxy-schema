@@ -69,3 +69,57 @@ fn the_sheets_of_the_sample_project_follow_the_standard_order() {
     }
     assert!(plan.sheets.iter().map(|s| s.slots.len()).sum::<usize>() >= 4, "the pumps and sensors of both plants are placed");
 }
+
+/// The sample project with a catalog whose pump typical is a kit and a field feeder, and the plant H30 made from it.
+fn generated_sample(tag: &str) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
+    let p = kxtest::Projekt::mehrzweckhalle(tag);
+    let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let catalog = p.firma().join("Katalog");
+    write_catalog(&catalog);
+    let who = Author("Test".into());
+    let mut t = typical("pump", "aggr.pu", PartKind::Kit { name: "Motorabgang 3~".into() });
+    let feeder = TypicalPart {
+        key: "field".into(),
+        what: PartKind::Feeder { device: "Drehstrom-Motor".into() },
+        when: None,
+        texts: BTreeMap::new(),
+        article: String::new(),
+        channel: None,
+        signal: String::new(),
+    };
+    t.parts.push(feeder);
+    Catalog::open(&catalog).save_typical(t, None, &who, "").unwrap();
+    let mut w = crate::projekt::kxs_of(p.path());
+    w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
+    (p, w, firm)
+}
+
+#[test]
+fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("generate-a");
+    let before = w.doc.page_nums();
+    let script = w.doc.engineering_script("H30").unwrap();
+    let got = w.engineering_generate("H30").unwrap();
+
+    let made: Vec<i64> = script.steps.iter().filter_map(|s| if let kxsdk::plant::generate::Step::Sheet { number, .. } = s { Some(*number) } else { None }).collect();
+    assert_eq!(got.sheets, made);
+    assert!(made.iter().all(|n| !before.contains(n)) && made.iter().all(|n| w.doc.page_nums().contains(n)));
+    assert!(got.skipped.is_empty(), "{:?}", got.skipped);
+    assert_eq!(got.drawn.len(), 2, "the pump: its kit and its field feeder");
+    assert!(got.drawn.iter().all(|(o, ids)| o.typical == "pump" && !ids.is_empty()));
+
+    // the kit hangs on the power sheet, the feeder on the field sheet
+    let tags = |w: &kxcore::Workspace| -> Vec<(i64, Vec<String>)> { made.iter().map(|n| (*n, w.doc.model(*n).unwrap().devices.iter().map(|d| d.tag()).collect())).collect() };
+    let first = tags(&w);
+    assert!(first.iter().any(|(_, t)| !t.is_empty()), "{first:?}");
+
+    // one undo step takes the sheets and everything on them back
+    assert!(w.undo());
+    assert_eq!(w.doc.page_nums(), before);
+
+    // the same model gives the same drawing
+    let (_p2, mut w2, _firm2) = generated_sample("generate-b");
+    w2.engineering_generate("H30").unwrap();
+    assert_eq!(tags(&w2), first);
+}
