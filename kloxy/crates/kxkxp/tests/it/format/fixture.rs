@@ -145,7 +145,17 @@ pub fn project() -> ProjectData {
                 controllers: vec!["SPS1".into()],
             }),
             generated: Some(kxkxp::file::GeneratedRec {
-                parts: vec![kxkxp::file::GeneratedPart { aggregate: "aggregate:2".into(), typical: "pump".into(), version: 3, part: "motor".into(), sheet: 1, elements: vec![4, 5, 6] }],
+                parts: vec![kxkxp::file::GeneratedPart {
+                    aggregate: "aggregate:2".into(),
+                    typical: "pump".into(),
+                    version: 3,
+                    part: "motor".into(),
+                    sheet: 1,
+                    elements: vec![4, 5, 6],
+                    script: "a1".into(),
+                    drawn: "b2".into(),
+                }],
+                sheets: vec![1],
             }),
             cabinets: Some(kxmodel::Cabinets {
                 views: vec![kxmodel::CabinetRec {

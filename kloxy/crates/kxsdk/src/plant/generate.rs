@@ -39,6 +39,19 @@ pub enum Step {
     },
 }
 
+impl Step {
+    /// A fingerprint of what the step draws: the part, its place, its filled texts and article, and the version of the
+    /// typical. A new generation compares it with the one the project file kept.
+    pub fn fingerprint(&self) -> String {
+        match self {
+            Step::Sheet { number, title, role, template, .. } => super::regenerate::fnv_hex(&format!("sheet {number} {title} {role:?} {template}")),
+            Step::Part { x, what, texts, article, signal, channel, origin, .. } => {
+                super::regenerate::fnv_hex(&serde_json::json!({"x": x, "what": what, "texts": texts, "article": article, "signal": signal, "channel": channel, "version": origin.version}).to_string())
+            }
+        }
+    }
+}
+
 /// A placeholder of a typical the model could not fill, with the aggregate it was for.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Gap {

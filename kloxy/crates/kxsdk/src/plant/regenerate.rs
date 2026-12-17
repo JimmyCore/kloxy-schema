@@ -68,6 +68,36 @@ pub struct Action {
     pub what: Do,
 }
 
+/// A fingerprint that stays the same across Rust versions and machines, for what the project file keeps.
+pub fn fnv_hex(text: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in text.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
+/// What the elements `elements` of a sheet are like now: gone when none is left, else a fingerprint of their devices
+/// (place, tag, article, texts) and lines (ends) and of how many are left.
+pub fn look(m: &kxmodel::Sheet, elements: &[kxmodel::ElementId]) -> Now {
+    let left = elements.iter().filter(|e| m.pos_of(**e).is_some()).count();
+    if left == 0 {
+        return Now::Gone;
+    }
+    let mut text = format!("{left}");
+    for d in m.devices.iter().filter(|d| elements.contains(&d.id)) {
+        text.push_str(&format!("|d {:.2} {:.2} {} {}", d.at[0], d.at[1], d.tag(), d.article));
+        for t in &d.texts {
+            text.push_str(&format!(" {:?}={}", t.field, t.text));
+        }
+    }
+    for (id, a, b) in m.lines().into_iter().filter(|l| elements.contains(&l.0)) {
+        text.push_str(&format!("|l {} {:.2} {:.2} {:.2} {:.2}", id.as_u32(), a[0], a[1], b[0], b[1]));
+    }
+    Now::There(fnv_hex(&text))
+}
+
 /// Compares `recorded` (what was drawn), `now` (what is there) and `wanted` (what would be drawn). Parts are listed
 /// in the order of `wanted`, then the ones the model no longer asks for in the order of `recorded`.
 pub fn decide(recorded: &[Recorded], wanted: &[Wanted], now: &dyn Fn(&Recorded) -> Now) -> Vec<Action> {

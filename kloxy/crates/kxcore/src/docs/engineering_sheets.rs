@@ -37,12 +37,19 @@ impl Document {
     /// What generating plant `plant` (its code) draws: the sheets that do not exist yet and the parts of its typicals,
     /// with the placeholders filled. Changes nothing.
     pub fn engineering_script(&self, plant: &str) -> Result<Script, String> {
+        self.engineering_script_with(plant, &[])
+    }
+
+    /// [`Self::engineering_script`] where the sheets numbered `keep` count as free: the plan gives them the numbers they
+    /// had, and they are not made again.
+    pub fn engineering_script_with(&self, plant: &str, keep: &[i64]) -> Result<Script, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         let cat = Catalog::open(&catalog_dir());
         let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         let taken = self.page_nums();
-        let plan = plan_sheets(&project, &typicals, &structure, &taken, &drawn_width)?;
+        let free: Vec<i64> = taken.iter().copied().filter(|n| !keep.contains(n)).collect();
+        let plan = plan_sheets(&project, &typicals, &structure, &free, &drawn_width)?;
         if !plan.sheets.iter().any(|s| s.plant == plant) {
             return Err(format!("Die Anlage «{plant}» gibt es im Projekt nicht."));
         }

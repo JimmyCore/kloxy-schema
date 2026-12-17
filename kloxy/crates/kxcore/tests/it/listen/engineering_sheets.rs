@@ -127,3 +127,29 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     w2.engineering_generate("H30").unwrap();
     assert_eq!(tags(&w2), first);
 }
+
+#[test]
+fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("regenerate");
+    let first = w.engineering_generate("H30").unwrap();
+    assert!(w.engineering_generate("H30").unwrap_err().contains("schon erzeugt"), "a second plain generation would draw everything twice");
+    let numbers_before = w.doc.page_nums();
+    let tags = |w: &kxcore::Workspace, sheets: &[i64]| -> Vec<(i64, Vec<String>)> { sheets.iter().map(|n| (*n, w.doc.model(*n).unwrap().devices.iter().map(|d| d.tag()).collect())).collect() };
+    let state = tags(&w, &first.sheets);
+
+    // nothing changed: regenerating does nothing
+    let calm = w.engineering_regenerate("H30").unwrap();
+    assert!(calm.drawn.is_empty() && calm.sheets.is_empty(), "{calm:?}");
+    assert!(calm.actions.iter().all(|a| a.what == kxsdk::plant::regenerate::Do::Keep), "{:?}", calm.actions);
+    assert_eq!(w.doc.page_nums(), numbers_before);
+    assert_eq!(tags(&w, &first.sheets), state);
+
+    // the planner deletes the field feeder by hand: it stays deleted
+    let feeder = first.drawn.iter().find(|d| d.origin.part == "field").unwrap();
+    crate::projekt::apply_edit(&mut w, feeder.sheet, |sheet| kxmodel::edit::Edit::Delete { sheet, ids: feeder.elements.clone() });
+    let again = w.engineering_regenerate("H30").unwrap();
+    assert!(again.drawn.is_empty(), "{again:?}");
+    assert!(again.actions.iter().any(|a| a.part == "field" && a.what == kxsdk::plant::regenerate::Do::StaysDeleted), "{:?}", again.actions);
+    assert!(w.doc.model(feeder.sheet).unwrap().devices.iter().all(|d| !feeder.elements.contains(&d.id)), "still gone");
+}

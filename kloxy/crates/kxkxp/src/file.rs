@@ -94,6 +94,9 @@ pub struct ProjectFile {
 #[serde(deny_unknown_fields)]
 pub struct GeneratedRec {
     pub parts: Vec<GeneratedPart>,
+    /// the sheets the generator made (their ids), so that a new generation numbers them the same way
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sheets: Vec<u32>,
 }
 
 /// One part of a typical the generator drew: the aggregate it was for, the typical with its version, the part, and the
@@ -110,6 +113,12 @@ pub struct GeneratedPart {
     pub sheet: u32,
     /// the elements of the part, in drawing order
     pub elements: Vec<u32>,
+    /// fingerprint of what the generator wanted to draw (typical version, texts, article, place)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub script: String,
+    /// fingerprint of what the part looked like when it was drawn
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub drawn: String,
 }
 
 /// The logo of the project. Bytes are written one character per byte.
