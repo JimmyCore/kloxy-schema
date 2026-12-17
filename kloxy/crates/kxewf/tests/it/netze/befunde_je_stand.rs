@@ -8,9 +8,7 @@ use std::path::{Path, PathBuf};
 
 fn project(tag: &str) -> Option<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
+    assert!(src.exists(), "Testdaten fehlen: {}", src.display());
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/befunde-{tag}-{}", std::process::id())).join("Mehrzweckhalle_Nord.ewf");
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src, &dir);
@@ -28,7 +26,7 @@ fn open_all(dir: &Path) -> Session {
 
 #[test]
 fn a_removed_wire_changes_the_findings_like_a_fresh_check() {
-    let Some(dir) = project("leitung") else { return };
+    let dir = project("leitung").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = open_all(&dir);
     let before = s.check_connections().unwrap();
     assert_eq!(before, s.check_connections().unwrap(), "ohne Änderung dieselben Befunde");

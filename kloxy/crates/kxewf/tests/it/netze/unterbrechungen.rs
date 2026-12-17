@@ -11,7 +11,7 @@ fn sym_ans(s: &Session, id: i64) -> Vec<String> {
 
 #[test]
 fn editing_a_connection_name_also_changes_main() {
-    let Some((base, dir)) = setup("breaks_ans") else { return };
+    let (base, dir) = setup("breaks_ans").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     // Sym 18 is `Verweis >` L1 on sheet 11
@@ -33,11 +33,9 @@ fn editing_a_connection_name_also_changes_main() {
 
 #[test]
 fn a_new_point_takes_the_tag_of_its_counterpart_and_pairs() {
-    let Some((base, dir)) = setup("breaks_pair") else { return };
+    let (base, dir) = setup("breaks_pair").expect("Testprojekt oder Bibliothek fehlt");
     let lib = vendor().join("MacSchema_Data/Symbols.ewl");
-    if !lib.join("_index.txt").exists() {
-        return;
-    }
+    assert!(lib.join("_index.txt").exists(), "Testdaten fehlen: {}", lib.join("_index.txt").display());
     let lib = Library::open(&lib);
     let mut s = Session::open(&dir).unwrap();
     for n in [11, 12, 13] {
@@ -66,7 +64,7 @@ fn a_new_point_takes_the_tag_of_its_counterpart_and_pairs() {
 
 #[test]
 fn an_own_net_layout_pairs_with_the_sheet_before() {
-    let Some((base, dir)) = setup("breaks_ownnet") else { return };
+    let (base, dir) = setup("breaks_ownnet").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     for n in [11, 13] {
         s.ensure_loaded(n).unwrap();
@@ -125,7 +123,7 @@ fn an_own_net_layout_pairs_with_the_sheet_before() {
 
 #[test]
 fn references_are_links_also_in_the_pdf() {
-    let Some((base, dir)) = setup("breaks_links") else { return };
+    let (base, dir) = setup("breaks_links").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let pages: Vec<i64> = s.page_list().into_iter().map(|p| p.0).collect();
     for n in &pages {
@@ -180,7 +178,7 @@ fn web_addresses_in_texts_are_found_and_open_from_the_pdf() {
     assert_eq!(url_in("(http://x.org/p?q=1)").as_deref(), Some("http://x.org/p?q=1"));
     assert_eq!(url_in("Klemme X1.3"), None);
     assert_eq!(url_in("www."), None);
-    let Some((base, dir)) = setup("breaks_urls") else { return };
+    let (base, dir) = setup("breaks_urls").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
     let i = s.add_text(13, [300.0, 300.0], "Datenblatt\nhttps://www.belimo.com/nv24a.pdf", 8.0).unwrap();

@@ -19,21 +19,6 @@ fn open(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDir
     (w, (proj, firma))
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("robust-core-{tag}"))
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-/// Firmenordner neben der Kopie, gilt für diesen Thread, solange `_p` lebt (Kopie und Marke).
-fn open_a3(tag: &str) -> (Workspace, (kxtest::Projekt, kxcore::projdata::CompanyDirHere)) {
-    let proj = work_copy_a3(tag);
-    let firma = kxcore::projdata::CompanyDirHere::enter(proj.firma());
-    let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, (proj, firma))
-}
-
 fn pages(w: &Workspace) -> Vec<i64> {
     w.doc.page_nums().into_iter().collect()
 }
@@ -233,8 +218,9 @@ fn rohr_werkzeug_liest_die_medientabelle_nicht_bei_jeder_mausbewegung() {
 
 #[test]
 fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
-    let (mut w, p) = open_a3("undo-tables");
-    assert!(io::io_module(&mut w, Some("-K11")).ok);
+    let (mut w, p) = open("undo-tables");
+    crate::sps::wired_coils(&mut w);
+    assert!(io::io_module(&mut w, Some("-K2")).ok);
     assert!(w.doc.table_pages("io").is_empty());
     let r = io::io_sheets(&mut w, None);
     assert!(r.ok, "{}", r.message);
@@ -261,7 +247,7 @@ fn listenblaetter_gehoeren_zum_rueckgaengig_schritt() {
 
 #[test]
 fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
-    let (mut w, p) = open_a3("undo-labels");
+    let (mut w, p) = open("undo-labels");
     let page = principle_page(&w);
     w.doc
         .edit(page, |s| {
@@ -277,18 +263,19 @@ fn prinzip_beschriftungen_gehoeren_zum_rueckgaengig_schritt() {
     // Symbol wählen: das Gerät mit seiner Nummer
     let sym = w.doc.model(page).unwrap().devices.first().expect("a device").symbol;
     w.select_ids(page, [sym]);
-    let labels = |w: &Workspace| w.doc.princ_labels().len();
+    let labels = |w: &Workspace| w.doc.princ_labels().iter().filter(|l| l.aks == "H12.PU001").count();
+    assert_eq!(labels(&w), 0);
     let r = exec_arg(&mut w, "pr.assign", Some("aks=H12.PU001"));
     assert!(r.ok, "{}", r.message);
     assert_eq!(labels(&w), 1);
     let sidecar = kxsdk::project::sidecar::sidecar_path(p.0.path());
     w.save().unwrap();
-    assert!(std::fs::read_to_string(&sidecar).unwrap().contains("princ_labels"));
+    assert!(std::fs::read_to_string(&sidecar).unwrap().contains("H12.PU001"));
     // Rückgängig nimmt die Textgruppe im Blatt UND die Verknüpfung im Modell zurück
     assert!(w.undo());
     assert_eq!(labels(&w), 0, "keine Verknüpfung auf nicht mehr vorhandene Texte");
     w.save().unwrap();
-    assert!(!std::fs::read_to_string(&sidecar).unwrap().contains("princ_labels"), "auch auf der Platte");
+    assert!(!std::fs::read_to_string(&sidecar).unwrap().contains("H12.PU001"), "auch auf der Platte");
     assert!(w.redo());
     assert_eq!(labels(&w), 1);
     // Entfernen und zurück
@@ -467,8 +454,9 @@ fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
 /// replaces the sheets instead of adding new ones.
 #[test]
 fn io_sheets_with_a_blocked_project_file_are_reported_at_saving_and_add_no_duplicate_sheets() {
-    let (mut w, p) = open_a3("io-sidecar-fail");
-    assert!(io::io_module(&mut w, Some("-K11")).ok);
+    let (mut w, p) = open("io-sidecar-fail");
+    crate::sps::wired_coils(&mut w);
+    assert!(io::io_module(&mut w, Some("-K2")).ok);
     let n0 = pages(&w).len();
     let tmp = block_sidecar_write(p.0.path());
     let r = io::io_sheets(&mut w, None);
@@ -490,7 +478,7 @@ fn io_sheets_with_a_blocked_project_file_are_reported_at_saving_and_add_no_dupli
 
 #[test]
 fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_writes() {
-    let (mut w, p) = open_a3("table-sidecar-warn");
+    let (mut w, p) = open("table-sidecar-warn");
     let n0 = pages(&w).len();
     let spec = kxmodel::table::TableSpec {
         title: "Bauteilliste".into(),
@@ -500,11 +488,12 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
         ..Default::default()
     };
     let sidecar = kxsdk::project::sidecar::sidecar_path(p.0.path());
+    let original = std::fs::read(&sidecar).unwrap();
     let o = w.list_write_table("parts", &spec).expect("schreiben");
     assert!(!o.message.contains("Warnung"), "{}", o.message);
     assert!(pages(&w).len() > n0);
     assert_eq!(w.doc.table_pages("parts"), o.pages);
-    assert!(!sidecar.exists(), "the project file is written with saving");
+    assert_eq!(std::fs::read(&sidecar).unwrap(), original, "the project file is written with saving");
     // Rückgängig nimmt Blätter und Eintrag zusammen zurück
     assert!(w.undo());
     assert_eq!(pages(&w).len(), n0);
@@ -517,7 +506,7 @@ fn a_list_sheet_and_its_entry_in_the_project_file_are_one_step_that_saving_write
 
 #[test]
 fn a_list_sheet_taken_back_by_undo_leaves_the_sheet_kinds_and_plant_names() {
-    let (mut w, _p) = open_a3("table-kinds");
+    let (mut w, _p) = open("table-kinds");
     let spec = kxmodel::table::TableSpec {
         title: "Bauteilliste".into(),
         headers: vec!["Typ".into(), "Anz.".into()],
@@ -539,8 +528,9 @@ fn a_list_sheet_taken_back_by_undo_leaves_the_sheet_kinds_and_plant_names() {
 
 #[test]
 fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
-    let (mut w, _p) = open_a3("tables-follow-move");
-    assert!(io::io_module(&mut w, Some("-K11")).ok);
+    let (mut w, _p) = open("tables-follow-move");
+    crate::sps::wired_coils(&mut w);
+    assert!(io::io_module(&mut w, Some("-K2")).ok);
     assert!(io::io_sheets(&mut w, None).ok);
     let listed = w.doc.table_pages("io");
     let from = listed[0];
@@ -562,35 +552,35 @@ fn listenblaetter_folgen_einem_verschobenen_oder_entfernten_blatt() {
 
 #[test]
 fn a_panic_in_a_job_is_caught_and_the_open_step_is_rolled_back() {
-    let proj = work_copy_a3("panic");
+    let proj = work_copy("panic");
     let mut w = Workspace::open(proj.path());
-    let n0 = count(&w, 12);
-    let before = bytes(&mut w, 12);
+    let n0 = count(&w, 102);
+    let before = bytes(&mut w, 102);
     // zuerst ein ganz normaler, abgeschlossener Schritt: er bleibt
     exec(&mut w, "tool.line");
-    w.input(ev("down", 12, 300.0, 300.0));
-    w.input(ev("down", 12, 360.0, 300.0));
-    w.input(ev("cancel", 12, 0.0, 0.0));
-    let n1 = count(&w, 12);
+    w.input(ev("down", 102, 300.0, 300.0));
+    w.input(ev("down", 102, 360.0, 300.0));
+    w.input(ev("cancel", 102, 0.0, 0.0));
+    let n1 = count(&w, 102);
     assert!(n1 > n0);
-    let with_line = bytes(&mut w, 12);
+    let with_line = bytes(&mut w, 102);
     assert!(w.flags().can_undo);
     // dann ein Auftrag, der nach dem Checkpoint etwas ändert und mitten drin abstürzt
     let r: Result<(), String> = w.run_guarded(|c| {
-        let id = c.doc.model(12).unwrap().order[3];
-        c.doc.edit(12, |s| kxsdk::ops::delete(s, 12, &[id])).unwrap();
+        let id = c.doc.model(102).unwrap().order[3];
+        c.doc.edit(102, |s| kxsdk::ops::delete(s, 102, &[id])).unwrap();
         panic!("Prüfstand-Absturz");
     });
     let msg = r.unwrap_err();
     assert!(msg.contains("Prüfstand-Absturz") && msg.contains("zurückgenommen"), "{msg}");
-    assert_eq!(count(&w, 12), n1, "der halbfertige Schritt ist zurückgenommen");
-    assert_eq!(bytes(&mut w, 12), with_line, "Blatt neu gezeichnet und wie vorher");
+    assert_eq!(count(&w, 102), n1, "der halbfertige Schritt ist zurückgenommen");
+    assert_eq!(bytes(&mut w, 102), with_line, "Blatt neu gezeichnet und wie vorher");
     // der Verlauf ist heil: ein Rückgängig nimmt die Linie weg, nicht einen halben Schritt
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(count(&w, 12), n0);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(count(&w, 102), n0);
+    assert_eq!(bytes(&mut w, 102), before);
     // ein Auftrag ohne Panik liefert sein Ergebnis
-    assert_eq!(w.run_guarded(|c| c.info().pages.len()).unwrap(), 13);
+    assert_eq!(w.run_guarded(|c| c.info().pages.len()).unwrap(), 7);
     // Panik ohne Schritt: nichts zurückgenommen, die Meldung sagt es
     let msg = w.run_guarded(|_| -> () { panic!("nur so") }).unwrap_err();
     assert!(msg.contains("nur so") && !msg.contains("zurückgenommen"), "{msg}");

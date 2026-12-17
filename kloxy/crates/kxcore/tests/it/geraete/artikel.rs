@@ -43,12 +43,6 @@ fn sym_of(w: &Workspace, page: i64, tag: &str) -> i64 {
     w.doc.model(page).unwrap().devices.iter().find(|d| d.tag().trim_start_matches('-') == tag).and_then(|d| d.placement).unwrap_or_else(|| panic!("{tag} auf Blatt {page}")).as_i64()
 }
 
-/// Wählt das Objekt am Platz `obj` (nur für den Test an Schema_A3).
-fn select_slot(w: &mut Workspace, page: i64, obj: usize) {
-    let id = w.doc.model(page).and_then(|m| m.at_pos(obj)).expect("ein Objekt an diesem Platz");
-    w.select_ids(page, [id]);
-}
-
 fn sym_typ(w: &Workspace, sym: i64) -> String {
     w.doc.devices().placement(kxmodel::PlacementId::from_i64(sym)).map(|p| p.article.trim().to_string()).unwrap_or_default()
 }
@@ -171,16 +165,19 @@ fn an_article_of_the_catalog_gives_the_device_its_type_and_terminal_labels() {
 #[test]
 fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     // fremd (nur hier): die Mehrzweckhalle hat kein Teilsymbol mit Hauptgerät (Hilfsschalterblock am Schütz)
-    let p = kxtest::Projekt::schema_a3("articles-aux");
+    let p = kxtest::Projekt::mehrzweckhalle("articles-aux");
     let mut w = Workspace::open(p.path());
     // ein Hauptgerät ist kein Teilsymbol
-    select_slot(&mut w, 12, 154);
+    let m = w.doc.model(102).unwrap();
+    let part = m.devices.iter().find(|d| d.role == kxmodel::Role::Part && d.class == kxmodel::Class::Terminal).unwrap();
+    let sym = part.placement.unwrap();
+    w.select_ids(102, [m.devices.iter().find(|d| d.role == kxmodel::Role::Main).unwrap().symbol]);
     let r = exec_arg(&mut w, "dev.aux", Some("master=1"));
     assert!(!r.ok && r.message.contains("kein Teilsymbol"), "{}", r.message);
-    // Teilsymbol mKon_S (Sym 78 auf Blatt 12), Hauptgeräte MKon_S: 77 (Blatt 12) und 66 (Blatt 11)
-    select_slot(&mut w, 12, 176);
+    // Move a terminal between strips by id and by tag.
+    w.select_ids(102, [part.symbol]);
     let d = w.device_detail().unwrap();
-    assert_eq!((d.sym.as_i64(), d.aux), (78, true), "{d:?}");
+    assert_eq!((d.sym.as_i64(), d.aux), (sym.as_i64(), true), "{d:?}");
     let master0 = d.master.expect("das Teilsymbol gehört zu einem Hauptgerät");
     let cands = w.aux_candidates().unwrap();
     assert!(cands.iter().any(|c| c.sym == master0) && cands.len() >= 2, "{cands:?}");
@@ -197,18 +194,18 @@ fn an_auxiliary_block_is_handed_to_another_master_in_one_undo_step() {
     // anderes Hauptgerät
     let r = exec_arg(&mut w, "dev.aux", Some(&format!("master={}", other.sym)));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(sym_master(&w, 78), Some(other.sym));
+    assert_eq!(sym_master(&w, sym.as_i64()), Some(other.sym));
     assert!(w.undo());
-    assert_eq!(sym_master(&w, 78), Some(master0));
+    assert_eq!(sym_master(&w, sym.as_i64()), Some(master0));
     assert!(!w.flags().can_undo);
-    select_slot(&mut w, 12, 176);
+    w.select_ids(102, [part.symbol]);
     // nach Kennzeichen
     let r = exec_arg(&mut w, "dev.aux", Some(&format!("master={}", other.tag.trim())));
     assert!(r.ok, "{}", r.message);
-    assert_eq!(sym_master(&w, 78), Some(other.sym));
+    assert_eq!(sym_master(&w, sym.as_i64()), Some(other.sym));
     // unbekanntes Gerät
     assert!(w.undo());
-    select_slot(&mut w, 12, 176);
+    w.select_ids(102, [part.symbol]);
     let r = exec_arg(&mut w, "dev.aux", Some("master=gibtsnicht"));
     assert!(!r.ok && !w.flags().can_undo);
 }

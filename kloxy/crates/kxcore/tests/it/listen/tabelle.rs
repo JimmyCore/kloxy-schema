@@ -6,17 +6,7 @@ use kxcore::Workspace;
 use kxdocs::lists::ListField;
 use std::path::{Path, PathBuf};
 
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
-}
+use kxtest::copy_dir;
 
 fn demo(tag: &str) -> (Workspace, PathBuf) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3");

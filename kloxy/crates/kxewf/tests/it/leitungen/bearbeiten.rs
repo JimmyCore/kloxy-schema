@@ -32,7 +32,7 @@ fn chain(s: &mut Session) -> (kxmodel::ElementId, kxmodel::ElementId) {
 
 #[test]
 fn corner_drag_reroutes_both_segments() {
-    let Some((_b, mut s)) = open("we_corner_drag_reroutes_both_segments") else { return };
+    let (_b, mut s) = open("we_corner_drag_reroutes_both_segments").expect("Testprojekt oder Bibliothek fehlt");
     let before = lines(&s, 11).len();
     let (h, _v) = chain(&mut s);
     // drag the corner (end 1 of the horizontal line) down-left; straight routing
@@ -48,7 +48,7 @@ fn corner_drag_reroutes_both_segments() {
 
 #[test]
 fn corner_drag_with_ortho_route_keeps_right_angles() {
-    let Some((_b, mut s)) = open("we_corner_drag_with_ortho_route_keeps_right_angles") else { return };
+    let (_b, mut s) = open("we_corner_drag_with_ortho_route_keeps_right_angles").expect("Testprojekt oder Bibliothek fehlt");
     let (h, _v) = chain(&mut s);
     let ortho = |a: [f64; 2], c: [f64; 2]| -> Vec<[f64; 2]> {
         if a[0] == c[0] || a[1] == c[1] {
@@ -66,7 +66,7 @@ fn corner_drag_with_ortho_route_keeps_right_angles() {
 
 #[test]
 fn segment_move_stretches_perpendicular_neighbour() {
-    let Some((_b, mut s)) = open("we_segment_move_stretches_perpendicular_neighbour") else { return };
+    let (_b, mut s) = open("we_segment_move_stretches_perpendicular_neighbour").expect("Testprojekt oder Bibliothek fehlt");
     let (h, _v) = chain(&mut s);
     // move the horizontal line down by 20: its free end moves along, the
     // vertical neighbour at the other end is shortened
@@ -80,7 +80,7 @@ fn segment_move_stretches_perpendicular_neighbour() {
 
 #[test]
 fn segment_move_keeps_attached_ends_with_a_jog() {
-    let Some((_b, mut s)) = open("we_segment_move_keeps_attached_ends_with_a_jog") else { return };
+    let (_b, mut s) = open("we_segment_move_keeps_attached_ends_with_a_jog").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     // three collinear-ish pieces: moving the middle one sideways must keep
     // the outer ones where they are and connect them with jogs
@@ -99,7 +99,7 @@ fn segment_move_keeps_attached_ends_with_a_jog() {
 
 #[test]
 fn split_and_tidy_are_inverse() {
-    let Some((_b, mut s)) = open("we_split_and_tidy_are_inverse") else { return };
+    let (_b, mut s) = open("we_split_and_tidy_are_inverse").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     let before = lines(&s, 11).len();
     let i = s.add_line(11, [1000.0, 700.0], [1100.0, 700.0], &st).unwrap();
@@ -114,7 +114,7 @@ fn split_and_tidy_are_inverse() {
 
 #[test]
 fn ends_on_device_connections_are_fixed() {
-    let Some((_b, s)) = open("we_ends_on_device_connections_are_fixed") else { return };
+    let (_b, s) = open("we_ends_on_device_connections_are_fixed").expect("Testprojekt oder Bibliothek fehlt");
     let d = s.doc(11).unwrap();
     // some wire end of the sample lies on a connection; it must not be draggable
     let mut found_fixed = false;
@@ -143,7 +143,7 @@ fn ortho_route(a: [f64; 2], c: [f64; 2], axis: bool) -> Vec<[f64; 2]> {
 
 #[test]
 fn chain_is_the_whole_run() {
-    let Some((_b, mut s)) = open("we_chain") else { return };
+    let (_b, mut s) = open("we_chain").expect("Testprojekt oder Bibliothek fehlt");
     let (h, v) = chain(&mut s);
     let c = s.wire_chain(11, h);
     assert_eq!(c.len(), 2);
@@ -157,7 +157,7 @@ fn chain_is_the_whole_run() {
 fn moving_one_segment_drags_the_attached_one_along() {
     // the case from the screenshot: L-shaped wire, the vertical piece is
     // moved sideways – the horizontal piece must stay connected
-    let Some((_b, mut s)) = open("we_move_attached") else { return };
+    let (_b, mut s) = open("we_move_attached").expect("Testprojekt oder Bibliothek fehlt");
     let (_h, v) = chain(&mut s);
     s.move_with_wires(11, &[v], [30.0, 0.0], &ortho_route, false);
     let l = lines(&s, 11);
@@ -168,7 +168,7 @@ fn moving_one_segment_drags_the_attached_one_along() {
 
 #[test]
 fn moving_perpendicular_keeps_right_angles() {
-    let Some((_b, mut s)) = open("we_move_perp") else { return };
+    let (_b, mut s) = open("we_move_perp").expect("Testprojekt oder Bibliothek fehlt");
     let (_h, v) = chain(&mut s);
     // vertical piece moved up/right: the horizontal neighbour is laid again eckig
     s.move_with_wires(11, &[v], [30.0, 20.0], &ortho_route, false);
@@ -228,7 +228,7 @@ fn a_straight_following_wire_is_stretched_not_replaced() {
 /// twice on the rail. If something hangs on the stub, it does not slide (the connection would stay behind).
 #[test]
 fn a_stub_slides_along_its_rail_unless_something_hangs_on_it() {
-    let Some((_b, mut s)) = open("we_slide") else { return };
+    let (_b, mut s) = open("we_slide").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     s.add_line(11, [5000.0, 704.0], [5400.0, 704.0], &st).unwrap();
     s.add_line(11, [5200.0, 704.0], [5200.0, 804.0], &st).unwrap();
@@ -239,7 +239,7 @@ fn a_stub_slides_along_its_rail_unless_something_hangs_on_it() {
     let on_rail = l.iter().filter(|x| x[1] == 704.0 && x[3] == 704.0).count();
     assert_eq!(on_rail, 1, "nothing doubled on the rail: {l:?}");
 
-    let Some((_b, mut s)) = open("we_slide_branch") else { return };
+    let (_b, mut s) = open("we_slide_branch").expect("Testprojekt oder Bibliothek fehlt");
     s.add_line(11, [5000.0, 704.0], [5400.0, 704.0], &st).unwrap();
     s.add_line(11, [5200.0, 704.0], [5200.0, 804.0], &st).unwrap();
     let m = s.add_line(11, [5200.0, 804.0], [5100.0, 804.0], &st).unwrap();
@@ -254,7 +254,7 @@ fn a_stub_slides_along_its_rail_unless_something_hangs_on_it() {
 
 #[test]
 fn reroute_chain_direct_and_eckig() {
-    let Some((_b, mut s)) = open("we_reroute") else { return };
+    let (_b, mut s) = open("we_reroute").expect("Testprojekt oder Bibliothek fehlt");
     let (h, _v) = chain(&mut s);
     let run = s.wire_chain(11, h);
     let straight = |a: [f64; 2], c: [f64; 2]| vec![a, c];

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 #[test]
 fn cables_connections_numbers() {
-    let Some((_b, dir)) = setup("wl") else { return };
+    let (_b, dir) = setup("wl").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let cores = s.cable_cores(&HashMap::new()).unwrap();
     for c in cores.iter().take(14) {

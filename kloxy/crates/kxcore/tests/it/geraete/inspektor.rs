@@ -1,11 +1,9 @@
 //! The inspector in the core: sections for the selection and the change commands with one undo step each.
-//! Works only on copies (Schema_A3 sheets 10–13, 15, and the Mehrzweckhalle Nord).
 
 use kxcatalog::Author;
 use kxcatalog::Catalog;
 use kxcore::inspector::inspect_full;
-use kxcore::{exec, exec_arg, InputEv, Workspace};
-use kxmodel::draw::Prim;
+use kxcore::{exec, exec_arg, Workspace};
 use std::path::PathBuf;
 
 /// Working copy of the Mehrzweckhalle Nord; hold it as `proj`, it is deleted on drop.
@@ -13,38 +11,14 @@ fn work_copy(tag: &str) -> kxtest::Projekt {
     kxtest::Projekt::mehrzweckhalle(&format!("inspector-{tag}"))
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("inspector-{tag}"))
-}
-
-fn ev(kind: &str, page: i64, x: f64, y: f64) -> InputEv {
-    InputEv { kind: kind.into(), page, x, y, tol: 3.0, shift: false, alt: false, ctrl: false }
-}
-
 fn bytes(w: &mut Workspace, page: i64) -> Vec<u8> {
     w.doc.page_bytes(page).0
 }
 
-/// A point on a selectable device (closed path with an object) of sheet `page`.
-fn device_point(w: &mut Workspace, page: i64) -> [f64; 2] {
-    let items = w.doc.page_items(page);
-    let ok = w.doc.selectable(page);
-    for it in items.iter() {
-        if let (Some(o), Prim::Path { pts, closed: true, .. }) = (it.obj, &it.prim) {
-            if ok(o) && pts.len() >= 4 {
-                return pts[0];
-            }
-        }
-    }
-    panic!("kein Gerät auf Blatt {page}");
-}
-
 fn select_device(w: &mut Workspace, page: i64) {
-    let p = device_point(w, page);
-    w.input(ev("down", page, p[0], p[1]));
-    w.input(ev("up", page, p[0], p[1]));
-    assert!(!w.view.selection().is_empty());
+    let sheet = w.doc.model(page).unwrap();
+    let motor = sheet.devices.iter().find(|d| d.tag() == "-102M2").expect("fan motor");
+    w.select_ids(page, motor.members.clone());
 }
 
 fn undo_all(w: &mut Workspace) {
@@ -67,9 +41,9 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 #[test]
 fn a_device_shows_fields_pins_position_and_palette() {
-    let proj = work_copy_a3("insp-dev");
+    let proj = work_copy("insp-dev");
     let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 12);
+    select_device(&mut w, 102);
     let i = inspect_full(&mut w);
     assert_eq!(i.count, w.view.selection().len());
     let d = i.detail.expect("Abschnitte");
@@ -86,17 +60,17 @@ fn a_device_shows_fields_pins_position_and_palette() {
     // no selection, no sections, and the old view stays as it was
     w.view.clear_selection();
     assert!(inspect_full(&mut w).detail.is_none());
-    select_device(&mut w, 12);
+    select_device(&mut w, 102);
     let old = kxcore::inspect(&w);
     assert!(old.detail.is_none() && old.device.is_some());
 }
 
 #[test]
 fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
-    let proj = work_copy_a3("insp-text");
+    let proj = work_copy("insp-text");
     let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 12);
-    let before = bytes(&mut w, 12);
+    select_device(&mut w, 102);
+    let before = bytes(&mut w, 102);
     let dev = inspect_full(&mut w).detail.unwrap().device.unwrap();
     let ken = dev.fields.iter().find(|f| f.label == "Kennzeichen").unwrap().clone();
     // change the tag through the field: the prefix is added as with dev.tag
@@ -105,8 +79,8 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     let now = inspect_full(&mut w).detail.unwrap().device.unwrap();
     assert!(now.tag.contains("K88"), "{}", now.tag);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before);
-    select_device(&mut w, 12);
+    assert_eq!(bytes(&mut w, 102), before);
+    select_device(&mut w, 102);
 
     // unchanged, empty, foreign object
     let old = ken.text.replace('\n', " ");
@@ -115,7 +89,7 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
     assert!(!exec_arg(&mut w, "obj.text", Some(&format!("{}\n  ", ken.obj))).ok, "Kennzeichen leer");
     assert!(!exec_arg(&mut w, "obj.text", Some("abc\nx")).ok, "keine Objektnummer");
     assert!(!exec_arg(&mut w, "obj.text", Some("99999\nx")).ok, "Objekt nicht gewählt");
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     assert!(!w.info().can_undo, "keiner der Fehlversuche hat einen Schritt angelegt");
 
     // a connection name
@@ -125,30 +99,33 @@ fn field_text_changes_are_one_undo_step_and_refuse_foreign_objects() {
         let d2 = inspect_full(&mut w).detail.unwrap().device.unwrap();
         assert_eq!(d2.pins[0].text, "77");
         assert!(exec(&mut w, "edit.undo").ok);
-        assert_eq!(bytes(&mut w, 12), before);
+        assert_eq!(bytes(&mut w, 102), before);
     }
 }
 
 #[test]
 fn position_sets_the_lower_left_corner_and_undo_restores_the_page() {
-    let proj = work_copy_a3("insp-pos");
+    let proj = work_copy("insp-pos");
     let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 12);
-    let before = bytes(&mut w, 12);
+    select_device(&mut w, 102);
+    let before = bytes(&mut w, 102);
     let b0 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
-    // 20 pt to the right its connections land on the wires of the next fuse: two nets would join, refused
-    let r = exec_arg(&mut w, "obj.pos", Some(&format!("x={}", b0[0] + 20.0)));
+    // Moving onto the next motor would join different nets.
+    let m = w.doc.model(102).unwrap();
+    let x = |tag: &str| m.devices.iter().find(|d| d.tag() == tag).unwrap().at[0];
+    let delta = x("-102M4") - x("-102M2");
+    let r = exec_arg(&mut w, "obj.pos", Some(&format!("x={}", b0[0] + delta)));
     assert!(!r.ok && r.message.contains("Netz"), "{}", r.message);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("x={}", b0[0] + 10.0)));
     assert!(r.ok, "{}", r.message);
     let b1 = inspect_full(&mut w).detail.unwrap().bbox.unwrap();
     assert!((b1[0] - (b0[0] + 10.0)).abs() < 0.01, "{b0:?} -> {b1:?}");
     assert!((b1[1] - b0[1]).abs() < 0.01, "y bleibt");
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     // same place: no step; without a value and too far away: error
-    select_device(&mut w, 12);
+    select_device(&mut w, 102);
     assert!(exec_arg(&mut w, "obj.pos", Some(&format!("x={};y={}", b0[0], b0[1]))).ok);
     assert!(!exec(&mut w, "edit.undo").ok, "keine Bewegung, kein Schritt");
     assert!(!exec_arg(&mut w, "obj.pos", Some("")).ok);
@@ -203,15 +180,15 @@ fn free_text_has_size_alignment_and_frame_sections() {
 
 #[test]
 fn locked_text_cannot_be_changed_from_the_inspector() {
-    let proj = work_copy_a3("insp-lock");
+    let proj = work_copy("insp-lock");
     let mut w = Workspace::open(proj.path());
-    let i = crate::zeichnen::hilfe::add_text(&mut w, 12, [200.0, 300.0], "Fest", 12.0);
-    w.select_ids(12, vec![i]);
+    let i = crate::zeichnen::hilfe::add_text(&mut w, 102, [200.0, 300.0], "Fest", 12.0);
+    w.select_ids(102, vec![i]);
     assert!(exec(&mut w, "mod.lock").ok);
     // locked: selecting through the list does not work, nor does a direct change
-    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={i}")));
+    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={i}")));
     assert!(!r.ok && r.message.contains("gesperrt"), "{}", r.message);
-    w.select_ids(12, vec![i]);
+    w.select_ids(102, vec![i]);
     assert!(!exec_arg(&mut w, "obj.text", Some(&format!("{i}\nNeu"))).ok);
     assert!(!exec_arg(&mut w, "obj.style", Some("attr=tsize;wert=20")).ok);
     assert!(!exec_arg(&mut w, "obj.size", Some(&format!("obj={i};b=50"))).ok);
@@ -254,65 +231,65 @@ fn wires_show_geometry_and_take_line_style_for_the_whole_selection() {
 
 #[test]
 fn sel_set_selects_whole_devices_by_symbol_and_by_ids() {
-    let proj = work_copy_a3("insp-sel");
+    let proj = work_copy("insp-sel");
     let mut w = Workspace::open(proj.path());
     let tree = w.doc.device_tree();
-    let row = tree.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).find(|r| r.page == Some(12)).expect("ein Symbol auf Blatt 12").clone();
-    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;sym={}", row.sym)));
+    let row = tree.groups.iter().flat_map(|g| &g.tags).flat_map(|t| &t.rows).find(|r| r.page == Some(102)).expect("ein Symbol auf Blatt 102").clone();
+    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;sym={}", row.sym)));
     assert!(r.ok, "{}", r.message);
-    let ids = w.doc.locate_symbol(12, row.sym);
+    let ids = w.doc.locate_symbol(102, row.sym);
     assert!(!ids.is_empty());
     let got = w.sel_ids();
     assert!(ids.iter().all(|i| got.contains(i)));
-    assert_eq!(w.view.sel_page(), 12);
+    assert_eq!(w.view.sel_page(), 102);
     assert_eq!(inspect_full(&mut w).detail.unwrap().kind, "device");
     // an object number selects the whole device
     w.view.clear_selection();
-    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=12;ids={}", ids[0])));
+    let r = exec_arg(&mut w, "sel.set", Some(&format!("blatt=102;ids={}", ids[0])));
     assert!(r.ok);
     assert!(ids.iter().all(|i| w.sel_ids().contains(i)));
     // errors: no sheet, unknown sheet, nothing valid
     assert!(!exec_arg(&mut w, "sel.set", Some("ids=1")).ok);
     assert!(!exec_arg(&mut w, "sel.set", Some("blatt=999;ids=1")).ok);
-    assert!(!exec_arg(&mut w, "sel.set", Some("blatt=12;ids=99999")).ok);
-    assert!(!exec_arg(&mut w, "sel.set", Some("blatt=12;sym=999999")).ok);
+    assert!(!exec_arg(&mut w, "sel.set", Some("blatt=102;ids=99999")).ok);
+    assert!(!exec_arg(&mut w, "sel.set", Some("blatt=102;sym=999999")).ok);
     assert!(!exec(&mut w, "edit.undo").ok, "Auswählen ist kein Schritt");
 }
 
 #[test]
 fn changes_with_a_stale_selection_signature_are_refused() {
-    let proj = work_copy_a3("insp-stale");
+    let proj = work_copy("insp-stale");
     let mut w = Workspace::open(proj.path());
-    select_device(&mut w, 12);
-    let before = bytes(&mut w, 12);
+    select_device(&mut w, 102);
+    let before = bytes(&mut w, 102);
     let d = inspect_full(&mut w).detail.unwrap();
-    assert_eq!(d.page, 12);
+    assert_eq!(d.page, 102);
     assert_eq!(d.sel, w.sel_ids());
     let ids = d.sel.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(",");
     let b0 = d.bbox.unwrap();
     // matching signature: takes effect
-    let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids};seite=12;x={}", b0[0] + 10.0)));
+    let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids};seite=102;x={}", b0[0] + 10.0)));
     assert!(r.ok, "{}", r.message);
     assert!(exec(&mut w, "edit.undo").ok);
-    assert_eq!(bytes(&mut w, 12), before);
+    assert_eq!(bytes(&mut w, 102), before);
     // other selection: refused, nothing changed, no step
-    let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj=99999;seite=12;x={}", b0[0] + 10.0)));
+    let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj=99999;seite=102;x={}", b0[0] + 10.0)));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     let r = exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids};seite=13;x={}", b0[0] + 10.0)));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
-    let r = exec_arg(&mut w, "obj.style", Some("obj=99999;seite=12;attr=lsize;wert=2"));
+    let r = exec_arg(&mut w, "obj.style", Some("obj=99999;seite=102;attr=lsize;wert=2"));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
-    assert!(!exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids},99999;seite=12;x=5"))).ok, "zusätzliches Objekt");
-    assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=12;x=5")).ok, "unlesbare Signatur");
+    assert!(!exec_arg(&mut w, "obj.pos", Some(&format!("obj={ids},99999;seite=102;x=5"))).ok, "zusätzliches Objekt");
+    assert!(!exec_arg(&mut w, "obj.pos", Some("obj=abc;seite=102;x=5")).ok, "unlesbare Signatur");
     // text and frame: the sheet is checked
-    let i = crate::zeichnen::hilfe::add_text(&mut w, 12, [200.0, 300.0], "Hallo", 12.0);
-    w.select_ids(12, vec![i]);
+    let i = crate::zeichnen::hilfe::add_text(&mut w, 102, [200.0, 300.0], "Hallo", 12.0);
+    w.select_ids(102, vec![i]);
     let r = exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=13\nNeu")));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
     let r = exec_arg(&mut w, "obj.size", Some(&format!("obj={i};seite=13;b=50")));
     assert!(!r.ok && r.message.contains("Auswahl hat sich geändert"), "{}", r.message);
-    assert!(exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=12\nNeu"))).ok);
-    assert!(exec_arg(&mut w, "obj.style", Some(&format!("obj={i};seite=12;attr=tsize;wert=20"))).ok);
+    assert!(exec_arg(&mut w, "obj.text", Some(&format!("{i};seite=102\nNeu"))).ok);
+    assert!(exec_arg(&mut w, "obj.style", Some(&format!("obj={i};seite=102;attr=tsize;wert=20"))).ok);
 }
 
 #[test]

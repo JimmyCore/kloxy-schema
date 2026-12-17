@@ -7,7 +7,7 @@ use kxewf::session::Session;
 
 #[test]
 fn snapshot_and_changes() {
-    let Some((base, dir)) = setup("rev") else { return };
+    let (base, dir) = setup("rev").expect("Testprojekt oder Bibliothek fehlt");
     let snap = base.join("snap1");
     let n = write_snapshot(&dir, &snap).unwrap();
     assert!(n >= 12);
@@ -75,7 +75,7 @@ fn snapshot_and_changes() {
 
 #[test]
 fn restore_brings_back_the_old_state() {
-    let Some((base, dir)) = setup("rev_restore") else { return };
+    let (base, dir) = setup("rev_restore").expect("Testprojekt oder Bibliothek fehlt");
     let snap = base.join("snap1");
     write_snapshot(&dir, &snap).unwrap();
     let before: Vec<(String, Vec<u8>)> = std::fs::read_dir(&dir)
@@ -140,7 +140,7 @@ fn snapshot(base: &std::path::Path, dir: &std::path::Path, name: &str) -> Projec
 
 #[test]
 fn no_false_changes() {
-    let Some((base, dir)) = setup("revfalse") else { return };
+    let (base, dir) = setup("revfalse").expect("Testprojekt oder Bibliothek fehlt");
     let old = snapshot(&base, &dir, "s0");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
@@ -160,7 +160,7 @@ fn no_false_changes() {
 
 #[test]
 fn delete_device_is_one_change() {
-    let Some((base, dir)) = setup("revdel") else { return };
+    let (base, dir) = setup("revdel").expect("Testprojekt oder Bibliothek fehlt");
     let old = snapshot(&base, &dir, "s0");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
@@ -182,7 +182,7 @@ fn delete_device_is_one_change() {
 #[test]
 fn new_device_and_tag_change() {
     use kxewf::library::{Library, SymbolFile};
-    let Some((base, dir)) = setup("revnew") else { return };
+    let (base, dir) = setup("revnew").expect("Testprojekt oder Bibliothek fehlt");
     let old = snapshot(&base, &dir, "s0");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
@@ -226,7 +226,7 @@ fn cloud_outline_and_sheet_object() {
     }
     // and it reaches outwards on every side
     assert!(pts.iter().any(|p| p[0] < 100.0) && pts.iter().any(|p| p[0] > 300.0) && pts.iter().any(|p| p[1] < 100.0) && pts.iter().any(|p| p[1] > 200.0));
-    let Some((_b, dir)) = setup("cloud") else { return };
+    let (_b, dir) = setup("cloud").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let before = s.doc(12).unwrap().objects.len();
@@ -246,7 +246,7 @@ fn cloud_outline_and_sheet_object() {
 
 #[test]
 fn clouds_are_no_changes() {
-    let Some((base, dir)) = setup("cloudchange") else { return };
+    let (base, dir) = setup("cloudchange").expect("Testprojekt oder Bibliothek fehlt");
     let old = snapshot(&base, &dir, "s1");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();

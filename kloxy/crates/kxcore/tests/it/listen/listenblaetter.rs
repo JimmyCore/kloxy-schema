@@ -22,14 +22,6 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Foreign data (Schema_A3): only for the list sheets of another program, which the sample cannot show.
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = kxtest::Projekt::schema_a3(&format!("lists-{tag}"));
-    let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 fn pages(w: &Workspace) -> Vec<i64> {
     w.doc.page_nums().into_iter().collect()
 }
@@ -277,26 +269,6 @@ fn list_kinds_and_overview() {
     let named: Vec<(i64, String)> = w.doc.list_overview().sheets.iter().map(|s| (s.page, s.kind_title.clone())).collect();
     assert!(named.contains(&(120, "Stückliste".into())) && named.contains(&(130, "Klemmenplan".into())), "{named:?}");
     assert_eq!(before, all_bytes(&mut w), "die Übersicht ändert nichts");
-}
-
-#[test]
-fn list_sheets_of_a_foreign_schematic_are_recognized_by_kind() {
-    // fremd: the list sheets of another program (two lists on the contents sheet, a cabinet view drawn there) cannot be drawn by the app
-    let (w, _p) = open_a3("lists");
-    let ov = w.doc.list_overview();
-    let kind_of = |p: i64| ov.sheets.iter().find(|s| s.page == p).map(|s| s.kind.clone());
-    assert_eq!(kind_of(2).as_deref(), Some("inhalt"));
-    assert_eq!(kind_of(18).as_deref(), Some("schrank"));
-    assert_eq!(kind_of(20).as_deref(), Some("klemmen"));
-    assert_eq!(kind_of(21).as_deref(), Some("kabel"));
-    assert_eq!(kind_of(22).as_deref(), Some("stueck"));
-    let inhalt = ov.sheets.iter().find(|s| s.page == 2).unwrap();
-    assert_eq!(inhalt.lists.len(), 2);
-    assert_eq!((inhalt.lists[0].first, inhalt.lists[0].rows, inhalt.lists[1].first), (1, 50, 51));
-    let rows_of = |kind: &str| ov.sheets.iter().filter(|s| s.kind == kind).flat_map(|s| &s.lists).map(|l| l.rows).sum::<usize>();
-    assert_eq!(rows_of("stueck"), 40);
-    let pge = ov.stats.iter().find(|s| s.kind == "inhalt").unwrap();
-    assert_eq!((pge.needed, pge.capacity), (pages(&w).len(), rows_of("inhalt")));
 }
 
 #[test]

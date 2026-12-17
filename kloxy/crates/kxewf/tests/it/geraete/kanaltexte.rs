@@ -9,9 +9,7 @@ use kxewf::session::Session;
 fn sheet(name: &str) -> Option<(std::path::PathBuf, Session, Library)> {
     let (base, dir) = setup(name)?;
     let lib = vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl");
-    if !lib.exists() {
-        return None;
-    }
+    assert!(lib.exists(), "Testdaten fehlen: {}", lib.display());
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let mut doc = s.doc(12).unwrap().clone();
@@ -33,7 +31,7 @@ fn place(s: &mut Session, lib: &Library, id: &str, at: [f64; 2]) -> (Vec<[f64; 2
 
 #[test]
 fn copied_io_boxes_are_found_and_repaired() {
-    let Some((base, mut s, lib)) = sheet("chantext") else { return };
+    let (base, mut s, lib) = sheet("chantext").expect("Testprojekt oder Bibliothek fehlt");
     let style = kxewf::session::default_line_style();
     let rule = AksRule::default();
     // four sensors TF21…TF24, each wired to an I/O box that was copied with the text of TF21
@@ -74,7 +72,7 @@ fn copied_io_boxes_are_found_and_repaired() {
 
 #[test]
 fn other_findings() {
-    let Some((base, mut s, lib)) = sheet("chantext2") else { return };
+    let (base, mut s, lib) = sheet("chantext2").expect("Testprojekt oder Bibliothek fehlt");
     let style = kxewf::session::default_line_style();
     let rule = AksRule::default();
     let wire = |s: &mut Session, a: [f64; 2], b: [f64; 2]| {
@@ -121,7 +119,7 @@ fn other_findings() {
 #[test]
 fn texts_follow_edits_but_not_old_errors_or_typing() {
     use kxewf::session::chantext::ChanBaseline;
-    let Some((base, mut s, lib)) = sheet("chantext3") else { return };
+    let (base, mut s, lib) = sheet("chantext3").expect("Testprojekt oder Bibliothek fehlt");
     let style = kxewf::session::default_line_style();
     let rule = AksRule::default();
     let wire = |s: &mut Session, a: [f64; 2], b: [f64; 2]| {
@@ -182,7 +180,7 @@ fn texts_follow_edits_but_not_old_errors_or_typing() {
 #[test]
 fn renamed_aks_reaches_free_texts() {
     use kxewf::session::chantext::ChanBaseline;
-    let Some((base, mut s, lib)) = sheet("chantext4") else { return };
+    let (base, mut s, lib) = sheet("chantext4").expect("Testprojekt oder Bibliothek fehlt");
     let rule = AksRule::default();
     let report = |s: &mut Session| {
         let pot = s.potentials().unwrap();

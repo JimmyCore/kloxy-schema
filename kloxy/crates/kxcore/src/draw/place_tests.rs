@@ -272,19 +272,11 @@ fn deleting_a_bound_device_rejoins_the_wire() {
     }
 }
 
-/// Schema_A3 with an enlarged sheet 12.
-fn open_a3() -> (Workspace, kxtest::Projekt) {
-    let p = kxtest::Projekt::schema_a3("place-a3");
-    let w = super::testkit::open_enlarged(p.path(), &[12]);
-    (w, p)
-}
-
 /// The tag of the preview is the one the device gets when placed.
-// fremd: the sample numbers tags by path (the preview says -K1, the device gets -102K36); the preview ignores that rule
 #[test]
 fn the_tag_in_the_preview_is_the_tag_the_device_gets() {
-    let (mut w, _p) = open_a3();
-    let ev = |kind: &str, x: f64, y: f64, alt: bool| InputEv { page: 12, ..ev(kind, x, y, alt) };
+    let (mut w, _p) = open("preview-numbered");
+    assert!(crate::exec_arg(&mut w, "proj.tagrule", Some("nummer")).ok);
     start(&mut w, "schütz");
     let at = [FAR[0] + 1100.0, FAR[1]];
     let plan = w.input(ev("move", at[0], at[1], false)).place_plan.expect("Plan");

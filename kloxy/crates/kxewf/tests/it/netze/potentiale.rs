@@ -10,7 +10,7 @@ fn sid(n: i64) -> kxmodel::PlacementId {
 
 #[test]
 fn potentials_and_check() {
-    let Some((_base, dir)) = setup("nets") else { return };
+    let (_base, dir) = setup("nets").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
     // the L1 interruption point on page 10 and its counterpart on page 11 share one potential
@@ -55,7 +55,7 @@ fn potentials_and_check() {
 
 #[test]
 fn auto_junctions() {
-    let Some((_base, dir)) = setup("netsauto") else { return };
+    let (_base, dir) = setup("netsauto").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let st = kxewf::session::default_line_style();
@@ -77,7 +77,7 @@ fn auto_junctions() {
 #[test]
 fn switching_simulation() {
     use kxmodel::sim::{simulate, SimState};
-    let Some((_base, dir)) = setup("netssim") else { return };
+    let (_base, dir) = setup("netssim").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
     let idle = simulate(&pot, &SimState::default());
@@ -100,7 +100,7 @@ fn switching_simulation() {
 #[test]
 fn selector_switch() {
     use kxmodel::sim::{simulate, SimState};
-    let Some((_base, dir)) = setup("netssel") else { return };
+    let (_base, dir) = setup("netssel").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
     // S1 "Schalter 1-0-2" (Sym 77): the two positions switch different circuits
@@ -123,7 +123,7 @@ fn selector_switch() {
 
 #[test]
 fn short_between_potentials() {
-    let Some((_base, dir)) = setup("netsshort") else { return };
+    let (_base, dir) = setup("netsshort").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let st = kxewf::session::default_line_style();
@@ -142,7 +142,7 @@ fn short_between_potentials() {
 #[test]
 fn terminal_on_wire() {
     use kxewf::library::{Library, SymbolFile};
-    let Some((_base, dir)) = setup("netsterm") else { return };
+    let (_base, dir) = setup("netsterm").expect("Testprojekt oder Bibliothek fehlt");
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     // first terminal symbol of the library that starts a strip
     let mut term: Option<SymbolFile> = None;
@@ -188,7 +188,7 @@ fn terminal_on_wire() {
 #[test]
 fn time_relay_off_delay() {
     use kxmodel::sim::{simulate, Phase, SimState};
-    let Some((_base, dir)) = setup("netstimer") else { return };
+    let (_base, dir) = setup("netstimer").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let pot = s.potentials().unwrap();
     // K13 (Sym 115, "Relais Ausschaltv."): coil fed through the make contact of K11 (103) and a break contact (105)
@@ -222,7 +222,7 @@ fn time_relay_off_delay() {
 /// the crossings are places where two wires touch without being connected.
 #[test]
 fn plan_wires_equals_add_wire() {
-    let Some((_base, dir)) = setup("netsplan") else { return };
+    let (_base, dir) = setup("netsplan").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let st = kxewf::session::default_line_style();

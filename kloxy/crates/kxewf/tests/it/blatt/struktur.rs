@@ -5,7 +5,7 @@ use kxewf::session::Session;
 
 #[test]
 fn plants_and_functions() {
-    let Some((_base, dir)) = setup("struct") else { return };
+    let (_base, dir) = setup("struct").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     for n in s.page_list().iter().map(|p| p.0).collect::<Vec<_>>() {
         s.ensure_loaded(n).unwrap();
@@ -42,7 +42,7 @@ fn plants_and_functions() {
 #[test]
 fn data_points_from_a_controller() {
     use kxewf::session::datapoints::{rows_for_csv, Channel};
-    let Some((_base, dir)) = setup("dps") else { return };
+    let (_base, dir) = setup("dps").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     // the sample has no DDC: the coil -K11 (pins A1/A2, read as DO channels) stands in as controller
     let pts = s.data_points(&["-K11".to_string()]).unwrap();
@@ -62,7 +62,7 @@ fn data_points_from_a_controller() {
 #[test]
 fn designation_profiles() {
     use kxewf::session::designation::Profile;
-    let Some((_base, dir)) = setup("desig") else { return };
+    let (_base, dir) = setup("desig").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     // EWF's own sample follows DIN 40719: no mismatch
     assert!(s.check_designations(Profile::Din40719).is_empty(), "{:?}", s.check_designations(Profile::Din40719));

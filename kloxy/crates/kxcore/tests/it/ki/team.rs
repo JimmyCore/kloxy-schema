@@ -8,7 +8,7 @@ use kxai::{AiConfig, ProviderConfig, ProviderKind};
 use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn text(t: &str) -> Value {
     json!({"choices": [{"message": {"content": t}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
@@ -83,7 +83,7 @@ fn wait_idle(w: &mut Workspace) {
             break;
         }
         assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
 }
 
@@ -110,7 +110,7 @@ fn the_lead_waits_for_its_sub_tasks_and_gets_their_reports() {
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT);
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     let Some(Card::Children { children, .. }) = sess(&w, lead).card.clone() else { unreachable!() };
     assert_eq!(children.len(), 2);
@@ -234,7 +234,7 @@ fn waiting_for_sub_tasks_does_not_survive_a_restart() {
     while !matches!(sess(&w, lead).card, Some(Card::Children { .. })) {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT);
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     w.ai_persist();
     let path = w.doc.path.clone().unwrap();

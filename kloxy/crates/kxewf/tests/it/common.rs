@@ -9,23 +9,10 @@ pub fn vendor() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../vendor/ewf/referenz")
 }
 
-pub fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let t = dst.join(e.file_name());
-        if e.path().is_dir() {
-            copy_dir(&e.path(), &t);
-        } else {
-            std::fs::copy(e.path(), t).unwrap();
-        }
-    }
-}
+pub use kxtest::copy_dir;
 
 pub fn setup(name: &str) -> Option<(PathBuf, PathBuf)> {
-    let src = vendor().join("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
-    if !src.exists() {
-        return None;
-    }
+    let src = kxtest::vendor("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
     let base = std::env::temp_dir().join(format!("kxewf-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let dir = base.join("Test.ewf");

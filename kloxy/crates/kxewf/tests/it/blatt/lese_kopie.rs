@@ -9,9 +9,7 @@ use std::sync::Arc;
 
 fn project(tag: &str) -> Option<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
+    assert!(src.exists(), "Testdaten fehlen: {}", src.display());
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/kopie-{tag}-{}", std::process::id())).join("Mehrzweckhalle_Nord.ewf");
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src, &dir);
@@ -35,7 +33,7 @@ fn a_session_can_go_to_another_thread() {
 
 #[test]
 fn what_the_copy_computes_the_original_finds() {
-    let Some(dir) = project("teilen") else { return };
+    let dir = project("teilen").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = open_all(&dir);
     let view = s.read_view();
     let (pot, chan, texts) = std::thread::spawn(move || {
@@ -57,7 +55,7 @@ fn what_the_copy_computes_the_original_finds() {
 
 #[test]
 fn a_change_in_the_copy_does_not_reach_the_original() {
-    let Some(dir) = project("getrennt") else { return };
+    let dir = project("getrennt").expect("Testprojekt oder Bibliothek fehlt");
     let s = open_all(&dir);
     let before = s.sym_texts();
     let mut v = s.read_view();

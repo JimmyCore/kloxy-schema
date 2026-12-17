@@ -8,3 +8,27 @@ mod io_rows;
 mod project_points;
 mod station;
 mod write_back;
+
+/// Wire the first pair for assignment and a separate pair for testing independent controller patterns.
+pub(crate) fn wired_coils(w: &mut kxcore::Workspace) {
+    use kxmodel::edit::{Edit, Splice, Symbol};
+    assert!(kxcore::exec_arg(w, "proj.tagrule", Some("nummer")).ok);
+    let symbol = w.doc.book.search("sch\u{fc}tz -11", false, 3).first().unwrap().id.clone();
+    let mut pins = Vec::new();
+    for (tag, x, y) in [("-K2", 1400.0, 250.0), ("-K3", 1400.0, 500.0), ("-K4", 1580.0, 250.0), ("-K5", 1580.0, 500.0)] {
+        let new = crate::projekt::apply_edit(w, 102, |sheet| Edit::Place { sheet, symbol: Symbol::Named(symbol.clone()), at: [x, y], tag: Some(tag.into()), turn: vec![], splice: Splice::default() });
+        let m = w.doc.model(102).unwrap();
+        let coil = m.devices.iter().find(|d| new.contains(&d.symbol)).unwrap();
+        pins.push([coil.pin("A1").unwrap().at, coil.pin("A2").unwrap().at]);
+    }
+    let wire = |w: &mut kxcore::Workspace, from, to| {
+        crate::projekt::apply_edit(w, 102, |sheet| Edit::AddWire { sheet, from, to, stroke: None });
+    };
+    wire(w, pins[0][0], pins[1][1]);
+    wire(w, pins[2][0], pins[3][1]);
+    let a = pins[0][1];
+    let b = pins[1][0];
+    wire(w, a, [a[0] + 100.0, a[1]]);
+    wire(w, [a[0] + 100.0, a[1]], [b[0] + 100.0, b[1]]);
+    wire(w, [b[0] + 100.0, b[1]], b);
+}

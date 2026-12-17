@@ -30,19 +30,6 @@ fn open_twin(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("projdata-{tag}"))
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 fn tmp_dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("kxcore-projdata-{tag}-dir-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -93,7 +80,7 @@ fn check_undo_step(w: &mut Workspace, run: impl FnOnce(&mut Workspace) -> Comman
 
 #[test]
 fn project_data_rejects_unknown_labels_and_can_add_new_ones() {
-    let (mut w, _p) = open_a3("pd-new");
+    let (mut w, _p) = open("pd-new");
     let r = projdata::proj_data(&mut w, Some("gibtesnicht=1"));
     assert!(!r.ok && r.message.contains("Projektnummer"), "nennt die vorhandenen: {}", r.message);
     assert!(!w.flags().can_undo);
@@ -125,9 +112,9 @@ fn project_data_on_the_twin_are_the_project_texts_and_one_undo_step() {
 
 #[test]
 fn project_data_set_full_table_with_field_target() {
-    let (mut w, _p) = open_a3("pd-table");
+    let (mut w, _p) = open("pd-table");
     let d = w.project_data();
-    let f = d.fields.iter().find(|f| f.label.starts_with("Bearb")).cloned().expect("Feld Bearb.");
+    let f = d.fields.first().expect("a form field");
     let mut attrs = d.attributes.clone();
     let a = attrs.iter_mut().find(|a| a.label == "Bearbeiter").unwrap();
     a.value = "T. Muster".into();
@@ -273,7 +260,7 @@ fn translate_lists_tables_and_replaces_texts() {
 
 #[test]
 fn translate_missing_texts_and_pdf_do_not_touch_the_schema() {
-    let (mut w, _p) = open_a3("tr-more");
+    let (mut w, _p) = open("tr-more");
     let dir = tmp_dir("tr-more");
     let csv = dir.join("fehlend.csv");
     let before = all_bytes(&mut w);
@@ -285,7 +272,7 @@ fn translate_missing_texts_and_pdf_do_not_touch_the_schema() {
     assert!(r.ok && r.message.contains("kennt die Tabelle"), "{}", r.message);
     let pdf = dir.join("en.pdf");
     let r = projdata::proj_translate(&mut w, Some(&format!("sprache=en;aktion=pdf;ziel={}", pdf.display())));
-    assert!(r.ok && r.message.contains("13 Blätter"), "{}", r.message);
+    assert!(r.ok && r.message.contains("7 Blätter"), "{}", r.message);
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
     assert!(!projdata::proj_translate(&mut w, Some("sprache=en;aktion=pdf")).ok, "Ziel fehlt");
     assert_eq!(before, all_bytes(&mut w), "das Schema bleibt");
@@ -308,18 +295,18 @@ fn grid_toggle_logic() {
 
 #[test]
 fn settings_read_and_write_the_project_header() {
-    let (mut w, _p) = open_a3("set");
+    let (mut w, _p) = open("set");
     let s = w.doc.project_settings();
     assert!(s.is_project);
     assert_eq!(s.norm, "DIN 40719-2");
-    assert_eq!(s.tag_format, "knn_pre_anl_upr_din");
-    assert_eq!((s.tag_mode.as_str(), s.tag_prefix, s.tag_upper, s.tag_per_anl), ("knn", true, true, false));
+    assert_eq!(s.tag_format, "bks_pre_anl_upr_din");
+    assert_eq!((s.tag_mode.as_str(), s.tag_prefix, s.tag_upper, s.tag_per_anl), ("bks", true, true, false));
     assert_eq!(s.max_pages, 999);
     assert_eq!(s.options, vec!["snap", "grid", "lines", "trace", "color", "frame", "memos"]);
-    assert_eq!(s.header[0], "E-2014-01");
+    assert_eq!(s.header[0], "E-2026-07");
     assert_eq!(s.tag_profile, "din40719");
     let r = projdata::proj_settings(&mut w, None);
-    assert!(r.ok && r.message.contains("DIN 40719-2") && r.message.contains("fortlaufend"), "{}", r.message);
+    assert!(r.ok && r.message.contains("DIN 40719-2") && r.message.contains("nach Blatt und Pfad"), "{}", r.message);
     assert!(!w.flags().can_undo);
 
     // setzen: ein Schritt, im Kopf von main.ewm

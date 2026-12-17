@@ -62,14 +62,15 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 - **Whoever writes or changes tests reads [`docs/guides/testing.md`](docs/guides/testing.md) first.** In short: search
   whether the test exists; one test binary per crate (`tests/it/<area>/<topic>.rs`), files by function, never by round
   (`review…`, `bugjagd`, `loop…`); all tests of a binary share one process, so no global state: settings only with
-  `kxcore::settings::SettingsHere::enter()`. Missing test data is an error, never skip silently; raster probes and
+  `kxcore::settings::SettingsHere::enter()`. Wait for a state with a deadline, never use `thread::sleep`.
+  Missing test data is an error, never skip silently; raster probes and
   "all sheets" are named `tief_…` with `#[ignore = "tief: …"]`; a test over 5 s is either a domain test (make it
   faster) or a deep probe. Test at the lowest layer that shows it and once: no second test of the same scenario
   through another layer.
 - Test helper `kxtest` (dev-dependency): `kxtest::Projekt::mehrzweckhalle(tag)` as a working copy (hold it as `_p`),
   `kxtest::vendor(…)` fails loudly when data is missing. Own company folder only with
   `kxcore::projdata::CompanyDirHere::enter(dir)`, never `set_company_dir` in tests. The ratchet
-  `kxtest/tests/sperrklinke.rs` counts silent skips, own `copy_dir` and calls on `Schema_A3`: convert test files you
+  `kxtest/tests/sperrklinke.rs` counts silent skips, own `copy_dir` and calls on `Schema_A3`: use it only for compatibility in `kxewf`. Convert test files you
   touch and lower the limits.
 - Tests and probes never run with the user's real `APPDATA` (the check gives each test binary an empty profile). A
   running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.

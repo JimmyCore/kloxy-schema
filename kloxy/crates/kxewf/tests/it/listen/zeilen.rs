@@ -6,7 +6,7 @@ use kxewf::session::Session;
 
 #[test]
 fn list_rows_match_ewf() {
-    let Some((_b, dir)) = setup("loop5a") else { return };
+    let (_b, dir) = setup("loop5a").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     assert_eq!(s.refresh_lists().unwrap(), 0, "list rows differ from EWF");
     assert!(!s.is_dirty());
@@ -14,7 +14,7 @@ fn list_rows_match_ewf() {
 
 #[test]
 fn new_type_and_terminal_appear_in_lists() {
-    let Some((_b, dir)) = setup("loop5b") else { return };
+    let (_b, dir) = setup("loop5b").expect("Testprojekt oder Bibliothek fehlt");
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     let mut s = Session::open(&dir).unwrap();
     let r = s.place_symbol(12, &SymbolFile::load(&lib.find("ETX009").unwrap()).unwrap(), [1400.0, 300.0], Some("-X5")).unwrap();

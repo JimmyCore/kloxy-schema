@@ -69,7 +69,12 @@ fn the_copy_is_not_rewritten_when_nothing_changed() {
     let _ = Catalog::open_cached(d, cache.path());
     let f = std::fs::read_dir(cache.path()).unwrap().next().unwrap().unwrap().path();
     let first = std::fs::read_to_string(&f).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // A rewrite in the same second could produce identical bytes.
+    let file = std::fs::File::options().write(true).open(&f).unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+    let modified = file.metadata().unwrap().modified().unwrap();
+    drop(file);
     let _ = Catalog::open_cached(d, cache.path());
+    assert_eq!(modified, f.metadata().unwrap().modified().unwrap());
     assert_eq!(first, std::fs::read_to_string(&f).unwrap(), "saved_at must stay");
 }

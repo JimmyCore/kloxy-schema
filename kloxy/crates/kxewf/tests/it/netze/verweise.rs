@@ -5,7 +5,7 @@ use kxewf::session::Session;
 
 #[test]
 fn follow_links() {
-    let Some((_base, dir)) = setup("nav") else { return };
+    let (_base, dir) = setup("nav").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(10).unwrap();
     // interruption point "Verweis >" (Sym 7) on page 10 leads to its counterpart on page 11

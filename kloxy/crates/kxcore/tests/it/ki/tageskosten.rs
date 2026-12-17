@@ -10,7 +10,7 @@ use kxcore::{settings, Workspace};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kxcore-day-{tag}-{}", std::process::id()));
@@ -28,13 +28,13 @@ fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Mini server: answers the connections in order with `replies`; `delay` before the first answer.
-fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+/// Mini server: answers the connections in order with `replies`.
+fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
     let h = std::thread::spawn(move || {
         let mut seen = Vec::new();
-        for (k, body) in replies.into_iter().enumerate() {
+        for body in replies {
             let (mut c, _) = l.accept().unwrap();
             let mut buf = Vec::new();
             let mut chunk = [0u8; 8192];
@@ -50,9 +50,6 @@ fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHand
             while buf.len() < head_end + len {
                 let n = c.read(&mut chunk).unwrap();
                 buf.extend_from_slice(&chunk[..n]);
-            }
-            if k == 0 {
-                std::thread::sleep(delay);
             }
             let body = body.to_string().into_bytes();
             let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
@@ -90,7 +87,7 @@ fn wait_idle(w: &mut Workspace) {
     while w.ai_busy() {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     w.poll_ai();
 }
@@ -120,7 +117,7 @@ fn the_day_limit_stops_and_can_be_raised_for_today() {
     let dir = temp_dir("limit");
     settings::set_file(Some(dir.join("einstellungen.json")));
     settings::update(&json!({"tasks": {"day_limit": 1.0}})).unwrap();
-    let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")], Duration::from_millis(200));
+    let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")]);
     let (mut w, sid, _p) = kern("limit", &base);
     assert_eq!(w.ai_day().limit, 1.0);
     w.ai_send(sid, "Lies", 0).unwrap();

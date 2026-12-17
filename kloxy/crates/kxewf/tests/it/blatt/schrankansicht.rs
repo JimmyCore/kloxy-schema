@@ -16,9 +16,7 @@ fn libs() -> Vec<Library> {
 #[test]
 fn cabinet_view_matches_the_preview() {
     let src = vendor().join("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
-    if !src.exists() {
-        return;
-    }
+    assert!(src.exists(), "Testdaten fehlen: {}", src.display());
     let p = Project::open(&src).unwrap();
     let arts = load_articles(&vendor().join("MacSchema_Data/Artikeldaten"));
     let libs = libs();
@@ -72,9 +70,7 @@ fn cabinet_view_matches_the_preview() {
 #[test]
 fn without_library_a_placeholder_stays() {
     let src = vendor().join("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
-    if !src.exists() {
-        return;
-    }
+    assert!(src.exists(), "Testdaten fehlen: {}", src.display());
     let p = Project::open(&src).unwrap();
     let doc = p.load_page(18).unwrap();
     let items = doc_items_with(&doc, &(), &ProjectLists::new(&p, &[]));

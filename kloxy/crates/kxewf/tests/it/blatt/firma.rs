@@ -5,7 +5,7 @@ use kxewf::session::{canonical_png, Logo, Session, TextLogo};
 
 #[test]
 fn logo_and_macro() {
-    let Some((base, dir)) = setup("brand") else { return };
+    let (base, dir) = setup("brand").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     assert_eq!(s.logo_id().as_deref(), Some("EIA001"));
     assert_eq!(s.text_logo().unwrap().lines, vec!["Firma AG".to_string()]);
@@ -32,7 +32,7 @@ fn logo_and_macro() {
 
 #[test]
 fn image_logo() {
-    let Some((_base, dir)) = setup("brandimg") else { return };
+    let (_base, dir) = setup("brandimg").expect("Testprojekt oder Bibliothek fehlt");
     // 40x20 test image: red left half, blue right half, transparent corner
     let mut rgba = Vec::new();
     for y in 0..20u32 {

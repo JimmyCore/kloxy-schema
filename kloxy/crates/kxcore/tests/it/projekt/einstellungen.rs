@@ -240,23 +240,23 @@ fn snapping_to_device_pins_can_be_switched_off() {
 #[test]
 fn pasted_devices_keep_their_tag_when_new_tags_are_switched_off() {
     let (_g, _dir) = guard("retag");
-    let proj = work_copy_a3("settings-retag");
+    let proj = work_copy("settings-retag");
     let mut w = Workspace::open(proj.path());
     // ein Gerät unter dem Zeiger wählen und kopieren
-    let items = w.doc.page_items(12);
+    let items = w.doc.page_items(102);
     let p = items.iter().find_map(|it| match (&it.prim, it.obj) {
-        (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.model(12).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
+        (kxmodel::draw::Prim::Path { pts, closed: true, .. }, Some(o)) if w.doc.model(102).unwrap().device_of(o).is_some() && !pts.is_empty() => Some(pts[0]),
         _ => None,
     });
     let p = p.expect("ein Gerät");
-    let tags_of = |w: &Workspace| -> Vec<String> { w.doc.model(12).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect() };
+    let tags_of = |w: &Workspace| -> Vec<String> { w.doc.model(102).unwrap().devices.iter().map(|d| d.tag()).filter(|t| !t.is_empty()).collect() };
     let paste = |w: &mut Workspace, retag: bool| -> (String, Vec<String>, Vec<String>) {
         settings::update(&serde_json::json!({ "sheet": { "retag": retag } })).unwrap();
-        w.input(ev("down", 12, p[0], p[1]));
-        w.input(ev("up", 12, p[0], p[1]));
+        w.input(ev("down", 102, p[0], p[1]));
+        w.input(ev("up", 102, p[0], p[1]));
         assert!(exec(w, "edit.copy").ok);
         let before = tags_of(w);
-        let r = exec_arg(w, "edit.paste", Some("seite=12;x=900;y=60"));
+        let r = exec_arg(w, "edit.paste", Some("seite=102;x=900;y=60"));
         assert!(r.ok, "{}", r.message);
         (r.message, before, tags_of(w))
     };
@@ -283,11 +283,6 @@ fn t_junction(tag: &str) -> usize {
     assert!(w.input(ev("down", 102, 160.0, 80.0)).committed.is_some());
     w.input(ev("cancel", 102, 0.0, 0.0));
     junction_count(&w, 102) - p0
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("settings-{tag}"))
 }
 
 #[test]

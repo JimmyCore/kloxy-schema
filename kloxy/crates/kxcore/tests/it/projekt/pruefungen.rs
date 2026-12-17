@@ -16,19 +16,6 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("checks-{tag}"))
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     let nums: Vec<i64> = w.doc.page_nums();
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
@@ -44,12 +31,13 @@ fn tmp_file(tag: &str, name: &str) -> PathBuf {
 
 #[test]
 fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
-    let (mut w, _p) = open_a3("desig");
+    let (mut w, _p) = open("desig");
     // DIN 40719 ist das Profil von EWF: nichts weicht ab
     let din = w.doc.designation_check(Some("din40719"));
     assert!(din.is_project);
     assert_eq!(din.profiles.len(), 3);
-    assert!(din.issues.is_empty(), "{:?}", din.issues);
+    assert_eq!(din.issues.len(), 1);
+    assert_eq!(din.issues[0].tag, "103A2");
     // IEC 81346: Schütze heissen QA/KF, Leuchtmelder PF …
     let iec = w.doc.designation_check(Some("81346-2009"));
     assert!(!iec.issues.is_empty(), "das Beispielprojekt hat Geräte, deren Buchstaben abweichen");
@@ -75,7 +63,7 @@ fn designations_check_lists_deviations_and_apply_is_one_undo_step() {
 
 #[test]
 fn designations_apply_rejects_unknown_profile_and_open_proposal() {
-    let (mut w, _p) = open_a3("desigbad");
+    let (mut w, _p) = open("desigbad");
     let r = exec_arg(&mut w, "proj.designations.apply", Some("quatsch"));
     assert!(!r.ok && r.message.contains("gibt es nicht"), "{}", r.message);
     assert!(!w.info().can_undo);
@@ -86,7 +74,7 @@ fn designations_apply_rejects_unknown_profile_and_open_proposal() {
     // ein offener KI-Vorschlag sperrt das Umstellen
     let id = w.ai_session_for(1).expect("Zeichner-Sitzung");
     let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
-    w.ai.sessions[0].ctx_page = 12;
+    w.ai.sessions[0].ctx_page = 102;
     w.ai_tool(id, "place_symbol", &serde_json::json!({"symbol_id": sym, "x": 300, "y": 400})).unwrap();
     assert!(w.proposal_open());
     let r = exec_arg(&mut w, "proj.designations.apply", Some("81346-2009"));
@@ -95,7 +83,11 @@ fn designations_apply_rejects_unknown_profile_and_open_proposal() {
 
 #[test]
 fn designations_apply_with_nothing_to_change_makes_no_undo_step() {
-    let (mut w, _p) = open_a3("desigsame");
+    let (mut w, p) = open("desigsame");
+    assert!(exec_arg(&mut w, "proj.designations.apply", Some("din40719")).ok);
+    w.save().unwrap();
+    drop(w);
+    let mut w = Workspace::open(p.path());
     let r = exec_arg(&mut w, "proj.designations.apply", Some("din40719"));
     assert!(r.ok, "{}", r.message);
     assert!(r.message.contains("schon"), "{}", r.message);
@@ -167,8 +159,8 @@ fn device_check_finds_part_symbols_without_a_device() {
 fn with_open_revision(w: &mut Workspace) -> i64 {
     w.rev_start().expect("Verwaltung starten");
     w.doc.rev_new("Test", None, None).expect("neue Revision");
-    // eine Änderung auf Blatt 12: ein Text wird eingefügt
-    let page = 12;
+    // eine Änderung auf Blatt 102: ein Text wird eingefügt
+    let page = 102;
     w.set_view_page(page);
     w.view.clear_selection();
     w.view.set_sel_page(page);
@@ -179,7 +171,7 @@ fn with_open_revision(w: &mut Workspace) -> i64 {
 
 #[test]
 fn revision_marks_show_the_open_revision_with_manual_entries() {
-    let (mut w, _p) = open_a3("marks");
+    let (mut w, _p) = open("marks");
     // ohne Verwaltung: keine Marken, mit Grund
     let m = w.doc.rev_marks(None);
     assert!(m.marks.is_empty() && !m.message.is_empty(), "{m:?}");
@@ -198,11 +190,11 @@ fn revision_marks_show_the_open_revision_with_manual_entries() {
 
 #[test]
 fn revision_marks_follow_edits_and_survive_compare() {
-    let (mut w, _p) = open_a3("marksedit");
+    let (mut w, _p) = open("marksedit");
     let page = with_open_revision(&mut w);
     let m0 = w.doc.rev_marks(None);
     assert!(m0.marks.iter().all(|m| m.manual), "noch nichts geändert: nur der Handeintrag: {:?}", m0.marks);
-    // ein Text mehr auf Blatt 12: die Marken zeigen ihn als neu, mit Rahmen
+    // ein Text mehr auf Blatt 102: die Marken zeigen ihn als neu, mit Rahmen
     super::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [400.0, 300.0], text: "Neu hier".into(), size: 12.0 });
     let m1 = w.doc.rev_marks(None);
     let new = m1.marks.iter().find(|m| m.kind == "neu" && m.page == page).expect("Marke für den neuen Text");
@@ -221,7 +213,7 @@ fn revision_marks_follow_edits_and_survive_compare() {
 
 #[test]
 fn revision_compare_renders_the_old_page_and_lists_the_changes() {
-    let (mut w, _p) = open_a3("cmp");
+    let (mut w, _p) = open("cmp");
     let page = with_open_revision(&mut w);
     let before_old = w.doc.rev_old_page_bytes("r001", page).expect("alter Stand");
     assert!(before_old.starts_with(b"MSP1"));
@@ -258,9 +250,9 @@ fn revision_open_ask_only_when_the_last_revision_is_released() {
 
 #[test]
 fn revision_pdf_and_svg_export_write_files() {
-    let (mut w, _p) = open_a3("pdf");
+    let (mut w, _p) = open("pdf");
     let page = with_open_revision(&mut w);
-    // Revisions-PDF der offenen Revision: Änderungsliste und Blatt 12 mit Wolke
+    // Revisions-PDF der offenen Revision: Änderungsliste und Blatt 102 mit Wolke
     let f = tmp_file("pdf", "rev.pdf");
     let (n, index) = w.doc.rev_pdf(&f, None).expect("Revisions-PDF");
     assert_eq!(index, "A");
@@ -282,9 +274,9 @@ fn revision_pdf_and_svg_export_write_files() {
     let r = exec_arg(&mut w, "out.revpdf", Some(&format!("datei={}", f3.display())));
     assert!(r.ok && f3.exists(), "{}", r.message);
     let s3 = tmp_file("pdf", "blatt3.svg");
-    let r = exec_arg(&mut w, "out.svg", Some(&format!("datei={};blatt=10", s3.display())));
+    let r = exec_arg(&mut w, "out.svg", Some(&format!("datei={};blatt=101", s3.display())));
     assert!(r.ok && s3.exists(), "{}", r.message);
-    let r = exec_arg(&mut w, "out.svg", Some("blatt=10"));
+    let r = exec_arg(&mut w, "out.svg", Some("blatt=101"));
     assert!(!r.ok, "ohne Datei geht es nicht");
     assert!(!exec_arg(&mut w, "out.svg", Some(&format!("datei={};blatt=x", s3.display()))).ok);
 }

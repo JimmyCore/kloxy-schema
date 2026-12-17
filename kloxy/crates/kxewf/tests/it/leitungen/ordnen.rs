@@ -23,7 +23,7 @@ fn dots(s: &Session, page: i64) -> Vec<[f64; 2]> {
 
 #[test]
 fn crooked_run_becomes_straight_and_merged() {
-    let Some((_b, mut s)) = open("td_crooked") else { return };
+    let (_b, mut s) = open("td_crooked").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     // nearly horizontal, then a collinear continuation: a free wire
     let a = s.add_line(11, [2000.0, 700.0], [2050.0, 703.0], &st).unwrap();
@@ -37,7 +37,7 @@ fn crooked_run_becomes_straight_and_merged() {
 
 #[test]
 fn doubles_and_lonely_dots_go() {
-    let Some((_b, mut s)) = open("td_doubles") else { return };
+    let (_b, mut s) = open("td_doubles").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     let a = s.add_line(11, [2000.0, 760.0], [2100.0, 760.0], &st).unwrap();
     let b = s.add_line(11, [2100.0, 760.0], [2000.0, 760.0], &st).unwrap();
@@ -51,7 +51,7 @@ fn doubles_and_lonely_dots_go() {
 
 #[test]
 fn missing_junction_dot_is_added() {
-    let Some((_b, mut s)) = open("td_tdot") else { return };
+    let (_b, mut s) = open("td_tdot").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     let a = s.add_line(11, [2000.0, 800.0], [2100.0, 800.0], &st).unwrap();
     let b = s.add_line(11, [2040.0, 800.0], [2040.0, 860.0], &st).unwrap();
@@ -62,7 +62,7 @@ fn missing_junction_dot_is_added() {
 
 #[test]
 fn diagonal_wires_stay() {
-    let Some((_b, mut s)) = open("td_diag") else { return };
+    let (_b, mut s) = open("td_diag").expect("Testprojekt oder Bibliothek fehlt");
     let st = default_line_style();
     let a = s.add_line(11, [2000.0, 900.0], [2040.0, 940.0], &st).unwrap();
     let r = s.tidy_wires(11, Some(&[a]), 6.0);

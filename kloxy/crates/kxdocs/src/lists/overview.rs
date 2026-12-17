@@ -125,3 +125,34 @@ impl ListOverview {
         self.sheets.iter().filter(|s| s.kind == kind).flat_map(|s| &s.lists).map(|l| l.first + l.rows - 1).max().unwrap_or(0)
     }
 }
+
+#[test]
+fn list_kinds_and_capacity_include_multiple_tables_and_cabinet_views() {
+    use kxmodel::{ElementId, Sheet, Table, TableKind};
+    let table = |id, kind, first, rows| Table { id: ElementId::from_u32(id), kind, first, rows, filled: 0, place: String::new() };
+    let list = |of| table(1, TableKind::List(of), 1, 40);
+    let sheets = [
+        (2, vec![table(1, TableKind::List(ListOf::Pages), 1, 50), table(2, TableKind::List(ListOf::Pages), 51, 50)]),
+        (18, vec![table(1, TableKind::Work, 0, 0)]),
+        (20, vec![list(ListOf::Terminals)]),
+        (21, vec![list(ListOf::Cables)]),
+        (22, vec![list(ListOf::Parts)]),
+    ]
+    .into_iter()
+    .map(|(n, tables)| (n, String::new(), Sheet { tables, ..Default::default() }.into()))
+    .collect();
+    let ov = overview_of(&OverviewSource { sheets, tables: &Default::default(), needed: &|_| Some(5) });
+    let kind_of = |p: i64| ov.sheets.iter().find(|s| s.page == p).map(|s| s.kind.clone());
+    assert_eq!(kind_of(2).as_deref(), Some("inhalt"));
+    assert_eq!(kind_of(18).as_deref(), Some("schrank"));
+    assert_eq!(kind_of(20).as_deref(), Some("klemmen"));
+    assert_eq!(kind_of(21).as_deref(), Some("kabel"));
+    assert_eq!(kind_of(22).as_deref(), Some("stueck"));
+    let inhalt = ov.sheets.iter().find(|s| s.page == 2).unwrap();
+    assert_eq!(inhalt.lists.len(), 2);
+    assert_eq!((inhalt.lists[0].first, inhalt.lists[0].rows, inhalt.lists[1].first), (1, 50, 51));
+    let rows_of = |kind: &str| ov.sheets.iter().filter(|s| s.kind == kind).flat_map(|s| &s.lists).map(|l| l.rows).sum::<usize>();
+    assert_eq!(rows_of("stueck"), 40);
+    let pge = ov.stats.iter().find(|s| s.kind == "inhalt").unwrap();
+    assert_eq!((pge.needed, pge.capacity), (5, rows_of("inhalt")));
+}

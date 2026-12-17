@@ -8,7 +8,7 @@ use kxewf::session::{PageSettings, Session};
 /// untouched project.
 #[test]
 fn rules_match_ewf_output() {
-    let Some((_base, dir)) = setup("loop2a") else { return };
+    let (_base, dir) = setup("loop2a").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.normalize_pages();
     assert!(!s.project().unwrap().is_modified(), "page order/numbering differs from EWF");
@@ -19,7 +19,7 @@ fn rules_match_ewf_output() {
 
 #[test]
 fn page_operations() {
-    let Some((base, dir)) = setup("loop2b") else { return };
+    let (base, dir) = setup("loop2b").expect("Testprojekt oder Bibliothek fehlt");
     let findings0 = Project::open(&dir).unwrap().check().len();
     let mut s = Session::open(&dir).unwrap();
 
@@ -102,7 +102,7 @@ fn page_operations() {
 fn deleting_a_list_keeps_next_list_style() {
     use kxewf::doc::Doc;
     use kxewf::style::Attr;
-    let Some((_b, dir)) = setup("loop2c") else { return };
+    let (_b, dir) = setup("loop2c").expect("Testprojekt oder Bibliothek fehlt");
     let path = dir.join("0002.ewd");
     let mut d = Doc::load(&path).unwrap();
     let lists: Vec<usize> = d.objects.iter().enumerate().filter(|(_, o)| o.raw_kind() == "List").map(|(i, _)| i).collect();

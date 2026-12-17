@@ -191,7 +191,6 @@ fn serve_stream(replies: Vec<Reply>, signal: Receiver<()>) -> (String, Receiver<
                     Step::Send(t) => {
                         s.write_all(t.as_bytes()).unwrap();
                         s.flush().unwrap();
-                        std::thread::sleep(Duration::from_millis(20));
                     }
                     Step::WaitDelta => signal.recv_timeout(Duration::from_secs(5)).expect("Fragment kam nicht vor dem Ende des Stroms beim Client an"),
                 }

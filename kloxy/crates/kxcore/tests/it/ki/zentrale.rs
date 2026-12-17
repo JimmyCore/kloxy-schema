@@ -187,7 +187,7 @@ fn the_dispatcher_copies_and_deletes_whole_sheets_in_one_step() {
         assert_eq!(ask["needs_confirmation"], true);
         assert!(w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap()["needs_confirmation"] == true, "nicht im selben Atemzug");
         assert_eq!(w.doc.book_pages().len(), before + 1, "noch nichts gelöscht");
-        std::thread::sleep(std::time::Duration::from_millis(2100));
+        w.ai.pending_delete.as_mut().expect("pending confirmation").1 -= std::time::Duration::from_secs(2);
         let d = w.ai_dispatch_call("delete_sheets", &json!({ "pages": [to] })).unwrap();
         assert!(d["message"].as_str().unwrap().contains(&to.to_string()), "{d}");
         assert_eq!(w.doc.book_pages().len(), before);

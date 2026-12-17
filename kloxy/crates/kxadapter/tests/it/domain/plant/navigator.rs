@@ -1,6 +1,6 @@
 //! The device navigator on a real sheet (copy of a sample project).
 
-use super::super::{sample, setup_a3, vendor};
+use super::super::{sample, vendor};
 use kxewf::library::SymbolFile;
 use kxewf::session::Session;
 use kxmodel::articles::Article;
@@ -42,13 +42,13 @@ fn cabinet_of(s: &Session, sym: kxmodel::PlacementId) -> Option<CabRef> {
 
 #[test]
 fn rows_show_where_a_device_is_represented_and_what_is_missing() {
-    let (_scratch, dir) = setup_a3("devnav");
+    let (_scratch, dir) = sample("devnav");
     let hlk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/HLK-Technik.ewl"));
     let elk = Library::open(&vendor().join("MacSchema_Data/Bibliotheken/Elektrotechnik.ewl"));
     let load = |l: &Library, id: &str| SymbolFile::load(&l.find(id).unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();
-    s.ensure_loaded(12).unwrap();
-    let mut doc = s.doc(12).unwrap().clone();
+    s.ensure_loaded(102).unwrap();
+    let mut doc = s.doc(102).unwrap().clone();
     doc.objects.retain(|o| o.raw_kind().ends_with("_lck"));
     s.add_page_doc(50, doc, "Navigator").unwrap();
     // the electrical sensor L01.TF21 with an article, wired to an I/O box with a data point text
@@ -130,8 +130,9 @@ fn rows_show_where_a_device_is_represented_and_what_is_missing() {
     assert!(NavFilter::NoElectrical.keeps(pu) && !NavFilter::NoElectrical.keeps(tf));
     assert!(NavFilter::NoChannel.keeps(pu) && !NavFilter::NoChannel.keeps(tf));
     assert!(!NavFilter::NoArticle.keeps(pu), "no article is expected where there is no electrical device");
+    // The hall also has two field sensors without an article or a principle symbol in this model.
     let (n, no_p, no_e, no_a) = counts(&rows);
-    assert_eq!((n, no_p, no_e, no_a), (3, 2, 2, 0), "{rows:#?}");
+    assert_eq!((n, no_p, no_e, no_a), (5, 4, 2, 2), "{rows:#?}");
     // an unknown article type is shown, but not as known
     let mut a2 = articles.clone();
     a2[0].typ = "ANDERS".into();

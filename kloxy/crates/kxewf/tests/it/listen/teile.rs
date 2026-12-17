@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 #[test]
 fn cabinet_parts_list() {
-    let Some((_b, dir)) = setup("cab") else { return };
+    let (_b, dir) = setup("cab").expect("Testprojekt oder Bibliothek fehlt");
     let s = Session::open(&dir).unwrap();
     let arts = load_articles(&vendor().join("MacSchema_Data/Artikeldaten"));
     assert!(arts.len() > 500, "{} articles", arts.len());
@@ -48,7 +48,7 @@ fn cabinet_parts_list() {
 
 #[test]
 fn aux_block_moves_to_another_coil() {
-    let Some((_b, dir)) = setup("aux") else { return };
+    let (_b, dir) = setup("aux").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     // Sym 149: auxiliary block of coil 143 (-K11); hand it to coil 144 (second contactor)
     let cands = s.master_candidates(kxewf::devices::placement_id(149));
@@ -69,7 +69,7 @@ fn aux_block_moves_to_another_coil() {
 
 #[test]
 fn translation() {
-    let Some((base, dir)) = setup("tabs") else { return };
+    let (base, dir) = setup("tabs").expect("Testprojekt oder Bibliothek fehlt");
     // EWF's own table
     let tr = Translation::load(&vendor().join("MacSchema_Package/MacSchema_Pro/Texte_en.txt")).unwrap();
     assert_eq!(tr.language, "Englisch");

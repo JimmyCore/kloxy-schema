@@ -8,9 +8,7 @@ use kxewf::session::Session;
 #[test]
 fn rows_in_all_forms() {
     let dir = vendor().join("MacSchema_Data/Formulare");
-    if !dir.exists() {
-        return;
-    }
+    assert!(dir.exists(), "Testdaten fehlen: {}", dir.display());
     let mut found = Vec::new();
     for e in std::fs::read_dir(&dir).unwrap().flatten() {
         let p = e.path();
@@ -26,7 +24,7 @@ fn rows_in_all_forms() {
 
 #[test]
 fn rows_are_written_and_kept_in_the_file() {
-    let Some((_base, dir)) = setup("titleblock") else { return };
+    let (_base, dir) = setup("titleblock").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     assert_eq!(s.change_row_capacity(12), 3);
     let rows = vec![

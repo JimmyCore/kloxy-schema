@@ -14,22 +14,7 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("sim-{tag}"))
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    (w, proj)
-}
-
 const ELEKTRO: [i64; 5] = [101, 102, 103, 104, 105];
-/// The electrical sheets of Schema_A3 (for the test that still runs there).
-const ELEKTRO_A3: [i64; 5] = [10, 11, 12, 13, 15];
 
 fn live_groups(v: &kxcore::sim::SimView) -> usize {
     v.pages.iter().flat_map(|p| p.wires.iter()).filter(|g| !g.live.is_empty()).count()
@@ -113,26 +98,28 @@ fn operating_devices_changes_the_potentials_and_reset_restores_them() {
 
 #[test]
 fn forced_contacts_and_selector_switch_and_coils() {
-    let (mut w, _p) = open_a3("force");
+    let (mut w, _p) = open("force");
+    use kxmodel::edit::{Edit, Splice, Symbol};
+    super::mirrored_contact(&mut w);
+    let new =
+        super::apply_edit(&mut w, 103, |sheet| Edit::Place { sheet, symbol: Symbol::Named("ETS007".into()), at: [1600.0, 500.0], tag: Some("-S1".into()), turn: vec![], splice: Splice::default() });
     w.sim_set(true).unwrap();
-    // the contact 21/22 of -K1 and the selector switch -S1 on sheet 12
-    let m = w.doc.model(12).unwrap();
-    let placed = |f: &dyn Fn(&kxmodel::Placement) -> bool| m.devices.iter().find(|d| f(d)).and_then(|d| d.placement).expect("placement on sheet 12");
-    let contact = placed(&|d| d.tag().ends_with("-K1") && d.pin("21").is_some() && d.pin("22").is_some());
-    let selector = placed(&|d| d.tag().ends_with("S1"));
+    let m = w.doc.model(103).unwrap();
+    let contact = m.devices.iter().find(|d| d.role == kxmodel::Role::Linked && d.class == kxmodel::Class::Switch).and_then(|d| d.placement).expect("linked contact");
+    let selector = m.devices.iter().find(|d| new.contains(&d.symbol)).and_then(|d| d.placement).expect("selector switch");
     // toggle a contact by hand (Alt+click) and back
-    let r = w.sim_operate(contact, 12, true).unwrap();
+    let r = w.sim_operate(contact, 103, true).unwrap();
     assert!(r.handled && r.message.contains("von Hand umgeschaltet"), "{}", r.message);
     assert!(w.sim_view().unwrap().stable);
-    let r = w.sim_operate(contact, 12, true).unwrap();
+    let r = w.sim_operate(contact, 103, true).unwrap();
     assert!(r.message.contains("wieder normal"), "{}", r.message);
     // selector switch: 0 -> 1 -> 2 -> 0
     for want in [1, 2, 0] {
-        let r = w.sim_operate(selector, 12, false).unwrap();
+        let r = w.sim_operate(selector, 103, false).unwrap();
         assert!(r.handled && r.message.contains(&format!("Stellung {want}")), "{}", r.message);
     }
     // a coil is not operated: it follows the circuit
-    let devs = devices_on(&mut w, &ELEKTRO_A3);
+    let devs = devices_on(&mut w, &ELEKTRO);
     let coil = devs.iter().find(|d| d.kind == "spule").expect("eine Spule");
     let r = w.sim_operate(coil.sym, coil.page, false).unwrap();
     assert!(r.handled && r.message.contains("folgen dem Stromkreis"), "{}", r.message);
@@ -308,13 +295,13 @@ fn a_closed_contact_between_a_phase_and_a_return_is_a_short_circuit_and_no_coil_
 
 #[test]
 fn the_simulation_view_lists_short_circuits_of_the_schema_with_wires_and_a_message() {
-    let proj = work_copy_a3("short");
+    let proj = work_copy("short");
     let mut w = Workspace::open(proj.path());
     w.sim_set(true).unwrap();
     assert!(w.sim_view().unwrap().shorts.is_empty(), "das Beispiel ist im Ruhezustand kurzschlussfrei");
     // toggle every switching element once by hand: where that makes a short circuit, the view must show it
     let mut syms: Vec<(i64, kxmodel::PlacementId)> = Vec::new();
-    for p in ELEKTRO_A3 {
+    for p in ELEKTRO {
         syms.extend(w.doc.model(p).unwrap().devices.iter().filter_map(|d| d.placement).map(|id| (p, id)));
     }
     let mut found = None;

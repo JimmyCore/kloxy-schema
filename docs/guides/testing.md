@@ -1,7 +1,6 @@
 # Testing
 
-Binding for every session, human or agent, that changes code or tests. This is **how** we test; why, and what is
-still being rebuilt, is in [plans/testing.md](../plans/testing.md).
+Binding for every session, human or agent, that changes code or tests. The [completed test plan](../archive/testing.md) records the test levels and their acceptance criteria.
 
 A test has three jobs: it proves a function does what it should, it fails loudly when it no longer does, and the next
 agent finds it before writing a second one. A test that checks nothing, skips silently or cannot be found does more
@@ -158,9 +157,7 @@ own commands, or works on a new sheet of the copy.
 
 ### 4.2 Foreign data
 
-- `Schema_A3` only for EWF compatibility in `kxewf`. Domain tests still using it are legacy (ratchet "foreign
-  data"). No new domain test on `Schema_A3`. Every helper that opens `Schema_A3`, or calls one that does, is named
-  `…_a3` (`work_copy_a3`, `open_a3`, `Fx::new_a3`), so each use is visible and counted.
+- `Schema_A3` only for EWF compatibility in `kxewf`. Use the hall or an in-memory sheet for domain tests.
 - `vendor/` (public download, symbol libraries) only through `kxtest::vendor("…")`.
 - The customer schematic never in tests, test data or output.
 
@@ -252,7 +249,8 @@ Numbers that may only fall. If one rises, the check is red.
 | Silent skips in tests | `kxtest/tests/sperrklinke.rs`, `SILENT` | `else { return }`, `if !…exists() { return }` |
 | Own `copy_dir` | there, `COPY_DIR` | `fn copy_dir` in test files |
 | Global company folder | there, `COMPANY_GLOBAL` | `set_company_dir` in tests |
-| Foreign data | there, `FOREIGN` | calls of `…_a3(` helpers and `Schema_A3` paths outside `kxewf` (about one per test); a helper opening `Schema_A3` without the `_a3` name fails |
+| Foreign data | there, `FOREIGN` | no external schematic paths or helpers in tests outside the EWF compatibility suite |
+| Fixed waits | there, `tests_wait_for_state_instead_of_sleeping` | no `thread::sleep` calls in test files |
 | References in comments | `tools/docs.mjs` | plan names, stages, docs paths and dates in comments: 0 |
 
 A new file contains none of these patterns. Whoever lowers a limit writes the new number into the constant.

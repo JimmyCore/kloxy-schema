@@ -13,7 +13,7 @@ pub fn corpus_root() -> PathBuf {
 }
 
 pub fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let rd = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {

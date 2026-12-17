@@ -5,7 +5,7 @@ use kxewf::session::Session;
 
 #[test]
 fn terminal_links_match_ewf() {
-    let Some((_b, dir)) = setup("terms") else { return };
+    let (_b, dir) = setup("terms").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let links = s.compute_terminal_links().unwrap();
     let p = s.project().unwrap();
@@ -30,7 +30,7 @@ fn terminal_links_match_ewf() {
 
 #[test]
 fn rebuild_keeps_project_consistent() {
-    let Some((_b, dir)) = setup("terms2") else { return };
+    let (_b, dir) = setup("terms2").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let n = s.rebuild_terminal_plan().unwrap();
     assert!(n <= 5, "only the known entries change ({n})");

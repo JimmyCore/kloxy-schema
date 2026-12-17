@@ -34,13 +34,6 @@ fn rig(tag: &str) -> (Workspace, PlacementId, kxtest::Projekt) {
     (w, sensor, p)
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn rig_a3(tag: &str) -> (Workspace, PlacementId, kxtest::Projekt) {
-    let p = kxtest::Projekt::schema_a3(&format!("kette-{tag}"));
-    let (w, sensor) = rig_on(&p, 12);
-    (w, sensor, p)
-}
-
 /// A schematic with an AI card (PCD2.W380, card sheet 990) and an empty electrical sheet 60 on the form of sheet `like`.
 /// Gives the channel rows and the company folder of the test (it holds while the mark lives).
 fn with_plc(w: &mut Workspace, tag: &str, like: i64) -> (Vec<NatChannel>, kxcore::projdata::CompanyDirHere) {
@@ -86,29 +79,29 @@ fn master_of(w: &Workspace, sym: PlacementId) -> Option<PlacementId> {
 #[test]
 fn chain_from_principle_symbol_in_one_step() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut w, sensor, _p) = rig_a3("sofort");
-    let p = paper(&w, 12);
-    let n12 = count(&w, 12);
+    let (mut w, sensor, _p) = rig("sofort");
+    let p = paper(&w, 102);
+    let n102 = count(&w, 102);
     let (x, y) = (p[0] + p[2] * 0.5, p[1] + p[3] * 0.7);
-    let r = exec_arg(&mut w, "pr.chain", Some(&format!("blatt=12;x={x};y={y}")));
+    let r = exec_arg(&mut w, "pr.chain", Some(&format!("blatt=102;x={x};y={y}")));
     assert!(r.ok, "{}", r.message);
     w.follow_pending();
-    assert!(count(&w, 12) > n12 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
+    assert!(count(&w, 102) > n102 + 4, "Klemmen, Kabel, Gerät und Leitungen fehlen");
     let dev = master_of(&w, sensor).expect("Prinzip-Symbol gehört zum neuen Gerät");
     {
         let devs = w.doc.devices();
         let d = devs.placement(dev).unwrap();
         assert_eq!(d.class, Class::Field(FieldKind::Sensor), "Fühler erwartet");
         assert_eq!(d.text(3).trim(), "L01.TF11");
-        assert_eq!(d.text(1).trim(), "Prinzip Lüftung", "Anlage aus dem Titel des Prinzipblatts");
+        assert_eq!(d.text(1).trim(), "Lüftung Halle", "Anlage aus dem Projekt");
     }
     // AKS steht am Gerät (Feld), Anlage auch
-    assert_eq!(field(&w, 12, dev, &Field::Text(3)).as_deref(), Some("L01.TF11"));
-    assert_eq!(field(&w, 12, dev, &Field::Text(1)).as_deref(), Some("Prinzip Lüftung"));
+    assert_eq!(field(&w, 102, dev, &Field::Text(3)).as_deref(), Some("L01.TF11"));
+    assert_eq!(field(&w, 102, dev, &Field::Text(1)).as_deref(), Some("Lüftung Halle"));
     // das Prinzip-Symbol zeigt Kennzeichen, Lage und AKS des Geräts
-    let tag = field(&w, 12, dev, &Field::Tag).expect("Kennzeichen am Gerät");
-    assert_eq!(field(&w, 50, sensor, &Field::Tag), Some(tag));
-    assert!(field(&w, 50, sensor, &Field::Location).is_some_and(|l| l.starts_with("/12.")), "{:?}", field(&w, 50, sensor, &Field::Location));
+    let tag = field(&w, 102, dev, &Field::Tag).expect("Kennzeichen am Gerät");
+    assert_eq!(field(&w, 50, sensor, &Field::Tag), Some(format!("=L01+TZ01{tag}")));
+    assert!(field(&w, 50, sensor, &Field::Location).is_some_and(|l| l.starts_with("/102.")), "{:?}", field(&w, 50, sensor, &Field::Location));
     assert_eq!(field(&w, 50, sensor, &Field::Text(3)).as_deref(), Some("L01.TF11"));
     // die Textgruppe der AKS ist den Feldern gewichen
     let free: Vec<String> = w.doc.model(50).unwrap().texts.iter().map(|t| t.text.clone()).collect();
@@ -117,10 +110,10 @@ fn chain_from_principle_symbol_in_one_step() {
     // ein Rückgängig-Schritt nimmt alles zurück
     assert!(exec(&mut w, "edit.undo").ok);
     w.follow_pending();
-    assert_eq!(count(&w, 12), n12);
+    assert_eq!(count(&w, 102), n102);
     assert_eq!(master_of(&w, sensor), None);
     // noch einmal: schon verknüpft geht nicht
-    let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=12;x={x};y={y}")));
+    let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor};blatt=102;x={x};y={y}")));
     assert!(r.ok, "{}", r.message);
     let r = exec_arg(&mut w, "pr.chain", Some(&format!("prinzip=50:{sensor}")));
     assert!(!r.ok && r.message.contains("gehört schon"), "{}", r.message);
@@ -152,8 +145,8 @@ fn chain_tool_places_on_click() {
 #[test]
 fn chain_sets_plc_box_on_free_channel() {
     let _einst = kxcore::settings::SettingsHere::enter();
-    let (mut w, sensor, _p) = rig_a3("sps");
-    let (chans, _firma) = with_plc(&mut w, "sps", 12);
+    let (mut w, sensor, _p) = rig("sps");
+    let (chans, _firma) = with_plc(&mut w, "sps", 102);
     assert!(chans.len() >= 2 && chans.iter().all(|c| c.boxed.is_none()));
     let p = paper(&w, 60);
     let (x, y) = (p[0] + p[2] * 0.3, p[1] + p[3] * 0.4);
@@ -167,8 +160,8 @@ fn chain_sets_plc_box_on_free_channel() {
     let b = now.boxed.clone().expect("Kanalzeile mit Box verknüpft");
     assert_eq!(b.page, 60);
     assert_eq!(field(&w, 60, b.sym, &Field::Desc).as_deref(), Some(chans[0].address.as_str()), "Adresse an der Box");
-    assert_eq!(now.plant, "Prinzip Lüftung", "Anlage in der Kanalzeile");
-    assert_eq!(field(&w, 60, b.sym, &Field::Text(2)).as_deref(), Some("Prinzip Lüftung"));
+    assert_eq!(now.plant, "Lüftung Halle", "Anlage in der Kanalzeile");
+    assert_eq!(field(&w, 60, b.sym, &Field::Text(2)).as_deref(), Some("Lüftung Halle"));
     assert_eq!(field(&w, 990, row, &Field::Location), Some(format!("/{}", b.lage)), "Kanalzeile zeigt die Box");
     // Box über den Klemmen, die Signalader reicht bis an ihre Klemme 0
     let m = w.doc.model(60).unwrap();

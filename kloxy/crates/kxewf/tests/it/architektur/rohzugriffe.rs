@@ -67,7 +67,7 @@ const ABOVE: [&str; 7] = ["kxsdk/src", "kxdocs/src", "kxagents/src", "kxplant/sr
 const NONE_IN: [&str; 3] = ["kxplc/src", "kxcatalog/src", "kxai/src"];
 
 fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let rd = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {

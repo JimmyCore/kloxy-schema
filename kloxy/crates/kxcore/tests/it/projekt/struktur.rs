@@ -1,5 +1,5 @@
 //! Tests of the structure in the core: new plant, change plant/place, levels, page properties, page kind, save template,
-//! recently opened projects. Works only on a copy of the sample project Schema_A3.
+//! recently opened projects. Works only on a copy of the sample project Mehrzweckhalle Nord.
 
 use kxcore::structure::{recent_add_to, recent_read, recent_remove_from};
 use kxcore::{exec_arg, Workspace};
@@ -18,30 +18,9 @@ fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
     (w, proj)
 }
 
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn work_copy_a3(tag: &str) -> kxtest::Projekt {
-    kxtest::Projekt::schema_a3(&format!("structure-{tag}"))
-}
-
-/// Foreign data (Schema_A3): for the tests the Mehrzweckhalle cannot express yet.
-fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let proj = work_copy_a3(tag);
-    let w = Workspace::open(proj.path());
-    assert!(w.info().error.is_none(), "{:?}", w.info().error);
-    (w, proj)
-}
-
 /// The file of sheet `num` in the EWF project that is open (or the original of its twin).
 fn page_file(w: &Workspace, num: i64) -> std::path::PathBuf {
     w.doc.project_path().expect("a project").join(format!("{num:04}.ewd"))
-}
-
-/// Variant with the sheets of Schema_A3, for the tests there.
-fn form_from_page_fremd(w: &Workspace, tag: &str) -> String {
-    let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
-    let _ = std::fs::remove_file(&f);
-    std::fs::copy(page_file(w, 12), &f).expect("Vorlage sichern");
-    f.display().to_string()
 }
 
 fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
@@ -49,7 +28,7 @@ fn all_bytes(w: &mut Workspace) -> Vec<Vec<u8>> {
     nums.into_iter().map(|n| w.doc.page_bytes(n).0).collect()
 }
 
-/// A form for new pages: page 12 saved as a template (so independent of the machine's libraries).
+/// A form for new pages: page 102 saved as a template (so independent of the machine's libraries).
 fn form_from_page(w: &Workspace, tag: &str) -> String {
     let f = std::env::temp_dir().join(format!("kxcore-form-{tag}-{}.ewd", std::process::id()));
     let _ = std::fs::remove_file(&f);
@@ -63,19 +42,19 @@ fn plant(anl: &str, ort: &str, first: i64, titles: &[&str], form: &str) -> Plant
 
 #[test]
 fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
-    let (mut w, _p) = open_a3("plant-new");
-    let form = form_from_page_fremd(&w, "plant-new");
+    let (mut w, _p) = open("plant-new");
+    let form = form_from_page(&w, "plant-new");
     let before_pages = w.info().pages.len();
     let before = all_bytes(&mut w);
     let info = w.doc.structure_info();
     assert!(info.is_project && info.suggest_first >= 100 && !info.suggest_anl.is_empty());
 
-    let r = w.plant_new(plant("=H12", "+SGK01", 100, &["Prinzipschema", "Steuerung", "DDC"], &form)).expect("Anlage anlegen");
-    assert_eq!(r.pages, vec![100, 101, 102]);
+    let r = w.plant_new(plant("=H12", "+SGK01", 200, &["Prinzipschema", "Steuerung", "DDC"], &form)).expect("Anlage anlegen");
+    assert_eq!(r.pages, vec![200, 201, 202]);
     assert_eq!(r.info.pages.len(), before_pages + 3);
     let groups = w.doc.structure_info().groups;
     let g = groups.iter().find(|g| g.anl == "H12" && g.ort == "SGK01").expect("Gruppe =H12 +SGK01");
-    assert_eq!(g.pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![100, 101, 102]);
+    assert_eq!(g.pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![200, 201, 202]);
     assert_eq!(g.name, "Heizgruppe Nord");
     assert_eq!(g.pages[1].title, "Steuerung");
     assert!(w.info().dirty && w.info().can_undo);
@@ -93,7 +72,7 @@ fn new_plant_creates_the_sheets_with_plant_and_place_as_one_undo_step() {
 fn new_plant_takes_the_next_free_numbers_and_rejects_bad_input_without_a_trace() {
     let (mut w, _p) = open("plant-bad");
     let form = form_from_page(&w, "plant-bad");
-    // pages 12 and 13 exist already: the new plant moves to free numbers
+    // pages 102 and 103 exist already: the new plant moves to free numbers
     let r = w.plant_new(plant("H20", "", 102, &["A", "B"], &form)).expect("weicht aus");
     assert_eq!(r.pages.len(), 2);
     assert!(r.pages.iter().all(|n| !(100..=105).contains(n)), "nicht auf vorhandenen Blättern: {:?}", r.pages);
@@ -117,17 +96,17 @@ fn new_plant_takes_the_next_free_numbers_and_rejects_bad_input_without_a_trace()
 
 #[test]
 fn change_plant_and_place_follows_the_devices_and_is_one_step() {
-    let (mut w, _p) = open_a3("plant-change");
+    let (mut w, _p) = open("plant-change");
     let before = all_bytes(&mut w);
-    let r = w.plant_change(12, 13, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
-    assert_eq!(r.pages, vec![12, 13]);
-    for n in [12, 13] {
+    let r = w.plant_change(102, 103, Some("=H77".into()), Some("+SGK09".into())).expect("ändern");
+    assert_eq!(r.pages, vec![102, 103]);
+    for n in [102, 103] {
         let ps = w.doc.page_props(n).unwrap();
         assert_eq!((ps.anl.as_str(), ps.ort.as_str()), ("H77", "SGK09"));
     }
     // the tags of the devices on the pages follow
     let devices = w.doc.devices();
-    let on_12: Vec<&kxmodel::Device> = devices.on_page(12).filter_map(|p| devices.device_of(p.id)).collect();
+    let on_12: Vec<&kxmodel::Device> = devices.on_page(102).filter_map(|p| devices.device_of(p.id)).collect();
     assert!(!on_12.is_empty());
     assert!(on_12.iter().all(|d| d.plant == "H77" && d.place == "SGK09"), "{on_12:?}");
     assert!(w.undo());
@@ -135,39 +114,39 @@ fn change_plant_and_place_follows_the_devices_and_is_one_step() {
     assert!(!w.info().can_undo);
 
     // nothing to change: no step
-    let r = w.plant_change(12, 13, Some("H77".into()), None).unwrap();
+    let r = w.plant_change(102, 103, Some("H77".into()), None).unwrap();
     assert!(w.info().can_undo);
     assert!(r.message.contains("geändert"));
     let steps = w.info().can_undo;
-    let again = w.plant_change(12, 13, Some("H77".into()), None).unwrap();
+    let again = w.plant_change(102, 103, Some("H77".into()), None).unwrap();
     assert!(again.message.contains("schon so"), "{}", again.message);
     assert_eq!(w.info().can_undo, steps);
     assert!(w.undo());
     assert!(!w.info().can_undo, "der zweite Aufruf hat keinen Schritt angelegt");
 
     // errors
-    assert!(w.plant_change(13, 12, Some("H1".into()), None).is_err());
+    assert!(w.plant_change(103, 102, Some("H1".into()), None).is_err());
     assert!(w.plant_change(900, 999, Some("H1".into()), None).is_err());
-    assert!(w.plant_change(12, 13, None, None).is_err());
-    assert!(w.plant_change(12, 13, Some("H 1".into()), None).is_err());
+    assert!(w.plant_change(102, 103, None, None).is_err());
+    assert!(w.plant_change(102, 103, Some("H 1".into()), None).is_err());
     assert!(!w.info().can_undo);
 }
 
 #[test]
 fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
-    let proj = work_copy_a3("levels");
+    let proj = work_copy("levels");
     let path = proj.path().to_path_buf();
     let mut w = Workspace::open(&path);
-    // the sample project has a plant =LC31.D2 at place +3E2
+    // the sample project has a plant =L01 at place +TZ01
     let lv = w.doc.levels();
-    assert_eq!(lv.plants.iter().map(|p| p.anl.as_str()).collect::<Vec<_>>(), vec!["LC31.D2"]);
-    assert_eq!(lv.places.iter().map(|o| o.ort.as_str()).collect::<Vec<_>>(), vec!["3E2"]);
-    assert_eq!(lv.example, "=LC31.D2+3E2-K1");
+    assert_eq!(lv.plants.iter().map(|p| p.anl.as_str()).collect::<Vec<_>>(), vec!["L01"]);
+    assert_eq!(lv.places.iter().map(|o| o.ort.as_str()).collect::<Vec<_>>(), vec!["TZ01"]);
+    assert_eq!(lv.example, "=L01+TZ01-K1");
 
-    let plant = |name: &str, f: &str| PlantLevel { anl: "LC31.D2".into(), name: name.into(), function: f.into() };
-    let m = w.doc.levels_set(&[plant("Lüftung", "0100")], &[PlaceLevel { ort: "3E2".into(), parent: "B1.E2".into() }]).unwrap();
+    let plant = |name: &str, f: &str| PlantLevel { anl: "L01".into(), name: name.into(), function: f.into() };
+    let m = w.doc.levels_set(&[plant("Lüftung", "0100")], &[PlaceLevel { ort: "TZ01".into(), parent: "B1.E2".into() }]).unwrap();
     assert!(m.contains("gespeichert"), "{m}");
-    assert_eq!(w.doc.levels().example, "==0100=LC31.D2++B1.E2+3E2-K1");
+    assert_eq!(w.doc.levels().example, "==0100=L01++B1.E2+TZ01-K1");
     assert_eq!(w.doc.levels().plants[0].name, "Lüftung");
     // the same values again: unchanged
     assert!(w.doc.levels_set(&[plant("Lüftung", "0100")], &[]).unwrap().contains("unverändert"));
@@ -181,61 +160,61 @@ fn levels_are_saved_in_the_plant_model_and_survive_reopening() {
     assert!(w.doc.levels_set(&[PlantLevel { anl: "H 12".into(), name: String::new(), function: String::new() }], &[]).is_err());
 
     // command with an argument
-    let o = exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));
+    let o = exec_arg(&mut w, "proj.levels", Some("fn:L01=0200;ort:TZ01=B2"));
     assert!(o.ok, "{}", o.message);
-    assert_eq!(w.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
+    assert_eq!(w.doc.levels().example, "==0200=L01++B2+TZ01-K1");
     assert!(!exec_arg(&mut w, "proj.levels", Some("fn:H99=1")).ok, "unbekannte Anlage");
     assert!(exec_arg(&mut w, "proj.levels", None).message.contains("Beispiel"));
     // empty values remove
-    let o = exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=;ort:3E2="));
+    let o = exec_arg(&mut w, "proj.levels", Some("fn:L01=;ort:TZ01="));
     assert!(o.ok);
-    assert_eq!(w.doc.levels().example, "=LC31.D2+3E2-K1");
-    exec_arg(&mut w, "proj.levels", Some("fn:LC31.D2=0200;ort:3E2=B2"));
+    assert_eq!(w.doc.levels().example, "=L01+TZ01-K1");
+    exec_arg(&mut w, "proj.levels", Some("fn:L01=0200;ort:TZ01=B2"));
 
     // still there after saving and reloading (sidecar on disk)
     w.save().unwrap();
     let w2 = Workspace::open(&path);
-    assert_eq!(w2.doc.levels().example, "==0200=LC31.D2++B2+3E2-K1");
+    assert_eq!(w2.doc.levels().example, "==0200=L01++B2+TZ01-K1");
 }
 
 #[test]
 fn page_properties_change_title_index_plant_and_place_in_one_step() {
-    let (mut w, _p) = open_a3("page-props");
+    let (mut w, _p) = open("page-props");
     let before = all_bytes(&mut w);
-    let p = w.doc.page_props(12).unwrap();
-    assert_eq!(p.num, 12);
+    let p = w.doc.page_props(102).unwrap();
+    assert_eq!(p.num, 102);
     assert!(p.is_project && !p.title.is_empty());
     assert_eq!(p.kind, "auto");
     assert_eq!(p.shown, "elektro");
 
-    let r = w.page_props_set(12, &PagePatch { title: Some("Neuer Titel".into()), idx: Some("b".into()), anl: Some("H5".into()), ort: Some("E1".into()) }).unwrap();
+    let r = w.page_props_set(102, &PagePatch { title: Some("Neuer Titel".into()), idx: Some("b".into()), anl: Some("H5".into()), ort: Some("E1".into()) }).unwrap();
     assert!(r.message.contains("geändert"));
-    let q = w.doc.page_props(12).unwrap();
+    let q = w.doc.page_props(102).unwrap();
     assert_eq!((q.title.as_str(), q.idx.as_str(), q.anl.as_str(), q.ort.as_str()), ("Neuer Titel", "b", "H5", "E1"));
-    assert_eq!(r.info.pages.iter().find(|p| p.num == 12).unwrap().title, "Neuer Titel");
+    assert_eq!(r.info.pages.iter().find(|p| p.num == 102).unwrap().title, "Neuer Titel");
     assert!(w.undo());
     assert_eq!(all_bytes(&mut w), before);
     assert!(!w.info().can_undo);
 
     // clear: remove plant and place
-    w.page_props_set(12, &PagePatch { anl: Some("H5".into()), ..Default::default() }).unwrap();
-    w.page_props_set(12, &PagePatch { anl: Some("".into()), ..Default::default() }).unwrap();
-    assert_eq!(w.doc.page_props(12).unwrap().anl, "");
+    w.page_props_set(102, &PagePatch { anl: Some("H5".into()), ..Default::default() }).unwrap();
+    w.page_props_set(102, &PagePatch { anl: Some("".into()), ..Default::default() }).unwrap();
+    assert_eq!(w.doc.page_props(102).unwrap().anl, "");
     assert!(w.undo() && w.undo());
 
     // unchanged: no step; invalid: error without a trace
-    let same = w.page_props_set(12, &PagePatch { title: Some(p.title.clone()), ..Default::default() }).unwrap();
+    let same = w.page_props_set(102, &PagePatch { title: Some(p.title.clone()), ..Default::default() }).unwrap();
     assert!(same.message.contains("unverändert"));
     assert!(!w.info().can_undo);
-    assert!(w.page_props_set(12, &PagePatch { title: Some("  ".into()), ..Default::default() }).is_err());
-    assert!(w.page_props_set(12, &PagePatch { anl: Some("H 5".into()), ..Default::default() }).is_err());
+    assert!(w.page_props_set(102, &PagePatch { title: Some("  ".into()), ..Default::default() }).is_err());
+    assert!(w.page_props_set(102, &PagePatch { anl: Some("H 5".into()), ..Default::default() }).is_err());
     assert!(w.page_props_set(999, &PagePatch { title: Some("x".into()), ..Default::default() }).is_err());
     assert!(!w.info().can_undo);
 
     // as a command
-    let o = exec_arg(&mut w, "sheet.props", Some("blatt=12;titel=Per Befehl"));
-    assert!(o.ok && w.doc.page_props(12).unwrap().title == "Per Befehl", "{}", o.message);
-    let o = exec_arg(&mut w, "sheet.props", Some("blatt=12"));
+    let o = exec_arg(&mut w, "sheet.props", Some("blatt=102;titel=Per Befehl"));
+    assert!(o.ok && w.doc.page_props(102).unwrap().title == "Per Befehl", "{}", o.message);
+    let o = exec_arg(&mut w, "sheet.props", Some("blatt=102"));
     assert!(o.ok && o.message.contains("Per Befehl"));
 }
 
@@ -323,7 +302,7 @@ fn recent_projects_list_is_kept_without_duplicates_and_limited() {
     let _ = std::fs::remove_dir_all(&dir);
     let file = dir.join("sub").join("zuletzt.json");
     assert!(recent_read(&file).is_empty(), "fehlende Datei = leere Liste");
-    let proj = work_copy_a3("recent");
+    let proj = work_copy("recent");
     let real = proj.path().to_path_buf();
     recent_add_to(&file, &real, 100).unwrap();
     recent_add_to(&file, Path::new("C:\\gibt\\es\\nicht.ewf"), 200).unwrap();
@@ -331,7 +310,7 @@ fn recent_projects_list_is_kept_without_duplicates_and_limited() {
     assert_eq!(l.len(), 2);
     assert_eq!(l[0].name, "nicht");
     assert!(!l[0].exists && l[1].exists);
-    assert_eq!(l[1].name, "Schema_A3");
+    assert_eq!(l[1].name, "Mehrzweckhalle_Nord");
     // opening again: to the front, not twice (also with another spelling)
     recent_add_to(&file, Path::new(&real.display().to_string().to_uppercase()), 300).unwrap();
     let l = recent_read(&file);

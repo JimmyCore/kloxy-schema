@@ -30,7 +30,7 @@ fn tag_group(s: &Session, page: i64, tag: &str) -> usize {
 
 #[test]
 fn swap_motor_keeps_tag_and_wires() {
-    let Some((_b, dir)) = setup("swap1") else { return };
+    let (_b, dir) = setup("swap1").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     let motors = lib_symbols("MGer_M");
@@ -70,7 +70,7 @@ fn swap_motor_keeps_tag_and_wires() {
 
 #[test]
 fn swap_contactor_coil_keeps_contacts() {
-    let Some((_b, dir)) = setup("swap2") else { return };
+    let (_b, dir) = setup("swap2").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(12).unwrap();
     let coils = lib_symbols("MKon_K");
@@ -118,7 +118,7 @@ fn swap_contactor_coil_keeps_contacts() {
 
 #[test]
 fn paste_gets_new_tags() {
-    let Some((_b, dir)) = setup("swaptag") else { return };
+    let (_b, dir) = setup("swaptag").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     let i = tag_group(&s, 11, "-M1");
@@ -139,7 +139,7 @@ fn paste_gets_new_tags() {
 
 #[test]
 fn other_kind_gets_its_own_tag() {
-    let Some((_b, dir)) = setup("swapkind") else { return };
+    let (_b, dir) = setup("swapkind").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
     // a lamp (-H1, MGer_H) replaced by a motor symbol (MGer_M) of the same group: letter M, not H
@@ -156,7 +156,7 @@ fn other_kind_gets_its_own_tag() {
 #[test]
 fn new_devices_follow_the_tag_profile() {
     use kxewf::session::designation::Profile;
-    let Some((_b, dir)) = setup("profnew") else { return };
+    let (_b, dir) = setup("profnew").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(13).unwrap();
     let lamp = lib_symbols("MGer_H").remove(0);

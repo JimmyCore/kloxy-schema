@@ -5,39 +5,18 @@
 use kxcore::wire::InputWire;
 use kxcore::{InputEv, Workspace};
 use serde_json::Value;
-use std::path::Path;
 
 const PAGE: i64 = 101;
 /// Gerät -101Q1 auf Blatt 101
 const AT: [f64; 2] = [120.0, 1080.0];
 
-fn open(tag: &str) -> Option<Workspace> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/bruecke-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    let dst = dir.join("Mehrzweckhalle_Nord.ewf");
-    copy_dir(&src, &dst);
-    let _ = std::fs::copy(src.with_extension("kx.json"), dst.with_extension("kx.json"));
-    let mut w = Workspace::open(&dst);
+fn open(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let copy = kxtest::Projekt::mehrzweckhalle(tag);
+    let mut w = Workspace::open(copy.path());
     w.follow_pending();
     w.set_view_page(PAGE);
     kxcore::commands::exec(&mut w, "edit.selectall");
-    Some(w)
-}
-
-fn copy_dir(src: &Path, dst: &Path) {
-    std::fs::create_dir_all(dst).unwrap();
-    for e in std::fs::read_dir(src).unwrap().flatten() {
-        let to = dst.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &to);
-        } else {
-            std::fs::copy(e.path(), to).unwrap();
-        }
-    }
+    (w, copy)
 }
 
 fn ev(kind: &str, x: f64, y: f64) -> InputEv {
@@ -78,7 +57,7 @@ fn plain(mut v: Value) -> Value {
 
 #[test]
 fn eingesetzt_gleich_wie_die_volle_antwort() {
-    let (Some(mut wire), Some(mut full)) = (open("wire"), open("voll")) else { return };
+    let ((mut wire, _wire), (mut full, _full)) = (open("wire"), open("voll"));
     assert!(wire.view.selection().len() > 3, "Blatt gewählt");
     let mut prev: Option<Value> = None;
     let (mut sent, mut whole, mut stripped) = (0usize, 0usize, Vec::new());
@@ -102,7 +81,7 @@ fn eingesetzt_gleich_wie_die_volle_antwort() {
 
 #[test]
 fn ohne_letzte_antwort_alles_ganz() {
-    let Some(mut w) = open("ganz") else { return };
+    let (mut w, _copy) = open("ganz");
     let a = w.input_wire(ev("move", AT[0], AT[1]), 0);
     assert!(a.same.is_empty() && !a.out.selection.is_empty());
     // die Oberfläche hat Antwort a, meldet aber eine andere Nummer: nichts weglassen

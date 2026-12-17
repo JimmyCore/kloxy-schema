@@ -8,7 +8,7 @@ use kxewf::session::Session;
 
 #[test]
 fn rules_match_ewf_output() {
-    let Some((_b, dir)) = setup("loop4a") else { return };
+    let (_b, dir) = setup("loop4a").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     assert_eq!(s.renumber_que().unwrap(), 0, "que numbering differs from EWF");
     assert_eq!(s.reassign_breaks().unwrap(), 0, "interruption point links differ from EWF");
@@ -22,7 +22,7 @@ fn rules_match_ewf_output() {
 
 #[test]
 fn coil_and_contacts() {
-    let Some((base, dir)) = setup("loop4b") else { return };
+    let (base, dir) = setup("loop4b").expect("Testprojekt oder Bibliothek fehlt");
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     let load = |id: &str| SymbolFile::load(&lib.find(id).unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();
@@ -78,7 +78,7 @@ fn coil_and_contacts() {
 
 #[test]
 fn wires_break_follow_close() {
-    let Some((_base, dir)) = setup("loop4c") else { return };
+    let (_base, dir) = setup("loop4c").expect("Testprojekt oder Bibliothek fehlt");
     let lib = Library::open(&vendor().join("MacSchema_Data/Symbols.ewl"));
     let contact = SymbolFile::load(&lib.find("ET1002").unwrap()).unwrap();
     let mut s = Session::open(&dir).unwrap();

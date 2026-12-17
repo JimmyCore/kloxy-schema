@@ -38,7 +38,7 @@ fn strip_max(s: &Session, ken: i64) -> i64 {
 
 #[test]
 fn pasted_terminals_count_on() {
-    let Some((_b, dir)) = setup("array1") else { return };
+    let (_b, dir) = setup("array1").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let (page, idx, id) = find_terminal(&mut s).expect("a numbered terminal in the sample");
     let ken: i64 = s.project().unwrap().sym(id).unwrap().get_str("ken").unwrap().trim().parse().unwrap();

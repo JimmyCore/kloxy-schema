@@ -5,7 +5,7 @@ use kxewf::session::Session;
 
 #[test]
 fn attributes_into_fields_and_header() {
-    let Some((_b, dir)) = setup("attrs") else { return };
+    let (_b, dir) = setup("attrs").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();
     let ff = s.free_fields(11);

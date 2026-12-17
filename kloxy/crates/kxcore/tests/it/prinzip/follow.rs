@@ -1,14 +1,14 @@
 //! The follow-up after a change: principle links and their references, the tag rule by path, the contact mirror.
-//! Works on a copy of Schema_A3 (devices -M1 on page 11, principle base from page 12), opened as a kloxy project.
+//! Works on a copy of Mehrzweckhalle Nord (devices -102M2 on page 102, principle base from page 102), opened as a kloxy project.
 
 use super::{add_sheet, place_symbol};
 use kxcore::{exec_arg, Workspace};
 use kxmodel::edit::{Edit, Wires};
 use kxmodel::{ElementId, Field, PlacementId};
 
-/// Working copy of Schema_A3; hold it as `_p`, dropping it removes the folder.
-fn sample_a3(tag: &str) -> (Workspace, kxtest::Projekt) {
-    let p = kxtest::Projekt::schema_a3(&format!("follow-{tag}"));
+/// Working copy of Mehrzweckhalle Nord; hold it as `_p`, dropping it removes the folder.
+fn sample(tag: &str) -> (Workspace, kxtest::Projekt) {
+    let p = kxtest::Projekt::mehrzweckhalle(&format!("follow-{tag}"));
     let w = Workspace::open(p.path());
     assert!(w.doc.kloxy.is_some(), "{:?}", w.doc.error);
     (w, p)
@@ -20,9 +20,9 @@ fn sensor_file() -> kxmodel::symbol::SymbolDefinition {
     kxadapter::ewf::read_library_symbol(&lib.find("KTB002").unwrap()).unwrap()
 }
 
-/// Adds the principle sheet 50 (form of sheet 12) with a sensor at (300, 800); returns the sensor's placement and its parts.
+/// Adds the principle sheet 50 (form of sheet 102) with a sensor at (300, 800); returns the sensor's placement and its parts.
 fn principle_page(w: &mut Workspace) -> (PlacementId, Vec<ElementId>) {
-    add_sheet(w, 50, "Prinzip", 12, true);
+    add_sheet(w, 50, "Prinzip", 102, true);
     place_symbol(w, 50, &sensor_file(), [300.0, 800.0])
 }
 
@@ -63,7 +63,7 @@ fn shift(w: &mut Workspace, page: i64, ids: &[ElementId], dx: f64) {
 /// Without a change the follow-up writes nothing and stays fast.
 #[test]
 fn follow_without_edit_changes_nothing() {
-    let (mut w, _p) = sample_a3("idle");
+    let (mut w, _p) = sample("idle");
     let r = w.follow_after();
     assert!(r.pages.is_empty(), "{r:?}");
     let g = w.doc.gen;
@@ -74,50 +74,50 @@ fn follow_without_edit_changes_nothing() {
     assert!(t.elapsed().as_millis() < 5, "a second run without a change must return at once");
 }
 
-/// Linking a principle symbol with -M1 (without AKS), natively like EWF: it becomes a part symbol of -M1 and shows
+/// Linking a principle symbol with -102M2 (without AKS), natively like EWF: it becomes a part symbol of -102M2 and shows
 /// tag and place in own fields; the device shows the reference into the principle. Both jump to the other side;
-/// after moving -M1 the principle shows the new column. Undo takes everything back, unlinking too.
+/// after moving -102M2 the principle shows the new column. Undo takes everything back, unlinking too.
 #[test]
 fn principle_symbol_linked_to_device_without_aks() {
-    let (mut w, _p) = sample_a3("link");
+    let (mut w, _p) = sample("link");
     let (sensor, objs) = principle_page(&mut w);
     w.select_ids(50, objs);
     w.view.set_sel_page(50);
     w.follow_after();
-    let r = exec_arg(&mut w, "pr.link", Some("bmk=-M1"));
+    let r = exec_arg(&mut w, "pr.link", Some("bmk=-102M2"));
     assert!(r.ok, "{}", r.message);
-    // M1 is on page 11, column 4; the principle symbol on page 50
+    // M1 is on page 102, column 2; the principle symbol on page 50
     let (m1, m1_place) = {
-        let k = w.doc.devices().by_tag("-M1").unwrap().id;
+        let k = w.doc.devices().by_tag("-102M2").unwrap().id;
         let d = kxsdk::principle::xrefs::syms_of_ken(w.doc.store().unwrap(), k)[0];
         (d, w.doc.devices().placement(d).unwrap().location.clone())
     };
-    // native: part symbol of -M1 (kind LGer), fields tag and place, no free texts
+    // native: part symbol of -102M2 (kind LGer), fields tag and place, no free texts
     {
         let devs = w.doc.devices();
         let p = devs.placement(sensor).unwrap();
         assert_eq!(p.master, Some(m1));
         assert_eq!((p.role, p.class, p.letter.as_str()), (kxmodel::Role::Linked, kxmodel::Class::Equipment, ""), "LGer");
     }
-    assert_eq!(field_text(&w, 50, sensor, &Field::Tag).map(|f| f.1), Some("-M1".to_string()));
+    assert_eq!(field_text(&w, 50, sensor, &Field::Tag).map(|f| f.1), Some("=L01+TZ01-102M2".to_string()));
     assert_eq!(field_text(&w, 50, sensor, &Field::Location).map(|f| f.1), Some(format!("/{m1_place}")));
-    assert!(texts(&w, 50, "-M1").is_empty(), "no text group any more: {:?}", texts(&w, 50, ""));
-    let on_dev = texts(&w, 11, "/50.");
-    assert_eq!(on_dev.len(), 1, "reference at the device missing: {:?}", texts(&w, 11, "/"));
+    assert!(texts(&w, 50, "-102M2").is_empty(), "no text group any more: {:?}", texts(&w, 50, ""));
+    let on_dev = texts(&w, 102, "/50.");
+    assert_eq!(on_dev.len(), 1, "reference at the device missing: {:?}", texts(&w, 102, "/"));
     // a click on "/50.x" at the device leads to the principle symbol, a click on the place in the principle to the device
-    assert_eq!(w.doc.xref_text_targets(11, on_dev[0].0), vec![(50, sensor)]);
+    assert_eq!(w.doc.xref_text_targets(102, on_dev[0].0), vec![(50, sensor)]);
     let lge = field_text(&w, 50, sensor, &Field::Location).unwrap().0;
-    assert!(w.doc.link_targets(50, lge).iter().any(|t| t.page == 11), "jump into the circuit diagram missing");
+    assert!(w.doc.link_targets(50, lge).iter().any(|t| t.page == 102), "jump into the circuit diagram missing");
     // linked in the PDF (at the device; the place in the principle is a reference field as for contacts)
-    let pdf = w.doc.xref_pdf_links(&[11, 50]);
-    assert!(pdf.get(&11).is_some_and(|v| !v.is_empty()), "{pdf:?}");
-    // -M1 one column to the right: the principle shows the new place
+    let pdf = w.doc.xref_pdf_links(&[102, 50]);
+    assert!(pdf.get(&102).is_some_and(|v| !v.is_empty()), "{pdf:?}");
+    // -102M2 one column to the right: the principle shows the new place
     let (pg, objs) = parts_of(&w, m1);
     shift(&mut w, pg, &objs, 200.0);
     w.follow_after();
     let moved = field_text(&w, 50, sensor, &Field::Location).unwrap().1;
     assert_ne!(moved, format!("/{m1_place}"), "the principle must show the new column");
-    assert_eq!(texts(&w, 11, "/50.").len(), 1, "the reference at the device moves along");
+    assert_eq!(texts(&w, 102, "/50.").len(), 1, "the reference at the device moves along");
     assert!(w.undo());
     w.follow_after();
     assert_eq!(field_text(&w, 50, sensor, &Field::Location).unwrap().1, format!("/{m1_place}"));
@@ -129,20 +129,20 @@ fn principle_symbol_linked_to_device_without_aks() {
     w.follow_after();
     assert_eq!(w.doc.devices().placement(sensor).unwrap().master, None);
     assert_eq!(field_text(&w, 50, sensor, &Field::Tag).map(|f| f.1), Some(String::new()));
-    assert!(texts(&w, 11, "/50.").is_empty(), "the reference at the device must go: {:?}", texts(&w, 11, "/"));
+    assert!(texts(&w, 102, "/50.").is_empty(), "the reference at the device must go: {:?}", texts(&w, 102, "/"));
     assert!(w.undo());
     w.follow_after();
     assert_eq!(w.doc.devices().placement(sensor).unwrap().master, Some(m1));
-    assert_eq!(texts(&w, 11, "/50.").len(), 1);
+    assert_eq!(texts(&w, 102, "/50.").len(), 1);
 }
 
-/// An old principle page with a free text "-M1" beside the symbol: a suggestion in the check, one click links.
+/// An old principle page with a free text "-102M2" beside the symbol: a suggestion in the check, one click links.
 #[test]
 fn free_tag_text_beside_principle_symbol_is_suggested() {
-    let (mut w, _p) = sample_a3("suggest");
+    let (mut w, _p) = sample("suggest");
     principle_page(&mut w);
     let sheet = w.doc.sheet_id(50).unwrap();
-    w.doc.edit(50, |s| s.apply(&Edit::AddText { sheet, at: [330.0, 800.0], text: "-M1".into(), size: 9.0 }).map(|_| ())).unwrap();
+    w.doc.edit(50, |s| s.apply(&Edit::AddText { sheet, at: [330.0, 800.0], text: "-102M2".into(), size: 9.0 }).map(|_| ())).unwrap();
     // as in the program: the first job after opening sets the base
     w.follow_pending();
     let r = w.doc.chan_check().unwrap();
@@ -151,8 +151,8 @@ fn free_tag_text_beside_principle_symbol_is_suggested() {
     assert!(o.ok, "{}", o.message);
     // the core thread runs the follow-up after every job
     assert!(w.follow_pending());
-    assert!(w.doc.take_followed().is_some_and(|f| f.changed.contains(&11)));
-    assert_eq!(texts(&w, 11, "/50.").len(), 1, "after linking the reference stands at the device");
+    assert!(w.doc.take_followed().is_some_and(|f| f.changed.contains(&102)));
+    assert_eq!(texts(&w, 102, "/50.").len(), 1, "after linking the reference stands at the device");
     let r = w.doc.chan_check().unwrap();
     assert!(!r.items.iter().any(|f| f.rule == "Verknüpfung vorgeschlagen"), "{:?}", r.items);
 }
@@ -164,25 +164,27 @@ fn has_tag(w: &Workspace, txt: &str) -> bool {
 /// Switching tagging by page and path on, undo; moving a device changes its tag; one set by hand stays.
 #[test]
 fn tag_rule_by_path_live() {
-    let (mut w, _p) = sample_a3("tagrule");
+    let (mut w, _p) = sample("tagrule");
     w.follow_pending();
-    assert!(has_tag(&w, "M1"));
+    assert!(exec_arg(&mut w, "proj.tagrule", Some("nummer")).ok);
+    assert!(exec_arg(&mut w, "proj.tagrule", Some("muster={bk}{blatt}{pfad}")).ok);
+    assert!(has_tag(&w, "102M2"));
     let r = exec_arg(&mut w, "proj.tagrule", Some("pfad"));
     assert!(r.ok, "{}", r.message);
-    assert!(has_tag(&w, "11M4") && !has_tag(&w, "M1"), "{}", r.message);
+    assert!(has_tag(&w, "M1022") && !has_tag(&w, "102M2"), "{}", r.message);
     assert!(w.undo());
     w.follow_pending();
-    assert!(has_tag(&w, "M1") && !w.doc.tag_rule_on());
+    assert!(has_tag(&w, "102M2") && !w.doc.tag_rule_on());
     assert!(w.redo());
     w.follow_pending();
-    assert!(has_tag(&w, "11M4") && w.doc.tag_rule_on());
-    // 11M4 one column to the right: 11M5
-    let (pg, objs) = located(&w, "11M4");
+    assert!(has_tag(&w, "M1022") && w.doc.tag_rule_on());
+    // 102M2 one column to the right: 102M3
+    let (pg, objs) = located(&w, "M1022");
     shift(&mut w, pg, &objs, 200.0);
     let f = w.follow_after();
-    assert!(has_tag(&w, "11M5"), "{f:?}");
+    assert!(has_tag(&w, "M1023"), "{f:?}");
     // "M9" by hand: stays also after moving
-    let (pg, objs) = located(&w, "11M5");
+    let (pg, objs) = located(&w, "M1023");
     w.select_ids(pg, objs);
     let r = exec_arg(&mut w, "dev.tag", Some("-M9"));
     assert!(r.ok, "{}", r.message);
@@ -196,14 +198,15 @@ fn tag_rule_by_path_live() {
     w.select_ids(pg, objs);
     let r = exec_arg(&mut w, "dev.tag", Some("auto"));
     assert!(r.ok, "{}", r.message);
-    assert!(has_tag(&w, "11M4"), "after \"auto\" by path again");
+    assert!(has_tag(&w, "M1022"), "after \"auto\" by path again");
 }
 
 /// A contact moves into another column: the contact mirror of its coil shows the new place at once, and one
 /// undo takes back both.
 #[test]
 fn moved_contact_updates_mirror_in_same_undo_step() {
-    let (mut w, _p) = sample_a3("mirror");
+    let (mut w, _p) = sample("mirror");
+    crate::projekt::mirrored_contact(&mut w);
     w.follow_after();
     // the lines of the contact mirror stand with the coil
     let mirror = |w: &Workspace, coil: PlacementId| -> Vec<String> {

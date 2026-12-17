@@ -8,7 +8,7 @@ use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kxcore-tasks-{tag}-{}", std::process::id()));
@@ -69,7 +69,7 @@ pub(super) fn wait_done(w: &mut Workspace) {
     while w.ai_busy() {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     w.poll_ai();
 }

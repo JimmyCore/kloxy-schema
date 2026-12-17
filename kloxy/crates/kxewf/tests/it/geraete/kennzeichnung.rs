@@ -33,7 +33,7 @@ fn tag_mismatches(s: &mut Session) -> Vec<String> {
 
 #[test]
 fn tag_rule_matches_ewf() {
-    let Some((_b, dir)) = setup("loop3a") else { return };
+    let (_b, dir) = setup("loop3a").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = Session::open(&dir).unwrap();
     let mm = tag_mismatches(&mut s);
     eprintln!("{} mismatches: {:#?}", mm.len(), &mm[..mm.len().min(10)]);
@@ -44,7 +44,7 @@ fn tag_rule_matches_ewf() {
 
 #[test]
 fn tag_operations() {
-    let Some((base, dir)) = setup("loop3b") else { return };
+    let (base, dir) = setup("loop3b").expect("Testprojekt oder Bibliothek fehlt");
     let findings0 = kxewf::project::Project::open(&dir).unwrap().check().len();
     let mut s = Session::open(&dir).unwrap();
 

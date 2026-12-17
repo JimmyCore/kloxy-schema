@@ -93,3 +93,13 @@ pub(crate) fn ewf_model(ewf: &std::path::Path, page: i64) -> std::sync::Arc<kxmo
     let sheet = k.open_sheet(page).unwrap_or_else(|| panic!("sheet {page}"));
     Store::sheet(&k, sheet).expect("the model of the sheet")
 }
+
+/// Put a coil and its linked contact on different sheets.
+pub(crate) fn mirrored_contact(w: &mut kxcore::Workspace) {
+    use kxmodel::edit::{Edit, Splice, Symbol};
+    let symbol = w.doc.book.search("sch\u{fc}tz -11", false, 3).first().unwrap().id.clone();
+    for (page, name) in [(102, symbol), (103, "ET1002".into())] {
+        let tag = if page == 102 { "-K50".to_string() } else { w.doc.model(102).unwrap().devices.iter().find(|d| d.text(&kxmodel::Field::Source).is_some()).unwrap().tag().trim().to_string() };
+        apply_edit(w, page, |sheet| Edit::Place { sheet, symbol: Symbol::Named(name), at: [1400.0, 500.0], tag: Some(tag), turn: vec![], splice: Splice::default() });
+    }
+}

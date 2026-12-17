@@ -36,14 +36,6 @@ pub fn vendor() -> PathBuf {
     kxtest::vendor("")
 }
 
-/// Fresh copy of Schema_A3 (third-party): (copy, `.ewf` folder).
-pub fn setup_a3(name: &str) -> (Scratch, PathBuf) {
-    let src = kxtest::vendor("MacSchema_Package/Inhalt in “Dokumente” bewegen/01_Schemas/01_Elektrotechnik/Schema_A3.ewf");
-    let p = kxtest::Projekt::copy_of(&src, &format!("domain-{name}"));
-    let dir = p.path().to_path_buf();
-    (p, dir)
-}
-
 /// Fresh copy of the own sample project Mehrzweckhalle Nord: (copy, `.ewf` folder).
 pub fn sample(name: &str) -> (Scratch, PathBuf) {
     let p = kxtest::Projekt::mehrzweckhalle(&format!("domain-{name}"));

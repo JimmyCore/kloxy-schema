@@ -8,9 +8,7 @@ use std::sync::Arc;
 
 fn project(tag: &str) -> Option<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../marketing/demo-aufnahmen/projekt/stand-3/Mehrzweckhalle_Nord.ewf");
-    if !src.exists() {
-        return None;
-    }
+    assert!(src.exists(), "Testdaten fehlen: {}", src.display());
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/testlauf/fakten-{tag}-{}", std::process::id())).join("Mehrzweckhalle_Nord.ewf");
     let _ = std::fs::remove_dir_all(&dir);
     copy_dir(&src, &dir);
@@ -28,7 +26,7 @@ fn open_all(dir: &Path) -> Session {
 
 #[test]
 fn a_text_change_rereads_only_its_page_and_matches_a_fresh_read() {
-    let Some(dir) = project("text") else { return };
+    let dir = project("text").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = open_all(&dir);
     let a = s.sym_texts();
     assert!(Arc::ptr_eq(&a, &s.sym_texts()), "ohne Änderung dieselben Fakten");
@@ -57,7 +55,7 @@ fn a_text_change_rereads_only_its_page_and_matches_a_fresh_read() {
 
 #[test]
 fn cross_refs_and_contact_mirror_see_a_changed_page() {
-    let Some(dir) = project("verweise") else { return };
+    let dir = project("verweise").expect("Testprojekt oder Bibliothek fehlt");
     let mut s = open_all(&dir);
     s.refresh_cross_refs().unwrap();
     s.refresh_contact_mirror().unwrap();

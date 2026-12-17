@@ -26,21 +26,6 @@ pub(super) fn open_sample(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::pro
     (w, p, firm, page, form.display().to_string())
 }
 
-/// Working copy of Schema_A3 opened as its twin, with a big sheet 12 and a form from it: a schematic without a station.
-/// Hold the copy as `_p`.
-pub(super) fn open_a3(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere, i64, String) {
-    let p = kxtest::Projekt::schema_a3(&format!("plc-{tag}"));
-    let page = 12;
-    enlarge_sheets(p.path(), &[page]);
-    let form = p.dir().join("form.ewd");
-    form_from(p.path(), page, &form);
-    let mut w = Workspace::open(p.path());
-    assert!(w.doc.is_open(), "{:?}", w.doc.error);
-    let firm = shared_firm();
-    kxcore::plc::ensure_symbols_now(&mut w);
-    (w, p, firm, page, form.display().to_string())
-}
-
 /// Sheet `page` of the EWF project `ewf` written as the sheet file `to`, through the adapter.
 fn form_from(ewf: &std::path::Path, page: i64, to: &std::path::Path) {
     let sheet = kxadapter::ewf::template_from_sheet(ewf, Some(page)).expect("the sheet");
@@ -474,7 +459,8 @@ fn a_card_sheet_is_drawn_and_a_box_is_linked_to_its_row() {
 /// A CPU placed from the library makes the station with its slots.
 #[test]
 fn a_cpu_from_the_library_heads_the_station() {
-    let (mut w, _p, _firm, page, form) = open_a3("cpu");
+    let (mut w, _p, _firm, page, form) = open_sample("cpu");
+    w.page_remove(103).unwrap();
     assert!(exec_arg(&mut w, "plc.sheet", Some(&format!("typ=PCD2.E110;steckplatz=2;blatt=990;formular={form}"))).ok);
     let r = exec_arg(&mut w, "plc.card", Some("typ=PCD2.M4560"));
     assert!(r.ok, "{}", r.message);

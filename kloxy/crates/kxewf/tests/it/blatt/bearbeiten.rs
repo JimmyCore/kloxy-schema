@@ -6,7 +6,7 @@ use kxewf::session::{default_line_style, Session, Transform};
 
 #[test]
 fn clipboard_and_arrange() {
-    let Some((base, dir)) = setup("loop1") else { return };
+    let (base, dir) = setup("loop1").expect("Testprojekt oder Bibliothek fehlt");
     let findings0 = Project::open(&dir).unwrap().check().len();
     let mut s = Session::open(&dir).unwrap();
     s.ensure_loaded(11).unwrap();

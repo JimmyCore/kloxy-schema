@@ -8,7 +8,7 @@ use kxcore::Workspace;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kxcore-flow-{tag}-{}", std::process::id()));
@@ -27,13 +27,13 @@ fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
-/// Mini server: answers the connections in order with `replies`; `delay` before the first answer.
-fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+/// Mini server: answers the connections in order with `replies`.
+fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
     let h = std::thread::spawn(move || {
         let mut seen = Vec::new();
-        for (k, body) in replies.into_iter().enumerate() {
+        for body in replies {
             let (mut c, _) = l.accept().unwrap();
             let mut buf = Vec::new();
             let mut chunk = [0u8; 8192];
@@ -49,9 +49,6 @@ fn serve(replies: Vec<Value>, delay: Duration) -> (String, std::thread::JoinHand
             while buf.len() < head_end + len {
                 let n = c.read(&mut chunk).unwrap();
                 buf.extend_from_slice(&chunk[..n]);
-            }
-            if k == 0 {
-                std::thread::sleep(delay);
             }
             let body = body.to_string().into_bytes();
             let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
@@ -91,7 +88,7 @@ fn wait_idle(w: &mut Workspace) {
     while w.ai_busy() {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT, "die Antwort kam nicht");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     w.poll_ai();
 }
@@ -107,7 +104,7 @@ fn tool_results(req: &Value) -> Vec<String> {
 
 #[test]
 fn a_question_waits_for_the_answer_and_continues() {
-    let (base, h) = serve(vec![call("q1", "ask_user", json!({"question": "Pumpe 1~ oder 3~?", "options": ["1~", "3~"]})), text("Gut, 3~.")], Duration::ZERO);
+    let (base, h) = serve(vec![call("q1", "ask_user", json!({"question": "Pumpe 1~ oder 3~?", "options": ["1~", "3~"]})), text("Gut, 3~.")]);
     let (mut w, sid, _p) = kern(&base);
     w.ai_send(sid, "Zeichne eine Pumpe", 0).unwrap();
     wait_idle(&mut w);
@@ -149,7 +146,7 @@ fn reading_modes_refuse_drawing_tools() {
 #[test]
 fn a_plan_in_plan_mode_is_approved_before_drawing() {
     let plan = json!({"steps": [{"text": "Abgang Pumpe", "page": 12}, {"text": "Prüfen", "page": 12}]});
-    let (base, h) = serve(vec![call("p1", "make_plan", plan.clone()), text("Ich zeichne.")], Duration::ZERO);
+    let (base, h) = serve(vec![call("p1", "make_plan", plan.clone()), text("Ich zeichne.")]);
     let (mut w, sid, _p) = kern(&base);
     w.ai_set_mode(sid, "planen").unwrap();
     w.ai_send(sid, "Pumpe", 0).unwrap();
@@ -165,7 +162,7 @@ fn a_plan_in_plan_mode_is_approved_before_drawing() {
     assert!(r[0].contains("\"approved\":true"), "{r:?}");
 
     // discard: no further call, the result still stands in the conversation
-    let (base, h) = serve(vec![call("p2", "make_plan", plan)], Duration::ZERO);
+    let (base, h) = serve(vec![call("p2", "make_plan", plan)]);
     w.ai.config.providers[0].base_url = base;
     let sid = w.ai_new_task(7).unwrap();
     let sid = if sess(&w, sid).msgs.is_empty() { sid } else { unreachable!() };
@@ -186,7 +183,7 @@ fn a_plan_in_plan_mode_is_approved_before_drawing() {
 fn a_plan_over_several_pages_waits_also_when_drawing() {
     let two = json!({"steps": [{"text": "Blatt 12", "page": 12}, {"text": "Blatt 13", "page": 13}]});
     let one = json!({"steps": [{"text": "a", "page": 12}, {"text": "b", "page": 12}]});
-    let (base, h) = serve(vec![call("a", "make_plan", one), text("fertig"), call("b", "make_plan", two)], Duration::ZERO);
+    let (base, h) = serve(vec![call("a", "make_plan", one), text("fertig"), call("b", "make_plan", two)]);
     let (mut w, sid, _p) = kern(&base);
     assert_eq!(sess(&w, sid).mode, Mode::Approve);
     w.ai_send(sid, "ein Blatt", 0).unwrap();
@@ -200,7 +197,7 @@ fn a_plan_over_several_pages_waits_also_when_drawing() {
 
 #[test]
 fn the_cost_limit_stops_and_can_be_raised() {
-    let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")], Duration::from_millis(200));
+    let (base, h) = serve(vec![call("c1", "list_pages", json!({})), text("weiter")]);
     let (mut w, sid, _p) = kern(&base);
     w.ai_set_limit(sid, 1.0).unwrap();
     w.ai_send(sid, "Lies", 0).unwrap();
@@ -224,7 +221,7 @@ fn the_cost_limit_stops_and_can_be_raised() {
 
 #[test]
 fn messages_sent_while_working_wait_in_the_queue() {
-    let (base, h) = serve(vec![text("eins"), text("zwei")], Duration::from_millis(300));
+    let (base, h) = serve(vec![text("eins"), text("zwei")]);
     let (mut w, sid, _p) = kern(&base);
     w.ai_send(sid, "Erste Frage", 0).unwrap();
     assert!(w.ai_busy());
@@ -240,7 +237,7 @@ fn messages_sent_while_working_wait_in_the_queue() {
     while sess(&w, sid).msgs.iter().filter(|m| m.who == Who::Agent).count() < 2 {
         w.poll_ai();
         assert!(t.elapsed() < super::ANSWER_TIMEOUT);
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::yield_now();
     }
     assert!(sess(&w, sid).queue.is_empty());
     let reqs = h.join().unwrap();
@@ -257,7 +254,7 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
 
 #[test]
 fn automatic_mode_accepts_a_clean_proposal() {
-    let (base, h) = serve(vec![call("t1", "add_text", json!({"x": 300, "y": 300, "text": "Hinweis"})), text("Text gesetzt.")], Duration::ZERO);
+    let (base, h) = serve(vec![call("t1", "add_text", json!({"x": 300, "y": 300, "text": "Hinweis"})), text("Text gesetzt.")]);
     let (mut w, _p) = open_copy("auto");
     setup(&mut w, &base);
     let sid = w.ai_new_task(1).unwrap();
@@ -275,7 +272,7 @@ fn automatic_mode_accepts_a_clean_proposal() {
 #[test]
 fn an_open_question_survives_a_restart() {
     let dir = temp_dir("persist");
-    let (base, h) = serve(vec![call("q9", "ask_user", json!({"question": "Welches Blatt?"}))], Duration::ZERO);
+    let (base, h) = serve(vec![call("q9", "ask_user", json!({"question": "Welches Blatt?"}))]);
     let (mut w, proj) = open_copy("persist-a");
     setup(&mut w, &base);
     w.ai.tasks_dir = Some(dir.clone());
