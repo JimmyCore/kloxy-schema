@@ -72,6 +72,14 @@ fn direct_script_and_delegated_calls_are_refused_alike() {
         assert_eq!(w.ai_tool(child, "add_text", &text).unwrap_err(), direct);
         assert!(w.doc.proposal.current.is_none(), "nothing was drawn");
 
+        // only a lead's own task hands out subtasks: not the tagger, not a subtask of the lead
+        let subs = json!({ "tasks": [{ "agent": "Prüfer", "task": "Schema prüfen" }] });
+        let no_subs = "Du darfst keine Unteraufträge vergeben.";
+        assert_eq!(w.ai_tool(tagger, "run_agents", &subs).unwrap_err(), no_subs);
+        assert_eq!(w.ai_tool(child, "run_agents", &subs).unwrap_err(), no_subs);
+        let own = w.ai_tool(lead, "run_agents", &subs).unwrap_err();
+        assert!(own.contains("nur direkt"), "the lead passes the rights: {own}");
+
         // a subtask does no more than its lead's task: a drawer's helper offers nothing
         let drafter = task_of(&mut w, DRAFTER, None);
         let helper = task_of(&mut w, LEAD, Some(drafter));

@@ -88,6 +88,9 @@ impl Workspace {
     pub(crate) fn run_tool(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
         // rights, mode and area in one place, for direct calls, scripts and subtasks alike
         self.may_call(si, name, input)?;
+        if name == "run_agents" {
+            return Err("Unteraufträge vergibst du nur direkt mit run_agents, nicht in einem Skript.".into());
+        }
         if super::dispatch::is_tool(name) {
             return self.dispatch_tool(si, name, input);
         }

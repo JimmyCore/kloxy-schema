@@ -388,15 +388,14 @@ impl Workspace {
                 let (id, name, input) = calls[k].clone();
                 k += 1;
                 if name == "run_agents" {
-                    let may = !is_child && self.ai.agents.get(self.ai.sessions[i].agent).is_some_and(|a| a.perms.delegate);
-                    match (may, card.is_none(), self.parse_subs(i, &input)) {
-                        (false, _, _) => results.push(Part::ToolResult { id, content: "Du darfst keine Unteraufträge vergeben.".into(), is_error: true }),
-                        (true, false, _) => results.push(Part::ToolResult { id, content: "run_agents allein in einer Antwort aufrufen (es wartet schon etwas).".into(), is_error: true }),
-                        (true, true, Err(e)) => {
+                    match (self.may_call(i, &name, &input), card.is_none(), self.parse_subs(i, &input)) {
+                        (Err(e), _, _) => results.push(Part::ToolResult { id, content: e, is_error: true }),
+                        (Ok(()), false, _) => results.push(Part::ToolResult { id, content: "run_agents allein in einer Antwort aufrufen (es wartet schon etwas).".into(), is_error: true }),
+                        (Ok(()), true, Err(e)) => {
                             items.push(Item { warn: true, text: format!("{}: {e}", tool_word("run_agents")) });
                             results.push(Part::ToolResult { id, content: e, is_error: true });
                         }
-                        (true, true, Ok(v)) => {
+                        (Ok(()), true, Ok(v)) => {
                             items.push(Item { warn: false, text: format!("{} Unteraufträge vergeben", v.len()) });
                             subs = Some(v);
                             card = Some(Card::Children { id, children: Vec::new() });

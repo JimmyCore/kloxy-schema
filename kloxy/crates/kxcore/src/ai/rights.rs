@@ -20,6 +20,12 @@ impl Workspace {
 
     /// May task `si` call the tool now (rights, mode, area)? Every call goes through here before it runs.
     pub(crate) fn may_call(&self, si: usize, name: &str, input: &serde_json::Value) -> Result<(), String> {
+        // subtasks: only a task of its own whose agent may hand out parts
+        if name == "run_agents" {
+            let s = &self.ai.sessions[si];
+            let may = s.parent.is_none() && self.ai.agents.get(s.agent).is_some_and(|a| a.perms.delegate);
+            return if may { Ok(()) } else { Err("Du darfst keine Unteraufträge vergeben.".into()) };
+        }
         if super::dispatch::is_tool(name) {
             let may = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.dispatch);
             return if may { Ok(()) } else { Err("Dieses Werkzeug hat nur die Zentrale.".into()) };
