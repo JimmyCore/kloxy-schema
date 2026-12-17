@@ -126,7 +126,11 @@ pub fn plan(cat: &dyn CatalogView, table: &Table, opt: &ImportOptions) -> Import
         };
         let ty_id = ty.map(|t| t.meta.id.clone()).unwrap_or_default();
         let key = ArticleKey { maker: maker.clone(), gtin: cell(r, Field::Gtin), order_number: cell(r, Field::OrderNumber) };
-        let old = match key.resolve(cat.products()) {
+        if maker.is_empty() && !key.order_number.is_empty() {
+            out.outcomes.push(skip("Hersteller zur Bestellnummer fehlt".into()));
+            continue;
+        }
+        let old = match cat.resolve_article("", &key) {
             Resolution::Found(p) => Some(p),
             Resolution::Missing => {
                 let candidate = existing(cat, &product_id(&maker, &typ), &maker, &typ);

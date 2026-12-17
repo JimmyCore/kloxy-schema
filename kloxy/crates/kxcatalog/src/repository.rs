@@ -4,6 +4,20 @@ use crate::{AggregateType, Author, Catalog, Change, DeviceType, Product, SaveErr
 pub trait Articles {
     fn products(&self) -> &[Product];
 
+    fn resolve_article(&self, number: &str, key: &crate::identity::ArticleKey) -> crate::identity::Resolution<'_> {
+        crate::identity::resolve_number(self.products(), number, key)
+    }
+
+    fn unique_article(&self, text: &str) -> Option<&Product> {
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let mut hits = self.products().iter().filter(|p| [p.typ.as_str(), &p.article_no, &p.meta.id].iter().any(|s| text.eq_ignore_ascii_case(s.trim())));
+        let first = hits.next()?;
+        hits.next().is_none().then_some(first)
+    }
+
     fn product(&self, id: &str) -> Option<&Product> {
         self.products().iter().find(|p| p.meta.id == id)
     }
@@ -68,12 +82,16 @@ impl CatalogEditor for Catalog {
 }
 
 /// Capabilities of a company source. Consumers accept only the subset they use.
-pub trait CompanyCatalog: CatalogEditor + DeviceTypeRepository + TypicalEditor {
+pub trait CompanyCatalog: AggregateHistory + CatalogEditor + DeviceTypeRepository + TypicalEditor {
+    fn offered_types(&self) -> Vec<&AggregateType>;
     fn offline_since(&self) -> Option<&str>;
     fn problems(&self) -> &[String];
 }
 
 impl CompanyCatalog for Catalog {
+    fn offered_types(&self) -> Vec<&AggregateType> {
+        Catalog::offered_types(self)
+    }
     fn offline_since(&self) -> Option<&str> {
         Catalog::offline_since(self)
     }
@@ -108,7 +126,7 @@ impl TypicalEditor for Catalog {
     }
 }
 
-pub trait DeviceTypeRepository {
+pub trait DeviceTypes {
     fn device_types(&self) -> &[DeviceType];
     fn device_type(&self, id: &str) -> Option<&DeviceType> {
         self.device_types().iter().find(|t| t.meta.id == id)
@@ -116,6 +134,9 @@ pub trait DeviceTypeRepository {
     fn device_type_for(&self, maker: &str, typ: &str) -> Option<&DeviceType> {
         crate::device_type::find(self.device_types(), maker, typ)
     }
+}
+
+pub trait DeviceTypeRepository: DeviceTypes {
     fn save_device_type(&mut self, value: DeviceType, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError>;
 }
 
@@ -144,11 +165,13 @@ impl ArticleRepository for Catalog {
     }
 }
 
-impl DeviceTypeRepository for Catalog {
+impl DeviceTypes for Catalog {
     fn device_types(&self) -> &[DeviceType] {
         &self.device_types
     }
+}
 
+impl DeviceTypeRepository for Catalog {
     fn save_device_type(&mut self, value: DeviceType, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError> {
         Catalog::save_device_type(self, value, expected, who, note)
     }

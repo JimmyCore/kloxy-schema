@@ -4,7 +4,6 @@
 use super::generate::Generated;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::{Document, Workspace};
-use kxcatalog::Catalog;
 use kxproject::derive::MissingKind;
 use kxproject::ObjectId;
 use kxsdk::plant::sheet_plan::natural_key;
@@ -56,7 +55,7 @@ impl Document {
     /// The plants of the project in the order of their codes, with how far each one is.
     pub fn engineering_plant_states(&self) -> Vec<PlantRow> {
         let Some(p) = self.objects_project() else { return Vec::new() };
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let recorded: Vec<String> = self.kloxy.as_ref().and_then(|k| k.generated()).map(|g| g.parts.iter().map(|p| p.aggregate.clone()).collect()).unwrap_or_default();
         let mut rows: Vec<PlantRow> = p
             .objects()

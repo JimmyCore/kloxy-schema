@@ -27,7 +27,7 @@ deterministic. Lists and title blocks already read project data through the fiel
   dropped. A field that is missing is added to the catalog first.
 - Parts that appear only for a parameter value (`drive = fu`, `connection = modbus`), connection points (rails, I/O
   channel, terminal line, bus in and out), and the aggregate type and variant served are data of the typical.
-- Typicals are company master data behind the repository ports ([DATA](../plans/master-data.md)) and have a
+- Typicals are company master data behind the repository ports ([DATA](../archive/master-data.md)) and have a
   version. A project records which version drew which object.
 
 Agreed with the owners of the field catalog (PRJ, LIST) and of the kloxy schematic (KXA).

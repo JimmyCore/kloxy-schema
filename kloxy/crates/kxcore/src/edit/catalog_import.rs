@@ -304,7 +304,10 @@ fn bme_items(cat: &dyn kxcatalog::repository::Articles, articles: &[EtimArticle]
     for a in articles {
         let id = import::product_id(&a.maker, &a.typ);
         let key = ArticleKey { maker: a.maker.clone(), gtin: a.gtin.clone(), order_number: a.order_number.clone() };
-        let current = match key.resolve(cat.products()) {
+        if key.maker.trim().is_empty() && !key.order_number.trim().is_empty() {
+            return Err(format!("Hersteller zur Bestellnummer {} fehlt.", key.order_number));
+        }
+        let current = match cat.resolve_article("", &key) {
             Resolution::Found(p) => Some(p),
             Resolution::Missing => {
                 let candidate = cat.product(&id);

@@ -192,7 +192,7 @@ pub fn project_prices(src: &ArtPaths, project: &kxproject::Project) -> std::coll
     let mut seen = std::collections::HashMap::new();
     for (_, a) in project.objects().articles.iter().filter(|(_, a)| !a.article_key.is_empty()) {
         let typ = a.article.trim();
-        let product = a.article_key.resolve(cat.products()).product().filter(|p| p.meta.status != Status::Deprecated);
+        let product = cat.resolve_article(&a.article, &a.article_key).product().filter(|p| p.meta.status != Status::Deprecated);
         let id = product.map(|p| p.meta.id.as_str());
         let previous = seen.entry(typ).or_insert(id);
         if *previous != id {
@@ -205,4 +205,35 @@ pub fn project_prices(src: &ArtPaths, project: &kxproject::Project) -> std::coll
         }
     }
     prices
+}
+
+/// A label bound to a portable key must never inherit another supplier's description or price.
+pub(crate) fn legacy_articles<'a>(articles: &'a [Article], project: &kxproject::Project) -> std::collections::HashMap<&'a str, &'a Article> {
+    let mut by_type: std::collections::HashMap<_, _> = articles.iter().map(|a| (a.typ.trim(), a)).collect();
+    for (_, article) in project.objects().articles.iter().filter(|(_, a)| !a.article_key.is_empty()) {
+        by_type.remove(article.article.trim());
+    }
+    by_type
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxproject::{Edit, Object, Project, ProjectArticle};
+
+    #[test]
+    fn a_bound_label_never_uses_an_unrelated_legacy_description_or_price() {
+        let mut project = Project::new();
+        let mut row = ProjectArticle { article: "A".into(), quantity: 1.0, ..Default::default() };
+        row.article_key.gtin = "00123456789012".into();
+        project.apply(&Edit::Add(Object::ProjectArticle(row))).unwrap();
+        let old = Article { typ: "A".into(), name: "Old".into(), maker: "Other".into(), group: String::new(), fields: vec![("Preis".into(), "99".into())] };
+        let articles = [old];
+        let legacy = legacy_articles(&articles, &project);
+        let current = price_entry(&Product { name: "New".into(), maker: "Maker".into(), ..Default::default() });
+        let part = kxmodel::articles::part_data("A", "", legacy.get("A").copied(), Some(&current));
+        assert_eq!(part.name, "New");
+        assert_eq!(part.maker, "Maker");
+        assert_eq!(part.price, None);
+    }
 }

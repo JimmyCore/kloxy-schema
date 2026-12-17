@@ -104,6 +104,9 @@ pub fn resolve_number<'a>(products: &'a [Product], number: &str, key: &ArticleKe
     if !key.is_empty() {
         return key.resolve(products);
     }
+    if number.trim().is_empty() {
+        return Resolution::Missing;
+    }
     let mut matches = products.iter().filter(|p| same(number, &p.article_no) || same(number, &p.meta.id));
     match (matches.next(), matches.next()) {
         (None, _) => Resolution::Missing,

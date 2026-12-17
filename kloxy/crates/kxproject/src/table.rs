@@ -191,12 +191,16 @@ impl Project {
     /// Sets cells, all or none: the first cell that is refused gives its reason with the row's object. Gives what
     /// changed, for undo.
     pub fn set_cells(&mut self, schematic: Option<Id<Schematic>>, cells: &[Cell]) -> Result<Vec<Delta>, String> {
+        self.set_cells_with_articles(schematic, cells, None)
+    }
+
+    pub fn set_cells_with_articles(&mut self, schematic: Option<Id<Schematic>>, cells: &[Cell], articles: Option<&dyn kxcatalog::repository::Articles>) -> Result<Vec<Delta>, String> {
         let backup = self.clone();
         let result = (|| {
             let mut deltas = Vec::new();
             for c in cells {
                 let mut object = self.objects().get(c.object).and_then(own).ok_or_else(|| format!("{} gibt es nicht (mehr).", c.object.code()))?;
-                write_cell(self, schematic, &mut object, &c.key, &c.text).map_err(|e| format!("{} {}: {e}", c.object.kind().label(), self.cell_name(c.object)))?;
+                write_cell(articles, self, schematic, &mut object, &c.key, &c.text).map_err(|e| format!("{} {}: {e}", c.object.kind().label(), self.cell_name(c.object)))?;
                 if self.objects().get(c.object).is_some_and(|now| now == object.as_ref()) {
                     continue;
                 }
@@ -212,7 +216,7 @@ impl Project {
 
     /// The new object a row of (column key, text) describes. A plant belongs to the home schematic of `schematic`; an
     /// aggregate or data point needs its plant in its cells.
-    fn build(&self, schematic: Option<Id<Schematic>>, kind: ObjectKind, row: &[(String, String)]) -> Result<Object, String> {
+    fn build(&self, articles: Option<&dyn kxcatalog::repository::Articles>, schematic: Option<Id<Schematic>>, kind: ObjectKind, row: &[(String, String)]) -> Result<Object, String> {
         let mut object = match kind {
             ObjectKind::Plant => Object::Plant(Plant { schematic: self.plant_home(schematic), ..Plant::default() }),
             ObjectKind::Aggregate => Object::Aggregate(Aggregate::default()),
@@ -222,7 +226,7 @@ impl Project {
             _ => Object::Station(Station::default()),
         };
         for (key, text) in ordered(row) {
-            write_cell(self, schematic, &mut object, key, text)?;
+            write_cell(articles, self, schematic, &mut object, key, text)?;
         }
         match &object {
             Object::Aggregate(a) if !self.objects().plants.contains(a.plant) => Err("Die Anlage fehlt.".to_string()),
@@ -233,6 +237,16 @@ impl Project {
 
     /// Adds one object per row, each row a list of (column key, text); the rows take what a table cell takes.
     pub fn add_rows(&mut self, schematic: Option<Id<Schematic>>, kind: ObjectKind, rows: &[Vec<(String, String)>]) -> Result<Added, String> {
+        self.add_rows_with_articles(schematic, kind, rows, None)
+    }
+
+    pub fn add_rows_with_articles(
+        &mut self,
+        schematic: Option<Id<Schematic>>,
+        kind: ObjectKind,
+        rows: &[Vec<(String, String)>],
+        articles: Option<&dyn kxcatalog::repository::Articles>,
+    ) -> Result<Added, String> {
         if !TABLE_KINDS.contains(&kind) {
             return Err(format!("Für {} gibt es keine Tabelle.", kind.label()));
         }
@@ -241,7 +255,7 @@ impl Project {
             let mut out = Added::default();
             for (n, row) in rows.iter().enumerate() {
                 let line = |e: String| format!("Zeile {}: {e}", n + 1);
-                let mut object = self.build(schematic, kind, row).map_err(line)?;
+                let mut object = self.build(articles, schematic, kind, row).map_err(line)?;
                 if let Object::DataPoint(d) = &mut object {
                     if d.number == 0 {
                         d.number = self.next_point_number(d);
@@ -263,6 +277,16 @@ impl Project {
     /// aggregate tag in its plant, data point address, bus segment and device name, station tag), sets its cells; any
     /// other row is added. Nothing is removed. All or none.
     pub fn upsert_rows(&mut self, schematic: Option<Id<Schematic>>, kind: ObjectKind, rows: &[Input]) -> Result<Upserted, String> {
+        self.upsert_rows_with_articles(schematic, kind, rows, None)
+    }
+
+    pub fn upsert_rows_with_articles(
+        &mut self,
+        schematic: Option<Id<Schematic>>,
+        kind: ObjectKind,
+        rows: &[Input],
+        articles: Option<&dyn kxcatalog::repository::Articles>,
+    ) -> Result<Upserted, String> {
         if !TABLE_KINDS.contains(&kind) {
             return Err(format!("Für {} gibt es keine Tabelle.", kind.label()));
         }
@@ -273,13 +297,13 @@ impl Project {
                 let line = |e: String| format!("Zeile {}: {e}", n + 1);
                 let by_id = row.id.filter(|id| id.kind() == kind && self.objects().contains(*id));
                 // a row that names its object needs no more than the cells to change
-                let wanted = if by_id.is_some() { None } else { Some(self.build(schematic, kind, &row.cells).map_err(line)?) };
+                let wanted = if by_id.is_some() { None } else { Some(self.build(articles, schematic, kind, &row.cells).map_err(line)?) };
                 let known = by_id.or_else(|| wanted.as_ref().and_then(|w| self.twin_of(w)));
                 match known {
                     Some(id) => {
                         let mut object = self.objects().get(id).and_then(own).ok_or_else(|| line(format!("{} gibt es nicht (mehr).", id.code())))?;
                         for (key, text) in ordered(&row.cells) {
-                            write_cell(self, schematic, &mut object, key, text).map_err(line)?;
+                            write_cell(articles, self, schematic, &mut object, key, text).map_err(line)?;
                         }
                         if self.objects().get(id).is_some_and(|now| now == object.as_ref()) {
                             out.same += 1;
@@ -437,7 +461,7 @@ fn parse_ports(text: &str) -> Result<Vec<Port>, String> {
 }
 
 /// Writes the cell `key` of `object` from `text`. Links are looked up in `p`.
-fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object, key: &str, text: &str) -> Result<(), String> {
+fn write_cell(articles: Option<&dyn kxcatalog::repository::Articles>, p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object, key: &str, text: &str) -> Result<(), String> {
     macro_rules! link {
         ($kind:ident) => {
             match p.find_named(ObjectKind::$kind, text, schematic)? {
@@ -474,7 +498,7 @@ fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object
             "article" => {
                 if x.article != text.trim() {
                     x.article = text.trim().into();
-                    x.article_key = Default::default();
+                    x.article_key = articles.and_then(|source| source.resolve_article(&x.article, &Default::default()).product()).map(|p| p.article_key()).unwrap_or_default();
                 }
             }
             "params" => x.params = parse_params(text)?,

@@ -46,9 +46,7 @@ impl ProjectArticle {
         if !self.article_key.is_empty() || self.article.trim().is_empty() {
             return;
         }
-        let text = self.article.trim();
-        let mut hits = source.products().iter().filter(|p| [p.typ.as_str(), &p.article_no, &p.meta.id].iter().any(|s| text.eq_ignore_ascii_case(s.trim())));
-        if let (Some(p), None) = (hits.next(), hits.next()) {
+        if let Some(p) = source.unique_article(&self.article) {
             let key = p.article_key();
             if !key.is_empty() {
                 self.article_key = key;

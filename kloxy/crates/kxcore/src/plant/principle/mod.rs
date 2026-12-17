@@ -19,6 +19,7 @@ pub(crate) use datapoint::xy_pair;
 pub use datapoint::{aks_levels, datapoint, datapoint_targets};
 
 use catalog::choices_of;
+use kxcatalog::repository::Articles;
 
 use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;

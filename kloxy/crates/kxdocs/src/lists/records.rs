@@ -166,7 +166,7 @@ fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<k
 /// of its cabinet, else of its plant's cabinet.
 pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ = crate::articles::legacy_articles(&arts, p);
     let prices = crate::articles::project_prices(src.articles, p);
     let t = p.objects();
     let mut out = Vec::new();

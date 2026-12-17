@@ -121,7 +121,7 @@ pub(crate) fn value_of(cat: &dyn EngineeringCatalog, a: &Aggregate, key: &str) -
 
 /// The data of the article of an aggregate in the catalog.
 pub(crate) fn product_of<'c>(cat: &'c dyn EngineeringCatalog, a: &Aggregate) -> Option<&'c kxcatalog::Product> {
-    kxcatalog::identity::resolve_number(cat.products(), &a.article, &a.article_key).product()
+    cat.resolve_article(&a.article, &a.article_key).product()
 }
 
 /// The power of an aggregate in kW.
@@ -195,7 +195,7 @@ impl Project {
                     aggregate_type: p.aggregate_type.clone(),
                     type_seen: type_name.map(|t| t.1).unwrap_or(0),
                     article: p.article.clone(),
-                    article_key: kxcatalog::identity::resolve_number(cat.products(), &p.article, &Default::default()).product().map(|p| p.article_key()).unwrap_or_default(),
+                    article_key: cat.resolve_article(&p.article, &Default::default()).product().map(|p| p.article_key()).unwrap_or_default(),
                     params: p.params.clone(),
                     connection: if p.connection == "bus" { Connection::Bus } else { Connection::Wired },
                     ..Aggregate::default()
@@ -411,9 +411,9 @@ impl Project {
 }
 
 fn article_issue(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<String> {
-    use kxcatalog::identity::{resolve_number, Resolution};
+    use kxcatalog::identity::Resolution;
     let number = a.article.trim();
-    let product = match resolve_number(cat.products(), number, &a.article_key) {
+    let product = match cat.resolve_article(number, &a.article_key) {
         Resolution::Found(p) => p,
         Resolution::Missing => return Some(format!("Artikel «{number}» fehlt im Katalog.")),
         Resolution::Ambiguous => return Some(format!("Artikel «{number}» ist nicht eindeutig.")),

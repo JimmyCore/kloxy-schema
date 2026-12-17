@@ -4,6 +4,7 @@ use crate::base::args::{bare, get, parse_args};
 use crate::commands::CommandOut;
 use crate::out::out;
 use crate::workspace::Workspace;
+use kxcatalog::repository::{AggregateTypes, Articles, CompanyCatalog};
 use kxcatalog::{AggregateType, Author, Catalog, ParamDef, Product};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -13,9 +14,9 @@ pub fn catalog_dir() -> PathBuf {
     crate::base::settings::catalog_dir()
 }
 
-pub(crate) fn open_catalog(katalog: Option<&str>) -> (PathBuf, Catalog) {
+pub(crate) fn open_catalog(katalog: Option<&str>) -> (PathBuf, impl CompanyCatalog + Send + Sync + use<>) {
     let dir = katalog.map(str::trim).filter(|k| !k.is_empty()).map(PathBuf::from).unwrap_or_else(catalog_dir);
-    let cat = Catalog::open(&dir);
+    let cat = kxcatalog::store::company(&dir);
     (dir, cat)
 }
 
@@ -41,9 +42,9 @@ pub fn catalog_overview(dir: Option<&Path>) -> CatalogOverview {
         exists: d.is_dir(),
         dir: d.display().to_string(),
         offline: cat.offline_since().map(str::to_string),
-        types: cat.types.clone(),
-        products: cat.products.clone(),
-        problems: cat.problems.clone(),
+        types: cat.types().to_vec(),
+        products: cat.products().to_vec(),
+        problems: cat.problems().to_vec(),
     }
 }
 
@@ -71,7 +72,7 @@ pub fn aggregate_choices(dir: Option<&Path>) -> (Vec<AggregateChoice>, bool) {
     choices_of(&cat)
 }
 
-pub(super) fn choices_of(cat: &Catalog) -> (Vec<AggregateChoice>, bool) {
+pub(super) fn choices_of(cat: &dyn CompanyCatalog) -> (Vec<AggregateChoice>, bool) {
     let mut v: Vec<AggregateChoice> = cat
         .offered_types()
         .into_iter()
@@ -104,19 +105,19 @@ pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !act.is_empty() {
         return out(w, false, format!("Unbekannte Aktion „{act}“ (startkatalog)."), vec![]);
     }
-    if cat.types.is_empty() && cat.products.is_empty() {
+    if cat.types().is_empty() && cat.products().is_empty() {
         return out(w, true, format!("Kein Katalog in {}. „Startkatalog anlegen“ legt die 18 Aggregattypen als Entwurf an.", dir.display()), vec![]);
     }
     let q = get(&args, &["suche", "q", "filter"]).or_else(|| bare(&args)).unwrap_or("").trim().to_string();
     if !q.is_empty() {
-        let hits = cat.search(&q, &kxcatalog::SearchOptions::default());
+        let hits = kxcatalog::search::search(&cat, &q, &kxcatalog::SearchOptions::default());
         let list: Vec<String> = hits.iter().take(6).map(|h| h.title.clone()).collect();
         let more = if hits.len() > 6 { format!(" … und {} weitere", hits.len() - 6) } else { String::new() };
         return out(w, true, format!("{} Treffer für „{q}“: {}{more}.", hits.len(), if list.is_empty() { "keine".to_string() } else { list.join("; ") }), vec![]);
     }
-    let released = cat.types.iter().filter(|t| t.meta.status == kxcatalog::Status::Released).count();
-    let drafts = cat.types.iter().filter(|t| t.meta.status == kxcatalog::Status::Draft).count();
+    let released = cat.types().iter().filter(|t| t.meta.status == kxcatalog::Status::Released).count();
+    let drafts = cat.types().iter().filter(|t| t.meta.status == kxcatalog::Status::Draft).count();
     let off = cat.offline_since().map(|t| format!(", lokale Kopie vom {t}, nur lesbar")).unwrap_or_default();
-    let prob = if cat.problems.is_empty() { String::new() } else { format!(", {} Datei(en) nicht lesbar", cat.problems.len()) };
-    out(w, true, format!("Katalog {}: {} Aggregattypen ({released} freigegeben, {drafts} Entwurf), {} Produkte{off}{prob}.", dir.display(), cat.types.len(), cat.products.len()), vec![])
+    let prob = if cat.problems().is_empty() { String::new() } else { format!(", {} Datei(en) nicht lesbar", cat.problems().len()) };
+    out(w, true, format!("Katalog {}: {} Aggregattypen ({released} freigegeben, {drafts} Entwurf), {} Produkte{off}{prob}.", dir.display(), cat.types().len(), cat.products().len()), vec![])
 }

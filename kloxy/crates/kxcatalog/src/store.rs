@@ -8,7 +8,7 @@
 //! ```
 //!
 //! * Written atomically (temp file, rename), like the project sidecar.
-//! * No lock files (unreliable on network drives): a save names the version it started
+//! * An OS file lock serializes writers. A save names the version it started
 //!   from, and is refused when the file on disk has moved on (`SaveError::Conflict`).
 //! * Entries in use are deprecated, not deleted; an unused product can be removed for good
 //!   (`remove_product`, logged as `v<old>->v0`).
@@ -364,6 +364,7 @@ impl Catalog {
             return Err(SaveError::BadId(id.into()));
         }
         let path = self.root.join(Product::DIR).join(format!("{id}.json"));
+        let _guard = lock_directory(&self.root.join(Product::DIR)).map_err(|e| SaveError::Io(e.to_string()))?;
         let on_disk = disk_version(&path)?;
         let Some(from) = on_disk else { return Err(SaveError::BadId(id.into())) };
         if expected.is_some_and(|e| e != from) {
@@ -418,8 +419,14 @@ impl Catalog {
 const LOG: &str = "aenderungen.log";
 
 /// Only the device types of the catalog at `root`, for readers that need nothing else. Unreadable files are left out.
-pub fn device_types(root: &Path) -> Vec<DeviceType> {
-    load_dir::<DeviceType>(root, &mut Vec::new())
+pub fn device_types(root: &Path) -> impl crate::repository::DeviceTypes + use<> {
+    struct Snapshot(Vec<DeviceType>);
+    impl crate::repository::DeviceTypes for Snapshot {
+        fn device_types(&self) -> &[DeviceType] {
+            &self.0
+        }
+    }
+    Snapshot(load_dir::<DeviceType>(root, &mut Vec::new()))
 }
 
 fn load_dir<T: FileEntry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
@@ -447,6 +454,15 @@ fn load_dir<T: FileEntry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
 }
 
 /// Only an absent file is a new entry. Reading corrupt data must never permit overwriting it.
+/// Keep the lock file in place so every writer locks the same file even after a crash.
+/// The operating system releases the lock when the handle closes.
+pub fn lock_directory(dir: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::create_dir_all(dir)?;
+    let file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(dir.join(".kx-write.lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
 fn disk_version(path: &Path) -> Result<Option<u32>, SaveError> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
@@ -463,6 +479,7 @@ fn save_entry<T: FileEntry>(root: &Path, e: &mut T, expected: Option<u32>, who: 
     }
     let dir = root.join(T::DIR);
     let path = dir.join(format!("{id}.json"));
+    let _guard = lock_directory(&dir).map_err(|e| SaveError::Io(e.to_string()))?;
     // version on disk right now (not the one loaded earlier: another person may have saved)
     let on_disk = disk_version(&path)?;
     if on_disk != expected {
@@ -474,7 +491,6 @@ fn save_entry<T: FileEntry>(root: &Path, e: &mut T, expected: Option<u32>, who: 
     m.changed_at = now_iso();
     m.changed_by = who.0.clone();
     let text = serde_json::to_string_pretty(&*e).map_err(|x| SaveError::Io(x.to_string()))?;
-    std::fs::create_dir_all(&dir).map_err(|x| SaveError::Io(x.to_string()))?;
     let tmp = dir.join(format!("{id}.json.tmp~"));
     std::fs::write(&tmp, text).map_err(|x| SaveError::Io(x.to_string()))?;
     std::fs::rename(&tmp, &path).map_err(|x| SaveError::Io(x.to_string()))?;

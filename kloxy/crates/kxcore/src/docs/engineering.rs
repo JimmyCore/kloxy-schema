@@ -421,6 +421,6 @@ pub fn aggregates_take(w: &mut crate::workspace::Workspace) -> crate::commands::
     }
 }
 
-fn article_source() -> impl kxcatalog::repository::Articles {
+pub(super) fn article_source() -> impl kxcatalog::repository::Articles {
     kxcatalog::store::company(&crate::base::settings::catalog_dir())
 }

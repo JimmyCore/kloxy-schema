@@ -125,3 +125,37 @@ fn a_damaged_record_is_never_treated_as_a_new_product() {
     assert_eq!(result.failed.len(), 1);
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{");
 }
+
+#[test]
+fn an_order_number_without_a_maker_cannot_replace_a_known_key() {
+    let mut repo = Memory::default();
+    exercise(&mut repo);
+    let rows = [["Typ", "MPN", "Preis"], ["T", "other", "99"]];
+    let table = Table::from_rows(rows.into_iter().map(|r| r.into_iter().map(str::to_owned).collect()).collect(), 0);
+    let draft = import::plan(&repo, &table, &ImportOptions { mapping: import::auto_mapping(&table.headers), ..Default::default() });
+    assert_eq!(draft.counts(), (0, 0, 0, 1));
+}
+
+#[test]
+fn two_writers_cannot_commit_the_same_revision() {
+    let t = kxtest::Temp::new("concurrent-save");
+    let mut source = Catalog::open(t.path());
+    let initial = plan(&source, "50");
+    assert_eq!(import::apply(&mut source, &initial, &Author("init".into()), "test").added, 1);
+    let start = std::sync::Barrier::new(2);
+    let root = t.path();
+    let results = std::thread::scope(|scope| {
+        let save = |price| {
+            let mut cat = Catalog::open(root);
+            let mut p = cat.products[0].clone();
+            p.price = Some(price);
+            start.wait();
+            cat.save_product(p, Some(1), &Author("edit".into()), "test")
+        };
+        let other = scope.spawn(move || save(20.0));
+        [save(30.0), other.join().unwrap()]
+    });
+    assert_eq!(results.iter().filter(|r| matches!(r, Ok(2))).count(), 1);
+    assert_eq!(results.iter().filter(|r| matches!(r, Err(SaveError::Conflict { on_disk: 2, .. }))).count(), 1);
+    assert_eq!(Catalog::open(root).products[0].meta.version, 2);
+}

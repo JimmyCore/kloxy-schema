@@ -9,7 +9,7 @@ use kxmodel::articles::part_data;
 use kxmodel::{Class, Devices, PlacementInfo, Role};
 use kxproject::{line_amount, Count, Counted, Id, Money, Offer, OfferPosition, Plant, Price, Project, ProjectArticle, Quantity, Schematic};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 /// What the counts of an offer run over: the devices of every schematic of the project, the open one included, each
@@ -198,7 +198,7 @@ pub fn from_model(over: &Schematics, src: Sources, p: &Project) -> Result<(Vec<O
         }
     }
     let arts = articles_data(src.articles);
-    let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
+    let by_typ = crate::articles::legacy_articles(&arts, p);
     let prices = project_prices(src.articles, p);
     let code = |k: &PlantKey| match k {
         PlantKey::Known(id) => p.objects().plants.get(*id).map(|x| x.code.clone()).unwrap_or_default(),

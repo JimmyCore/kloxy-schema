@@ -2,10 +2,7 @@
 //! steps on the plant model.
 
 use super::{Step, Touch};
-use kxcatalog::{
-    repository::{AggregateHistory, AggregateTypes},
-    Catalog,
-};
+use kxcatalog::repository::{AggregateHistory, AggregateTypes};
 use kxmodel::datapoints::DataPoint;
 use kxsdk::plant::aggregates::{self, PlantCatalog, PlantModel};
 use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
@@ -43,16 +40,16 @@ pub struct ReconFinding {
 pub struct Run {
     pub findings: Vec<Finding>,
     pub props: Vec<aggregates::Proposal>,
-    pub cat: Option<Catalog>,
+    pub cat: Option<Box<dyn AggregateHistory>>,
 }
 
 /// Compares model, catalog, schematic and the data points the project has wired (`points`, formed with the
 /// controllers). Changes nothing.
-pub fn run<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, cat: Catalog, points: &[DataPoint]) -> Run {
-    let cat = (!cat.types.is_empty()).then_some(cat);
+pub fn run<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, cat: impl AggregateHistory + 'static, points: &[DataPoint]) -> Run {
+    let cat = (!cat.types().is_empty()).then(|| Box::new(cat) as Box<dyn AggregateHistory>);
     let wired = reconcile::wired_from(points);
-    let findings = reconcile::reconcile(s, plant, cat.as_ref().map(|c| c as &dyn AggregateHistory), Some(&wired));
-    let props = aggregates::scan(s, plant, cat.as_ref().map(|c| c as &dyn AggregateTypes));
+    let findings = reconcile::reconcile(s, plant, cat.as_deref(), Some(&wired));
+    let props = aggregates::scan(s, plant, cat.as_deref().map(|c| c as &dyn AggregateTypes));
     Run { findings, props, cat }
 }
 
@@ -78,11 +75,11 @@ pub fn severity_word(s: Severity) -> &'static str {
 
 /// All findings of a run with the actions for each.
 pub fn findings(run: &Run, plant: &PlantModel) -> Vec<ReconFinding> {
-    run.findings.iter().map(|f| finding(f, &run.findings, plant, &run.props, run.cat.as_ref())).collect()
+    run.findings.iter().map(|f| finding(f, &run.findings, plant, &run.props, run.cat.as_deref().map(|c| c as &dyn AggregateTypes))).collect()
 }
 
 /// One finding with its actions.
-pub fn finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggregates::Proposal], cat: Option<&Catalog>) -> ReconFinding {
+pub fn finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggregates::Proposal], cat: Option<&dyn AggregateTypes>) -> ReconFinding {
     let agg = f.aggregate.and_then(|id| plant.get(id));
     let code = f.tag.get(..2).unwrap_or("");
     let mut actions: Vec<ReconAction> = Vec::new();
