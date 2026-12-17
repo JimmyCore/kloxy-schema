@@ -154,12 +154,13 @@ impl Workspace {
         if !handles.is_empty() {
             ctx.push_str(&format!(" Ausgewählte Geräte (Handles): {handles:?}."));
         }
-        // task folder: the state of the page goes with every message, the page layout once into the system prompt
-        // (both save the agent reading rounds, and it knows from the start what goes where)
+        // the page layout goes once into the system prompt; with every message what changed since the task's last
+        // request, its plant, rules and open items (both save the agent reading rounds)
         let draws = (agent.perms.draw || agent.perms.tag) && !agent.perms.dispatch;
         if draws {
-            let state = self.page_state_line(page);
-            ctx.push_str(&state);
+            let (c, seen) = self.task_context(i, page);
+            ctx.push_str(&c.render());
+            self.ai.seen.insert(session_id, seen);
         }
         let brief = if self.ai.sessions[i].conversation.is_empty() && agent.perms.draw && !agent.perms.dispatch { Some(self.agent_brief(i, page)) } else { None };
         let web = self.ai_access(&agent).ok().map(|a| self.ai.config.web.tools(agent.perms.web && a.provider.kind.has_web()));
@@ -320,6 +321,8 @@ impl Workspace {
         self.ai.sessions[i].pending = None;
         self.ai.sessions[i].stream_rx = None;
         self.ai.sessions[i].reset(&name);
+        // a new conversation knows nothing: the next request carries everything again
+        self.ai.seen.remove(&session_id);
         self.ai.bump();
     }
 

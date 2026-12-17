@@ -18,7 +18,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 /// Mini server: one connection, fixed answer; returns the address and the body of the request.
-fn serve_once(text: &str) -> (String, std::thread::JoinHandle<Value>) {
+pub(super) fn serve_once(text: &str) -> (String, std::thread::JoinHandle<Value>) {
     let body = json!({"choices": [{"message": {"content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}}).to_string().into_bytes();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
@@ -64,7 +64,7 @@ fn kern(dir: &std::path::Path, base: &str) -> (Workspace, u64) {
     (w, id)
 }
 
-fn wait_done(w: &mut Workspace) {
+pub(super) fn wait_done(w: &mut Workspace) {
     let t = Instant::now();
     while w.ai_busy() {
         w.poll_ai();

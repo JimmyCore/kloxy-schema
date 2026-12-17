@@ -8,6 +8,7 @@ mod binding;
 pub mod brief;
 pub mod chat;
 pub mod commands;
+mod context;
 pub mod day;
 pub mod devtypes;
 pub mod dispatch;

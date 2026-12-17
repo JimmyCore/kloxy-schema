@@ -46,6 +46,8 @@ pub struct AiRuntime {
     pub pending_delete: Option<(Vec<i64>, std::time::Instant)>,
     /// page layout of the project (key = project path), read once (`brief.rs`)
     pub layout: Option<(Option<String>, kxsdk::standard::sheet_layout::Aufbau)>,
+    /// per task what its last request carried (`crate::context`); a task without one sends everything
+    pub seen: HashMap<u64, crate::context::Seen>,
 }
 
 #[derive(Deserialize, Default)]
@@ -136,6 +138,7 @@ impl Default for AiRuntime {
             pages_dirty: false,
             pending_delete: None,
             layout: None,
+            seen: HashMap::new(),
             config,
             legacy_key,
             sessions: Vec::new(),
