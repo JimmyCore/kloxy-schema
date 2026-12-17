@@ -107,7 +107,7 @@ impl Default for SheetStructure {
                 rule(SheetRole::Field, "Feld", false),
             ],
             parts: vec![(PartTarget::Symbol, SheetRole::Principle), (PartTarget::Kit, SheetRole::Power), (PartTarget::Macro, SheetRole::Control), (PartTarget::Feeder, SheetRole::Field)],
-            paths: PathRule { first_x: 60.0, right: 780.0, gap: 20.0, grid: 10.0 },
+            paths: PathRule { first_x: 120.0, right: 1500.0, gap: 20.0, grid: 10.0 },
         }
     }
 }

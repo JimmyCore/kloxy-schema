@@ -16,7 +16,11 @@ fn a_bus_breaks_its_limits_and_gets_its_addresses_by_rule() {
     let (segments, _) = w.doc.engineering_rows_add("bus_segment", vec![row(&[("name", "Modbus Lüftung"), ("kind", "Modbus RTU"), ("terminated_first", "ja")])]).unwrap();
     let segment = segments[0];
     let devices: Vec<Vec<(String, String)>> = ["FU Zuluft", "FU Abluft"].iter().map(|n| vec![("name".to_string(), n.to_string()), ("segment".to_string(), "Modbus Lüftung".to_string())]).collect();
-    w.doc.engineering_rows_add("bus_device", devices).unwrap();
+    let added = w.doc.engineering_rows_add("bus_device", devices);
+    if let Err(e) = &added {
+        let t = w.doc.engineering_table("bus_segment").unwrap();
+        panic!("{e}: {:?} {:?}", t.columns.iter().map(|c| c.key.clone()).collect::<Vec<_>>(), t.rows.iter().map(|r| r.cells.clone()).collect::<Vec<_>>());
+    }
 
     let found = w.doc.engineering_bus_check().unwrap();
     let kinds: Vec<BusProblem> = found.iter().map(|f| f.problem).collect();
