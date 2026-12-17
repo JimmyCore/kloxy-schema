@@ -67,6 +67,7 @@ pub(crate) fn write_catalog(dir: &std::path::Path) {
                 ProfileValue { key: "start".into(), function: Function::S, text: "Ein".into(), address: "40001".into(), data_type: String::new(), scale: String::new() },
                 ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: String::new(), scale: String::new() },
             ],
+            supply_ma: 0,
             note: String::new(),
         },
         None,
@@ -115,7 +116,7 @@ pub(crate) fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::p
     (p, w, file, firm)
 }
 
-fn new_plant(code: &str, pump: &str) -> NewPlantIn {
+pub(super) fn new_plant(code: &str, pump: &str) -> NewPlantIn {
     NewPlantIn { plant_type: "plant.heating".into(), code: code.into(), name: String::new(), options: [("pump".to_string(), pump.to_string())].into() }
 }
 

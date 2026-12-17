@@ -553,6 +553,7 @@ pub fn to_kloxy_with(s: &mut Session, kp: Option<&kxsdk::project::sidecar::KProj
         received: kp.and_then(wide::received_rec),
         logo: s.logo().as_ref().map(wide::logo_rec),
         plc: kp.and_then(wide::plc_rec),
+        generated: None,
         tables: kp
             .map(|k| k.table_pages.iter().map(|(key, nums)| (key.clone(), nums.iter().filter_map(|n| numbers.get(n).copied()).collect::<Vec<u32>>())).filter(|(_, v)| !v.is_empty()).collect())
             .unwrap_or_default(),
@@ -623,6 +624,7 @@ pub fn capture(s: &mut Session, page: i64, ids: &[ElementId]) -> Option<Drawing>
         received: None,
         logo: None,
         plc: None,
+        generated: None,
         tables: Default::default(),
         cabinets: None,
         header: None,

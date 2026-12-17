@@ -144,6 +144,19 @@ pub fn project() -> ProjectData {
                 uses: vec![kxmodel::UseRec { card: Some(kxmodel::PlacementId::from_i64(8)), station: 1, slot: 0, channel: "E3".into(), device: "-B1".into(), signal: Some(kxmodel::Signal::Pt1000) }],
                 controllers: vec!["SPS1".into()],
             }),
+            generated: Some(kxkxp::file::GeneratedRec {
+                parts: vec![kxkxp::file::GeneratedPart {
+                    aggregate: "aggregate:2".into(),
+                    typical: "pump".into(),
+                    version: 3,
+                    part: "motor".into(),
+                    sheet: 1,
+                    elements: vec![4, 5, 6],
+                    script: "a1".into(),
+                    drawn: "b2".into(),
+                }],
+                sheets: vec![1],
+            }),
             cabinets: Some(kxmodel::Cabinets {
                 views: vec![kxmodel::CabinetRec {
                     place: "3E2".into(),

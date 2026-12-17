@@ -45,6 +45,7 @@ macro_rules! choice {
 pub mod addressbook;
 mod attributes;
 mod automation;
+pub mod bus;
 mod commerce;
 pub mod derive;
 mod documents;
@@ -64,6 +65,7 @@ mod plants;
 mod project;
 mod structure;
 pub mod table;
+pub mod typical;
 mod values;
 
 pub use attributes::{parse_value, value_text, AttributeDef, AttributeOf, CompanyAttributes, Followed};

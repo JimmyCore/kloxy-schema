@@ -112,7 +112,7 @@ fn number(v: &str) -> Option<f64> {
 }
 
 /// The value of a parameter of an aggregate: its own, else the data of its article, else the default of its type.
-fn value_of(cat: &Catalog, a: &Aggregate, key: &str) -> Option<String> {
+pub(crate) fn value_of(cat: &Catalog, a: &Aggregate, key: &str) -> Option<String> {
     let own = a.params.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let article = || product_of(cat, a).and_then(|p| p.data.get(key)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let default = || cat.aggregate_type(&a.aggregate_type).and_then(|t| t.params.iter().find(|p| p.key == key)).and_then(|p| p.default.clone()).filter(|v| !v.is_empty());
@@ -120,7 +120,7 @@ fn value_of(cat: &Catalog, a: &Aggregate, key: &str) -> Option<String> {
 }
 
 /// The data of the article of an aggregate in the catalog.
-fn product_of<'c>(cat: &'c Catalog, a: &Aggregate) -> Option<&'c kxcatalog::Product> {
+pub(crate) fn product_of<'c>(cat: &'c Catalog, a: &Aggregate) -> Option<&'c kxcatalog::Product> {
     let no = a.article.trim();
     (!no.is_empty()).then(|| cat.products.iter().find(|p| p.article_no == no)).flatten()
 }

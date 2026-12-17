@@ -174,10 +174,27 @@ fn kit_syms(w: &mut Workspace, k: usize, plan: &KitPlan) -> Result<KitSyms, Stri
         let sym = w.doc.book.symbol(&info.path).ok_or_else(|| format!("Symbol „{id}“ ist defekt."))?;
         devices.push(kxsdk::ops::symbol(&sym));
     }
+    kit_syms_with(w, k, devices, !plan.cores.is_empty())
+}
+
+/// The symbols kit `k` places, found by the names of its table (for a sheet that does not exist yet).
+pub(crate) fn kit_symbols(w: &mut Workspace, k: usize) -> Result<KitSyms, String> {
+    let kit = KITS.get(k).ok_or("Paket gibt es nicht.")?;
+    let mut devices = Vec::new();
+    for (name, kind) in [(kit.protect.0, kit.protect.1), (kit.load.0, kit.load.1)] {
+        let (_, path) = w.doc.lib_info(name, kind).ok_or_else(|| format!("Symbol „{name}“ nicht in der Bibliothek."))?;
+        let sym = w.doc.book.symbol(&path).ok_or_else(|| format!("Symbol „{name}“ ist defekt."))?;
+        devices.push(kxsdk::ops::symbol(&sym));
+    }
+    kit_syms_with(w, k, devices, kit.cable)
+}
+
+/// Protective device and load are `devices`; terminals and the cable come from the roles of the libraries.
+fn kit_syms_with(w: &mut Workspace, k: usize, devices: Vec<kxmodel::edit::Symbol>, with_cable: bool) -> Result<KitSyms, String> {
     let [protect, load] = <[_; 2]>::try_from(devices).map_err(|_| format!("{}: Schutzgerät und Verbraucher fehlen.", KITS[k].name))?;
     let (first, next) = w.doc.terminal_syms().ok_or_else(|| format!("{}: keine Klemmen (Rollen «klemme.erste» und «klemme.folgende») in den Bibliotheken.", KITS[k].name))?;
     // the cable to the consumer in the field: the same cores as with the field feeder (roles of the company standard)
-    let cable = if plan.cores.is_empty() {
+    let cable = if !with_cable {
         None
     } else {
         match (w.doc.role_symbol("leiter.erste"), w.doc.role_symbol("leiter.folgende")) {

@@ -30,6 +30,7 @@ mod nets;
 pub mod store;
 pub mod symbol;
 pub mod template;
+pub mod texts;
 pub mod upgrade;
 
 pub use folder::{Folder, Saved};

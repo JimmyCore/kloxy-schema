@@ -83,7 +83,7 @@ fn a_typical_is_placed_in_one_step() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("typical");
     let at = free_spot(&k);
-    let id = kxsdk::principle::typical::all().first().expect("a typical").id;
+    let id = kxsdk::principle::typical::all().first().expect("a typical").meta.id.clone();
     let start = shown(&k);
     for arg in [format!("typ=NIX;blatt={PAGE}"), format!("typ={id};blatt=102;anlage=L01"), format!("typ={id};blatt={PAGE};x=abc;y=1;anlage=L01")] {
         assert!(!run(&mut k, "pr.typical", &arg).ok, "{arg}");

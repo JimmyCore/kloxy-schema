@@ -2,7 +2,7 @@
 //! the kind of a sheet the user chose.
 
 use super::Project;
-use crate::file::{AttributeRec, Levels, LogoRec};
+use crate::file::{AttributeRec, GeneratedRec, Levels, LogoRec};
 use crate::map;
 use kxmodel::edit::EditError;
 use kxmodel::{Known, SheetId, SheetKind};
@@ -146,6 +146,16 @@ impl Project {
     /// Sets the logo (`None` takes it away); returns whether that changed anything. The caller has the sheets drawn again.
     pub fn set_logo(&mut self, logo: Option<LogoRec>) -> bool {
         std::mem::replace(&mut self.folder.data.project.logo, logo.clone()) != logo
+    }
+
+    /// What the generator drew; `None` while nothing was generated.
+    pub fn generated(&self) -> Option<&GeneratedRec> {
+        self.folder.data.project.generated.as_ref()
+    }
+
+    /// Sets what the generator drew (`None` takes it away); returns whether that changed anything.
+    pub fn set_generated(&mut self, generated: Option<GeneratedRec>) -> bool {
+        std::mem::replace(&mut self.folder.data.project.generated, generated.clone()) != generated
     }
 
     /// Sets the kind of `sheet` by choice (`Some`) or leaves it to be estimated from the drawing (`None`); returns

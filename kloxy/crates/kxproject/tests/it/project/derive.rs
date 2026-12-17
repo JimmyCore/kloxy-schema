@@ -30,7 +30,7 @@ fn aggregate_type(code: &str, name: &str, params: Vec<ParamDef>, datapoints: Vec
 }
 
 /// A catalog with a mixed heating circuit: a pump that is wired or a Modbus drive, a mixing valve, two sensors.
-fn catalog() -> Catalog {
+pub(super) fn catalog() -> Catalog {
     let mut c = Catalog::open(Path::new("no such catalog folder"));
     let mut speed = point(Function::Y, Channel::Ao, "Drehzahl", "speed");
     speed.when = Some(Condition { param: "drive".into(), equals: vec!["fu".into()] });
@@ -65,6 +65,7 @@ fn catalog() -> Catalog {
             ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: "uint16".into(), scale: String::new() },
             ProfileValue { key: "fault".into(), function: Function::A, text: "Störung".into(), address: "30002".into(), data_type: "uint16".into(), scale: String::new() },
         ],
+        supply_ma: 0,
         note: String::new(),
     }];
     c.plant_types = vec![PlantType {
@@ -115,7 +116,7 @@ fn catalog() -> Catalog {
     c
 }
 
-fn options(kv: &[(&str, &str)]) -> BTreeMap<String, String> {
+pub(super) fn options(kv: &[(&str, &str)]) -> BTreeMap<String, String> {
     kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 

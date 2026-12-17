@@ -9,6 +9,8 @@ use crate::check::norm_rules::{default_colour_rules, default_cover_words, defaul
 use crate::commands::tag_command;
 use crate::workspace::Workspace;
 use kxdocs::revisions::RevSettings;
+use kxproject::bus::BusRules;
+use kxsdk::standard::sheet_structure::SheetStructure;
 use kxsdk::wiring::kits::{default_rail_sets, RailSet};
 
 const PROJECT_ONLY: &[Scope] = &[Scope::Project];
@@ -64,6 +66,42 @@ pub static GENERATION_BACNET_FIRST: Setting<usize> = Setting {
     .synonyms(&["BACnet", "Instanz", "Objekt", "Gebäudeleittechnik"]),
     kind: Kind::Number { min: 0.0, max: 4194302.0, presets: &[0.0, 1.0, 1000.0], automatic: None },
     default: || 0,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};
+
+pub static GENERATION_SHEET_STRUCTURE: Setting<SheetStructure> = Setting {
+    meta: Meta::firm(
+        "generation.sheet_structure",
+        Area::Automation,
+        Level::Experte,
+        "Blattstruktur",
+        "Welche Blätter ein Projekt hat, in welcher Reihenfolge und unter welchen Nummern, welcher Teil eines Bausteins auf welches Blatt kommt und wo auf dem Blatt der nächste Stromkreis steht",
+    )
+    .section("Generator")
+    .unlockable()
+    .synonyms(&["Blätter", "Reihenfolge", "Blattnummern", "Deckblatt", "Pfade", "Aufbau"]),
+    kind: Kind::Record { name: "sheet_structure" },
+    default: SheetStructure::default,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};
+
+pub static GENERATION_BUS_RULES: Setting<BusRules> = Setting {
+    meta: Meta::firm(
+        "generation.bus_rules",
+        Area::Automation,
+        Level::Experte,
+        "Grenzen der Busarten",
+        "Je Busart: Geräte je Segment, Adressbereich, grösste Länge, Abschluss an beiden Enden und die Speisung. Daran prüft das Programm die Segmente und vergibt die Adressen",
+    )
+    .section("Busse")
+    .unlockable()
+    .synonyms(&["Modbus", "MP-Bus", "M-Bus", "KNX", "DALI", "Adresse", "Segment", "Abschluss", "Länge"]),
+    kind: Kind::Record { name: "bus_rules" },
+    default: BusRules::default,
     user: None,
     company: Some(CompanyField::Own),
     project: Some(ProjectField::Own),

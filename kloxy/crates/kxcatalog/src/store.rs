@@ -17,6 +17,7 @@ use crate::device_profile::DeviceProfile;
 use crate::device_type::DeviceType;
 use crate::model::*;
 use crate::plant_type::PlantType;
+use crate::typical::Typical;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -71,6 +72,7 @@ pub struct Catalog {
     pub device_types: Vec<DeviceType>,
     pub plant_types: Vec<PlantType>,
     pub profiles: Vec<DeviceProfile>,
+    pub typicals: Vec<Typical>,
     /// files that could not be read (name, reason): shown, never fatal
     pub problems: Vec<String>,
     /// `Some(time of the copy)` when the catalog folder was not reachable and the local copy is shown
@@ -90,6 +92,7 @@ impl Catalog {
             device_types: Vec::new(),
             plant_types: Vec::new(),
             profiles: Vec::new(),
+            typicals: Vec::new(),
             problems: Vec::new(),
             offline: None,
             cache_dir: None,
@@ -132,6 +135,7 @@ impl Catalog {
         self.device_types = load_dir::<DeviceType>(&self.root, &mut self.problems);
         self.plant_types = load_dir::<PlantType>(&self.root, &mut self.problems);
         self.profiles = load_dir::<DeviceProfile>(&self.root, &mut self.problems);
+        self.typicals = load_dir::<Typical>(&self.root, &mut self.problems);
     }
 
     pub fn aggregate_type(&self, id: &str) -> Option<&AggregateType> {
@@ -188,6 +192,20 @@ impl Catalog {
         self.profiles.iter().find(|t| t.meta.id == id)
     }
 
+    pub fn typical(&self, id: &str) -> Option<&Typical> {
+        self.typicals.iter().find(|t| t.meta.id == id)
+    }
+
+    /// The typicals for new work: released ones; when nothing is released yet, the drafts. Deprecated ones are left out.
+    pub fn offered_typicals(&self) -> Vec<&Typical> {
+        let rel: Vec<&Typical> = self.typicals.iter().filter(|t| t.meta.status == Status::Released).collect();
+        if rel.is_empty() {
+            self.typicals.iter().filter(|t| t.meta.status == Status::Draft).collect()
+        } else {
+            rel
+        }
+    }
+
     /// Plant types for new work: released ones; when nothing is released yet, the drafts.
     pub fn offered_plant_types(&self) -> Vec<&PlantType> {
         let rel: Vec<&PlantType> = self.plant_types.iter().filter(|t| t.meta.status == Status::Released).collect();
@@ -208,6 +226,21 @@ impl Catalog {
             None => {
                 self.plant_types.push(t);
                 self.plant_types.sort_by(|a, b| a.name.cmp(&b.name));
+            }
+        }
+        Ok(v)
+    }
+
+    /// Saves a new or changed typical. `expected`: version the editor started from (`None` = new entry).
+    pub fn save_typical(&mut self, mut t: Typical, expected: Option<u32>, who: &Author, note: &str) -> Result<u32, SaveError> {
+        self.writable()?;
+        save_entry(&self.root, &mut t, expected, who, note)?;
+        let v = t.meta.version;
+        match self.typicals.iter_mut().find(|x| x.meta.id == t.meta.id) {
+            Some(x) => *x = t,
+            None => {
+                self.typicals.push(t);
+                self.typicals.sort_by(|a, b| a.name.cmp(&b.name));
             }
         }
         Ok(v)

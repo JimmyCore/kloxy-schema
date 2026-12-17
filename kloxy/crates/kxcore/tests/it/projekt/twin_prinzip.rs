@@ -144,7 +144,7 @@ fn the_principle_data_survive_the_way_from_ewf_to_kloxy_and_back() {
 #[test]
 fn a_typical_is_written_back() {
     let _settings = SettingsHere::enter();
-    let id = kxsdk::principle::typical::all().first().expect("a typical").id;
+    let id = kxsdk::principle::typical::all().first().expect("a typical").meta.id.clone();
     let left = after("twin-pr-typical", false, |w| {
         let at = free_spot(w);
         let r = exec_arg(w, "pr.typical", Some(&format!("typ={id};blatt={PRINCIPLE};anlage=L01;x={};y={}", at[0], at[1])));

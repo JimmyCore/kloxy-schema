@@ -10005,6 +10005,84 @@
         ],
         "type": "object"
       },
+      "GeneratedPart": {
+        "additionalProperties": false,
+        "description": "One part of a typical the generator drew: the aggregate it was for, the typical with its version, the part, and the elements it made on the sheet.",
+        "properties": {
+          "aggregate": {
+            "description": "the aggregate as the project names it (`aggregate:12`)",
+            "type": "string"
+          },
+          "drawn": {
+            "description": "fingerprint of what the part looked like when it was drawn",
+            "type": "string"
+          },
+          "elements": {
+            "description": "the elements of the part, in drawing order",
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "part": {
+            "type": "string"
+          },
+          "script": {
+            "description": "fingerprint of what the generator wanted to draw (typical version, texts, article, place)",
+            "type": "string"
+          },
+          "sheet": {
+            "description": "the sheet it is on",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "typical": {
+            "type": "string"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "aggregate",
+          "elements",
+          "part",
+          "sheet",
+          "typical",
+          "version"
+        ],
+        "type": "object"
+      },
+      "GeneratedRec": {
+        "additionalProperties": false,
+        "description": "What the generator drew, part by part.",
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/definitions/GeneratedPart"
+            },
+            "type": "array"
+          },
+          "sheets": {
+            "description": "the sheets the generator made (their ids), so that a new generation numbers them the same way",
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "type": "object"
+      },
       "Levels": {
         "additionalProperties": false,
         "description": "The names a designation shows above the tag (`==function =plant ++parent +place`), by the code of the plant or place.",
@@ -10557,6 +10635,17 @@
       "format": {
         "description": "always `kloxy`",
         "type": "string"
+      },
+      "generated": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/GeneratedRec"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "what the generator drew and where every part came from, so that a later generation can tell its own work from the planner's; none = nothing was generated"
       },
       "header": {
         "anyOf": [

@@ -155,6 +155,13 @@ impl crate::Project {
         }
     }
 
+    /// The aggregates of the plants with code `code` (any schematic), by id.
+    pub fn aggregates_of_plant(&self, code: &str) -> Vec<ObjectId> {
+        let code = code.trim().trim_start_matches('=');
+        let t = self.objects();
+        t.aggregates.iter().filter(|(_, a)| t.plants.get(a.plant).is_some_and(|p| p.code == code)).map(|(i, _)| ObjectId::from(i)).collect()
+    }
+
     /// The plant with `code` a schematic sees: its own, else one of the whole project; with codes unique in the
     /// project, the one plant with that code. Without a schematic: the one of the whole project, else the only plant
     /// with that code.

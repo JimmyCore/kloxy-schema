@@ -4,6 +4,7 @@ use crate::device_profile::DeviceProfile;
 use crate::model::*;
 use crate::plant_type::PlantType;
 use crate::store::Catalog;
+use crate::typical::{placeholders, PartKind, PipeEnd, Typical};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +42,9 @@ impl Catalog {
         }
         for p in &self.profiles {
             out.extend(check_profile(p));
+        }
+        for t in &self.typicals {
+            out.extend(self.check_typical(t));
         }
         out
     }
@@ -183,6 +187,94 @@ impl Catalog {
             for no in [&a.article, &a.bus_article].into_iter().filter(|n| !n.is_empty()) {
                 if !self.products.iter().any(|p| &p.article_no == no) {
                     add(Severity::Warning, format!("{what}: den Artikel «{no}» gibt es im Katalog nicht"));
+                }
+            }
+        }
+        out
+    }
+
+    /// Checks one typical (also one that is being edited and not saved yet). The names of the kits, field devices and
+    /// macros belong to the editor and the company folder; the placeholders to the engineering model: those are checked
+    /// where they are known.
+    pub fn check_typical(&self, t: &Typical) -> Vec<Issue> {
+        let mut out = Vec::new();
+        let id = t.meta.id.as_str();
+        let mut add = |sev: Severity, text: String| out.push(Issue { severity: sev, id: id.into(), text });
+        if !valid_id(id) {
+            add(Severity::Error, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
+        }
+        if t.name.trim().is_empty() {
+            add(Severity::Error, "Bezeichnung fehlt".into());
+        }
+        let mut keys = HashSet::new();
+        for o in &t.options {
+            if o.key.is_empty() || !keys.insert(o.key.as_str()) {
+                add(Severity::Error, format!("Option „{}“: Schlüssel leer oder doppelt", o.key));
+            }
+            if let Some(d) = &o.default {
+                if !o.choices.is_empty() && !o.choices.contains(d) {
+                    add(Severity::Error, format!("Option „{}“: Vorgabe „{d}“ steht nicht in der Auswahl", o.key));
+                }
+            }
+        }
+        for b in &t.binds {
+            if self.aggregate_type(&b.aggregate_type).is_none() {
+                add(Severity::Error, format!("Aggregattyp „{}“ gibt es nicht", b.aggregate_type));
+            }
+        }
+        if t.parts.is_empty() {
+            add(Severity::Error, "keine Teile".into());
+        }
+        let mut part_keys = HashSet::new();
+        for p in &t.parts {
+            let what = format!("Teil {}", p.key);
+            if p.key.trim().is_empty() || !part_keys.insert(p.key.as_str()) {
+                add(Severity::Error, format!("Teil „{}“: Schlüssel leer oder doppelt", p.key));
+            }
+            if p.what.target().trim().is_empty() {
+                add(Severity::Error, format!("{what}: es steht nicht, was gezeichnet wird"));
+            }
+            if let Some(c) = &p.when {
+                match t.options.iter().find(|o| o.key == c.param) {
+                    None => add(Severity::Error, format!("{what}: die Option «{}» gibt es nicht", c.param)),
+                    Some(o) => {
+                        for v in c.equals.iter().filter(|v| !o.choices.is_empty() && !o.choices.contains(v)) {
+                            add(Severity::Error, format!("{what}: «{v}» steht nicht in der Auswahl der Option «{}»", c.param));
+                        }
+                    }
+                }
+            }
+            for key in p.texts.keys() {
+                if key.trim().is_empty() {
+                    add(Severity::Error, format!("{what}: ein Textfeld hat keinen Namen"));
+                }
+            }
+            let literal = !p.article.is_empty() && placeholders(&p.article).is_empty();
+            if literal && !self.products.iter().any(|x| x.article_no == p.article) {
+                add(Severity::Warning, format!("{what}: den Artikel «{}» gibt es im Katalog nicht", p.article));
+            }
+            for text in p.texts.values().map(String::as_str).chain([p.article.as_str(), p.signal.as_str()]) {
+                if text.matches('{').count() != text.matches('}').count() {
+                    add(Severity::Error, format!("{what}: Klammern in «{text}» passen nicht zusammen"));
+                }
+            }
+            for n in p.texts.values().flat_map(|x| placeholders(x)).chain(placeholders(&p.article)).chain(placeholders(&p.signal)) {
+                if let Some(opt) = n.strip_prefix("option.") {
+                    if !t.options.iter().any(|o| o.key == opt) {
+                        add(Severity::Error, format!("{what}: die Option «{opt}» gibt es nicht"));
+                    }
+                }
+            }
+        }
+        for (i, pipe) in t.pipes.iter().enumerate() {
+            if pipe.medium.trim().is_empty() {
+                add(Severity::Error, format!("Rohr {}: das Medium fehlt", i + 1));
+            }
+            for end in [&pipe.from, &pipe.to] {
+                if let PipeEnd::Port { part, .. } = end {
+                    if !t.parts.iter().any(|p| &p.key == part && matches!(p.what, PartKind::Symbol { .. })) {
+                        add(Severity::Error, format!("Rohr {}: das Symbol «{part}» gibt es im Baustein nicht", i + 1));
+                    }
                 }
             }
         }

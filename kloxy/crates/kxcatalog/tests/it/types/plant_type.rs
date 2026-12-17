@@ -48,6 +48,7 @@ fn plant_types_and_profiles_are_saved_and_read_again() {
         name: "Pumpe Modbus".into(),
         bus: "modbus-rtu".into(),
         values: vec![ProfileValue { key: "run".into(), function: Function::R, text: "Läuft".into(), address: "30001".into(), data_type: "uint16".into(), scale: String::new() }],
+        supply_ma: 0,
         note: String::new(),
     };
     c.save_device_profile(profile.clone(), None, &who(), "neu").unwrap();
@@ -113,7 +114,7 @@ fn the_check_finds_a_device_profile_that_cannot_work() {
     let (_t, mut c) = seeded("profile-check");
     let value = |key: &str, address: &str| ProfileValue { key: key.into(), function: Function::S, text: "x".into(), address: address.into(), data_type: String::new(), scale: String::new() };
     c.save_device_profile(
-        DeviceProfile { meta: Meta::new("prof.bad"), name: String::new(), bus: String::new(), values: vec![value("run", ""), value("run", "1")], note: String::new() },
+        DeviceProfile { meta: Meta::new("prof.bad"), name: String::new(), bus: String::new(), values: vec![value("run", ""), value("run", "1")], supply_ma: 0, note: String::new() },
         None,
         &who(),
         "",

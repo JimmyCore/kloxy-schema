@@ -373,10 +373,17 @@ fn moved_keys(before: &BTreeMap<Id<DataPoint>, String>, after: &BTreeMap<Id<Data
         .collect()
 }
 
-/// The text the store keeps of the own objects: none once no article and no data point is left.
+/// The text the store keeps of the own objects: none once no article, data point, aggregate or automation object (station,
+/// bus, network, consumer, field cable) is left.
 pub(crate) fn own_text(p: &Project) -> String {
     let t = p.objects();
-    if t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() {
+    let automation = t.stations.iter().next().is_some()
+        || t.bus_segments.iter().next().is_some()
+        || t.bus_devices.iter().next().is_some()
+        || t.networks.iter().next().is_some()
+        || t.consumers.iter().next().is_some()
+        || t.field_cables.iter().next().is_some();
+    if t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() && !automation {
         String::new()
     } else {
         p.to_text()
