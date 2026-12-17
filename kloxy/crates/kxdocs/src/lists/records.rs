@@ -167,7 +167,7 @@ fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<k
 pub fn project_article_records(p: &Project, src: Sources) -> Vec<Record> {
     let arts = articles_data(src.articles);
     let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
-    let prices = price_map(src.articles);
+    let prices = crate::articles::project_prices(src.articles, p);
     let t = p.objects();
     let mut out = Vec::new();
     for (id, a) in t.articles.iter() {
@@ -203,7 +203,7 @@ fn locations(devs: &kxmodel::Devices, placements: &[kxmodel::PlacementId]) -> St
 
 /// The register with the type data of every cable from the article master ([`kxsdk::cables::typed`]).
 pub fn typed_cables(devs: &kxmodel::Devices, src: Sources) -> kxmodel::Devices {
-    kxsdk::cables::typed(devs, Some(&kxcatalog::Catalog::open(&src.articles.catalog)))
+    kxsdk::cables::typed(devs, Some(&kxcatalog::store::company(&src.articles.catalog)))
 }
 
 /// One record per cable of the register, drawn or not: its attributes with the type data of its article, and of its

@@ -1,7 +1,8 @@
 //! Saving the planned products.
 
 use super::plan::{ImportPlan, RowOutcome};
-use crate::store::{Author, Catalog};
+use crate::repository::ArticleRepository;
+use crate::Author;
 
 /// What [`apply`] did.
 #[derive(Debug, Default, PartialEq)]
@@ -13,7 +14,7 @@ pub struct Applied {
 }
 
 /// Saves the new and changed products of a plan. `source` (file name) goes into the change log.
-pub fn apply(cat: &mut Catalog, plan: &ImportPlan, who: &Author, source: &str) -> Applied {
+pub fn apply(cat: &mut dyn ArticleRepository, plan: &ImportPlan, who: &Author, source: &str) -> Applied {
     let mut done = Applied::default();
     for o in &plan.outcomes {
         match o {

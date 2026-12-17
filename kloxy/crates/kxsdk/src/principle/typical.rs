@@ -16,7 +16,7 @@ use crate::principle::media::{self, MediaTable};
 use crate::principle::view;
 use crate::sync::SyncStore;
 use crate::wiring::linemode::LineMode;
-use kxcatalog::Catalog;
+use kxcatalog::repository::AggregateTypes;
 use kxmodel::edit::Edit;
 use kxmodel::symbol::SymbolDefinition;
 use std::collections::{BTreeMap, HashMap};
@@ -372,7 +372,7 @@ pub fn place<S: SyncStore + ?Sized>(
     t: &Typical,
     anlage: &str,
     plant: &mut PlantModel,
-    cat: &Catalog,
+    cat: &dyn AggregateTypes,
     media_table: &MediaTable,
     tpl: &PrincipleTemplate,
 ) -> Result<Placed, String> {

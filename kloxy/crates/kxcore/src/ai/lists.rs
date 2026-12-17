@@ -367,6 +367,7 @@ impl Workspace {
             let quantity = x.quantity.unwrap_or(1.0);
             let object = kxproject::Object::ProjectArticle(kxproject::ProjectArticle {
                 article: x.article.trim().into(),
+                article_key: Default::default(),
                 quantity,
                 unit: x.unit.trim().into(),
                 text: x.text.trim().into(),

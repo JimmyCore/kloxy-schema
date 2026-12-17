@@ -1,8 +1,8 @@
 //! Export of the products as CSV.
 
 use super::access::dir_or_default;
-use super::list::list;
-use kxcatalog::Catalog;
+use super::list::list_from;
+use kxcatalog::repository::AggregateTypes;
 use std::path::Path;
 
 /// Writes the products (filtered by search and type) as CSV for Excel (semicolon, UTF-8 with BOM). The column titles
@@ -10,11 +10,11 @@ use std::path::Path;
 /// Returns the number of rows.
 pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<&str>, include_deprecated: bool) -> Result<usize, String> {
     let root = dir_or_default(dir);
-    let cat = Catalog::open(&root);
-    let l = list(Some(&root), query, type_id, include_deprecated);
+    let cat = kxcatalog::store::company(&root);
+    let l = list_from(&cat, &root, query, type_id, include_deprecated, Vec::new());
     // technical data: one column per parameter (title = label of the first type that has it)
     let mut params: Vec<(String, String)> = Vec::new();
-    for t in &cat.types {
+    for t in cat.types() {
         for p in &t.params {
             if !params.iter().any(|(k, _)| *k == p.key) {
                 params.push((p.key.clone(), p.label.clone()));
@@ -22,7 +22,10 @@ pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<
         }
     }
     let mut text = String::from("\u{feff}");
-    let mut head: Vec<String> = ["Hersteller", "Typ", "Aggregat", "Artikel-Nr.", "Lieferant", "Preis", "ETIM-Klasse", "Datenblatt", "Status", "Stand"].iter().map(|s| s.to_string()).collect();
+    let mut head: Vec<String> = ["Hersteller", "Typ", "Aggregat", "Artikel-Nr.", "Lieferant", "Preis", "ETIM-Klasse", "Datenblatt", "Status", "Stand", "GTIN", "Herstellerbestellnummer"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     head.extend(params.iter().map(|(_, l)| l.clone()));
     text.push_str(&head.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
     text.push('\n');
@@ -39,6 +42,8 @@ pub fn export_csv(dir: Option<&Path>, file: &Path, query: &str, type_id: Option<
             p.datasheet.clone(),
             p.status.label().to_string(),
             p.version.to_string(),
+            p.gtin.clone(),
+            p.order_number.clone(),
         ];
         cells.extend(params.iter().map(|(k, _)| p.data.get(k).cloned().unwrap_or_default()));
         text.push_str(&cells.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));

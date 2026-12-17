@@ -2,14 +2,14 @@
 //!
 //! What exists in the company: aggregate types with their target data points (AKS), products,
 //! later typicals. The files live in the company folder (`Katalog/`, a network drive is fine).
-//! Projects link to entries by id.
+//! Projects can retain an article key across changes of supplier.
 //!
 //! - [`model`] entries, parameters, data point templates
 //! - [`plant_type`] plant types: aggregates and options of a kind of plant
 //! - [`device_profile`] device profiles: the values of a bus device
 //! - [`typical`] typicals: ready circuits with parts, options and placeholders
 //! - [`device_type`] device types: connections, groups and options of the real hardware
-//! - [`store`] folder, atomic saving, change log (no delete, only deprecate)
+//! - [`store`] folder, atomic saving, change log and deprecation
 //! - [`check`] consistency check of the whole catalog
 //! - [`import`] product lists (Excel or CSV): plan first, then apply
 //! - [`xlsx`]   cell values of an Excel workbook ([`xlsx_write`] writes one, [`bmecat_write`] a BMEcat file)
@@ -26,10 +26,12 @@ pub mod check;
 pub mod device_profile;
 pub mod device_type;
 pub mod etim;
+pub mod identity;
 pub mod import;
 pub mod model;
 pub mod plant_type;
 pub mod pricelist;
+pub mod repository;
 pub mod search;
 pub mod seats;
 pub mod seed;

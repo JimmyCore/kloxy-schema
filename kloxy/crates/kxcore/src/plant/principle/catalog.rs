@@ -91,7 +91,7 @@ pub(super) fn choices_of(cat: &Catalog) -> (Vec<AggregateChoice>, bool) {
 /// unit types as drafts, only if there are no types yet). Does not change the schematic.
 pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
-    let (dir, mut cat) = open_catalog(get(&args, &["katalog", "dir", "ordner"]));
+    let (dir, cat) = open_catalog(get(&args, &["katalog", "dir", "ordner"]));
     let act = get(&args, &["aktion", "action"]).unwrap_or("").to_lowercase();
     if act == "startkatalog" {
         let who = Author(std::env::var("USERNAME").unwrap_or_else(|_| "kloxy.ai".into()));
@@ -104,7 +104,6 @@ pub fn catalog(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     if !act.is_empty() {
         return out(w, false, format!("Unbekannte Aktion „{act}“ (startkatalog)."), vec![]);
     }
-    cat.reload();
     if cat.types.is_empty() && cat.products.is_empty() {
         return out(w, true, format!("Kein Katalog in {}. „Startkatalog anlegen“ legt die 18 Aggregattypen als Entwurf an.", dir.display()), vec![]);
     }

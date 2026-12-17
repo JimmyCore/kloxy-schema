@@ -217,8 +217,8 @@ impl Workspace {
                 return Some(g.clone());
             }
         }
-        let info = self.doc.book.find(&id)?;
-        let sym = self.doc.book.symbol(&info.path)?;
+        use kxsdk::symbols::{SymbolLibrary, SymbolRef};
+        let sym = self.doc.book.definition(SymbolRef::Named(&id))?;
         let ops = ops_of(rot, mirror);
         let turned = |extra: Option<Transform>| -> Vec<P> {
             sym.pin_list()
@@ -244,7 +244,7 @@ impl Workspace {
         if frame[0] > frame[2] {
             frame = [0.0; 4];
         }
-        let g = Rc::new(PlaceGeom { id, name: info.name.clone(), rot, mirror, pins: turned(None), pins_turn: turned(Some(Transform::Rot90)), frame, sym });
+        let g = Rc::new(PlaceGeom { id, name: sym.name.clone(), rot, mirror, pins: turned(None), pins_turn: turned(Some(Transform::Rot90)), frame, sym });
         self.tool.place_geom = Some(g.clone());
         Some(g)
     }

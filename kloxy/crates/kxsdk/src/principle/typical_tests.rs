@@ -1,6 +1,7 @@
 //! The typicals as data.
 
 use super::*;
+use kxcatalog::Catalog;
 
 #[test]
 fn the_typical_is_data_that_fits_together() {

@@ -2,7 +2,10 @@
 //! steps on the plant model.
 
 use super::{Step, Touch};
-use kxcatalog::Catalog;
+use kxcatalog::{
+    repository::{AggregateHistory, AggregateTypes},
+    Catalog,
+};
 use kxmodel::datapoints::DataPoint;
 use kxsdk::plant::aggregates::{self, PlantCatalog, PlantModel};
 use kxsdk::plant::reconcile::{self, Finding, Kind, Severity};
@@ -48,8 +51,8 @@ pub struct Run {
 pub fn run<S: SyncStore + ?Sized>(s: &S, plant: &PlantModel, cat: Catalog, points: &[DataPoint]) -> Run {
     let cat = (!cat.types.is_empty()).then_some(cat);
     let wired = reconcile::wired_from(points);
-    let findings = reconcile::reconcile(s, plant, cat.as_ref(), Some(&wired));
-    let props = aggregates::scan(s, plant, cat.as_ref());
+    let findings = reconcile::reconcile(s, plant, cat.as_ref().map(|c| c as &dyn AggregateHistory), Some(&wired));
+    let props = aggregates::scan(s, plant, cat.as_ref().map(|c| c as &dyn AggregateTypes));
     Run { findings, props, cat }
 }
 
@@ -130,12 +133,12 @@ pub fn finding(f: &Finding, all: &[Finding], plant: &PlantModel, props: &[aggreg
     ReconFinding { anl: f.anl.clone(), tag: f.tag.clone(), aggregate: f.aggregate, severity: severity_word(f.severity), kind: f.label(), text: f.text.clone(), pages: kind_pages(&f.kind), actions }
 }
 
-fn some_cat(cat: &Catalog) -> Option<&Catalog> {
-    (!cat.types.is_empty()).then_some(cat)
+fn some_cat(cat: &dyn AggregateTypes) -> Option<&dyn AggregateTypes> {
+    (!cat.types().is_empty()).then_some(cat)
 }
 
 /// Adopts the column title `tag` of plant `anl` into the model.
-pub fn adopt<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &Catalog, anl: &str, tag: &str) -> Step {
+pub fn adopt<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &dyn AggregateTypes, anl: &str, tag: &str) -> Step {
     let cat = some_cat(cat);
     let Some(p) = aggregates::scan(s, m, cat).into_iter().find(|p| p.anl == anl && format!("{}{}", p.code, p.num) == tag) else {
         return Err(format!("{tag} steht in keinem Spaltentitel der Anlage ={anl} (oder ist schon im Modell).").into());
@@ -148,7 +151,7 @@ pub fn adopt<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &Catalog, an
 }
 
 /// Adopts all new column titles into the model.
-pub fn adopt_all<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &Catalog) -> Step {
+pub fn adopt_all<S: SyncStore + ?Sized>(s: &S, m: &mut PlantModel, cat: &dyn AggregateTypes) -> Step {
     let cat = some_cat(cat);
     let props = aggregates::scan(s, m, cat);
     let n = aggregates::adopt(m, cat, &props);
@@ -187,14 +190,14 @@ pub fn remove(m: &mut PlantModel, id: u32) -> Step {
 }
 
 /// Marks the catalog version of a unit as seen.
-pub fn mark_seen(m: &mut PlantModel, id: u32, cat: &Catalog) -> Step {
+pub fn mark_seen(m: &mut PlantModel, id: u32, cat: &dyn AggregateTypes) -> Step {
     m.get(id).ok_or("Das Aggregat gibt es nicht mehr.")?;
     m.mark_seen(id, cat);
     Ok(("Katalogstand als gesehen markiert.".into(), Touch::Nothing))
 }
 
 /// Links a unit with a catalog type.
-pub fn link(m: &mut PlantModel, id: u32, cat: &Catalog, typ: &str) -> Step {
+pub fn link(m: &mut PlantModel, id: u32, cat: &dyn AggregateTypes, typ: &str) -> Step {
     let t = cat.aggregate_type(typ).ok_or_else(|| format!("Den Katalogtyp „{typ}“ gibt es nicht."))?;
     let version = t.meta.version;
     let a = m.get_mut(id).ok_or("Das Aggregat gibt es nicht mehr.")?;

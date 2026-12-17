@@ -4,7 +4,7 @@
 //! is listed by [`Project::missing`]. What the planner set stays when deriving again.
 
 use crate::{Aggregate, BacnetObject, BusDevice, Connection, Consumer, Current, DataPoint, Delta, Edit, Id, IoKind, Linked, Object, ObjectId, Plant, PointFunction, Project, StartKind, Voltage};
-use kxcatalog::{Catalog, Channel, DeviceProfile, Function};
+use kxcatalog::{repository::EngineeringCatalog, Channel, DeviceProfile, Function};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -112,7 +112,7 @@ fn number(v: &str) -> Option<f64> {
 }
 
 /// The value of a parameter of an aggregate: its own, else the data of its article, else the default of its type.
-pub(crate) fn value_of(cat: &Catalog, a: &Aggregate, key: &str) -> Option<String> {
+pub(crate) fn value_of(cat: &dyn EngineeringCatalog, a: &Aggregate, key: &str) -> Option<String> {
     let own = a.params.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let article = || product_of(cat, a).and_then(|p| p.data.get(key)).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let default = || cat.aggregate_type(&a.aggregate_type).and_then(|t| t.params.iter().find(|p| p.key == key)).and_then(|p| p.default.clone()).filter(|v| !v.is_empty());
@@ -120,17 +120,16 @@ pub(crate) fn value_of(cat: &Catalog, a: &Aggregate, key: &str) -> Option<String
 }
 
 /// The data of the article of an aggregate in the catalog.
-pub(crate) fn product_of<'c>(cat: &'c Catalog, a: &Aggregate) -> Option<&'c kxcatalog::Product> {
-    let no = a.article.trim();
-    (!no.is_empty()).then(|| cat.products.iter().find(|p| p.article_no == no)).flatten()
+pub(crate) fn product_of<'c>(cat: &'c dyn EngineeringCatalog, a: &Aggregate) -> Option<&'c kxcatalog::Product> {
+    kxcatalog::identity::resolve_number(cat.products(), &a.article, &a.article_key).product()
 }
 
 /// The power of an aggregate in kW.
-fn power_of(cat: &Catalog, a: &Aggregate) -> Option<f64> {
+fn power_of(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<f64> {
     value_of(cat, a, "power_kw").and_then(|v| number(&v))
 }
 
-fn consumer_of(cat: &Catalog, a: &Aggregate) -> Option<Consumer> {
+fn consumer_of(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<Consumer> {
     let power = power_of(cat, a)?;
     let volts = value_of(cat, a, "voltage_v").and_then(|v| number(&v));
     let start = match value_of(cat, a, "start").and_then(|v| StartKind::from_code(&v)) {
@@ -143,7 +142,7 @@ fn consumer_of(cat: &Catalog, a: &Aggregate) -> Option<Consumer> {
 
 impl Project {
     /// The device profile of the bus device of an aggregate: the device's own, else the one its article names.
-    fn profile_of<'c>(&self, cat: &'c Catalog, a: &Aggregate, device: Option<&BusDevice>) -> Option<&'c DeviceProfile> {
+    fn profile_of<'c>(&self, cat: &'c dyn EngineeringCatalog, a: &Aggregate, device: Option<&BusDevice>) -> Option<&'c DeviceProfile> {
         let own = device.map(|d| d.profile.as_str()).filter(|p| !p.is_empty());
         let key = own.or_else(|| product_of(cat, a).map(|p| p.profile.as_str()).filter(|p| !p.is_empty()))?;
         cat.device_profile(key)
@@ -155,7 +154,7 @@ impl Project {
 
     /// Makes a plant of the plant type `type_id` with its options: the plant, its aggregates, and what follows from
     /// them. All or none.
-    pub fn make_plant(&mut self, cat: &Catalog, new: &NewPlant, rules: &DeriveRules) -> Result<(PlantMade, Vec<Delta>), String> {
+    pub fn make_plant(&mut self, cat: &dyn EngineeringCatalog, new: &NewPlant, rules: &DeriveRules) -> Result<(PlantMade, Vec<Delta>), String> {
         let NewPlant { schematic, plant_type: type_id, code, name, options } = *new;
         let ty = cat.plant_type(type_id).ok_or_else(|| format!("Den Anlagentyp «{type_id}» gibt es im Katalog nicht."))?;
         let code = code.trim().trim_start_matches('=').trim();
@@ -196,6 +195,7 @@ impl Project {
                     aggregate_type: p.aggregate_type.clone(),
                     type_seen: type_name.map(|t| t.1).unwrap_or(0),
                     article: p.article.clone(),
+                    article_key: kxcatalog::identity::resolve_number(cat.products(), &p.article, &Default::default()).product().map(|p| p.article_key()).unwrap_or_default(),
                     params: p.params.clone(),
                     connection: if p.connection == "bus" { Connection::Bus } else { Connection::Wired },
                     ..Aggregate::default()
@@ -214,7 +214,7 @@ impl Project {
 
     /// Derives what the aggregates of `plant` need and the project lacks: data points, bus devices, consumers. What is
     /// there stays as it is. All or none.
-    pub fn derive_plant(&mut self, cat: &Catalog, plant: Id<Plant>, rules: &DeriveRules) -> Result<Derived, String> {
+    pub fn derive_plant(&mut self, cat: &dyn EngineeringCatalog, plant: Id<Plant>, rules: &DeriveRules) -> Result<Derived, String> {
         if self.objects().plants.get(plant).is_none() {
             return Err("Die Anlage gibt es nicht (mehr).".into());
         }
@@ -322,7 +322,7 @@ impl Project {
 
     /// What the plant still lacks, in the order of its aggregates: values the planner has to give, devices to place
     /// on a bus, data points not yet derived. Nothing here blocks anything.
-    pub fn missing(&self, cat: &Catalog, plant: Id<Plant>) -> Vec<Missing> {
+    pub fn missing(&self, cat: &dyn EngineeringCatalog, plant: Id<Plant>) -> Vec<Missing> {
         let mut out = Vec::new();
         let Some(p) = self.objects().plants.get(plant) else { return out };
         let at = ObjectId::from(plant);
@@ -349,6 +349,8 @@ impl Project {
             }
             if a.article.trim().is_empty() {
                 add(MissingKind::Article, "der Artikel fehlt.".into());
+            } else if let Some(message) = article_issue(cat, a) {
+                add(MissingKind::Article, message);
             }
             let device = self.device_of(id);
             if a.connection == Connection::Bus {
@@ -406,4 +408,21 @@ impl Project {
         }
         out
     }
+}
+
+fn article_issue(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<String> {
+    use kxcatalog::identity::{resolve_number, Resolution};
+    let number = a.article.trim();
+    let product = match resolve_number(cat.products(), number, &a.article_key) {
+        Resolution::Found(p) => p,
+        Resolution::Missing => return Some(format!("Artikel «{number}» fehlt im Katalog.")),
+        Resolution::Ambiguous => return Some(format!("Artikel «{number}» ist nicht eindeutig.")),
+        Resolution::Conflict => return Some(format!("Die Kennungen des Artikels «{number}» widersprechen sich.")),
+    };
+    if product.meta.status != kxcatalog::Status::Deprecated {
+        return None;
+    }
+    let replacement = product.meta.successor.as_deref().and_then(|id| cat.product(id)).filter(|p| p.meta.status == kxcatalog::Status::Released);
+    let hint = replacement.map(|p| format!(" Ersatzvorschlag: {} {} ({}).", p.maker, p.typ, p.article_no)).unwrap_or_default();
+    Some(format!("Artikel «{number}» ist abgekündigt.{hint}"))
 }

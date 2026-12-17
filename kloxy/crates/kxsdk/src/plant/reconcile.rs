@@ -21,7 +21,12 @@
 use crate::plant::aggregates::{parse_title, plant_key, scan, Aggregate, AggregateCatalog, PlantModel};
 use crate::plant::sheets;
 use crate::sync::SyncStore;
-use kxcatalog::{Catalog, Channel};
+#[cfg(test)]
+use kxcatalog::Catalog;
+use kxcatalog::{
+    repository::{AggregateHistory, AggregateTypes},
+    Channel,
+};
 use kxmodel::datapoints::DataPoint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,7 +107,7 @@ pub fn wired_from(points: &[DataPoint]) -> Vec<WiredPoint> {
 /// * `cat`: `None` when there is no catalog (the catalog findings are then left out);
 /// * `wired`: `None` or an empty list when the schema has no controller (then nothing can be
 ///   said about data points, and none are reported as missing).
-pub fn reconcile<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&Catalog>, wired: Option<&[WiredPoint]>) -> Vec<Finding> {
+pub fn reconcile<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&dyn AggregateHistory>, wired: Option<&[WiredPoint]>) -> Vec<Finding> {
     let mut out: Vec<Finding> = Vec::new();
     // Blätter je Anlage einmal statt je Aggregat
     let mut by_plant: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
@@ -191,7 +196,7 @@ pub fn reconcile<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&
     }
 
     // 4. titles the model does not know
-    for p in scan(s, model, cat) {
+    for p in scan(s, model, cat.map(|c| c as &dyn AggregateTypes)) {
         out.push(Finding {
             tag: format!("{}{}", p.code, p.num),
             text: format!("{}{} {} steht im Schema (Blatt {}), aber nicht im Anlagenmodell.", p.code, p.num, p.name, pages_text(&p.pages)).replace("  ", " "),
@@ -208,7 +213,7 @@ pub fn reconcile<S: SyncStore + ?Sized>(s: &S, model: &PlantModel, cat: Option<&
 
 /// Soll against Ist for one aggregate. First pairs by function and channel, then by channel alone
 /// (the wired function letter is a guess from the device kind, so that is only a hint), the rest is missing / extra.
-fn compare_points(a: &Aggregate, cat: &Catalog, wired: &[&WiredPoint], out: &mut Vec<Finding>) {
+fn compare_points(a: &Aggregate, cat: &dyn AggregateTypes, wired: &[&WiredPoint], out: &mut Vec<Finding>) {
     let tag = a.tag();
     let mk = |severity, kind, text: String| Finding { anl: a.anl.clone(), tag: tag.clone(), aggregate: Some(a.id), severity, kind, text };
     let expected = a.expected_points(cat);

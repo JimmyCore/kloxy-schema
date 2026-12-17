@@ -6,7 +6,8 @@ use crate::edit::symbol_draw::load_definition;
 use crate::edit::symbol_edit::guard_library;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Workspace;
-use kxcatalog::{Catalog, ConnRole, Meta};
+use kxcatalog::repository::Articles;
+use kxcatalog::{ConnRole, Meta};
 pub use kxcatalog::{DeviceType, PartSymbol};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -29,8 +30,11 @@ pub struct DevTypeRow {
 
 /// The device types of the catalog, by maker and type.
 pub fn list_types(dir: Option<&Path>) -> Vec<DevTypeRow> {
-    Catalog::open(&root(dir))
-        .device_types
+    rows(&kxcatalog::store::company(&root(dir)))
+}
+
+fn rows(repo: &dyn kxcatalog::repository::DeviceTypeRepository) -> Vec<DevTypeRow> {
+    repo.device_types()
         .iter()
         .map(|t| DevTypeRow {
             id: t.meta.id.clone(),
@@ -46,7 +50,8 @@ pub fn list_types(dir: Option<&Path>) -> Vec<DevTypeRow> {
 
 /// A device type of the catalog by id.
 pub fn load_type(dir: Option<&Path>, id: &str) -> Result<DeviceType, String> {
-    Catalog::open(&root(dir)).device_type(id.trim()).cloned().ok_or_else(|| format!("Gerätetyp „{}“ gibt es nicht.", id.trim()))
+    let repo: &dyn kxcatalog::repository::DeviceTypeRepository = &kxcatalog::store::company(&root(dir));
+    repo.device_type(id.trim()).cloned().ok_or_else(|| format!("Gerätetyp „{}“ gibt es nicht.", id.trim()))
 }
 
 /// A new, unsaved device type: id from maker and type designation.
@@ -66,9 +71,9 @@ pub fn new_type(maker: &str, typ: &str, name: &str) -> Result<DeviceType, String
 /// filled from its ETIM features through the company's assignment, gives the connections, all estimated.
 pub fn from_article(dir: Option<&Path>, article: &str) -> Result<DeviceType, String> {
     let root = root(dir);
-    let cat = Catalog::open(&root);
+    let cat = kxcatalog::store::company(&root);
     let a = article.trim();
-    let p = cat.product(a).or_else(|| cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(a))).ok_or_else(|| format!("Einen Artikel „{a}“ gibt es im Katalog nicht."))?;
+    let p = cat.product(a).or_else(|| cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(a))).ok_or_else(|| format!("Einen Artikel „{a}“ gibt es im Katalog nicht."))?;
     let mut p = p.clone();
     p.fill_from_etim(&kxcatalog::etim::EtimMap::load(&root));
     let t = kxcatalog::type_from::from_product(&p);
@@ -150,7 +155,7 @@ pub fn save_type(dir: Option<&Path>, mut t: DeviceType, created: bool) -> Result
             return Err(format!("Anschluss {n} gibt es zweimal."));
         }
     }
-    let mut cat = Catalog::open(&root(dir));
+    let cat: &mut dyn kxcatalog::repository::DeviceTypeRepository = &mut kxcatalog::store::company(&root(dir));
     if created && cat.device_type(&t.meta.id).is_some() {
         return Err(format!("Gerätetyp „{}“ gibt es schon.", t.meta.id));
     }

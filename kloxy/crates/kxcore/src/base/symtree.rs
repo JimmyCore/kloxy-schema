@@ -151,7 +151,26 @@ fn tree_sym(s: &SymInfo, p: &Prepared, idx: &[SymInfo]) -> TreeSym {
 
 /// Baum aller Bibliotheken des Symbolbuchs. Symbole, deren Datei sich nicht lesen lässt, fehlen (wie im Index);
 /// leere Untergruppen und Gruppen fallen weg.
-pub fn tree(book: &mut SymbolBook) -> SymTree {
+pub fn tree(book: &mut dyn SymbolBrowser) -> SymTree {
+    book.explorer()
+}
+
+pub trait SymbolBrowser: kxsdk::symbols::SymbolLibrary {
+    fn explorer(&mut self) -> SymTree;
+    fn search_symbols(&mut self, query: &str, principle: Option<bool>, max: usize) -> Vec<super::symbols::SymHit>;
+}
+
+impl SymbolBrowser for SymbolBook {
+    fn explorer(&mut self) -> SymTree {
+        library_tree(self)
+    }
+
+    fn search_symbols(&mut self, query: &str, principle: Option<bool>, max: usize) -> Vec<super::symbols::SymHit> {
+        self.find_symbols(query, principle, max)
+    }
+}
+
+fn library_tree(book: &mut SymbolBook) -> SymTree {
     let idx = book.index();
     let prep = book.prepared();
     let by_path: HashMap<&Path, (&SymInfo, &Prepared)> = idx.iter().zip(prep.iter()).map(|(s, p)| (s.path.as_path(), (s, p))).collect();

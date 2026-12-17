@@ -1,6 +1,7 @@
 //! Finding articles: scored matches and type candidates for a device.
 
 use super::*;
+use kxcatalog::repository::Articles;
 
 /// A type to choose.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -86,7 +87,7 @@ pub fn article_matches(query: &str, only_group: Option<&str>, src: &ArtPaths) ->
     let in_group = |g: &str| only_group.map(|want| g.trim().eq_ignore_ascii_case(want.trim())).unwrap_or(true);
     let cat = catalog_of(src);
     let mut v: Vec<ArtMatch> = Vec::new();
-    for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
+    for p in cat.products().iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
         if !in_group(&p.group) || v.iter().any(|m| m.cand.typ == p.typ) {
             continue;
         }

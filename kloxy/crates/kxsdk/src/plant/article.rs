@@ -6,7 +6,7 @@
 //! the labels of the rest; a device with fewer pins takes the first terminals. The result says
 //! which of both happened, so that the person sees a symbol that does not fit the article.
 
-use kxcatalog::{Catalog, Connection, Product, Status};
+use kxcatalog::{repository::Articles, Connection, Product, Status};
 use kxmodel::edit::{Edit, Schematic};
 use kxmodel::ElementId;
 
@@ -76,7 +76,7 @@ pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, device: ElementId, pro
 }
 
 /// The product with this type (case ignored); a released one before a draft.
-pub fn find_product<'a>(cat: &'a Catalog, typ: &str) -> Option<&'a Product> {
+pub fn find_product<'a>(cat: &'a dyn Articles, typ: &str) -> Option<&'a Product> {
     let typ = typ.trim();
     if typ.is_empty() {
         return None;
@@ -86,16 +86,16 @@ pub fn find_product<'a>(cat: &'a Catalog, typ: &str) -> Option<&'a Product> {
         Status::Draft => 1,
         _ => 2,
     };
-    cat.products.iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).min_by_key(|p| rank(p))
+    cat.products().iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).min_by_key(|p| rank(p))
 }
 
 /// Products to choose from: those of the aggregate type (all if `aggregate_type` is `None` or has
 /// none), the words of `search` in any order in maker, type or article number. Deprecated ones are left out.
-pub fn products_for<'a>(cat: &'a Catalog, aggregate_type: Option<&str>, search: &str) -> Vec<&'a Product> {
+pub fn products_for<'a>(cat: &'a dyn Articles, aggregate_type: Option<&str>, search: &str) -> Vec<&'a Product> {
     let words: Vec<String> = search.split_whitespace().map(|w| w.to_lowercase()).collect();
     let of_type = |p: &&Product| aggregate_type.is_none_or(|t| p.aggregate_type == t);
     let mut v: Vec<&Product> = cat
-        .products
+        .products()
         .iter()
         .filter(|p| p.meta.status != Status::Deprecated)
         .filter(of_type)
@@ -106,7 +106,7 @@ pub fn products_for<'a>(cat: &'a Catalog, aggregate_type: Option<&str>, search: 
         .collect();
     // an aggregate type without products: show all, so that the person can still choose
     if v.is_empty() && aggregate_type.is_some() && words.is_empty() {
-        v = cat.products.iter().filter(|p| p.meta.status != Status::Deprecated).collect();
+        v = cat.products().iter().filter(|p| p.meta.status != Status::Deprecated).collect();
     }
     v.sort_by_key(|p| (p.maker.to_lowercase(), p.typ.to_lowercase()));
     v

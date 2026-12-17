@@ -9,7 +9,8 @@
 use crate::evaluations::PartsOverview;
 use kxcatalog::import::{self, ImportOptions, RowOutcome, Table};
 use kxcatalog::pricelist;
-use kxcatalog::{Author, Catalog, Meta, Product, Status};
+use kxcatalog::repository::Articles;
+use kxcatalog::{Author, Meta, Product, Status};
 use kxmodel::articles::{load_articles, Article};
 use kxmodel::ElementId;
 use kxsdk::plant::article;
@@ -116,7 +117,7 @@ pub fn migrate_company_list(src: &ArtPaths) -> Result<Option<String>, String> {
     if !mapping.fields.values().any(|f| *f == import::Field::Typ) {
         return Err(format!("Firmenliste {} nicht lesbar: keine Spalte „Typ“ (Spalten: {}).", file.display(), table.headers.join(", ")));
     }
-    let mut cat = Catalog::open(&root);
+    let mut cat = kxcatalog::store::company(&root);
     let date = file_date(&file.display().to_string());
     let mut plan = import::plan(&cat, &table, &ImportOptions { mapping, default_code: None, price_date: Some(date) });
     // the list is in use: new articles are released right away
@@ -145,25 +146,21 @@ pub fn migrate_company_list(src: &ArtPaths) -> Result<Option<String>, String> {
 }
 
 /// Opens the catalog; the company list is taken over first (errors there do not stop reading).
-pub fn catalog_of(src: &ArtPaths) -> Catalog {
+pub fn catalog_of(src: &ArtPaths) -> impl kxcatalog::repository::CompanyCatalog + use<> {
     let _ = migrate_company_list(src);
-    Catalog::open(&src.catalog)
+    kxcatalog::store::company(&src.catalog)
 }
 
 /// Prices, suppliers and article numbers of the article master by type (for the parts list). Deprecated ones do not count.
 pub fn price_map(src: &ArtPaths) -> std::collections::HashMap<String, kxmodel::articles::PriceEntry> {
-    let cat = catalog_of(src);
+    prices_from(&catalog_of(src))
+}
+
+fn prices_from(cat: &dyn kxcatalog::repository::Articles) -> std::collections::HashMap<String, kxmodel::articles::PriceEntry> {
     let mut m = std::collections::HashMap::new();
-    for p in cat.products.iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
+    for p in cat.products().iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
         // when two makers share a type, the released one wins
-        let e = kxmodel::articles::PriceEntry {
-            price: p.price,
-            supplier: p.supplier.trim().to_string(),
-            etim: p.etim.trim().to_string(),
-            article_no: p.article_no.trim().to_string(),
-            name: p.name.trim().to_string(),
-            maker: p.maker.trim().to_string(),
-        };
+        let e = price_entry(p);
         let released = p.meta.status == Status::Released;
         m.entry(p.typ.trim().to_string())
             .and_modify(|x: &mut (bool, _)| {
@@ -174,4 +171,38 @@ pub fn price_map(src: &ArtPaths) -> std::collections::HashMap<String, kxmodel::a
             .or_insert((released, e));
     }
     m.into_iter().map(|(k, (_, e))| (k, e)).collect()
+}
+
+fn price_entry(p: &kxcatalog::Product) -> kxmodel::articles::PriceEntry {
+    kxmodel::articles::PriceEntry {
+        price: p.price,
+        supplier: p.supplier.trim().to_string(),
+        etim: p.etim.trim().to_string(),
+        article_no: p.article_no.trim().to_string(),
+        name: p.name.trim().to_string(),
+        maker: p.maker.trim().to_string(),
+    }
+}
+
+/// Keep the project label when a new supplier lists the article under a different number.
+/// Ambiguous project labels cannot safely provide a price for a grouped offer.
+pub fn project_prices(src: &ArtPaths, project: &kxproject::Project) -> std::collections::HashMap<String, kxmodel::articles::PriceEntry> {
+    let cat = catalog_of(src);
+    let mut prices = prices_from(&cat);
+    let mut seen = std::collections::HashMap::new();
+    for (_, a) in project.objects().articles.iter().filter(|(_, a)| !a.article_key.is_empty()) {
+        let typ = a.article.trim();
+        let product = a.article_key.resolve(cat.products()).product().filter(|p| p.meta.status != Status::Deprecated);
+        let id = product.map(|p| p.meta.id.as_str());
+        let previous = seen.entry(typ).or_insert(id);
+        if *previous != id {
+            *previous = None;
+        }
+        if let Some(p) = product.filter(|_| previous.is_some()) {
+            prices.insert(typ.to_owned(), price_entry(p));
+        } else {
+            prices.remove(typ);
+        }
+    }
+    prices
 }

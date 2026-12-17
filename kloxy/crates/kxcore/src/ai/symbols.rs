@@ -14,6 +14,7 @@
 //! unasked.
 
 use crate::base::symtree;
+use crate::base::symtree::SymbolBrowser;
 use crate::symbol_io::{self as io, ExportScope, ImportAction, ImportChoice, ImportSource, ImportTarget, PACKAGE_EXT};
 use crate::workspace::{Document, Workspace};
 use schemars::JsonSchema;
@@ -150,7 +151,7 @@ impl Workspace {
         let idx = self.doc.book.index();
         Ok(kxsdk::tools::symbol_search(&terms, |q, max| {
             let mut hits: Vec<Value> = Vec::new();
-            for h in &self.doc.book.find_symbols(q, Some(principle), max) {
+            for h in &self.doc.book.search_symbols(q, Some(principle), max) {
                 let Some(s) = idx.iter().find(|s| s.id == h.id) else { continue };
                 // family: the other variants with id (contactor -10/-01/-11)
                 let fam = self.doc.book.family(&h.id);

@@ -20,7 +20,7 @@ use super::binding;
 use crate::workspace::Workspace;
 use kxagents::fit::{Requirement, Variant};
 use kxagents::requests::{self, ItemState};
-use kxcatalog::{Catalog, Product};
+use kxcatalog::Product;
 use kxmodel::op::{Act, Change};
 use kxsdk::wiring::group::{kit_width, FEEDER_LEFT, FEEDER_WIDTH};
 use kxsdk::wiring::kits::{rails_of, KITS};
@@ -153,7 +153,21 @@ pub fn company_typicals_dir() -> std::path::PathBuf {
 
 /// Own before delivered (same name: the own one wins).
 pub fn all_in(dir: &Path) -> Vec<Typical> {
-    let mut v = company(dir);
+    offered(&CompanyTypicals(dir))
+}
+
+struct CompanyTypicals<'a>(&'a Path);
+
+impl kxcatalog::repository::TypicalRepository for CompanyTypicals<'_> {
+    type Typical = Typical;
+
+    fn typicals(&self) -> Vec<Typical> {
+        company(self.0)
+    }
+}
+
+fn offered(source: &dyn kxcatalog::repository::TypicalRepository<Typical = Typical>) -> Vec<Typical> {
+    let mut v = source.typicals();
     for b in builtin() {
         if !v.iter().any(|o| o.name.eq_ignore_ascii_case(&b.name)) {
             v.push(b);
@@ -232,7 +246,7 @@ impl Workspace {
             return Err("1 bis 16 Typicals angeben.".into());
         }
         let keys = requests::keys(&items.iter().map(|it| (it.what.as_str(), it.label.as_str(), it.key.as_str())).collect::<Vec<_>>())?;
-        let cat = items.iter().any(|it| !it.article.is_empty()).then(|| Catalog::open(&crate::base::settings::catalog_dir()));
+        let cat = items.iter().any(|it| !it.article.is_empty()).then(|| kxcatalog::store::company(&crate::base::settings::catalog_dir()));
         // resolve everything before anything is drawn
         let list = all_in(&company_typicals_dir());
         let kinds = self.field_devices_kinds(si);

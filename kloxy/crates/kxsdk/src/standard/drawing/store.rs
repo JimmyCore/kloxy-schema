@@ -1,6 +1,7 @@
 //! Reading and saving the standard and the check stamp of a project.
 
 use super::config::{Change, LogEntry, Standard, TextStyle, TEXT_KINDS};
+use super::repository::{CompanyFolder, Revision, StandardRepository};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -45,6 +46,10 @@ impl Standard {
 
     /// Distinguish a missing company standard from one whose locks cannot be read.
     pub fn try_load(company: &Path) -> std::io::Result<Option<Standard>> {
+        CompanyFolder(company).load()
+    }
+
+    pub(super) fn read_file(company: &Path) -> std::io::Result<Option<Standard>> {
         let bytes = match std::fs::read(standard_dir(company).join(FILE)) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -76,6 +81,11 @@ impl Standard {
 
     /// [`Standard::save_new_version`] with the person who made the version and what it changed.
     pub fn save_logged(&mut self, company: &Path, expected: u32, note: &str, date: &str, author: &str, changes: Vec<Change>) -> std::io::Result<u32> {
+        CompanyFolder(company).save(self, Revision { expected, note, date, author, changes })
+    }
+
+    pub(super) fn write_revision(&mut self, company: &Path, revision: Revision<'_>) -> std::io::Result<u32> {
+        let Revision { expected, note, date, author, changes } = revision;
         let cur = Standard::try_load(company)?.map(|s| s.version).unwrap_or(0);
         if cur != expected {
             return Err(std::io::Error::other(format!("Der Standard wurde inzwischen geändert (Version {cur}). Bitte neu laden.")));

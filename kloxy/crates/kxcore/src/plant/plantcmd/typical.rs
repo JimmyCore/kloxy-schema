@@ -5,7 +5,6 @@ use crate::commands::CommandOut;
 use crate::out::{current_page, out};
 use crate::plant::principle::plant_edit;
 use crate::workspace::Workspace;
-use kxcatalog::Catalog;
 use kxplant::principle::Touch;
 use kxsdk::plant::aggregates::plant_key;
 use kxsdk::plant::sheets;
@@ -122,7 +121,7 @@ pub fn typical_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             _ => [90.0, 260.0],
         }
     };
-    let cat = Catalog::open(&crate::base::settings::catalog_dir());
+    let cat = kxcatalog::store::company(&crate::base::settings::catalog_dir());
     let table = MediaTable::load(&crate::base::settings::media_dir());
     let tpl = princ_templates().into_iter().next().unwrap_or_else(typical::default_template);
     let name = t.name.clone();

@@ -471,7 +471,12 @@ fn write_cell(p: &Project, schematic: Option<Id<Schematic>>, object: &mut Object
             "number" => x.number = text.trim().into(),
             "name" => x.name = text.trim().into(),
             "aggregate_type" => x.aggregate_type = text.trim().into(),
-            "article" => x.article = text.trim().into(),
+            "article" => {
+                if x.article != text.trim() {
+                    x.article = text.trim().into();
+                    x.article_key = Default::default();
+                }
+            }
             "params" => x.params = parse_params(text)?,
             "connection" => x.connection = parse_choice(text, Connection::ALL, Connection::label, Connection::code)?.unwrap_or_default(),
             "plant" => x.plant = link!(Plant).ok_or("Die Anlage fehlt.")?,

@@ -62,8 +62,6 @@ pub struct PlantType {
 }
 
 impl Entry for PlantType {
-    const DIR: &'static str = "anlagentypen";
-    const KIND: &'static str = "anlagentyp";
     fn meta(&self) -> &Meta {
         &self.meta
     }

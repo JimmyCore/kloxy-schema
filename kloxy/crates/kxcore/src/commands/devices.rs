@@ -4,6 +4,7 @@ use super::inspect::selected_device;
 use super::{done, failed, CommandOut};
 use crate::base::args::{bare, get, parse_args};
 use crate::workspace::Workspace;
+use kxcatalog::repository::{Articles, DeviceTypeRepository};
 use kxcatalog::DeviceType;
 use kxmodel::edit::EditError;
 use kxmodel::{DeviceId, Devices, ElementId, PlacementId};
@@ -60,14 +61,14 @@ pub(crate) fn type_and_options(w: &Workspace, devs: &Devices, dev: DeviceId) -> 
 /// first, then the PLC module data) and the power of its article.
 pub(crate) fn facts_of(kp: Option<&kxsdk::project::sidecar::KProject>, devs: &Devices) -> kxsdk::rules::wiring::FactsOf {
     let root = crate::base::settings::catalog_dir();
-    let cat = kxcatalog::Catalog::open(&root);
+    let cat = kxcatalog::store::company(&root);
     let plc = crate::plant::plc::plc_catalog();
     devs.devices()
         .iter()
         .filter_map(|d| {
             let article = kxsdk::devices::article_of(devs, d.id)?;
-            let ty = kxsdk::devices::type_of(devs, d.id, &cat.device_types, |a| plc.get(a).cloned());
-            let va = cat.products.iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
+            let ty = kxsdk::devices::type_of(devs, d.id, cat.device_types(), |a| plc.get(a).cloned());
+            let va = cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(article)).and_then(|p| p.connection.as_ref()).and_then(|c| c.va);
             let chosen = kp.map(|k| k.options_of(d.id).to_vec()).unwrap_or_default();
             // add-ons bring their connections as chosen options
             let addons: Vec<kxcatalog::DeviceType> = kp.map(|k| k.addons_of(d.id).into_iter().filter_map(|id| cat.device_type(id).cloned()).collect()).unwrap_or_default();

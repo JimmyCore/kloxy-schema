@@ -18,6 +18,8 @@ use std::path::Path;
 /// One article of a BMEcat file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EtimArticle {
+    pub gtin: String,
+    pub order_number: String,
     /// `SUPPLIER_PID` / `SUPPLIER_AID`
     pub pid: String,
     pub maker: String,
@@ -61,7 +63,11 @@ pub fn parse_bmecat(xml: &str) -> Result<Vec<EtimArticle>, String> {
         let typ = [get("MANUFACTURER_TYPE_DESCR"), get("MANUFACTURER_AID")].into_iter().find(|s| !s.is_empty()).unwrap_or_else(|| pid.clone());
         let maker = [get("MANUFACTURER_NAME"), supplier.clone()].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
         let price = n.descendants().find(|c| c.is_element() && c.tag_name().name() == "PRICE_AMOUNT").and_then(|c| crate::import::parse_number(&text_of(Some(c))));
-        let mut a = EtimArticle { pid, maker, typ, name: get("DESCRIPTION_SHORT"), price, ..Default::default() };
+        let gtin = details
+            .and_then(|d| d.children().find(|v| v.is_element() && v.tag_name().name() == "INTERNATIONAL_PID" && matches!(v.attribute("type"), Some("gtin" | "ean"))))
+            .map(|v| text_of(Some(v)))
+            .unwrap_or_else(|| get("EAN"));
+        let mut a = EtimArticle { gtin, order_number: get("MANUFACTURER_AID"), pid, maker, typ, name: get("DESCRIPTION_SHORT"), price, ..Default::default() };
         for cont in n.children().filter(|c| c.is_element() && matches!(c.tag_name().name(), "PRODUCT_FEATURES" | "ARTICLE_FEATURES")) {
             let system = text_of(child(cont, "REFERENCE_FEATURE_SYSTEM_NAME"));
             if !system.to_ascii_uppercase().starts_with("ETIM") {

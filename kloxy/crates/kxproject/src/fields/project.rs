@@ -390,7 +390,7 @@ pub fn head_values(h: &Head) -> Values {
 pub fn object_values(o: ObjectRef<'_>) -> Values {
     match o {
         ObjectRef::ProjectArticle(x) => {
-            let ProjectArticle { article, quantity, unit, text: t, purpose, plant, cabinet } = x;
+            let ProjectArticle { article, article_key: _, quantity, unit, text: t, purpose, plant, cabinet } = x;
             vec![
                 ("article", text(article)),
                 ("quantity", num(Some(*quantity))),
@@ -420,7 +420,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             ]
         }
         ObjectRef::Aggregate(x) => {
-            let Aggregate { plant, code: c, number, name, aggregate_type, type_seen: _, article, params, location, connection } = x;
+            let Aggregate { plant, code: c, number, name, aggregate_type, type_seen: _, article, article_key: _, params, location, connection } = x;
             let params: Vec<String> = params.iter().map(|(k, v)| format!("{k}={v}")).collect();
             vec![
                 ("code", text(c)),

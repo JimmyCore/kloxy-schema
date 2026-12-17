@@ -2,7 +2,7 @@
 //! show) and the project articles and data points of the project file, positions come from the devices and project
 //! articles with an article, prices from the article master, and a sent offer is compared with the model as it is now.
 
-use crate::articles::{articles_data, price_map};
+use crate::articles::{articles_data, project_prices};
 use crate::lists::engine::natural_cmp;
 use crate::lists::Sources;
 use kxmodel::articles::part_data;
@@ -134,7 +134,7 @@ pub fn price_of(prices: &std::collections::HashMap<String, kxmodel::articles::Pr
 /// The quantity and price of each position as the model and the article master give them now; a position typed by
 /// hand gives its own. Counts run once per distinct count.
 pub fn values_now(over: &Schematics, src: Sources, p: &Project, offer: &Offer) -> Result<Vec<(f64, Option<Money>)>, String> {
-    let prices = price_map(src.articles);
+    let prices = project_prices(src.articles, p);
     let mut counted: Vec<(Count, f64)> = Vec::new();
     let mut out = Vec::new();
     for pos in &offer.positions {
@@ -199,7 +199,7 @@ pub fn from_model(over: &Schematics, src: Sources, p: &Project) -> Result<(Vec<O
     }
     let arts = articles_data(src.articles);
     let by_typ: HashMap<&str, &kxmodel::articles::Article> = arts.iter().map(|a| (a.typ.trim(), a)).collect();
-    let prices = price_map(src.articles);
+    let prices = project_prices(src.articles, p);
     let code = |k: &PlantKey| match k {
         PlantKey::Known(id) => p.objects().plants.get(*id).map(|x| x.code.clone()).unwrap_or_default(),
         PlantKey::Code(c) => c.clone(),

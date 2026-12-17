@@ -297,7 +297,7 @@ impl Workspace {
         if p.kind == "tabelle" && !p.columns.iter().any(|c| c == "typ") {
             return Err("Keine Spalte hat die Bedeutung 'typ': mit 'columns' zuordnen (siehe preview_price_list).".into());
         }
-        let d = ce::import_apply(None, &req)?;
+        let d = ce::import_apply(None, &ImportRequest { preview_id: Some(p.preview_id), ..req })?;
         let failed: Vec<Value> = d.failed.iter().take(10).map(|(id, why)| json!({ "id": id, "reason": why })).collect();
         Ok((json!({ "ok": d.failed.is_empty(), "added": d.added, "updated": d.updated, "unchanged": d.unchanged, "skipped": d.skipped, "failed": failed, "message": d.message }), d.message))
     }

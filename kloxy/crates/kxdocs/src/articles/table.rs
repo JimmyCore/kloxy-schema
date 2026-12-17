@@ -1,6 +1,7 @@
 //! The article table: rows from both sources, editing a cell, adding, deleting and exporting.
 
 use super::*;
+use kxcatalog::repository::{ArticleRepository, Articles, CatalogEditor, CompanyCatalog};
 
 /// Where a row comes from.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,7 +50,7 @@ pub struct ArticleTable {
     pub read_only: bool,
 }
 
-pub(super) fn item_of(cat: &Catalog, p: &Product) -> ArticleItem {
+pub(super) fn item_of(cat: &dyn kxcatalog::repository::AggregateTypes, p: &Product) -> ArticleItem {
     ArticleItem {
         id: p.meta.id.clone(),
         origin: ArtOrigin::Katalog,
@@ -97,9 +98,9 @@ pub fn article_table(src: &ArtPaths) -> ArticleTable {
         Ok(m) => (m, None),
         Err(e) => (None, Some(e)),
     };
-    let cat = Catalog::open(&src.catalog);
-    let mut items: Vec<ArticleItem> = cat.products.iter().map(|p| item_of(&cat, p)).collect();
-    let known: std::collections::HashSet<String> = cat.products.iter().map(|p| p.typ.trim().to_lowercase()).collect();
+    let cat = kxcatalog::store::company(&src.catalog);
+    let mut items: Vec<ArticleItem> = cat.products().iter().map(|p| item_of(&cat, p)).collect();
+    let known: std::collections::HashSet<String> = cat.products().iter().map(|p| p.typ.trim().to_lowercase()).collect();
     let mut seen = std::collections::HashSet::new();
     for a in articles_data(src).iter() {
         let k = a.typ.trim().to_lowercase();
@@ -207,7 +208,7 @@ pub fn article_set(src: &ArtPaths, origin: ArtOrigin, id: &str, version: u32, fi
     };
     set_field(&mut p, field, value)?;
     if field == ArtField::Typ || field == ArtField::Maker {
-        let clash = cat.products.iter().any(|o| o.meta.id != p.meta.id && o.typ.trim().eq_ignore_ascii_case(p.typ.trim()) && o.maker.trim().eq_ignore_ascii_case(p.maker.trim()));
+        let clash = cat.products().iter().any(|o| o.meta.id != p.meta.id && o.typ.trim().eq_ignore_ascii_case(p.typ.trim()) && o.maker.trim().eq_ignore_ascii_case(p.maker.trim()));
         if clash {
             return Err(format!("{} {} gibt es schon.", p.maker, p.typ));
         }
@@ -225,7 +226,7 @@ pub fn article_add(src: &ArtPaths, maker: &str, typ: &str) -> Result<ArticleItem
         return Err("Typ fehlt.".into());
     }
     let mut cat = catalog_of(src);
-    if cat.products.iter().any(|o| o.typ.trim().eq_ignore_ascii_case(typ) && o.maker.trim().eq_ignore_ascii_case(maker)) {
+    if cat.products().iter().any(|o| o.typ.trim().eq_ignore_ascii_case(typ) && o.maker.trim().eq_ignore_ascii_case(maker)) {
         return Err(format!("{maker} {typ} gibt es schon.").trim().to_string());
     }
     let mut id = import::product_id(maker, typ);
@@ -349,18 +350,21 @@ pub(super) const EXPORT_HEAD: [&str; 13] =
 /// with BOM), Excel (`.xlsx`) or BMEcat (`.xml`). The column titles are those the import knows: the file
 /// can be read in again after editing. Returns the number of articles.
 pub fn article_export(src: &ArtPaths, ids: &[String], to: &Path) -> Result<usize, String> {
-    let cat = catalog_of(src);
-    let products: Vec<&Product> = cat.products.iter().filter(|p| ids.is_empty() || ids.contains(&p.meta.id)).collect();
+    let company = src.company.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Firma".into());
+    export_from(&catalog_of(src), &company, ids, to)
+}
+
+pub fn export_from(cat: &dyn kxcatalog::repository::CatalogView, company: &str, ids: &[String], to: &Path) -> Result<usize, String> {
+    let products: Vec<&Product> = cat.products().iter().filter(|p| ids.is_empty() || ids.contains(&p.meta.id)).collect();
     let ext = to.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if let Some(parent) = to.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", parent.display()))?;
     }
     if ext == "xml" {
-        let company = src.company.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Firma".into());
-        std::fs::write(to, kxcatalog::bmecat_write::write(&products, &company)).map_err(|e| format!("{}: {e}", to.display()))?;
+        std::fs::write(to, kxcatalog::bmecat_write::write(&products, company)).map_err(|e| format!("{}: {e}", to.display()))?;
         return Ok(products.len());
     }
-    let mut rows: Vec<Vec<String>> = vec![EXPORT_HEAD.iter().map(|s| s.to_string()).collect()];
+    let mut rows: Vec<Vec<String>> = vec![EXPORT_HEAD.iter().copied().chain(["GTIN", "Herstellerbestellnummer"]).map(str::to_owned).collect()];
     for p in &products {
         let code = cat.aggregate_type(&p.aggregate_type).map(|t| t.code.clone()).unwrap_or_default();
         rows.push(vec![
@@ -377,6 +381,8 @@ pub fn article_export(src: &ArtPaths, ids: &[String], to: &Path) -> Result<usize
             code,
             p.meta.status.label().to_string(),
             "Katalog".into(),
+            p.gtin.clone(),
+            p.order_number.clone(),
         ]);
     }
     match ext.as_str() {
@@ -406,7 +412,7 @@ pub fn article_take_overview(ov: &PartsOverview, src: &ArtPaths) -> Result<usize
     for c in &ov.cabinets {
         for p in &c.parts {
             let typ = p.typ.trim();
-            if typ.is_empty() || cat.products.iter().any(|x| x.typ.trim().eq_ignore_ascii_case(typ)) {
+            if typ.is_empty() || cat.products().iter().any(|x| x.typ.trim().eq_ignore_ascii_case(typ)) {
                 continue;
             }
             let id = import::product_id(&p.maker, typ);

@@ -5,7 +5,10 @@ use crate::base::settings::company_dir;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Document;
 use kxcatalog::typical::{builtin, find, id_from_name};
-use kxcatalog::{Bind, Catalog, PartKind, Typical, TypicalPart};
+use kxcatalog::{
+    repository::{TypicalEditor, TypicalRepository},
+    Bind, PartKind, Typical, TypicalPart,
+};
 use kxkxp::drawing::Drawing;
 use kxmodel::edit::{Book, EditError};
 use kxmodel::ElementId;
@@ -50,8 +53,8 @@ pub fn company_files_dir() -> std::path::PathBuf {
 
 /// The typicals of the catalog, the company files in `files` and the ones the program brings. A company file that
 /// cannot be read is skipped; the others of the folder still count.
-pub fn typicals_in(cat: &Catalog, files: &Path) -> Vec<(Typical, TypicalSource)> {
-    let mut all: Vec<(Typical, TypicalSource)> = cat.offered_typicals().into_iter().map(|t| (t.clone(), TypicalSource::Catalog)).collect();
+pub fn typicals_in(cat: &dyn TypicalRepository<Typical = Typical>, files: &Path) -> Vec<(Typical, TypicalSource)> {
+    let mut all: Vec<(Typical, TypicalSource)> = cat.typicals().into_iter().map(|t| (t, TypicalSource::Catalog)).collect();
     let mut names: Vec<_> = std::fs::read_dir(files).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))).collect();
     names.sort();
     let from_files = names.iter().filter_map(|f| std::fs::read_to_string(f).ok()).filter_map(|t| Typical::from_legacy(&t).ok()).flatten().map(|t| (t, TypicalSource::CompanyFile));
@@ -67,7 +70,7 @@ pub fn typicals_in(cat: &Catalog, files: &Path) -> Vec<(Typical, TypicalSource)>
 impl Document {
     /// The typicals to offer, the catalog's first.
     pub fn engineering_typicals(&self) -> Vec<TypicalOut> {
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         typicals_in(&cat, &company_files_dir())
             .into_iter()
             .map(|(t, source)| TypicalOut {
@@ -85,7 +88,7 @@ impl Document {
 
     /// What the typical `which` (name, alias or id) gives for `aggregate` with these options, filled from the model.
     pub fn engineering_typical_fill(&self, aggregate: ObjectId, which: &str, options: &BTreeMap<String, String>) -> Result<Filled, String> {
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let all: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let typical = all.iter().find(|t| t.meta.id == which.trim()).or_else(|| find(&all, which)).ok_or_else(|| format!("Den Baustein «{}» gibt es nicht.", which.trim()))?;
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
@@ -133,7 +136,7 @@ impl Document {
         if drawing.items.is_empty() {
             return Err("In der Auswahl ist nichts, was sich als Baustein speichern lässt.".into());
         }
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let (proposals, binds) = match aggregate {
             Some(a) => {
                 let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
@@ -218,7 +221,7 @@ impl Document {
 
     /// Which typical draws each aggregate, and which are drawn by hand.
     pub fn engineering_typical_coverage(&self) -> Result<Vec<Covered>, String> {
-        let cat = Catalog::open(&catalog_dir());
+        let cat = kxcatalog::store::company(&catalog_dir());
         let all: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let p = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         Ok(p.typical_coverage(&all))

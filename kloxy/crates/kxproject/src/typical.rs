@@ -10,7 +10,7 @@ use crate::derive::{product_of, value_of};
 use crate::table::columns;
 use crate::{ObjectId, ObjectKind, ObjectRef, Project};
 use kxcatalog::typical::placeholders;
-use kxcatalog::{Catalog, Channel, PartKind, Typical};
+use kxcatalog::{repository::EngineeringCatalog, Channel, PartKind, Typical};
 use std::collections::BTreeMap;
 
 /// One part, filled.
@@ -48,7 +48,7 @@ pub struct Filled {
 
 impl Project {
     /// Everything a placeholder can name for `aggregate`, by name. A value that is empty is not in the map.
-    pub fn typical_values(&self, cat: &Catalog, aggregate: ObjectId) -> Result<BTreeMap<String, String>, String> {
+    pub fn typical_values(&self, cat: &dyn EngineeringCatalog, aggregate: ObjectId) -> Result<BTreeMap<String, String>, String> {
         let Some(ObjectRef::Aggregate(a)) = self.get(aggregate) else { return Err(format!("{} ist kein Aggregat.", aggregate.code())) };
         let mut out = BTreeMap::new();
         let mut put = |name: String, value: String| {
@@ -94,7 +94,7 @@ impl Project {
 
     /// The parts `typical` draws for `aggregate` with these options, filled from the model. An option that is not
     /// allowed is refused. The typical must be one the aggregate's type is bound to, or not bound at all.
-    pub fn fill_typical(&self, cat: &Catalog, typical: &Typical, aggregate: ObjectId, options: &BTreeMap<String, String>) -> Result<Filled, String> {
+    pub fn fill_typical(&self, cat: &dyn EngineeringCatalog, typical: &Typical, aggregate: ObjectId, options: &BTreeMap<String, String>) -> Result<Filled, String> {
         let Some(ObjectRef::Aggregate(a)) = self.get(aggregate) else { return Err(format!("{} ist kein Aggregat.", aggregate.code())) };
         if !typical.binds.is_empty() && !typical.binds.iter().any(|b| b.aggregate_type == a.aggregate_type) {
             return Err(format!("Der Baustein «{}» ist nicht für {} gedacht.", typical.name, if a.aggregate_type.is_empty() { a.tag() } else { a.aggregate_type.clone() }));

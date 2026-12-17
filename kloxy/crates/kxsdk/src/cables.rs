@@ -1,12 +1,12 @@
 //! The type data of cables: from the cable data of the article in the article master, else estimated from the
 //! designation. A cable takes them without typing them; what was set at it stays.
 
-use kxcatalog::{CableData, Catalog};
+use kxcatalog::{repository::Articles, CableData};
 use kxmodel::cable_type::{self, CableType, CoreType};
 use kxmodel::{Cable, CoreColor, Devices, Origin, Role};
 
 /// The type data of the cable article `article` and where they come from.
-pub fn type_of(cat: Option<&Catalog>, article: &str) -> Option<(CableType, Origin)> {
+pub fn type_of(cat: Option<&dyn Articles>, article: &str) -> Option<(CableType, Origin)> {
     let data = cat.and_then(|c| crate::plant::article::find_product(c, article)).and_then(|p| p.cable.as_ref());
     match data {
         Some(d) => Some((from_data(d, article), origin(d.origin))),
@@ -49,7 +49,7 @@ pub fn article_of(devs: &Devices, c: &Cable) -> String {
 }
 
 /// The register with every cable taking the type data of its article.
-pub fn typed(devs: &Devices, cat: Option<&Catalog>) -> Devices {
+pub fn typed(devs: &Devices, cat: Option<&dyn Articles>) -> Devices {
     let cables = devs
         .cables()
         .iter()
@@ -64,7 +64,7 @@ pub fn typed(devs: &Devices, cat: Option<&Catalog>) -> Devices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxcatalog::{Author, Product};
+    use kxcatalog::{Author, Catalog, Product};
     use kxmodel::{CableAttrs, CableId, Known};
 
     fn cable(article: &str) -> Devices {
@@ -75,7 +75,7 @@ mod tests {
     #[test]
     fn a_cable_takes_its_type_data_from_the_article_master_or_estimates_them() {
         let t = kxtest::Temp::new("kxsdk-cable-types");
-        let typed_attrs = |cat: Option<&Catalog>, article: &str| typed(&cable(article), cat).cables()[0].clone();
+        let typed_attrs = |cat: Option<&dyn Articles>, article: &str| typed(&cable(article), cat).cables()[0].clone();
 
         let w = typed_attrs(None, "NYM-J 5x2,5");
         assert_eq!((w.cores.len(), w.attrs.shielded), (5, Some(Known::estimated(false))), "estimated from the designation");

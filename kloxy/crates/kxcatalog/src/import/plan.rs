@@ -2,8 +2,9 @@
 
 use super::mapping::{Field, Mapping};
 use super::table::{parse_number, Table};
+use crate::identity::{ArticleKey, Resolution};
 use crate::model::{valid_id, Meta, Product, Status};
-use crate::store::Catalog;
+use crate::repository::CatalogView;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default)]
@@ -17,7 +18,7 @@ pub struct ImportOptions {
 }
 
 /// What would happen to one row.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub enum RowOutcome {
     New {
         row: usize,
@@ -39,7 +40,7 @@ pub enum RowOutcome {
     },
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct ImportPlan {
     pub outcomes: Vec<RowOutcome>,
 }
@@ -85,11 +86,11 @@ pub fn product_id(maker: &str, typ: &str) -> String {
 
 /// The product a row means: same id, else (row without maker) the only product of that type, else a product of that
 /// type that has no maker yet (from the company list) and gets one now.
-fn existing<'c>(cat: &'c Catalog, id: &str, maker: &str, typ: &str) -> Option<&'c Product> {
+fn existing<'c>(cat: &'c dyn CatalogView, id: &str, maker: &str, typ: &str) -> Option<&'c Product> {
     if let Some(p) = cat.product(id) {
         return Some(p);
     }
-    let same: Vec<&Product> = cat.products.iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).collect();
+    let same: Vec<&Product> = cat.products().iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).collect();
     if maker.is_empty() {
         return if same.len() == 1 { Some(same[0]) } else { None };
     }
@@ -97,11 +98,12 @@ fn existing<'c>(cat: &'c Catalog, id: &str, maker: &str, typ: &str) -> Option<&'
 }
 
 /// Reads the table and says what an import would do. Writes nothing.
-pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
+pub fn plan(cat: &dyn CatalogView, table: &Table, opt: &ImportOptions) -> ImportPlan {
     let col = |f: Field| opt.mapping.fields.iter().find(|(_, v)| **v == f).map(|(i, _)| *i);
     let cell = |r: &[String], f: Field| col(f).and_then(|i| r.get(i)).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut out = ImportPlan::default();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut keys = crate::identity::ImportKeys::default();
     for (n, r) in table.rows.iter().enumerate() {
         let row = table.line(n); // as shown in a spreadsheet
         let skip = |reason: String| RowOutcome::Skipped { row, reason };
@@ -123,7 +125,22 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
             },
         };
         let ty_id = ty.map(|t| t.meta.id.clone()).unwrap_or_default();
-        let old = existing(cat, &product_id(&maker, &typ), &maker, &typ);
+        let key = ArticleKey { maker: maker.clone(), gtin: cell(r, Field::Gtin), order_number: cell(r, Field::OrderNumber) };
+        let old = match key.resolve(cat.products()) {
+            Resolution::Found(p) => Some(p),
+            Resolution::Missing => {
+                let candidate = existing(cat, &product_id(&maker, &typ), &maker, &typ);
+                if !key.is_empty() && candidate.is_some_and(|p| !p.article_key().is_empty()) {
+                    out.outcomes.push(skip("Abweichender Artikelschlüssel für denselben Typ".into()));
+                    continue;
+                }
+                candidate
+            }
+            Resolution::Ambiguous | Resolution::Conflict => {
+                out.outcomes.push(skip("Artikelschlüssel mehrdeutig oder widersprüchlich".into()));
+                continue;
+            }
+        };
         let id = old.map(|p| p.meta.id.clone()).unwrap_or_else(|| product_id(&maker, &typ));
         if !valid_id(&id) || id == "prod.-" {
             out.outcomes.push(skip(format!("aus „{maker} {typ}“ lässt sich keine Kennung bilden")));
@@ -170,6 +187,10 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
         let (article_no, supplier, etim, datasheet) = (cell(r, Field::ArticleNo), cell(r, Field::Supplier), cell(r, Field::Etim), cell(r, Field::Datasheet));
         let (name, group, note) = (cell(r, Field::Name), cell(r, Field::Group), cell(r, Field::Note));
         let price_date = if price.is_some() { opt.price_date.clone().unwrap_or_default() } else { String::new() };
+        if let Err(first) = keys.record(&key, row) {
+            out.outcomes.push(skip(format!("Artikelschlüssel kommt schon in Zeile {first} vor")));
+            continue;
+        }
         seen.insert(id.clone(), row);
         match old {
             None => {
@@ -177,7 +198,25 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
                 meta.status = Status::Draft;
                 out.outcomes.push(RowOutcome::New {
                     row,
-                    product: Product { meta, maker, typ, aggregate_type: ty_id, article_no, supplier, price, etim, datasheet, data, name, group, note, price_date, ..Default::default() },
+                    product: Product {
+                        meta,
+                        maker,
+                        typ,
+                        gtin: key.gtin,
+                        order_number: key.order_number,
+                        aggregate_type: ty_id,
+                        article_no,
+                        supplier,
+                        price,
+                        etim,
+                        datasheet,
+                        data,
+                        name,
+                        group,
+                        note,
+                        price_date,
+                        ..Default::default()
+                    },
                 });
             }
             Some(old) => {
@@ -200,6 +239,8 @@ pub fn plan(cat: &Catalog, table: &Table, opt: &ImportOptions) -> ImportPlan {
                     p.aggregate_type = ty_id.clone();
                 }
                 for (label, new, cur) in [
+                    ("GTIN", &key.gtin, &mut p.gtin),
+                    ("Herstellerbestellnummer", &key.order_number, &mut p.order_number),
                     ("Hersteller", &maker, &mut p.maker),
                     ("Artikelnummer", &article_no, &mut p.article_no),
                     ("Bezeichnung", &name, &mut p.name),

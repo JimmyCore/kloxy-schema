@@ -8,7 +8,7 @@
 //!   Columns that match a parameter of the row's aggregate type (`Leistung`, `Nennstrom` …) become technical data.
 //! * The aggregate type comes from a column (`Aggregat`, AKS code) or from `default_code`. Rows without one are
 //!   electrical articles (contactor, terminal): the catalog is the company's whole article master.
-//! * A product is identified by maker + type (`prod.grundfos-magna3-32-80`); a row without maker finds the product of
+//! * GTIN or manufacturer and order number identify a product. Older lists use maker and type or a unique match of
 //!   the same type. Importing the same list again changes nothing, an updated price list updates the prices (with the
 //!   date of the list). **Empty cells never delete anything.**
 

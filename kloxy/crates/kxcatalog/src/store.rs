@@ -21,6 +21,41 @@ use crate::typical::Typical;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+pub(crate) trait FileEntry: Entry + serde::Serialize + serde::de::DeserializeOwned {
+    const DIR: &'static str;
+    const KIND: &'static str;
+}
+
+impl FileEntry for AggregateType {
+    const DIR: &'static str = "aggregattypen";
+    const KIND: &'static str = "aggregattyp";
+}
+
+impl FileEntry for Typical {
+    const DIR: &'static str = "bausteine";
+    const KIND: &'static str = "baustein";
+}
+
+impl FileEntry for Product {
+    const DIR: &'static str = "produkte";
+    const KIND: &'static str = "produkt";
+}
+
+impl FileEntry for DeviceType {
+    const DIR: &'static str = "geraetetypen";
+    const KIND: &'static str = "geraetetyp";
+}
+
+impl FileEntry for DeviceProfile {
+    const DIR: &'static str = "geraeteprofile";
+    const KIND: &'static str = "geraeteprofil";
+}
+
+impl FileEntry for PlantType {
+    const DIR: &'static str = "anlagentypen";
+    const KIND: &'static str = "anlagentyp";
+}
+
 /// Who saves (name of the person, shown in the log).
 #[derive(Clone, Debug)]
 pub struct Author(pub String);
@@ -80,6 +115,11 @@ pub struct Catalog {
     pub(crate) offline: Option<String>,
     /// where the local copy lives (`None` = no copy is kept)
     pub(crate) cache_dir: Option<PathBuf>,
+}
+
+/// Open one snapshot for a command. Concrete file operations stay behind this boundary.
+pub fn company(root: &Path) -> impl crate::repository::CompanyCatalog + use<> {
+    Catalog::open(root)
 }
 
 impl Catalog {
@@ -324,8 +364,7 @@ impl Catalog {
             return Err(SaveError::BadId(id.into()));
         }
         let path = self.root.join(Product::DIR).join(format!("{id}.json"));
-        let on_disk: Option<u32> =
-            std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("version").and_then(|x| x.as_u64())).map(|v| v as u32);
+        let on_disk = disk_version(&path)?;
         let Some(from) = on_disk else { return Err(SaveError::BadId(id.into())) };
         if expected.is_some_and(|e| e != from) {
             return Err(SaveError::Conflict { on_disk: from, expected });
@@ -383,7 +422,7 @@ pub fn device_types(root: &Path) -> Vec<DeviceType> {
     load_dir::<DeviceType>(root, &mut Vec::new())
 }
 
-fn load_dir<T: Entry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
+fn load_dir<T: FileEntry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
     let dir = root.join(T::DIR);
     let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
     let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "json").unwrap_or(false)).collect();
@@ -407,7 +446,17 @@ fn load_dir<T: Entry>(root: &Path, problems: &mut Vec<String>) -> Vec<T> {
     out
 }
 
-fn save_entry<T: Entry>(root: &Path, e: &mut T, expected: Option<u32>, who: &Author, note: &str) -> Result<(), SaveError> {
+/// Only an absent file is a new entry. Reading corrupt data must never permit overwriting it.
+fn disk_version(path: &Path) -> Result<Option<u32>, SaveError> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(SaveError::Io(e.to_string())),
+    };
+    serde_json::from_slice::<Meta>(&bytes).map(|meta| Some(meta.version)).map_err(|e| SaveError::Io(e.to_string()))
+}
+
+fn save_entry<T: FileEntry>(root: &Path, e: &mut T, expected: Option<u32>, who: &Author, note: &str) -> Result<(), SaveError> {
     let id = e.meta().id.clone();
     if !valid_id(&id) {
         return Err(SaveError::BadId(id));
@@ -415,8 +464,7 @@ fn save_entry<T: Entry>(root: &Path, e: &mut T, expected: Option<u32>, who: &Aut
     let dir = root.join(T::DIR);
     let path = dir.join(format!("{id}.json"));
     // version on disk right now (not the one loaded earlier: another person may have saved)
-    let on_disk: Option<u32> =
-        std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).and_then(|v| v.get("version").and_then(|x| x.as_u64())).map(|v| v as u32);
+    let on_disk = disk_version(&path)?;
     if on_disk != expected {
         return Err(SaveError::Conflict { on_disk: on_disk.unwrap_or(0), expected });
     }

@@ -84,12 +84,12 @@ pub fn card_sheet(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(f) => f,
         Err(e) => return out(w, false, e, vec![]),
     };
-    let Some(file) = w.doc.book.find(&card_id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) else {
+    let Some(file) = w.doc.book.named_definition(&card_id) else {
         return out(w, false, format!("Symbol {card_id} nicht gefunden."), vec![]);
     };
     let breaks = w.doc.break_definitions();
     let plan = crate::plant::plc::plan(w, &d.clone().unwrap_or_default(), None, &[]);
-    let slot_ref = w.doc.book.find(ps::SLOT_REF).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p));
+    let slot_ref = w.doc.book.named_definition(ps::SLOT_REF);
     let drawn = crate::plant::plc::run(w, num, &plan, &[], |s, plan| {
         s.apply_sheet(&kxmodel::edit::SheetEdit::Add { number: num, title: title.clone(), form }).map_err(String::from)?;
         let page = draw::card_page(s, num, &file, &m, (station, slot), breaks.as_ref().map(|(a, b)| (&**a, &**b)), &|n| Some(ps::row_symbol(n)))?;
@@ -168,7 +168,7 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let want = devs.placement(row).map(|r| r.pins.len()).unwrap_or(1);
     let swap_to = devs.placement(bx).and_then(|r| draw::swap_for(&r.symbol, want));
     let file = match swap_to {
-        Some(id) => match w.doc.book.find(id).map(|e| e.path.clone()).and_then(|p| w.doc.book.symbol(&p)) {
+        Some(id) => match w.doc.book.named_definition(id) {
             Some(f) => Some(f),
             None => return out(w, false, format!("Symbol {id} fehlt in den Bibliotheken."), vec![]),
         },

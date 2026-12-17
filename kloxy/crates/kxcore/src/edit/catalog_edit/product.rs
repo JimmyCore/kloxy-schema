@@ -3,7 +3,7 @@
 use super::access::{author, dir_or_default};
 use kxcatalog::import;
 use kxcatalog::model::{valid_id, Connection, Meta, Product, Status};
-use kxcatalog::{Catalog, Severity};
+use kxcatalog::{repository::CatalogEditor, Severity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -29,6 +29,8 @@ pub struct ProductInput {
     /// Id of the aggregate type (or its AKS code)
     pub aggregate_type: String,
     pub article_no: String,
+    pub gtin: Option<String>,
+    pub order_number: Option<String>,
     pub supplier: String,
     pub price: Option<f64>,
     pub etim: String,
@@ -65,6 +67,8 @@ pub fn input_of(p: &Product) -> ProductInput {
         typ: p.typ.clone(),
         aggregate_type: p.aggregate_type.clone(),
         article_no: p.article_no.clone(),
+        gtin: Some(p.gtin.clone()),
+        order_number: Some(p.order_number.clone()),
         supplier: p.supplier.clone(),
         price: p.price,
         etim: p.etim.clone(),
@@ -84,7 +88,10 @@ pub fn input_of(p: &Product) -> ProductInput {
 /// saved then.
 pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut, String> {
     let root = dir_or_default(dir);
-    let mut cat = Catalog::open(&root);
+    save_into(&mut kxcatalog::store::company(&root), input)
+}
+
+fn save_into(cat: &mut dyn CatalogEditor, input: &ProductInput) -> Result<SaveOut, String> {
     let (maker, typ) = (input.maker.trim().to_string(), input.typ.trim().to_string());
     if typ.is_empty() {
         return Err("Typ angeben.".into());
@@ -132,6 +139,16 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
     p.typ = typ;
     p.aggregate_type = type_id;
     p.article_no = input.article_no.trim().to_string();
+    if let Some(value) = &input.gtin {
+        p.gtin = value.trim().to_string();
+    }
+    if let Some(value) = &input.order_number {
+        p.order_number = value.trim().to_string();
+    }
+    let key = p.article_key();
+    if !key.is_empty() && cat.products().iter().any(|other| other.meta.id != id && key.matches(other)) {
+        return Err("GTIN oder Herstellerbestellnummer ist bereits einem anderen Artikel zugeordnet.".into());
+    }
     p.supplier = input.supplier.trim().to_string();
     if p.price != input.price {
         p.price_date = if input.price.is_some() { kxcatalog::store::now_iso().chars().take(10).collect() } else { String::new() };
@@ -152,7 +169,7 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
     if let Some(s) = input.status {
         p.meta.status = s;
     }
-    let issues = cat.check_product(&p);
+    let issues = kxcatalog::check::check_product(cat, &p);
     let errors: Vec<String> = issues.iter().filter(|i| i.severity == Severity::Error).map(|i| i.text.clone()).collect();
     if !errors.is_empty() {
         return Err(errors.join("; "));
@@ -167,7 +184,10 @@ pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut,
 /// Sets the status of a product (`kind` = `produkt`) or aggregate type (`typ`). Deprecated: `successor` names the replacement.
 pub fn set_status(dir: Option<&Path>, kind: &str, id: &str, status: Status, successor: Option<&str>) -> Result<u32, String> {
     let root = dir_or_default(dir);
-    let mut cat = Catalog::open(&root);
+    change_status(&mut kxcatalog::store::company(&root), kind, id, status, successor)
+}
+
+fn change_status(cat: &mut dyn CatalogEditor, kind: &str, id: &str, status: Status, successor: Option<&str>) -> Result<u32, String> {
     let successor = successor.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     if let Some(s) = &successor {
         let known = if kind == "typ" { cat.aggregate_type(s).is_some() } else { cat.product(s).is_some() };
@@ -197,10 +217,13 @@ pub fn set_status_text(dir: Option<&Path>, kind: &str, id: &str, status: &str, s
 /// Both are in the change log. Returns a message.
 pub fn delete_product(dir: Option<&Path>, id: &str, hard: bool, successor: Option<&str>) -> Result<String, String> {
     let root = dir_or_default(dir);
-    let mut cat = Catalog::open(&root);
+    remove_from(&mut kxcatalog::store::company(&root), id, hard, successor)
+}
+
+fn remove_from(cat: &mut dyn CatalogEditor, id: &str, hard: bool, successor: Option<&str>) -> Result<String, String> {
     let Some(p) = cat.product(id).cloned() else { return Err(format!("Produkt „{id}“ gibt es nicht.")) };
     if !hard {
-        set_status(Some(&root), "produkt", id, Status::Deprecated, successor)?;
+        change_status(cat, "produkt", id, Status::Deprecated, successor)?;
         return Ok(format!("Produkt {id} ist abgekündigt (bleibt für alte Projekte erhalten)."));
     }
     if p.meta.status != Status::Draft {

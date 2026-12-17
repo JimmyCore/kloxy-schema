@@ -31,6 +31,8 @@ pub enum Field {
     Maker,
     Typ,
     ArticleNo,
+    Gtin,
+    OrderNumber,
     Price,
     Supplier,
     Etim,
@@ -46,14 +48,29 @@ pub enum Field {
 }
 
 impl Field {
-    pub const ALL: [Field; 11] =
-        [Field::Maker, Field::Typ, Field::AggregateCode, Field::ArticleNo, Field::Name, Field::Group, Field::Price, Field::Supplier, Field::Etim, Field::Datasheet, Field::Note];
+    pub const ALL: [Field; 13] = [
+        Field::Maker,
+        Field::Typ,
+        Field::AggregateCode,
+        Field::ArticleNo,
+        Field::Gtin,
+        Field::OrderNumber,
+        Field::Name,
+        Field::Group,
+        Field::Price,
+        Field::Supplier,
+        Field::Etim,
+        Field::Datasheet,
+        Field::Note,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Field::Maker => "Hersteller",
             Field::Typ => "Typ",
             Field::ArticleNo => "Artikel-Nr.",
+            Field::Gtin => "GTIN",
+            Field::OrderNumber => "Herstellerbestellnummer",
             Field::Price => "Preis",
             Field::Supplier => "Lieferant",
             Field::Etim => "ETIM-Klasse",
@@ -130,8 +147,25 @@ impl MappingMemory {
 
     /// Remembers the mapping for this header and saves the file (through a temporary file).
     pub fn remember(dir: &std::path::Path, headers: &[String], columns: BTreeMap<usize, String>) -> Result<(), String> {
+        Self::remember_source(dir, "", headers, columns)
+    }
+
+    fn source_key(source: &str, headers: &[String]) -> String {
+        let header = Self::signature(headers);
+        if source.is_empty() {
+            header
+        } else {
+            format!("{source}::{header}")
+        }
+    }
+
+    pub fn for_source(&self, source: &str, headers: &[String]) -> Option<&BTreeMap<usize, String>> {
+        self.by_header.get(&Self::source_key(source, headers)).or_else(|| self.get(headers))
+    }
+
+    pub fn remember_source(dir: &std::path::Path, source: &str, headers: &[String], columns: BTreeMap<usize, String>) -> Result<(), String> {
         let mut m = Self::load(dir);
-        m.by_header.insert(Self::signature(headers), columns);
+        m.by_header.insert(Self::source_key(source, headers), columns);
         std::fs::create_dir_all(dir).map_err(|e| format!("Ordner {} nicht anlegbar: {e}", dir.display()))?;
         let tmp = dir.join(format!("{MEMORY_FILE}.tmp"));
         let json = serde_json::to_string_pretty(&m).map_err(|e| e.to_string())?;
@@ -150,6 +184,10 @@ pub fn auto_mapping(headers: &[String]) -> Mapping {
             Field::Maker
         } else if is(&["typ", "type", "typenbezeichnung", "typenbez", "modell", "produkt", "artikeltyp", "artikel"]) {
             Field::Typ
+        } else if is(&["gtin", "ean", "ean13"]) {
+            Field::Gtin
+        } else if is(&["herstellerbestellnummer", "herstellerartikelnummer", "manufacturerpartnumber", "mpn"]) {
+            Field::OrderNumber
         } else if is(&["artikelnummer", "artikelnr", "artnr", "bestellnummer", "bestellnr", "nummer", "eno", "enr", "materialnummer", "matnr", "sachnummer"]) {
             Field::ArticleNo
         } else if (n.contains("preis") && !["einheit", "gruppe", "basis", "datum", "stand"].iter().any(|x| n.contains(x))) || is(&["price", "netto", "brutto"]) {

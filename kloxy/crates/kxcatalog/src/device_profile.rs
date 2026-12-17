@@ -44,8 +44,6 @@ fn is_zero(n: &u32) -> bool {
 }
 
 impl Entry for DeviceProfile {
-    const DIR: &'static str = "geraeteprofile";
-    const KIND: &'static str = "geraeteprofil";
     fn meta(&self) -> &Meta {
         &self.meta
     }
