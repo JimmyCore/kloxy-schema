@@ -241,6 +241,94 @@ impl Project {
     }
 }
 
+/// One value of a bus device as the register or address list shows it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ValueRow {
+    pub segment: String,
+    pub device: String,
+    /// address of the device on the bus
+    pub address: String,
+    pub key: String,
+    pub text: String,
+    /// register, object or group object on the device
+    pub register: String,
+    pub data_type: String,
+    pub scale: String,
+}
+
+/// One address of the address list: bus segment, device and address, in the order of the line.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AddressRow {
+    pub segment: String,
+    pub kind: String,
+    pub position: u32,
+    pub device: String,
+    pub address: String,
+    pub aggregate: String,
+    pub network: String,
+}
+
+impl Project {
+    /// The address list: every bus device in its segment, by segment name and place in the line; devices not on a bus
+    /// come last.
+    pub fn address_list(&self) -> Vec<AddressRow> {
+        let t = self.objects();
+        let mut rows: Vec<AddressRow> = Vec::new();
+        for (sid, seg) in t.bus_segments.iter() {
+            for (_, d) in self.devices_of(sid) {
+                rows.push(AddressRow {
+                    segment: seg.name.clone(),
+                    kind: seg.kind.label().to_string(),
+                    position: d.position,
+                    device: d.name.clone(),
+                    address: d.address.trim().to_string(),
+                    aggregate: d.aggregate.and_then(|a| t.aggregates.get(a)).map(|a| a.tag()).unwrap_or_default(),
+                    network: d.network.and_then(|n| t.networks.get(n)).map(|n| n.name.clone()).unwrap_or_default(),
+                });
+            }
+        }
+        rows.sort_by(|a, b| a.segment.cmp(&b.segment).then(a.position.cmp(&b.position)).then(a.device.cmp(&b.device)));
+        for (_, d) in t.bus_devices.iter().filter(|(_, d)| d.segment.is_none()) {
+            rows.push(AddressRow {
+                segment: String::new(),
+                kind: String::new(),
+                position: 0,
+                device: d.name.clone(),
+                address: d.address.trim().to_string(),
+                aggregate: String::new(),
+                network: String::new(),
+            });
+        }
+        rows
+    }
+
+    /// The values of the bus devices as their profiles give them (Modbus registers, MP-Bus values, M-Bus records,
+    /// group objects), per device in the order of the address list. A device without a profile gives none.
+    pub fn value_list(&self, cat: &Catalog, kind: Option<BusKind>) -> Vec<ValueRow> {
+        let t = self.objects();
+        let mut rows = Vec::new();
+        for (sid, seg) in t.bus_segments.iter().filter(|(_, s)| kind.is_none_or(|k| s.kind == k)) {
+            for (_, d) in self.devices_of(sid) {
+                let Some(profile) = cat.device_profile(&d.profile) else { continue };
+                for v in &profile.values {
+                    rows.push(ValueRow {
+                        segment: seg.name.clone(),
+                        device: d.name.clone(),
+                        address: d.address.trim().to_string(),
+                        key: v.key.clone(),
+                        text: v.text.clone(),
+                        register: v.address.clone(),
+                        data_type: v.data_type.clone(),
+                        scale: v.scale.clone(),
+                    });
+                }
+            }
+        }
+        rows.sort_by(|a, b| a.segment.cmp(&b.segment).then_with(|| a.address.parse::<u32>().ok().cmp(&b.address.parse::<u32>().ok())).then(a.register.cmp(&b.register)));
+        rows
+    }
+}
+
 #[cfg(test)]
 #[path = "bus_tests.rs"]
 mod tests;

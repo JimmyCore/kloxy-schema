@@ -1,0 +1,105 @@
+//! Regenerating a plant next to the planner's hand work: for every part the generator drew, the state it left, the
+//! state now and the state it would draw today are compared. What only the generator changed is updated, what only the
+//! planner changed stays, what both changed stays and is reported, and what the planner deleted stays deleted.
+//!
+//! The comparison is pure: the caller says for each recorded part whether it is still there and what it looks like now
+//! (a fingerprint), and what the generator draws today; this decides.
+
+use kxproject::ObjectId;
+use serde::Serialize;
+
+/// What the generator drew once, as the project file keeps it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Recorded {
+    pub aggregate: ObjectId,
+    pub typical: String,
+    pub part: String,
+    /// fingerprint of the script step it was drawn from (typical version, texts, article, place)
+    pub script: String,
+    /// fingerprint of what it looked like when it was drawn
+    pub drawn: String,
+}
+
+/// What the generator would draw today.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Wanted {
+    pub aggregate: ObjectId,
+    pub typical: String,
+    pub part: String,
+    pub script: String,
+}
+
+/// What the part is like now.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Now {
+    /// none of its elements is left
+    Gone,
+    /// its elements are there; the fingerprint says what they look like
+    There(String),
+}
+
+/// What to do with one part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Do {
+    /// not drawn yet: draw it
+    Draw,
+    /// only the generator's side changed: draw it again in its place
+    Redraw,
+    /// the model no longer asks for it and nobody touched it: remove it
+    Remove,
+    /// nothing to do
+    Keep,
+    /// the planner deleted it: it stays deleted
+    StaysDeleted,
+    /// the planner changed it and the generator would change nothing: the hand change stays
+    KeepHandChange,
+    /// both changed it: it stays as it is now and is reported
+    Conflict,
+    /// the model no longer asks for it, but the planner changed it: it stays and is reported
+    KeepAskedAway,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Action {
+    pub aggregate: ObjectId,
+    pub typical: String,
+    pub part: String,
+    pub what: Do,
+}
+
+/// Compares `recorded` (what was drawn), `now` (what is there) and `wanted` (what would be drawn). Parts are listed
+/// in the order of `wanted`, then the ones the model no longer asks for in the order of `recorded`.
+pub fn decide(recorded: &[Recorded], wanted: &[Wanted], now: &dyn Fn(&Recorded) -> Now) -> Vec<Action> {
+    let key = |a: ObjectId, t: &str, p: &str| (a, t.to_string(), p.to_string());
+    let mut out = Vec::new();
+    for w in wanted {
+        let before = recorded.iter().find(|r| key(r.aggregate, &r.typical, &r.part) == key(w.aggregate, &w.typical, &w.part));
+        let what = match before {
+            None => Do::Draw,
+            Some(r) => match now(r) {
+                Now::Gone => Do::StaysDeleted,
+                Now::There(look) => match (look == r.drawn, r.script == w.script) {
+                    (true, true) => Do::Keep,
+                    (true, false) => Do::Redraw,
+                    (false, true) => Do::KeepHandChange,
+                    (false, false) => Do::Conflict,
+                },
+            },
+        };
+        out.push(Action { aggregate: w.aggregate, typical: w.typical.clone(), part: w.part.clone(), what });
+    }
+    for r in recorded.iter().filter(|r| !wanted.iter().any(|w| key(w.aggregate, &w.typical, &w.part) == key(r.aggregate, &r.typical, &r.part))) {
+        let what = match now(r) {
+            Now::Gone => continue,
+            Now::There(look) if look == r.drawn => Do::Remove,
+            Now::There(_) => Do::KeepAskedAway,
+        };
+        out.push(Action { aggregate: r.aggregate, typical: r.typical.clone(), part: r.part.clone(), what });
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "regenerate_tests.rs"]
+mod tests;

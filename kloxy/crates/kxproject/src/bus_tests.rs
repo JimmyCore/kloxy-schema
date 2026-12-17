@@ -154,3 +154,43 @@ fn the_bus_is_full_when_no_address_is_left() {
     device(&mut p, mp, "Klappe 9", "", 0);
     assert!(p.bus_assign(mp, &BusRules::default()).unwrap_err().contains("keine Adresse mehr frei"));
 }
+
+#[test]
+fn the_address_and_value_lists_follow_the_line_and_the_profile() {
+    let (mut p, modbus, mp, _) = plant();
+    device(&mut p, modbus, "FU Abluft", "2", 2);
+    device(&mut p, modbus, "FU Zuluft", "1", 1);
+    device(&mut p, mp, "Klappe", "1", 1);
+    let free = add(&mut p, Object::BusDevice(BusDevice { name: "Lose".into(), ..BusDevice::default() }));
+    assert!(matches!(free, ObjectId::BusDevice(_)));
+
+    let rows = p.address_list();
+    let names: Vec<(&str, &str)> = rows.iter().map(|r| (r.segment.as_str(), r.device.as_str())).collect();
+    assert_eq!(names, [("MP-Bus Klappen", "Klappe"), ("Modbus Lüftung", "FU Zuluft"), ("Modbus Lüftung", "FU Abluft"), ("", "Lose")]);
+    assert_eq!(rows[1].kind, "Modbus RTU");
+
+    let mut cat = Catalog::open(std::path::Path::new("no such catalog folder"));
+    let value = |key: &str, register: &str| kxcatalog::ProfileValue {
+        key: key.into(),
+        function: kxcatalog::Function::R,
+        text: key.into(),
+        address: register.into(),
+        data_type: "uint16".into(),
+        scale: String::new(),
+    };
+    cat.profiles = vec![DeviceProfile {
+        meta: Meta::new("prof.fu"),
+        name: "FU".into(),
+        bus: "modbus-rtu".into(),
+        values: vec![value("speed", "30002"), value("run", "30001")],
+        supply_ma: 0,
+        note: String::new(),
+    }];
+    let ObjectId::BusDevice(first) = p.objects().bus_devices.iter().find(|(_, d)| d.name == "FU Zuluft").map(|(i, _)| ObjectId::BusDevice(i)).unwrap() else { panic!() };
+    let mut d = p.objects().bus_devices.get(first).unwrap().clone();
+    d.profile = "prof.fu".into();
+    p.apply(&Edit::Set(ObjectId::BusDevice(first), Object::BusDevice(d))).unwrap();
+    let values = p.value_list(&cat, Some(BusKind::ModbusRtu));
+    assert_eq!(values.iter().map(|v| (v.address.as_str(), v.register.as_str())).collect::<Vec<_>>(), [("1", "30001"), ("1", "30002")], "by device address, then register");
+    assert!(p.value_list(&cat, Some(BusKind::MpBus)).is_empty());
+}

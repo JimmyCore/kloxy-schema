@@ -28,6 +28,12 @@ fn a_bus_breaks_its_limits_and_gets_its_addresses_by_rule() {
     assert!(w.doc.engineering_bus_check().unwrap().iter().all(|f| f.problem != BusProblem::NoAddress));
     assert!(w.doc.engineering_bus_assign(segment).unwrap().contains("schon eine Adresse"), "the second run changes nothing");
 
+    // the lists follow the line
+    let list = w.doc.engineering_address_list().unwrap();
+    assert_eq!(list.iter().map(|r| (r.device.as_str(), r.address.as_str(), r.position)).collect::<Vec<_>>(), [("FU Zuluft", "1", 1), ("FU Abluft", "2", 2)]);
+    assert!(w.doc.engineering_value_list(Some("modbus-rtu")).unwrap().is_empty(), "no profile, no values");
+    assert!(w.doc.engineering_value_list(Some("nope")).unwrap_err().contains("gibt es nicht"));
+
     // one undo step takes the addresses back
     assert!(w.undo());
     assert_eq!(w.doc.engineering_bus_check().unwrap().iter().filter(|f| f.problem == BusProblem::NoAddress).count(), 2);

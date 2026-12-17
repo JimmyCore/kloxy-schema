@@ -4,7 +4,8 @@ use crate::base::settings::GENERATION_BUS_RULES;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Document;
 use kxcatalog::Catalog;
-use kxproject::bus::BusFinding;
+use kxproject::bus::{AddressRow, BusFinding, ValueRow};
+use kxproject::BusKind;
 use kxproject::ObjectId;
 
 impl Document {
@@ -24,5 +25,21 @@ impl Document {
                 if deltas.is_empty() { "Alle Geräte haben schon eine Adresse und eine Stelle.".to_string() } else { format!("{} Geräte haben eine Adresse und eine Stelle bekommen.", deltas.len()) };
             Ok((deltas, message))
         })
+    }
+
+    /// The address list: every bus device in its segment, in the order of the line.
+    pub fn engineering_address_list(&self) -> Result<Vec<AddressRow>, String> {
+        Ok(self.objects_project().ok_or("Kein Schema geöffnet.")?.address_list())
+    }
+
+    /// The values of the bus devices as their profiles give them (Modbus registers, MP-Bus values …); `kind` limits it
+    /// to one bus kind (`modbus-rtu`).
+    pub fn engineering_value_list(&self, kind: Option<&str>) -> Result<Vec<ValueRow>, String> {
+        let kind = match kind.map(str::trim).filter(|k| !k.is_empty()) {
+            Some(k) => Some(BusKind::from_code(k).ok_or_else(|| format!("Die Busart «{k}» gibt es nicht."))?),
+            None => None,
+        };
+        let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
+        Ok(project.value_list(&Catalog::open(&catalog_dir()), kind))
     }
 }
