@@ -142,3 +142,112 @@ impl Project {
         Ok(Filled { typical: typical.meta.id.clone(), aggregate, parts: filled, unfilled })
     }
 }
+
+/// A text of a drawing with what the model could say in it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Proposal {
+    /// key of the text in the drawing
+    pub key: String,
+    /// the text with the placeholders in it
+    pub template: String,
+    /// the placeholders it uses
+    pub names: Vec<String>,
+}
+
+fn rank(name: &str) -> u8 {
+    match name {
+        "aggregate.tag" => 0,
+        "aggregate.name" => 1,
+        n if n.starts_with("param.") => 2,
+        "aggregate.article" => 3,
+        n if n.starts_with("article.") => 4,
+        n if n.starts_with("point.") => 5,
+        n if n.starts_with("aggregate.") => 6,
+        n if n.starts_with("plant.") => 7,
+        _ => 8,
+    }
+}
+
+/// Whether `value` stands in `text` as a word of its own at byte `at`.
+fn is_word_at(text: &str, at: usize, value: &str) -> bool {
+    let before = text[..at].chars().next_back();
+    let after = text[at + value.len()..].chars().next();
+    !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+}
+
+/// Which texts of a hand-drawn group say what the model knows about the aggregate it was drawn for: the tag, the name, the
+/// power, the article, a command address. The longest value is looked for first, so a name is not cut by a shorter value
+/// inside it; a value several names have goes to the most specific one. Texts that say nothing of the model are not listed.
+pub fn propose(values: &BTreeMap<String, String>, texts: &[(String, String)]) -> Vec<Proposal> {
+    let mut by_value: BTreeMap<&str, &str> = BTreeMap::new();
+    for (name, value) in values {
+        let v = value.trim();
+        if v.chars().count() < 2 || (v.len() < 3 && v.chars().all(|c| c.is_ascii_digit())) {
+            continue;
+        }
+        match by_value.get(v) {
+            Some(old) if rank(old) <= rank(name) => {}
+            _ => {
+                by_value.insert(v, name);
+            }
+        }
+    }
+    let mut candidates: Vec<(&str, &str)> = by_value.into_iter().collect();
+    candidates.sort_by(|a, b| b.0.chars().count().cmp(&a.0.chars().count()).then(rank(a.1).cmp(&rank(b.1))).then(a.1.cmp(b.1)));
+    let mut out = Vec::new();
+    for (key, text) in texts {
+        let mut now = text.clone();
+        let mut names: Vec<String> = Vec::new();
+        for (value, name) in &candidates {
+            let mut from = 0;
+            while let Some(i) = now[from..].find(value).map(|i| i + from) {
+                let inside = now[..i].rfind('{').is_some_and(|o| !now[o..i].contains('}'));
+                if !inside && is_word_at(&now, i, value) {
+                    now.replace_range(i..i + value.len(), &format!("{{{name}}}"));
+                    from = i + name.len() + 2;
+                    if !names.iter().any(|n| n == name) {
+                        names.push(name.to_string());
+                    }
+                } else {
+                    from = i + value.len();
+                }
+            }
+        }
+        if now != *text {
+            out.push(Proposal { key: key.clone(), template: now, names });
+        }
+    }
+    out
+}
+
+/// How one aggregate is drawn.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Covered {
+    pub aggregate: ObjectId,
+    /// `H12.PU001`
+    pub tag: String,
+    pub aggregate_type: String,
+    /// `wired` or `bus`
+    pub connection: String,
+    /// id of the typical that draws it; none: drawn by hand
+    pub typical: Option<String>,
+}
+
+impl Project {
+    /// For every aggregate the typical that draws it, or none. A typical is bound by aggregate type and variant; a variant
+    /// that names the connection (`wired`, `bus`) fits only aggregates connected that way, one without variant fits all
+    /// of its type, and the one that names the connection is preferred.
+    pub fn typical_coverage(&self, typicals: &[kxcatalog::Typical]) -> Vec<Covered> {
+        let mut out = Vec::new();
+        for (id, a) in self.objects().aggregates.iter() {
+            let connection = match a.connection {
+                crate::Connection::Bus => "bus",
+                _ => "wired",
+            };
+            let fits = |t: &&kxcatalog::Typical, exact: bool| t.binds.iter().any(|b| b.aggregate_type == a.aggregate_type && if exact { b.variant == connection } else { b.variant.is_empty() });
+            let typical = typicals.iter().find(|t| fits(t, true)).or_else(|| typicals.iter().find(|t| fits(t, false))).map(|t| t.meta.id.clone());
+            out.push(Covered { aggregate: ObjectId::Aggregate(id), tag: self.cell_name(ObjectId::Aggregate(id)), aggregate_type: a.aggregate_type.clone(), connection: connection.into(), typical });
+        }
+        out
+    }
+}
