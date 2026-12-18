@@ -38,21 +38,37 @@ pub fn table_pages(spec: &TableSpec, form: &[u8], at: &PdfSheets, area: Option<L
         Some(a) => a,
         None => *Form::of("", &kxewf::model::sheet(&doc)).list_areas.first().ok_or("Das Formular hat keine Fläche für Listen.")?,
     };
+    let pages = layout(spec, &area).iter().map(|page| (page.title.clone(), prims(page))).collect();
+    framed_pages(&doc, form, at, "-", pages)
+}
+
+/// Lay out flowing report text inside the same frame and title block as project lists.
+pub fn report_pdf(form: &[u8], at: &PdfSheets, area: Option<ListArea>, revision: &str, layout: impl FnOnce(kxmodel::Rect) -> Vec<Vec<Item>>) -> Result<Vec<u8>, String> {
+    let doc = Doc::parse(form).map_err(|e| format!("Das Formular ist nicht lesbar: {e}"))?;
+    let definition = Form::of("", &kxewf::model::sheet(&doc));
+    let rect = area.or_else(|| definition.list_areas.first().copied()).map_or(definition.drawing_area, |a| a.rect);
+    if rect[2] - rect[0] < 120. || rect[3] - rect[1] < 90. {
+        return Err("Formularfläche für die Funktionsbeschreibung zu klein.".into());
+    }
+    let pages = layout(rect).into_iter().map(|items| ("Funktionsbeschreibung".to_string(), items)).collect();
+    Ok(to_pdf(&framed_pages(&doc, form, at, revision, pages)?))
+}
+
+fn framed_pages(doc: &Doc, form: &[u8], at: &PdfSheets, revision: &str, pages: Vec<(String, Vec<Item>)>) -> Result<Vec<PdfPage>, String> {
     let paper = doc.header().paper;
     let logo = at.logo.as_ref().and_then(super::logo_of);
-    let pages = layout(spec, &area);
     let mut numbers = at.book.clone();
     numbers.extend((0..pages.len() as i64).map(|k| at.first + k));
     numbers.sort_unstable();
     numbers.dedup();
     let book = BookFacts { numbers, project: at.project.clone(), data: None };
     let mut out = Vec::new();
-    for (k, page) in pages.iter().enumerate() {
+    for (k, (title, content)) in pages.into_iter().enumerate() {
         let number = at.first + k as i64;
-        let facts = SheetFacts { number, title: page.title.clone(), plant: at.plant.clone(), place: at.place.clone(), index: "-".into(), created: at.day.clone() };
-        let texts = field_updates(&doc, number, Some(&facts), &book);
-        let mut items: Vec<Item> = form_prims_with_logo(form, &texts, logo.as_ref()).map_err(|e| unreadable(&e))?.into_iter().flatten().map(|prim| Item { prim, obj: None }).collect();
-        items.extend(prims(page));
+        let facts = SheetFacts { number, title, plant: at.plant.clone(), place: at.place.clone(), index: revision.into(), created: at.day.clone() };
+        let texts = field_updates(doc, number, Some(&facts), &book);
+        let mut items: Vec<Item> = form_prims_with_logo(form, &texts, logo.as_ref()).map_err(|e| format!("Formular: {e}"))?.into_iter().flatten().map(|prim| Item { prim, obj: None }).collect();
+        items.extend(content);
         out.push(PdfPage { width: paper[2], height: paper[3], items });
     }
     Ok(out)

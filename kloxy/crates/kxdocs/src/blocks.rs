@@ -12,17 +12,42 @@ pub struct Library {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(from = "StoredList")]
 pub struct FunctionList {
+    pub layout: Layout,
     pub title: String,
     pub kinds: Vec<kxproject::functions::Kind>,
+}
+
+// Previously saved libraries have no layout. Migrate only known preset titles.
+#[derive(Deserialize)]
+struct StoredList {
+    layout: Option<Layout>,
+    title: String,
+    kinds: Vec<kxproject::functions::Kind>,
+}
+impl From<StoredList> for FunctionList {
+    fn from(raw: StoredList) -> Self {
+        let layout = raw.layout.unwrap_or_else(|| lists().into_iter().find(|preset| preset.title == raw.title).map(|preset| preset.layout).unwrap_or_default());
+        Self { title: raw.title, kinds: raw.kinds, layout }
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layout {
+    Matrix,
+    Points,
+    #[default]
+    Details,
 }
 
 fn lists() -> Vec<FunctionList> {
     use kxproject::functions::Kind::*;
     vec![
-        FunctionList { title: "GA-Funktionen · VDI 3814".into(), kinds: vec![Mode, Interlock, Alarm, Setpoint, Loop, Schedule] },
-        FunctionList { title: "Automationsfunktionen · ISO 16484-3".into(), kinds: vec![Interlock, Loop, Setpoint, Schedule, Mode, Alarm] },
-        FunctionList { title: "Alarme und Verriegelungen".into(), kinds: vec![Alarm, Interlock] },
+        FunctionList { layout: Layout::Matrix, title: "GA-Funktionen · VDI 3814".into(), kinds: vec![Mode, Interlock, Alarm, Setpoint, Loop, Schedule] },
+        FunctionList { layout: Layout::Points, title: "Automationsfunktionen · ISO 16484-3".into(), kinds: vec![Interlock, Loop, Setpoint, Schedule, Mode, Alarm] },
+        FunctionList { layout: Layout::Details, title: "Alarme und Verriegelungen".into(), kinds: vec![Alarm, Interlock] },
     ]
 }
 

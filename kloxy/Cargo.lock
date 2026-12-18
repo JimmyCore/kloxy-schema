@@ -2606,6 +2606,7 @@ dependencies = [
  "kxsdk",
  "kxtest",
  "miniz_oxide 0.8.9",
+ "roxmltree",
  "serde",
  "serde_json",
 ]

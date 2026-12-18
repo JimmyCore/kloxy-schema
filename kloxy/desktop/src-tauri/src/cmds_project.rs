@@ -942,6 +942,11 @@ pub async fn function_export(core: State<'_, CoreHandle>, path: PathBuf) -> Resu
 }
 
 #[tauri::command]
-pub async fn function_markers(core: State<'_, CoreHandle>, page: i64) -> Result<Vec<(ObjectId, String, String)>, String> {
-    core.call_r(move |c| c.function_markers(page)).await
+pub async fn function_markers(core: State<'_, CoreHandle>) -> Result<std::collections::BTreeMap<i64, Vec<kxcore::functions::Marker>>, String> {
+    core.call_r(move |c| c.function_markers()).await
+}
+
+#[tauri::command]
+pub async fn function_target(core: State<'_, CoreHandle>, plant: ObjectId, tag: String) -> Result<(i64, u64), String> {
+    core.call_r(move |c| c.function_target(plant, tag)).await
 }

@@ -324,3 +324,22 @@ fn function_text_tracks_the_pump_and_preserves_authored_paragraphs() {
     assert_eq!(p.objects().data_points.get(new_point).unwrap().plant, copy);
     assert_eq!(p.chapters(&cat, &[], &blocks)[1].paragraphs[0].text, "Handtext");
 }
+
+#[test]
+fn explicit_pump_replaces_automatic_pump_and_copy_requires_rebinding() {
+    use kxproject::functions::{Block, DeviceRole};
+    let cat = catalog();
+    let mut p = Project::new();
+    let (made, _) = p.make_plant(&cat, &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H20", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();
+    let mut plant = p.objects().plants.get(made.plant).unwrap().clone();
+    plant.description.devices.push(DeviceRole { role: "pump".into(), tag: "-M1".into() });
+    p.apply(&Edit::Set(made.plant.into(), Object::Plant(plant))).unwrap();
+    let block = Block { key: "p".into(), role: "pump".into(), text: "{{aggregate.tag}} {{role.pump.tag}}".into(), ..Default::default() };
+    let (copy, _) = p.copy_plant(made.plant, "H21", "").unwrap();
+    assert!(p.objects().plants.get(copy).unwrap().description.devices[0].tag.is_empty());
+    let chapters = p.chapters(&cat, &[], &[block]);
+    assert_eq!(chapters[0].paragraphs.len(), 1);
+    assert_eq!(chapters[0].paragraphs[0].text, "-M1 -M1");
+    assert_eq!(chapters[0].paragraphs[0].tags, ["-M1"]);
+    assert!(!chapters[1].findings.is_empty());
+}

@@ -295,6 +295,7 @@ fn main() {
             cmds_project::function_register,
             cmds_project::function_export,
             cmds_project::function_markers,
+            cmds_project::function_target,
             cmds_project::documents,
             cmds_project::documents_sync,
             cmds_project::document_set,

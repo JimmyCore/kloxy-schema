@@ -56,6 +56,10 @@ impl Project {
             }
             let mut cloned = self.objects().plants.get(plant).cloned().ok_or("Anlage fehlt.")?;
             if !cloned.description.is_empty() {
+                // A copied plant has no placements of its own yet. Keep the roles for rebinding.
+                for binding in &mut cloned.description.devices {
+                    binding.tag.clear();
+                }
                 for f in &mut cloned.description.functions {
                     f.point = f.point.and_then(|id| copied.get(&id).copied());
                 }
