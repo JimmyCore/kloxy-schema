@@ -331,9 +331,10 @@ impl Document {
             return out;
         }
         let Ok(chan) = self.chan_report() else { return out };
+        let (_, mut cache) = self.lists.links.take().filter(|(gen, _)| *gen == self.gen).unwrap_or_else(|| (self.gen, HashMap::new()));
         let Some(plant) = self.plant_model() else { return out };
         for &n in nums {
-            let v: Vec<([f64; 4], i64, kxmodel::PlacementId)> = match self.kloxy.as_ref() {
+            let v = cache.entry(n).or_insert_with(|| match self.kloxy.as_ref() {
                 Some(k) => kxsdk::api::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
                     .into_iter()
                     .filter_map(|(i, (pg, sym))| {
@@ -342,11 +343,12 @@ impl Document {
                     })
                     .collect(),
                 None => vec![],
-            };
+            });
             if !v.is_empty() {
-                out.insert(n, v);
+                out.insert(n, v.clone());
             }
         }
+        self.lists.links = Some((self.gen, cache));
         out
     }
 }

@@ -8,6 +8,24 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// Independent sheet files can be processed together. Keep the order of results and errors
+/// deterministic and avoid creating workers for ordinary one-sheet changes.
+fn sheet_jobs<T: Sync, U: Send, E: Send>(jobs: &[T], run: impl Fn(&T) -> Result<U, E> + Sync) -> Result<Vec<U>, E> {
+    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(4);
+    if jobs.len() < 4 || workers == 1 {
+        return jobs.iter().map(run).collect();
+    }
+    std::thread::scope(|scope| {
+        let run = &run;
+        let handles: Vec<_> = jobs.chunks(jobs.len().div_ceil(workers)).map(|chunk| scope.spawn(move || chunk.iter().map(run).collect::<Result<Vec<_>, _>>())).collect();
+        let mut out = Vec::with_capacity(jobs.len());
+        for handle in handles {
+            out.extend(handle.join().unwrap_or_else(|e| std::panic::resume_unwind(e))?);
+        }
+        Ok(out)
+    })
+}
+
 /// What a save did, as paths relative to the folder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Saved {
@@ -55,6 +73,17 @@ impl Folder {
     pub fn sheet(&mut self, id: u32) -> Result<&mut SheetFile, ReadError> {
         self.read(id)?;
         Ok(Arc::make_mut(self.sheets.get_mut(&id).expect("just read")))
+    }
+
+    /// Stage the missing sheets before publishing any of them to the in-memory folder.
+    pub(crate) fn load_all(&mut self) -> Result<(), ReadError> {
+        let missing: Vec<_> = self.data.project.sheets.iter().map(|s| s.id).filter(|id| !self.sheets.contains_key(id)).collect();
+        let loaded = sheet_jobs(&missing, |id| {
+            let name = self.on_disk.get(id).ok_or_else(|| ReadError::NotKloxy(format!("Das Blatt {id} gibt es im Projekt nicht.")))?;
+            io::read_sheet_file(&self.dir, name).map(|s| (*id, Arc::new(s)))
+        })?;
+        self.sheets.extend(loaded);
+        Ok(())
     }
 
     /// The sheet `id` to read, read from disk the first time.
@@ -153,6 +182,9 @@ impl Folder {
     pub fn save(&mut self) -> std::io::Result<Saved> {
         let mut saved = Saved::default();
         let targets: BTreeMap<u32, String> = self.data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
+        if targets.values().collect::<std::collections::BTreeSet<_>>().len() != targets.len() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "Zwei Blätter haben dieselbe Nummer."));
+        }
         let numbers: BTreeMap<u32, i64> = self.data.project.sheets.iter().map(|s| (s.id, s.number)).collect();
         // unread sheets whose number changed: away to a temporary name, then to the new one
         let moving: Vec<(u32, String, String)> =
@@ -165,6 +197,7 @@ impl Folder {
             std::fs::rename(self.dir.join(format!("{}/.{id}.moving", io::SHEETS)), self.dir.join(to))?;
             saved.renamed.push((from.clone(), to.clone()));
         }
+        let mut dirty = Vec::new();
         for (id, sheet) in self.sheets.iter_mut() {
             let Some(to) = targets.get(id) else { continue };
             // the same sheet the last save wrote, in the same file: nothing to write
@@ -175,10 +208,14 @@ impl Folder {
             if sheet.head.number != numbers[id] {
                 Arc::make_mut(sheet).head.number = numbers[id];
             }
-            if io::write_if_changed(&self.dir.join(to), &io::sheet_text(sheet))? {
+            dirty.push((*id, to, sheet.clone()));
+        }
+        let written = sheet_jobs(&dirty, |(_, to, sheet)| io::write_if_changed(&self.dir.join(to), &io::sheet_text(sheet)))?;
+        for ((id, to, sheet), changed) in dirty.into_iter().zip(written) {
+            if changed {
                 saved.written.push(to.clone());
             }
-            self.saved.insert(*id, sheet.clone());
+            self.saved.insert(id, sheet);
         }
         for (name, text) in io::project_texts(&self.data).into_iter().rev() {
             if io::write_if_changed(&self.dir.join(name), &text)? {

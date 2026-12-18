@@ -13,6 +13,8 @@ mod cmds_catalog;
 mod cmds_chat;
 mod cmds_check;
 mod cmds_edit;
+#[cfg(test)]
+mod command_contract;
 mod cmds_pipeline;
 mod cmds_plant;
 mod cmds_plc;

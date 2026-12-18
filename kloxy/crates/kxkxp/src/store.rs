@@ -16,6 +16,7 @@ mod link;
 mod lock;
 mod look;
 mod place;
+mod placement_batch;
 mod plant;
 mod redraw;
 mod scale;
@@ -579,16 +580,29 @@ impl Project {
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
     pub fn load_all(&mut self) -> Result<(), crate::io::ReadError> {
-        let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();
-        for id in ids {
-            self.folder.read(id)?;
-        }
-        Ok(())
+        self.folder.load_all()
     }
 
     /// Drops every cached model (the register changed, which every sheet reads).
     pub(crate) fn forget_all(&self) {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    fn commit_register(&mut self, id: u32, mut register: Register) {
+        let (renamed, mirror, channels) = (std::mem::take(&mut register.renamed), register.mirror, std::mem::take(&mut register.channels));
+        register.write(&mut self.folder.data);
+        self.forget(id);
+        if !renamed.is_empty() {
+            text::show_tags(&mut self.folder, &renamed);
+        }
+        if mirror || !renamed.is_empty() {
+            place::refresh_mirrors(&mut self.folder);
+            self.forget_all();
+        }
+        if !channels.is_empty() {
+            channel::refresh(&mut self.folder, &channels);
+            self.forget_all();
+        }
     }
 
     fn forget(&self, sheet: u32) {
@@ -970,20 +984,7 @@ impl Store for Project {
         let from = f.head.next_id;
         let new = work.head.order.iter().filter(|i| **i >= from).map(|i| ElementId::from_u32(*i)).collect();
         *f = work;
-        let (renamed, mirror, channels) = (std::mem::take(&mut register.renamed), register.mirror, std::mem::take(&mut register.channels));
-        register.write(data);
-        self.forget(id);
-        if !renamed.is_empty() {
-            text::show_tags(&mut self.folder, &renamed);
-        }
-        if mirror || !renamed.is_empty() {
-            place::refresh_mirrors(&mut self.folder);
-            self.forget_all();
-        }
-        if !channels.is_empty() {
-            channel::refresh(&mut self.folder, &channels);
-            self.forget_all();
-        }
+        self.commit_register(id, register);
         Ok(Applied { new })
     }
 

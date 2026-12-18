@@ -331,3 +331,42 @@ fn cabinet_records_are_read_back_and_a_project_without_them_writes_no_key() {
     assert!(!text_of(without.path(), "project.json").contains("cabinets"));
     assert_eq!(Folder::open(without.path()).unwrap().data.project.cabinets, None);
 }
+
+#[test]
+fn parallel_sheet_reads_publish_only_complete_results() {
+    let dir = Dir::new("parallel-reads");
+    let mut data = project();
+    data.project.sheets = (1..=8).map(|id| SheetEntry { id, number: 100 + i64::from(id) }).collect();
+    let mut folder = Folder::create(dir.path(), data);
+    for id in 1..=8 {
+        folder.put_sheet(sheet(id, 100 + i64::from(id)));
+    }
+    folder.save().unwrap();
+    let mut stored = kxkxp::store::Project::new(Folder::open(dir.path()).unwrap());
+    let last = dir.path().join("sheets/108.jsonl");
+    let original = std::fs::read(&last).unwrap();
+    std::fs::write(&last, "invalid").unwrap();
+    assert!(stored.load_all().is_err());
+    assert!(!stored.folder.is_loaded(1));
+    std::fs::write(&last, original).unwrap();
+    stored.load_all().unwrap();
+    assert_eq!(stored.folder.loaded_sheets().count(), 8);
+    assert!(stored.folder.save().unwrap().written.is_empty());
+}
+
+#[test]
+fn placement_batch_discards_the_whole_drawing_after_an_ignored_error() {
+    use kxmodel::{edit::Edit, SheetId};
+    let dir = Dir::new("batch-error");
+    let mut folder = Folder::create(dir.path(), project());
+    folder.put_sheet(sheet(1, 101));
+    let mut stored = kxkxp::store::Project::new(folder);
+    let before = io::sheet_text(stored.folder.loaded(1).unwrap());
+    let id = SheetId::from_u32(1);
+    let result = stored.placement_batch(id, |s| {
+        s.apply(&Edit::AddWires { sheet: id, pieces: vec![([10., 10.], [20., 10.])], stroke: None, junctions: false }).unwrap();
+        let _ = s.apply(&Edit::AddWires { sheet: SheetId::from_u32(2), pieces: vec![], stroke: None, junctions: false });
+    });
+    assert!(result.is_err());
+    assert_eq!(before, io::sheet_text(stored.folder.loaded(1).unwrap()));
+}

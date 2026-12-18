@@ -267,7 +267,8 @@ pub(super) fn tag_by_path(k: &mut kxkxp::store::Project, rule: Option<&kxkxp::fi
 /// The rules of the sheet the edit was for, from its state before to now (`kxsdk::api::rules::check_sheet`).
 fn kloxy_rules(k: &kxkxp::store::Project, page: i64, sheet: Option<kxmodel::SheetId>, was: Option<&kxmodel::Sheet>) -> Result<(), EditError> {
     let Some(now) = sheet.and_then(|id| k.sheet(id)) else { return Ok(()) };
-    let strip_tag = |p: kxmodel::PlacementId| k.devices().device_of(p).map(|d| format!("-{}", d.tag));
+    let devices = std::cell::OnceCell::new();
+    let strip_tag = |p: kxmodel::PlacementId| devices.get_or_init(|| k.devices()).device_of(p).map(|d| format!("-{}", d.tag));
     kxsdk::api::rules::check_sheet(page, was, &now, &strip_tag).map_err(|r| EditError::Refused(r.text))
 }
 
