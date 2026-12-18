@@ -104,9 +104,42 @@ fn transcript(w: &Workspace, sid: u64) -> String {
     out
 }
 
-fn run_task(t: &Task, a: &Args, round: usize) -> Run {
+// Use relative names and file bytes so different checkouts of the same sample compare equally.
+fn sample_identity() -> std::io::Result<u64> {
+    fn feed(state: &mut u64, bytes: &[u8]) {
+        for b in (bytes.len() as u64).to_le_bytes().iter().chain(bytes) {
+            *state = (*state ^ u64::from(*b)).wrapping_mul(0x100000001b3);
+        }
+    }
+    fn visit(path: &std::path::Path, state: &mut u64) -> std::io::Result<()> {
+        feed(state, path.file_name().unwrap_or_default().to_string_lossy().as_bytes());
+        if path.is_dir() {
+            let mut entries = std::fs::read_dir(path)?.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>()?;
+            entries.sort();
+            for entry in entries {
+                visit(&entry, state)?;
+            }
+        } else {
+            feed(state, &std::fs::read(path)?);
+        }
+        Ok(())
+    }
+    let mut state = 0xcbf29ce484222325;
+    let src = aufgaben::project_source();
+    let name = aufgaben::PROJECT_NAME;
+    visit(&src.join(format!("{name}.ewf")), &mut state)?;
+    let side = src.join(format!("{name}.kx.json"));
+    if side.try_exists()? {
+        visit(&side, &mut state)?;
+    }
+    Ok(state)
+}
+
+fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     let dir = a.work.join(if a.repeat > 1 { format!("{}-{round}", t.id) } else { t.id.to_string() });
     let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
+    let attachment = if t.id == "anlagenliste" { include_bytes!("pumpe.pdf").as_slice() } else { &[] };
+    r.outcome.fixture = kxsdk::api::plant::regenerate::fnv_hex(&format!("stand-3:v2:{sample}:{}:{}:{}:{attachment:?}", t.id, t.page, t.prompt));
     let (mut w, before) = match aufgaben::prepare(t, &dir) {
         Ok(x) => x,
         Err(e) => {
@@ -223,7 +256,9 @@ fn run_task(t: &Task, a: &Args, round: usize) -> Run {
 }
 
 fn result_of(o: &Outcome) -> String {
-    if o.verified() {
+    if o.faulty_accepted() {
+        "faulty acceptance".to_string()
+    } else if o.verified() {
         "verified".to_string()
     } else if let Some(x) = &o.stopped {
         format!("stopped: {x}")
@@ -301,7 +336,9 @@ fn earlier(file: &PathBuf) -> Result<Vec<Outcome>, String> {
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
     let mut runs = report_outcomes(&v, |id| reference::of(id).map_or(0, |x| x.questions)).map_err(|e| format!("{}: {e}", file.display()))?;
     for o in &mut runs {
-        o.faulty = reference::outcome(&o.id).faulty;
+        if o.fixture.is_empty() {
+            o.faulty = reference::outcome(&o.id).faulty;
+        }
     }
     Ok(runs)
 }
@@ -324,6 +361,7 @@ fn main() {
         }
     };
     let _ = std::fs::create_dir_all(&a.work);
+    let sample = sample_identity().expect("read benchmark sample");
     let mut runs: Vec<Run> = Vec::new();
     let mut total = 0.0;
     for round in 1..=a.repeat {
@@ -334,7 +372,7 @@ fn main() {
                 continue;
             }
             eprintln!("== {} ({round}/{}) …", t.id, a.repeat);
-            let r = run_task(t, &a, round);
+            let r = run_task(t, &a, round, sample);
             let o = &r.outcome;
             total += o.cost;
             eprintln!("   {} in {:.0} s, {} rounds, {} tools, {:.2} $ (total {:.2} $)", result_of(o), o.seconds, o.rounds, o.tool_calls, o.cost, total);

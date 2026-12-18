@@ -318,6 +318,32 @@ pub struct ExpectedDevice {
     pub assignments: std::collections::BTreeMap<String, String>,
 }
 impl ExpectedDevice {
+    /// Validate the requested contract before making a drawing change. An empty destination list
+    /// explicitly requires an open pin, while an omitted pin imposes no constraint.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.source.trim().is_empty()
+            || self.tag.trim().is_empty()
+            || self.symbol.trim().is_empty()
+            || self.label.as_ref().is_some_and(|v| v.trim().is_empty())
+            || self.at.is_some_and(|v| v.iter().any(|x| !x.is_finite()))
+            || self.assignments.iter().any(|(k, v)| k.trim().is_empty() || v.trim().is_empty())
+        {
+            return Err("Quelle, Kennzeichen, Symbol und Vorgaben vollständig angeben.".into());
+        }
+        for (pin, ends) in self.links.iter().chain(&self.forbidden) {
+            let mut seen = std::collections::BTreeSet::new();
+            if pin.trim().is_empty() || ends.iter().any(|e| e.tag.trim().is_empty() || e.pin.trim().is_empty() || !seen.insert(e)) {
+                return Err(format!("{} · Anschluss {pin} oder Ziel fehlt oder ist doppelt.", self.tag));
+            }
+        }
+        for (pin, ends) in &self.forbidden {
+            if ends.is_empty() || self.links.get(pin).is_some_and(|required| ends.iter().any(|e| required.contains(e))) {
+                return Err(format!("{} · Verbindungsverbot an {pin} ist leer oder widersprüchlich.", self.tag));
+            }
+        }
+        Ok(())
+    }
+
     pub fn differences(
         &self,
         symbol: &str,
@@ -387,6 +413,16 @@ mod engineering_contract {
         };
         let valid =
             |links: &BTreeMap<String, Vec<Endpoint>>, label: &str, channel: &str, at| want.differences("PT1000", &[label], at, links, &BTreeMap::from([("T01".into(), channel.into())])).is_empty();
+        assert!(want.validate().is_ok());
+        let mut invalid = want.clone();
+        invalid.forbidden = invalid.links.clone();
+        assert!(invalid.validate().is_err());
+        invalid.forbidden.clear();
+        invalid.links.insert("1".into(), vec![]);
+        assert!(invalid.validate().is_ok());
+        assert!(invalid.differences("PT1000", &["Vorlauf"], [10., 20.], &invalid.links, &invalid.assignments).is_empty());
+        invalid.links.insert("1".into(), vec![dst("3"), dst("3")]);
+        assert!(invalid.validate().is_err());
         let at = [10., 20.];
         assert!(valid(&want.links, "Vorlauf", "AI1", at));
         let mut links = want.links.clone();

@@ -204,11 +204,24 @@ fn engineering_comparable_is_read_only_and_filters_incompatible_articles() {
     let (_p, mut w, _file, _firm) = open("comparable");
     let t = w.ai_new_task(DRAFTER).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 104;
-    let _ = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":"Sensor"}));
-    let role = w.doc.model(104).unwrap().devices.iter().find(|d| !d.symbol_name.is_empty() && d.placement.is_some()).unwrap().symbol_name.clone();
     let before = model(&w);
+    let sheet = w.doc.model(104).unwrap();
+    let original = sheet.devices.clone();
+    let role = "Sensor";
     let found = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role}));
-    assert!(found["total"].as_u64().unwrap() > 0);
+    let items = found["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "{found}");
+    for item in items {
+        assert!(original.iter().any(|d| d.id.as_u32() == item["element"] && d.class == kxmodel::Class::Field(kxmodel::FieldKind::Sensor)));
+        assert!(item["open"].to_string().contains("Kanal"));
+    }
+    let reference = items.iter().find(|r| !r["neighbours"].as_array().unwrap().is_empty()).expect("connected sensor");
+    let (pin, near) = reference["pins"].as_object().unwrap().iter().find(|(_, v)| !v.as_array().unwrap().is_empty()).unwrap();
+    let same = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":"Fühler","neighbours":{(pin):near[0]}}));
+    assert!(same["items"].as_array().unwrap().iter().any(|r| r["element"] == reference["element"]));
+    let wrong = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"neighbours":{(pin):"missing"}}));
+    assert_eq!(wrong["total"], 0);
+    assert_eq!(w.doc.model(104).unwrap().devices, original);
     let none = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"article":"unrelated-article"}));
     assert_eq!(none["total"], 0);
     assert_eq!(model(&w), before);

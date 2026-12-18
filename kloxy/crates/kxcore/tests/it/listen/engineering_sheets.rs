@@ -249,3 +249,20 @@ fn engineering_rating_changes_preserve_manual_positions() {
     assert_eq!(after.devices.iter().find(|d| d.id == dev).unwrap().at, moved);
     assert!(after.devices.iter().any(|d| d.id == dev && d.article == "F2"), "{changed:?}");
 }
+
+#[test]
+fn engineering_agent_requires_segment_and_address_for_bus_plants_only() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("agent-bus-gate");
+    w.doc.engineering_plant_make(&new_plant("H31", "bus")).unwrap();
+    let sid = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = 102;
+    for code in ["H30", "H31"] {
+        w.ai_tool(sid, "engineering_generate", &serde_json::json!({"codes":[code]})).unwrap();
+        let findings = w.gate_state().err().unwrap_or_default();
+        for key in ["Bussegment", "Busadresse"] {
+            assert_eq!(findings.iter().any(|f| f.contains(key)), code == "H31", "{findings:?}");
+        }
+        w.discard_proposal().unwrap();
+    }
+}

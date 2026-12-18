@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Outcome {
     pub id: String,
     pub model: String,
+    /// Identity of the task input and its evaluation protocol.
+    pub fixture: String,
     /// the proposal was accepted (automatic acceptance: the gate was free)
     pub accepted: bool,
     /// every check of the task held
@@ -41,7 +43,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn verified(&self) -> bool {
-        self.stopped.is_none() && self.accepted && self.checks_ok
+        !self.faulty && self.stopped.is_none() && self.accepted && self.checks_ok
     }
 
     pub fn false_block(&self) -> bool {
@@ -125,6 +127,7 @@ pub struct Comparison {
     /// the models differ: the sets are not compared
     pub models: Option<(String, String)>,
     pub common: Vec<Pair>,
+    pub incompatible: Vec<String>,
     pub before: Summary,
     pub now: Summary,
     pub only_before: Vec<String>,
@@ -148,12 +151,25 @@ impl Comparison {
     pub fn of(before: &[Outcome], now: &[Outcome]) -> Comparison {
         let (b, n) = (by_id(before), by_id(now));
         let (mb, mn) = (model_of(before), model_of(now));
-        let models = (mb != mn).then_some((mb, mn));
-        let common: Vec<Pair> = b.iter().filter_map(|(id, rb)| n.get(id).map(|rn| Pair { id: id.to_string(), before: Summary::of(rb), now: Summary::of(rn) })).collect();
+        let known = |runs: &[Outcome]| runs.iter().all(|r| !matches!(r.model.trim(), "" | "?")) && runs.windows(2).all(|r| r[0].model == r[1].model);
+        let models = (mb != mn || !known(before) || !known(now)).then_some((mb, mn));
+        let mut incompatible = Vec::new();
+        let mut common = Vec::new();
+        for (id, rb) in &b {
+            let Some(rn) = n.get(id) else { continue };
+            let first = &rb[0];
+            if models.is_some() || first.fixture.is_empty() || rb.iter().chain(rn).any(|r| r.fixture != first.fixture || r.faulty != first.faulty || r.warranted_questions != first.warranted_questions)
+            {
+                incompatible.push(id.to_string());
+                continue;
+            }
+            common.push(Pair { id: id.to_string(), before: Summary::of(rb), now: Summary::of(rn) });
+        }
         let pick = |m: &BTreeMap<&str, Vec<Outcome>>| -> Vec<Outcome> { common.iter().flat_map(|p| m[p.id.as_str()].clone()).collect() };
         let (cb, cn) = (pick(&b), pick(&n));
         Comparison {
             models,
+            incompatible,
             before: Summary::of(&cb),
             now: Summary::of(&cn),
             only_before: b.keys().filter(|k| !n.contains_key(*k)).map(|k| k.to_string()).collect(),
@@ -215,6 +231,9 @@ pub fn comparison_markdown(c: &Comparison) -> String {
         out.push_str(&format!("Not compared: the earlier run used {b}, this one {n}.\n"));
         return out;
     }
+    if !c.incompatible.is_empty() {
+        out.push_str(&format!("Excluded tasks with changed or unknown fixtures: {}.\n\n", c.incompatible.join(", ")));
+    }
     out.push_str("Only tasks both runs have, with all their repeats.\n\n| Task | verified before | verified now | rounds | tool errors | tokens in+cached | cost |\n|---|---|---|---|---|---|---|\n");
     for p in &c.common {
         out.push_str(&format!(
@@ -266,7 +285,7 @@ mod tests {
     use super::*;
 
     fn run(id: &str, accepted: bool, checks_ok: bool, cost: f64) -> Outcome {
-        Outcome { id: id.into(), model: "m".into(), accepted, checks_ok, cost, rounds: 2, ..Outcome::default() }
+        Outcome { id: id.into(), model: "m".into(), fixture: "sample".into(), accepted, checks_ok, cost, rounds: 2, ..Outcome::default() }
     }
 
     #[test]
@@ -312,6 +331,24 @@ mod tests {
         let runs = report_outcomes(&v, |_| 0).unwrap();
         assert_eq!(runs.iter().map(|o| o.checks_ok).collect::<Vec<_>>(), [false, false, true]);
         assert_eq!(Summary::of(&runs).verified, 1);
+    }
+
+    #[test]
+    fn engineering_comparison_rejects_mixed_models_and_changed_fixtures() {
+        let base = run("sensor", true, true, 1.);
+        for changed in [
+            Outcome { fixture: "other".into(), ..base.clone() },
+            Outcome { fixture: String::new(), ..base.clone() },
+            Outcome { model: "other".into(), ..base.clone() },
+            Outcome { model: String::new(), ..base.clone() },
+        ] {
+            let c = Comparison::of(std::slice::from_ref(&base), &[base.clone(), changed]);
+            assert!(c.common.is_empty());
+            assert_eq!(c.now.runs, 0);
+            assert_eq!(c.incompatible, ["sensor"]);
+        }
+        let faulty = Outcome { faulty: true, ..base };
+        assert!(!faulty.verified() && faulty.faulty_accepted());
     }
 
     #[test]

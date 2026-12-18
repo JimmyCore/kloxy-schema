@@ -246,8 +246,8 @@ impl Workspace {
         let mut answer: Answer<Value> = self.model_answer();
         let mut work = Vec::new();
         let mut required = BTreeMap::new();
-        if input.expected.iter().any(|e| e.source.trim().is_empty() || e.tag.trim().is_empty() || e.symbol.trim().is_empty()) {
-            return Err("Quelle, Kennzeichen und Symbol für jede Vorgabe nennen.".into());
+        for expected in &input.expected {
+            expected.validate()?;
         }
         for code in &input.codes {
             let row = rows.iter().find(|r| r.code == *code).ok_or_else(|| format!("Anlage {code} fehlt."))?;
@@ -424,42 +424,90 @@ pub(crate) struct Comparable {
     pub neighbours: std::collections::BTreeMap<String, String>,
 }
 
+// Keep units and range separators. PT100, PT1000 and the upper bound of a range are distinct.
+fn signal_matches(value: &str, signal: &str) -> bool {
+    let normalize = |s: &str| s.to_lowercase().replace(['–', '−'], "-").replace(',', ".");
+    let value = normalize(value);
+    let needle = normalize(signal);
+    if needle.is_empty() {
+        return false;
+    }
+    let boundary = |c: char| !c.is_alphanumeric() && !matches!(c, '-' | '.');
+    value.match_indices(&needle).any(|(i, _)| value[..i].chars().next_back().is_none_or(boundary) && value[i + needle.len()..].chars().next().is_none_or(boundary))
+}
+
+#[cfg(test)]
+mod comparable_tests {
+    #[test]
+    fn engineering_signal_requires_complete_value() {
+        use super::signal_matches;
+        assert!(signal_matches("Antrieb 0–10 V (stetig)", "0-10 V"));
+        assert!(!signal_matches("PT1000", "pt100"));
+        assert!(!signal_matches("0–10 V", "10 V"));
+        assert!(signal_matches("Fühler PT100", "pt100"));
+    }
+}
+
 impl Workspace {
     pub(crate) fn ai_comparable(&mut self, a: Comparable) -> ToolResult {
         let role = a.role.trim();
+        let signal = a.signal.trim();
+        if (!a.signal.is_empty() && signal.is_empty()) || (!a.article.is_empty() && a.article.trim().is_empty()) || a.pins.iter().any(|s| s.trim().is_empty()) {
+            return Err("Leere Suchkriterien entfernen.".into());
+        }
+
         if role.is_empty() || !self.doc.have_page(a.page) {
             return Err("Blatt und Gerätefunktion angeben.".into());
         }
         let pots = self.doc.potentials()?;
+        let revision = self.doc.sheet_revision(a.page).map(|(id, revision)| json!({"sheet":id.as_u32(),"revision":revision}));
         let graph = pots.graphs.get(&a.page).ok_or("Anschlüsse des Blattes fehlen.")?;
         let sheet = self.doc.model(a.page).ok_or("Blatt fehlt.")?;
         let mut rows = Vec::new();
+        let mut tags = BTreeMap::new();
         for d in &sheet.devices {
             let Some(sym) = d.placement else { continue };
-            if !role.eq_ignore_ascii_case(&format!("{:?}", d.class)) && !role.eq_ignore_ascii_case(&d.symbol_name) {
+            let function = match d.class {
+                kxmodel::Class::Field(kxmodel::FieldKind::Sensor) => Some(["Sensor", "Fühler"]),
+                kxmodel::Class::Field(kxmodel::FieldKind::Actuator) => Some(["Actuator", "Stellantrieb"]),
+                kxmodel::Class::Field(kxmodel::FieldKind::Motor) => Some(["Motor", "Motor"]),
+                _ => None,
+            };
+            if !function.is_some_and(|names| names.iter().any(|n| n.eq_ignore_ascii_case(role))) && !role.eq_ignore_ascii_case(&format!("{:?}", d.class)) && !role.eq_ignore_ascii_case(&d.symbol_name)
+            {
                 continue;
             }
             if !a.article.is_empty() && !d.article.eq_ignore_ascii_case(a.article.trim()) {
                 continue;
             }
-            let matches = |s: &str| s.split(|c: char| !(c.is_alphanumeric() || "-.,".contains(c))).any(|t| t.eq_ignore_ascii_case(a.signal.trim()));
-            if !a.signal.is_empty() && !matches(&d.article) && !d.texts.iter().any(|t| matches(&t.text)) {
+            let matches = |s: &str| signal_matches(s, signal);
+            if !signal.is_empty() && !matches(&d.article) && !matches(&d.symbol_name) && !d.texts.iter().any(|t| matches(&t.text)) {
                 continue;
             }
-            let pins: Vec<_> = d.pins.iter().map(|p| p.name.clone()).collect();
+            use crate::ai::proposal::pin_key;
+            let pins: Vec<_> = d.pins.iter().map(|p| pin_key(&p.name, p.id)).collect();
             if !a.pins.iter().all(|p| pins.contains(p)) {
                 continue;
             }
             let mut topology = std::collections::BTreeMap::<String, Vec<String>>::new();
             let mut free = Vec::new();
-            for pin in &d.pins {
-                let near = topology.entry(pin.name.clone()).or_default();
-                for net in graph.nets.iter().filter(|n| n.pins.iter().any(|p| p.sym == sym && p.obj == pin.id)) {
-                    near.extend(net.pins.iter().filter(|p| p.sym != sym).filter_map(|p| pots.facts.get(&p.sym).map(|f| f.name.clone())));
+            let mut assembly = std::collections::BTreeSet::new();
+            let mut endpoints = BTreeMap::<String, Vec<Value>>::new();
+            for (pin, key) in d.pins.iter().zip(&pins) {
+                let near = topology.entry(key.clone()).or_default();
+                if let Some(net) = graph.net_of_obj.get(&pin.id).and_then(|index| graph.nets.get(*index)) {
+                    for peer in net.pins.iter().filter(|p| p.sym != sym) {
+                        if let Some(f) = pots.facts.get(&peer.sym) {
+                            near.push(f.name.clone());
+                        }
+                        assembly.insert(peer.sym.as_i64());
+                        let tag = tags.entry(peer.sym).or_insert_with(|| self.doc.tag_of(peer.sym, a.page));
+                        endpoints.entry(key.clone()).or_default().push(json!({"page":a.page,"tag":tag,"pin":pin_key(&peer.name,peer.obj),"placement":peer.sym.as_i64()}));
+                    }
                 }
                 near.sort();
                 if near.is_empty() {
-                    free.push(pin.name.clone())
+                    free.push(key.clone())
                 }
             }
             if !a.neighbours.iter().all(|(pin, name)| topology.get(pin).is_some_and(|v| v.contains(name))) {
@@ -467,19 +515,19 @@ impl Workspace {
             }
             let extra: Vec<_> = pins.iter().filter(|p| !a.pins.is_empty() && !a.pins.contains(p)).collect();
             let mut open = vec!["Neues Kennzeichen vergeben."];
-            if !a.signal.is_empty() {
+            if !signal.is_empty() || function.is_some() {
                 open.push("Kanal für das neue Gerät noch nicht zugewiesen.")
             }
             rows.push((
                 extra.len() + free.len(),
                 d.id.as_u32(),
-                json!({"page":a.page,"element":d.id.as_u32(),"tag":d.tag(),"article":d.article,"symbol":d.symbol_name,"pins":topology,"extra_pins":extra,"unconnected":free,"open":open}),
+                json!({"placement":sym.as_i64(),"neighbours":assembly,"local_endpoints":endpoints,"page":a.page,"element":d.id.as_u32(),"tag":d.tag(),"article":d.article,"symbol":d.symbol_name,"pins":topology,"extra_pins":extra,"unconnected":free,"open":open}),
             ));
         }
         rows.sort_by_key(|r| (r.0, r.1));
         let count = rows.len();
         let items: Vec<_> = rows.into_iter().take(20).map(|r| r.2).collect();
-        Ok((json!({"items":items,"total":count}), format!("{count} passende Vorlagen")))
+        Ok((json!({"revision":revision,"items":items,"total":count}), format!("{count} passende Vorlagen")))
     }
 }
 
