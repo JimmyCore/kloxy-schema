@@ -1,5 +1,32 @@
 [
   {
+    "id": "terminal-between",
+    "title": "Klemmen · Zwischennummer (4.1)",
+    "version": "1",
+    "source": "Kloxy · neue Klemme nach 4 vor 5 als 4.1 einfügen",
+    "values": { "numbering.terminal_insert": "between" },
+    "refs": ["numbering.terminal_insert"],
+    "client": false
+  },
+  {
+    "id": "terminal-next",
+    "title": "Klemmen · nächste freie Nummer",
+    "version": "1",
+    "source": "Kloxy · eingefügte Klemmen am Ende der Nummernfolge ergänzen",
+    "values": { "numbering.terminal_insert": "next" },
+    "refs": ["numbering.terminal_insert"],
+    "client": false
+  },
+  {
+    "id": "order-principle",
+    "title": "Blattreihenfolge · Prinzip vor Stromlauf",
+    "version": "1",
+    "source": "Kloxy · Prüfreihenfolge für die Werkstattausgabe",
+    "values": { "norm.document_order": [["cover"], ["contents"], ["principle"], ["circuit"], ["layout"], ["connections"], ["parts"]] },
+    "refs": ["norm.document_order"],
+    "client": false
+  },
+  {
     "id": "din",
     "title": "DIN 40719 · Einzelbuchstaben",
     "version": "1978-06",

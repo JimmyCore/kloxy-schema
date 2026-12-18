@@ -27,6 +27,7 @@ pub enum Existing {
 /// One thing a change touches: where it is and what it was and becomes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Touched {
+    pub object: String,
     pub page: i64,
     /// the elements on that sheet to select
     pub objs: Vec<ElementId>,
@@ -85,7 +86,11 @@ fn touched(before: &HashMap<TagId, Look>, after: &HashMap<TagId, Look>) -> Chang
         .iter()
         .filter_map(|(id, b)| {
             let a = after.get(id).filter(|a| a.tag != b.tag)?;
-            Some((b.number, Touched { page: b.page, objs: b.objs.clone(), from: format!("-{}", b.tag), to: format!("-{}", a.tag) }))
+            let object = match id {
+                TagId::Device(_) => format!("device-{}", b.number),
+                TagId::Cable(_) => format!("cable-{}", b.number),
+            };
+            Some((b.number, Touched { object, page: b.page, objs: b.objs.clone(), from: format!("-{}", b.tag), to: format!("-{}", a.tag) }))
         })
         .collect();
     out.sort_by(|a, b| (a.1.page, a.1.from.as_str(), a.0).cmp(&(b.1.page, b.1.from.as_str(), b.0)));

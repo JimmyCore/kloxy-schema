@@ -2,6 +2,7 @@
 // Listen haben einen eigenen Reiter (`lists/Lists.tsx`).
 
 import { useEffect, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
 import { proj, type ChangeRec, type RevInfo, type RevOut, type RevRow, type RevSettings } from "./ipc";
 import { Row } from "./PageDialogs";
 import { closePanel } from "../shell/panels/index";
@@ -99,11 +100,12 @@ export function RevisionsPanel() {
   };
 
   /** Freigeben: hält ein rotes Prüftor an, fragt der Dialog nach der Begründung und die Freigabe läuft damit noch einmal. */
+  const [workshop, setWorkshop] = useState(false);
   const release = (reason?: string): Promise<void> =>
     run(async () => {
       setConfirm(false);
       try {
-        const r = await proj.revRelease(reason);
+        const r = await proj.revRelease(reason, workshop);
         await afterChange(r);
         setNote(r.message);
         await loadEntries(take(r.info));
@@ -179,6 +181,7 @@ export function RevisionsPanel() {
             <div style={{ padding: "0 var(--form-pad)", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               <Btn disabled={busy} onClick={() => void act(() => proj.revRefresh())} title="Änderungen gegen den letzten freigegebenen Stand neu erfassen">Aktualisieren</Btn>
               <Btn disabled={busy || lastStage} onClick={() => void act(() => proj.revAdvance())} title="Nächste Stufe der Revision">Weiter: {stages[stages.indexOf(open.status) + 1] ?? "–"}</Btn>
+              <label><input type="checkbox" disabled={busy || confirm} checked={workshop} onChange={e => setWorkshop(e.target.checked)} /> Werkstattpaket mit Prüfbericht sichern</label>
               {confirm ? (
                 <Btn primary disabled={busy} onClick={() => void release()} title="Index auf die Blätter, Änderungsblatt, Schriftfeld, Schema speichern, Stand sichern">Wirklich freigeben</Btn>
               ) : (
@@ -198,7 +201,7 @@ export function RevisionsPanel() {
                 <Btn primary disabled={busy} onClick={() => void act(() => proj.revNew(title, date || undefined, author || undefined)).then((ok) => ok && setTitle(""))}>Beginnen</Btn>
               </div>
               <div style={{ padding: "0 var(--form-pad)", display: "flex", gap: 8 }}>
-                <Btn disabled={busy || info.revisions.length < 2} onClick={() => void act(() => proj.revReopen())} title="Die letzte freigegebene Revision wieder öffnen">Letzte wieder öffnen</Btn>
+                <Btn disabled={busy || info.revisions.length < 2 || info.revisions[info.revisions.length - 1]?.workshop} onClick={() => void act(() => proj.revReopen())} title="Die letzte freigegebene Revision wieder öffnen">Letzte wieder öffnen</Btn>
                 <Btn disabled={busy} onClick={() => void act(() => proj.revWriteFields(false))} title="Änderungen der freigegebenen Revisionen in die Schriftfelder schreiben">Schriftfeld schreiben</Btn>
               </div>
             </>
@@ -224,6 +227,12 @@ export function RevisionsPanel() {
           </table>
           {selected && (
             <>
+              {selected.workshop && <Btn disabled={busy} onClick={() => void run(async () => {
+                const path = await save({ defaultPath: "Werkstatt-" + selected.id + ".zip", filters: [{name:"ZIP", extensions:["zip"]}] });
+                if (!path) return;
+                await proj.revWorkshop(selected.id, path);
+                setNote("Werkstattpaket gespeichert.");
+              })}>Werkstattpaket exportieren</Btn>}
               <Section>Änderungen in Index {selected.index}</Section>
               <table className="sg-table" style={{ tableLayout: "fixed" }}>
                 <colgroup><col style={{ width: 56 }} /><col style={{ width: 84 }} /><col /></colgroup>

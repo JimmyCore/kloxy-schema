@@ -102,6 +102,56 @@ fn a_red_gate_stops_the_release_and_the_reason_stays_with_the_revision() {
 }
 
 #[test]
+fn delivery_workshop_keeps_the_authorised_exception() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open("delivery-exception");
+    open_revision(&mut w);
+    put(&w, &gate_on(&[Trigger::Release], true));
+    use kxcore::users::{Role, SignedIn, SignedInHere};
+    let reason = Some("Reserve geprüft");
+    {
+        let _user = SignedInHere::enter(SignedIn::named("draw", "Draw", &[Role::Draw]));
+        assert!(w.release_revision(reason, true).is_err());
+    }
+    let _user = SignedInHere::enter(SignedIn::named("review", "Review", &[Role::Draw, Role::Standard]));
+    w.release_revision(reason, true).unwrap();
+    let st = revisions_of(&w);
+    let report = st.revisions.last().unwrap().check.as_ref().unwrap();
+    assert!(report.red);
+    assert_eq!(report.overridden.as_deref(), reason);
+}
+
+#[test]
+fn delivery_workshop_uses_the_released_snapshot_only() {
+    let _einst = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open("delivery-issue");
+    open_revision(&mut w);
+    assert!(w.release_revision(None, true).is_err());
+    put(&w, &gate_on(&[Trigger::Release], true));
+    assert!(w.release_revision(None, true).is_err());
+    put(&w, &gate_on(&[Trigger::Release], false));
+    w.release_revision(None, true).unwrap();
+    let st = revisions_of(&w);
+    let id = &st.revisions.last().unwrap().id;
+    let path = out_dir(&w).join("issue.zip");
+    assert!(w.doc.export_workshop("../", &path).is_err());
+    w.doc.export_workshop(id, &path).unwrap();
+    let issued = std::fs::read(&path).unwrap();
+    let zip = kxcatalog::zip::Archive::open(&issued, "zip").unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&zip.text("Freigabe.json").unwrap().unwrap()).unwrap();
+    assert_eq!(manifest["revision"]["id"], id.as_str());
+    assert_eq!(manifest["revision"]["check"]["red"], false);
+    assert_eq!(manifest["sheets"].as_array().unwrap().len(), w.doc.page_nums().len());
+    for kind in ["klemmen", "kabel"] {
+        assert_eq!(zip.text(&format!("{kind}.csv")).unwrap().unwrap().trim_start_matches('\u{feff}'), kxdocs::lists::csv_text(&w.doc.table_data(kind).unwrap()).trim_start_matches('\u{feff}'));
+    }
+    assert!(w.doc.rev_reopen().is_err());
+    w.doc.rev_new("Neue Revision", None, None).unwrap();
+    w.doc.export_workshop(id, &path).unwrap();
+    assert_eq!(issued, std::fs::read(path).unwrap());
+}
+
+#[test]
 fn a_green_release_keeps_its_report_and_a_release_without_a_gate_keeps_none() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("gate-release-green");

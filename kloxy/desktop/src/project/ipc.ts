@@ -187,6 +187,7 @@ export interface RevRow {
   title: string;
   status: string;
   frozen: boolean;
+  workshop: boolean;
   changes: number;
   pages: number[];
 }
@@ -426,7 +427,8 @@ export const proj = {
   revRecover: () => invoke<RevOut>("rev_recover"),
   revAdvance: () => invoke<RevOut>("rev_advance"),
   revRefresh: () => invoke<RevOut>("rev_refresh"),
-  revRelease: (reason?: string) => invoke<RevOut>("rev_release", { reason }),
+  revRelease: (reason?: string, workshop = false) => invoke<RevOut>("rev_release", { reason, workshop }),
+  revWorkshop: (id: string, path: string) => invoke<void>("rev_workshop", { id, path }),
   revWriteFields: (includeOpen: boolean) => invoke<RevOut>("rev_write_fields", { includeOpen }),
   revAddManual: (page: number, text: string) => invoke<RevOut>("rev_add_manual", { page, text }),
   revEdit: (id: string, edit: { title?: string; date?: string; author?: string; entries?: ChangeRec[] }) => invoke<RevOut>("rev_edit", { id, edit }),

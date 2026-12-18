@@ -6,17 +6,54 @@ use serde_json::json;
 use std::path::Path;
 
 impl Workspace {
+    fn ga_connections(&self, plant: Id<Plant>) -> std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>> {
+        let mut paths = std::collections::BTreeMap::<String, Vec<kxproject::commissioning::Connection>>::new();
+        let Some(project) = self.doc.objects_project() else { return paths };
+        if !project.objects().plants.get(plant).is_some_and(|p| p.belongs_to(self.doc.project.as_ref().map(|l| l.schematic))) {
+            return paths;
+        }
+        let catalog = crate::plc::plc_catalog();
+        let Some(derived) = crate::plc::derived(self, &catalog) else { return paths };
+        for station in &derived.proj.stations {
+            let layout = kxplc::layout::layout(&catalog, station);
+            for used in station.uses.iter().filter(|u| !u.dp.is_empty()) {
+                let channel = kxplc::assign::module_type(&catalog, station, &layout, used.slot).and_then(|m| m.channel(&used.channel));
+                let terminals = channel.map(|c| c.terminal_ids().into_iter().map(String::from).collect()).unwrap_or_default();
+                paths.entry(used.dp.clone()).or_default().push(kxproject::commissioning::Connection {
+                    station: station.id,
+                    slot: used.slot,
+                    module: station.module_tag(used.slot),
+                    channel: used.channel.clone(),
+                    device: used.device.clone(),
+                    terminals,
+                });
+            }
+        }
+        for path in paths.values_mut() {
+            path.sort();
+        }
+        paths
+    }
+
+    fn ga_local(&self, id: Id<Plant>) -> bool {
+        self.doc.objects_project().is_some_and(|p| p.objects().plants.get(id).is_some_and(|pl| pl.belongs_to(self.doc.project.as_ref().map(|l| l.schematic))))
+    }
+
     pub fn ga_plants(&self) -> Result<Vec<(u32, String)>, String> {
         let p = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
         Ok(p.objects().plants.iter().map(|(id, pl)| (id.as_u32(), format!("{} · {}", pl.code, pl.name))).collect())
     }
     pub fn ga_board(&self, id: Id<Plant>) -> Result<Board, String> {
         let p = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
-        let protocol = p.protocol(id)?;
+        let connections = self.ga_connections(id);
+        let protocol = p.protocol_with_connections(id, &connections)?;
         let pl = p.objects().plants.get(id).ok_or("Anlage fehlt.")?;
         let mut bindings = Vec::new();
         for (pid, pt) in p.objects().data_points.iter().filter(|(_, pt)| pt.plant == id) {
-            bindings.push(json!({"id":format!("dp-{}",pid.as_u32()),"point":pid,"name":pt.key(&pl.code),"detail":pt.text,
+            let key = pt.key(&pl.code);
+            let test = format!("dp-{}", pid.as_u32());
+            bindings.push(json!({"id":test,"test":test,"connections":connections.get(&key).map(Vec::as_slice).unwrap_or_default(),
+                "bacnet_device":pl.station.and_then(|s|p.objects().stations.get(s)).map(|s|s.bacnet_device),"point":pid,"name":pt.key(&pl.code),"detail":pt.text,
                 "aggregate":pt.aggregate,"kind":pt.function.label(),"signal":pt.signal,"io":pt.io.code(),"address":pt.address,
                 "bacnet":pt.bacnet.code(),"instance":pt.bacnet_instance,"alarm":pt.alarm_class}));
         }
@@ -75,9 +112,16 @@ impl Workspace {
     }
 
     pub fn ga_save(&mut self, previous: Protocol, returned: Protocol) -> CommandOut {
+        if !self.ga_local(previous.plant) {
+            return crate::out::no(self, "Für die Prüfung das Schema der Anlage öffnen.");
+        }
+        let connections = self.ga_connections(previous.plant);
+        if self.doc.project.as_ref().is_some_and(|l| kxproject::Project::read(&l.file).as_ref().ok() != Some(&l.project)) {
+            return crate::out::no(self, "Projektdatei geändert. Vor der Übernahme neu öffnen.");
+        }
         let result = self.doc.objects_commit(|p, _| {
             let id = previous.plant;
-            let now = p.protocol(id)?;
+            let now = p.protocol_with_connections(id, &connections)?;
             if now != previous {
                 return Err("Prüfstand geändert. Anlage neu laden.".into());
             }
@@ -93,12 +137,52 @@ impl Workspace {
     }
 
     pub fn ga_export(&mut self, id: Id<Plant>, kind: &str, path: &Path) -> Result<(), String> {
+        if !self.ga_local(id) {
+            return Err("Für die Ausgabe das Schema der Anlage öffnen.".into());
+        }
+        if self.doc.project.as_ref().is_some_and(|l| kxproject::Project::read(&l.file).as_ref().ok() != Some(&l.project)) {
+            return Err("Projektdatei geändert. Vor der Ausgabe neu öffnen.".into());
+        }
         let board = self.ga_board(id)?;
         let protocol = serde_json::to_vec_pretty(&board.protocol).map_err(|e| e.to_string())?;
         let bytes = match kind {
             "protocol" if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("json")) => protocol,
             "hmi" | "built" if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) => {
                 let mut files = board.files()?;
+                let project = self.doc.objects_project().ok_or("Projekt fehlt.")?;
+                let (ede, gaps) = super::engineering_bus::ede_tables(&project, Some(id))?;
+                files.push(("EDE.csv".into(), ede.into_bytes()));
+                files.push(("EDE-offen.csv".into(), gaps.into_bytes()));
+                let mut rows = String::from("ID;Datenpunkt;Feldgerät;Station;Steckplatz;Modul;Kanal;Modulklemmen;BACnet-Gerät;BACnet;Instanz;Prüfung\r\n");
+                for b in board.bindings.iter().filter(|b| b.get("point").is_some()) {
+                    let key = b["id"].as_str().unwrap_or_default();
+                    let paths = b["connections"].as_array().ok_or("Kanalzuordnung fehlt.")?;
+                    if paths.len() > 1 {
+                        return Err(format!("{key} · Kanalzuordnung mehrdeutig."));
+                    }
+                    let path = paths.first().unwrap_or(&serde_json::Value::Null);
+                    let terminals = path["terminals"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect::<Vec<_>>().join(", ");
+                    let state = board.protocol.tests.iter().find(|t| t.id == key).map(|t| t.result.state);
+                    let numeric = |v: &serde_json::Value| v.as_u64().map(|n| n.to_string()).unwrap_or_default();
+                    let cells = [
+                        key,
+                        b["name"].as_str().unwrap_or_default(),
+                        path["device"].as_str().unwrap_or_default(),
+                        &numeric(&path["station"]),
+                        &numeric(&path["slot"]),
+                        path["module"].as_str().unwrap_or_default(),
+                        path["channel"].as_str().unwrap_or_default(),
+                        &terminals,
+                        &numeric(&b["bacnet_device"]),
+                        b["bacnet"].as_str().unwrap_or_default(),
+                        &b["instance"].to_string(),
+                        serde_json::json!(state).as_str().unwrap_or_default(),
+                    ]
+                    .map(kxcatalog::pricelist::csv_field);
+                    rows.push_str(&cells.join(";"));
+                    rows.push_str("\r\n");
+                }
+                files.push(("Datenpunkte.csv".into(), rows.into_bytes()));
                 if kind == "built" {
                     if !board.protocol.ready() {
                         return Err("Offene oder fehlerhafte Prüfungen.".into());

@@ -15,7 +15,42 @@ fn open(tag: &str) -> (Workspace, CompanyDirHere, kxtest::Projekt, SettingsHere)
 
 /// Every device and cable tag by number.
 fn tags(w: &Workspace) -> BTreeMap<String, String> {
-    w.doc.devices().tagged().map(|t| (format!("{:?}", t.id()), t.tag().to_string())).collect()
+    w.doc
+        .devices()
+        .tagged()
+        .map(|t| {
+            (
+                match t.id() {
+                    kxmodel::TagId::Device(d) => format!("device-{}", d.as_i64()),
+                    kxmodel::TagId::Cable(c) => format!("cable-{}", c.as_i64()),
+                },
+                t.tag().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn delivery_tag_preview_matches_applied_and_reopened_drawing() {
+    let (mut w, _company, _sample, _here) = open("delivery-letters");
+    let before = tags(&w);
+    let preview = w.profile_preview("iec09").unwrap();
+    assert_eq!(tags(&w), before);
+    assert!(!preview.targets.is_empty());
+    let result = w.profile_apply(preview.clone(), false, false);
+    assert!(result.ok, "{}", result.message);
+    let after = tags(&w);
+    assert_ne!(after, before);
+    assert_eq!(preview.targets.len(), before.iter().filter(|(id, old)| after.get(*id) != Some(*old)).count());
+    for t in &preview.targets {
+        assert_eq!(t.from, format!("-{}", before[&t.object]));
+        assert_eq!(t.to, format!("-{}", after[&t.object]));
+    }
+    assert!(w.undo());
+    assert_eq!(tags(&w), before);
+    assert!(w.redo());
+    w.save().unwrap();
+    assert_eq!(tags(&Workspace::open(w.doc.path.as_ref().unwrap())), after);
 }
 
 const PATTERN: &str = "{bk}{blatt}.{pfad}";

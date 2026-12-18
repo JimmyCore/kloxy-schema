@@ -81,7 +81,7 @@ impl Workspace {
         let allowed = self.ai.agents.get(agent).and_then(|a| a.tools.as_ref());
         let draft = self.automations.draft.as_ref().filter(|d| d.0 == agent);
         let active: Vec<_> = self.bindings()?.into_iter().map(|b| (b.name, b.trigger)).collect();
-        Ok(json!({"active":active, "agents":agents, "files":names(&dir,"ts"), "folder":dir, "draft":draft, "last":self.automations.last,
+        Ok(json!({"sheetTemplate":include_str!("ensure_sheet.ts"),"active":active, "agents":agents, "files":names(&dir,"ts"), "folder":dir, "draft":draft, "last":self.automations.last,
           "recording":self.automations.recording.is_some(), "types":super::script::script_types(),
           "tools":super::register::infos().iter().filter(|i| super::script::in_scripts(i.name) && allowed.is_none_or(|list| list.iter().any(|n| n==i.name))).map(|i| i.name).collect::<Vec<_>>() }))
     }
@@ -175,7 +175,7 @@ impl Workspace {
     pub fn studio_run(&mut self, agent: u64, code: &str, page: i64, proposal: bool) -> Result<Value, String> {
         let id = self.studio_task(agent, page)?;
         let result = self.ai_tool(id, "run_script", &json!({"code":code}));
-        let review = self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && (!p.settings.is_empty() || !p.point_edits.is_empty()));
+        let review = self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && (proposal || !p.settings.is_empty() || !p.point_edits.is_empty()));
         if review {
             // The proposal card belongs to its chat. Keep the temporary task reachable until review.
             if let Some(i) = self.session_index(id) {
@@ -188,7 +188,7 @@ impl Workspace {
         }
         let (v, _) = result?;
         // A trigger must see the pending proposal so it can resume once the planner accepts it.
-        if !proposal && self.doc.proposal.current.as_ref().is_some_and(|p| p.settings.is_empty()) {
+        if !proposal && self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && p.settings.is_empty()) {
             self.accept_checked(false, false)?;
         }
         Ok(v)

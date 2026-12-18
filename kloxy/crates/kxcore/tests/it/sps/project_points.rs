@@ -103,7 +103,13 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     assert_eq!(point(&w), None);
     assert!(w.redo());
     assert_eq!(point(&w).unwrap().0, id);
+    let plant = w.doc.project.as_ref().unwrap().project.objects().plants.iter().find(|(_, pl)| pl.code == "H01").unwrap().0;
+    let unassigned = w.ga_board(plant).unwrap().protocol;
     let result = exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=H01.PU001.A01"));
+    let assigned = w.ga_board(plant).unwrap().protocol;
+    assert_ne!(assigned, unassigned);
+    assert!(assigned.tests.iter().any(|t| t.definition.contains("E2")));
+    assert!(!w.ga_save(unassigned.clone(), unassigned).ok);
     assert!(result.ok, "{}", result.message);
     let before = w.doc.plc_record();
     let edit = json!({"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});

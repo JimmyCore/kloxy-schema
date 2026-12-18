@@ -348,6 +348,7 @@ fn main() {
             cmds_project::rev_advance,
             cmds_project::rev_refresh,
             cmds_project::rev_release,
+            cmds_project::rev_workshop,
             cmds_project::rev_write_fields,
             cmds_project::rev_add_manual,
             cmds_project::rev_edit,

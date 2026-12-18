@@ -9,12 +9,14 @@ type Profile = {
 };
 type Preview = {
   profile: Profile; conflict: boolean; company_active: boolean; active: boolean; blocked: boolean; findings: string[]; affected: string[];
+  targets: { page: number; object: string; from: string; to: string }[];
   changes: { key: string; label: string; from: unknown; to: unknown; origin: string; locked: boolean }[];
 };
 const show = (v: unknown) => typeof v === "string" ? v : JSON.stringify(v, null, 2);
 export function ProfileWindow({ leave, manager }: { leave: () => void; manager: boolean }) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [preview, setPreview] = useState<Preview>();
+  const [query, search] = useState("");
   const [note, setNote] = useState("");
   const { busy, err, run } = useAction();
   const select = async (id: string) => {
@@ -54,9 +56,10 @@ export function ProfileWindow({ leave, manager }: { leave: () => void; manager: 
     </>}>
     <div style={{ display: "grid", gridTemplateColumns: "260px minmax(0,1fr)", minHeight: 0 }}>
       <aside style={{ overflow: "auto", padding: 14 }}>
+        <label>Profil oder Regel suchen<input type="search" className="sg-input" value={query} onChange={e => search(e.target.value)} placeholder="z. B. Klemmen" /></label>
         {[true, false].map(client => <section key={String(client)}>
           <h3>{client ? "Kundenprofile" : "Standardprofile"}</h3>
-          {profiles.filter(p => p.client === client).map(p => <div key={p.id} style={{ marginBottom: 6 }}>
+          {profiles.filter(p => p.client === client && [p.title, p.source, ...p.refs, ...Object.keys(p.values)].join(" ").toLowerCase().includes(query.trim().toLowerCase())).map(p => <div key={p.id} style={{ marginBottom: 6 }}>
             <Btn disabled={busy} primary={preview?.profile.id === p.id} onClick={() => void run(() => select(p.id))}>{p.title}</Btn>
           </div>)}
         </section>)}
@@ -75,6 +78,11 @@ export function ProfileWindow({ leave, manager }: { leave: () => void; manager: 
             </div>
             {c.origin !== preview.profile.title && <details><summary>Wert der Vorlage</summary><pre>{show(preview.profile.values[c.key])}</pre></details>}
           </section>)}
+          {preview.changes.some(c => c.key === "numbering.terminal_insert") && <p>Gilt für neu eingefügte Klemmen. Bestehende Nummern bleiben erhalten.</p>}
+          {preview.changes.some(c => c.key === "norm.document_order") && <p>Prüft die Reihenfolge. Die Blattnummern bleiben erhalten.</p>}
+          {preview.targets.length > 0 && <details open><summary>Zeichnungsänderungen · {preview.targets.length}</summary>
+            {preview.targets.map((t,i) => <div key={i}>Blatt {t.page} · {t.object} · {t.from} → {t.to}</div>)}
+          </details>}
           <details open><summary>Abweichungen · {preview.findings.length}</summary>
             {preview.findings.map((f, i) => <p key={i}>{f}</p>)}
           </details>

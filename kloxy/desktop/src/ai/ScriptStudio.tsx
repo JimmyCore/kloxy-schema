@@ -5,6 +5,7 @@ import { syncAi } from "./sync";
 
 type Binding = { agent: number; name: string; trigger: string; proposal: boolean; code: string };
 type Info = {
+  sheetTemplate: string;
   active: [string,string][]; folder: string; files: string[]; agents: string[]; recording: boolean; last: string;
   draft: [number, string, string, string] | null; types: string; tools: string[];
 };
@@ -20,6 +21,8 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
   const [output, show] = useState("");
   const [busy, wait] = useState(false);
   const [request, ask] = useState("");
+  const [number, setNumber] = useState("");
+  const [title, setTitle] = useState("");
   const [cursor, at] = useState(0);
   const editor = useRef<HTMLTextAreaElement>(null);
   const update = (part: Partial<Binding>) => set(prev => ({ ...prev, ...part }));
@@ -81,6 +84,19 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
       })}>{info?.recording ? "Aufnahme beenden" : "Befehle aufnehmen"}</button>
     </div>
     <label>Dateiname ohne .ts<input className="sg-input" value={b.name} onChange={e => update({ name: e.target.value })} /></label>
+    <details>
+      <summary>Ohne Code · fehlendes Blatt anlegen</summary>
+      <p>Nur wenn die Nummer frei ist. Ein anderer Titel unter derselben Nummer stoppt den Ablauf. Den Auslöser wählst du unten.</p>
+      <label>Blattnummer<input className="sg-input" type="number" min={1} step={1} value={number} onChange={e => setNumber(e.target.value)} /></label>
+      <label>Blatttitel<input className="sg-input" value={title} onChange={e => setTitle(e.target.value)} /></label>
+      <button type="button" disabled={!info || !Number.isSafeInteger(Number(number)) || Number(number) < 1 || !title.trim()} onClick={() => {
+        if (!info) return;
+        if (b.code !== fresh(agent).code && !window.confirm("Den aktuellen Skriptentwurf durch diese Blattregel ersetzen?")) return;
+        const spec = JSON.stringify({ number: Number(number), title: title.trim() });
+        update({ code: info.sheetTemplate.replace("__SHEET_CONFIG__", () => spec), name: b.name || "Blatt-" + number, proposal: true });
+        show("Regel vorbereitet. Als Vorschlag testen und anschliessend speichern.");
+      }}>Regel vorbereiten</button>
+    </details>
     <label>TypeScript · kx. für Vorschläge
       <textarea className="sg-input" ref={editor} style={{fontFamily:"monospace", width:"100%"}} rows={10} spellCheck={false}
         value={b.code} onSelect={e => at(e.currentTarget.selectionStart)}

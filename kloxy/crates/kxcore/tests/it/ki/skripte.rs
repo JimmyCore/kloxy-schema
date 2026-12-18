@@ -25,6 +25,32 @@ fn objects(w: &Workspace, page: i64) -> usize {
 }
 
 #[test]
+fn delivery_sheet_workflow_is_repeatable_and_atomic() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _, page) = open("delivery-sheet");
+    let info = w.studio_info(1).unwrap();
+    let template = info["sheetTemplate"].as_str().unwrap();
+    let code = |title: &str| template.replace("__SHEET_CONFIG__", &json!({"title":title,"number":9876}).to_string());
+    let script = code("Prüfung");
+    let before = w.doc.book_pages();
+    let fail = script.replace("return { action: \"created\"", "throw new Error('Stop'); return { action: \"created\"");
+    assert!(w.studio_run(1, &fail, page, true).is_err());
+    assert_eq!(w.doc.book_pages(), before);
+    let trial = w.studio_run(1, &script, page, true).unwrap();
+    assert_eq!(trial["result"]["action"], "created");
+    let owner = w.doc.proposal.current.as_ref().unwrap().session_id;
+    assert!(w.ai.sessions.iter().any(|s| s.id == owner));
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.book_pages(), before);
+    let applied = w.studio_run(1, &script, page, false).unwrap();
+    assert_eq!(applied["result"], trial["result"]);
+    assert_eq!(w.studio_run(1, &script, page, false).unwrap()["result"]["action"], "unchanged");
+    assert!(w.studio_run(1, &code("Konflikt"), page, false).is_err());
+    assert!(w.undo());
+    assert_eq!(w.doc.book_pages(), before);
+}
+
+#[test]
 fn a_script_reads_all_sheets_in_one_call() {
     let (_p, mut w, z, _) = open("lesen");
     let code = include_str!("scripts/overview.ts");

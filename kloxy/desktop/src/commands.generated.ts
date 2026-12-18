@@ -299,10 +299,11 @@ export interface Commands<T> {
   rev_pdf_name: [args: { id: string | null }, result: string];
   rev_recover: [args: undefined, result: Named<T, "Out < RevOut >">];
   rev_refresh: [args: undefined, result: Named<T, "Out < RevOut >">];
-  rev_release: [args: { reason: string | null }, result: Named<T, "Out < RevOut >">];
+  rev_release: [args: { reason: string | null, workshop: boolean | null }, result: Named<T, "Out < RevOut >">];
   rev_reopen: [args: undefined, result: Named<T, "Out < RevOut >">];
   rev_settings_set: [args: { settings: Named<T, "RevSettings"> }, result: Named<T, "Out < RevOut >">];
   rev_start: [args: undefined, result: Named<T, "Out < RevOut >">];
+  rev_workshop: [args: { id: string, path: string }, result: void];
   rev_write_fields: [args: { includeOpen: boolean }, result: Named<T, "Out < RevOut >">];
   revisions: [args: undefined, result: Named<T, "RevInfo">];
   search_find: [args: { query: Named<T, "SearchQuery"> }, result: Named<T, "SearchResult">];

@@ -312,6 +312,37 @@ fn numbering_is_a_project_proposal_only_and_discard_restores_the_setting() {
 }
 
 #[test]
+fn delivery_profile_pins_terminal_rule_and_survives_reopen() {
+    use kxmodel::placing::TerminalInsert;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("delivery-profiles");
+    let original = w.doc.terminal_numbering().unwrap().effective;
+    let preview = w.profile_preview("terminal-between").unwrap();
+    let result = w.profile_apply(preview.clone(), false, false);
+    assert!(result.ok, "{}", result.message);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
+    assert!(!w.profile_apply(preview, false, false).ok);
+    assert!(w.undo());
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective, original);
+    assert!(w.redo());
+    let order = w.profile_preview("order-principle").unwrap();
+    assert!(!order.affected.is_empty());
+    assert!(w.profile_apply(order, false, false).ok);
+    w.save().unwrap();
+    let path = w.doc.path.clone().unwrap();
+    drop(w);
+    let mut w = Workspace::open(&path);
+    assert_eq!(w.doc.terminal_numbering().unwrap().effective.value, TerminalInsert::Between);
+    assert!(w.profile_preview("order-principle").unwrap().active);
+    let mut stored = w.doc.project_setting("profiles.terminal").unwrap();
+    assert_eq!(stored["version"], "1");
+    stored["version"] = serde_json::json!("");
+    w.doc.put_project_setting("profiles.terminal", Some(stored.clone())).unwrap();
+    assert!(w.profile_preview("terminal-next").is_err());
+    assert_eq!(w.doc.project_setting("profiles.terminal"), Some(stored));
+}
+
+#[test]
 fn project_profiles_show_objects_and_change_the_rule_in_one_step() {
     use kxcore::settings::{Origin, CHANNELS_AKS};
     let _s = kxcore::settings::SettingsHere::enter();

@@ -17,12 +17,21 @@ impl Workspace {
         if self.doc.kloxy.is_none() {
             return Err("Kein Schema geöffnet".into());
         }
-        // what linked texts still have to follow is written too
+        self.settle_for_save();
+        self.save_settled(reason)
+    }
+
+    /// Workshop reports and saved sheets must see the same linked texts.
+    pub(crate) fn settle_for_save(&mut self) -> bool {
         for _ in 0..FOLLOW_ROUNDS {
             if !self.follow_pending() {
-                break;
+                return true;
             }
         }
+        false
+    }
+
+    pub(crate) fn save_settled(&mut self, reason: Option<&str>) -> Result<Option<PathBuf>, String> {
         self.run_pipeline_on_save();
         let back = self.write_back_gate(reason);
         self.doc.save_kloxy()?;
