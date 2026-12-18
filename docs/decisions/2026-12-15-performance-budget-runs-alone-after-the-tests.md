@@ -1,6 +1,7 @@
 ---
 title: The performance budget runs alone after the test pool, on 50 sheets, and on 500 sheets in the deep run
-status: accepted
+status: superseded
+superseded-by: 2026-12-18-performance-checks-at-final-verification.md
 ---
 
 ## Context

@@ -20,4 +20,4 @@ None.
 
 ## Decisions
 
-116 accepted, 0 open, 18 superseded, 2 rejected, in [decisions/](decisions/).
+116 accepted, 0 open, 19 superseded, 2 rejected, in [decisions/](decisions/).
