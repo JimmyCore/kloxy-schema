@@ -109,6 +109,27 @@ impl Workspace {
 }
 
 impl Document {
+    /// Combine a completed engineering action with its project deltas in chronological order.
+    pub(crate) fn group_engineering_steps(&mut self, mark: u64) {
+        let history = &mut self.kloxy_steps;
+        let Some(at) = history.undo.iter().position(|(id, _)| *id > mark) else { return };
+        if at + 1 == history.undo.len() || history.undo[at..].iter().any(|(id, _)| history.created.contains_key(id)) {
+            return;
+        }
+        let mut project = Vec::new();
+        let mut chain = Vec::new();
+        let mut last = mark;
+        for (id, step) in history.undo.split_off(at) {
+            last = id;
+            chain.extend(step.0);
+            if let Some(deltas) = history.project.remove(&id) {
+                project.extend(deltas);
+            }
+        }
+        history.undo.push((last, kxkxp::history::Chain(chain)));
+        self.record_project(project);
+    }
+
     /// The accepted AI proposal as one undo step; `project` is what the AI changed in the project file. What accepting
     /// still follows up (tags by path) belongs to the same step.
     pub(crate) fn accept_steps(&mut self, p: kxsdk::api::tools::Proposal, project: Vec<kxproject::Delta>) {

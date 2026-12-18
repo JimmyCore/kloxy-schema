@@ -78,6 +78,8 @@ impl Document {
             self.list_export_csv(kind, &dir.join(format!("{kind}.csv")))?;
         }
         self.engineering_export(&dir.join("Anlagen.xlsx"), None)?;
+        let differences = self.engineering_comparison()?;
+        fs::write(dir.join("Vergleich.txt"), differences.join("\r\n")).map_err(|e| e.to_string())?;
         fn line(out: &mut String, cells: &[&str]) {
             out.push_str(&cells.iter().map(|s| kxcatalog::pricelist::csv_field(s)).collect::<Vec<_>>().join(";"));
             out.push_str("\r\n");
@@ -92,6 +94,25 @@ impl Document {
         }
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         let t = project.objects();
+        let mut ip = String::from("Netz;Subnetz;VLAN;Gateway;Gerät;Adresse\r\n");
+        for (_, device) in t.bus_devices.iter() {
+            let net = device.network.and_then(|id| t.networks.get(id));
+            let ethernet = device.segment.and_then(|id| t.bus_segments.get(id)).is_some_and(|s| s.kind.medium() == kxproject::PortMedium::Ethernet);
+            if !ethernet && net.is_none() {
+                continue;
+            }
+            line(
+                &mut ip,
+                &[
+                    net.map_or("", |n| &n.name),
+                    net.map_or("", |n| &n.subnet),
+                    &net.and_then(|n| n.vlan).map(|v| v.to_string()).unwrap_or_default(),
+                    net.map_or("", |n| &n.gateway),
+                    &device.name,
+                    &device.address,
+                ],
+            );
+        }
         let mut ede = String::from("#keyname;device obj.-instance;object-name;object-type;object-instance;description\r\n");
         let mut gaps = String::from("Datenpunkt;Grund\r\n");
         for (_, d) in t.data_points.iter() {
@@ -116,7 +137,7 @@ impl Document {
             }
             line(&mut ede, &[&key, &device.to_string(), &key, ty, &d.bacnet_instance.to_string(), &d.text]);
         }
-        for (name, text) in [("Adressen", addresses), ("Buswerte", bus), ("EDE", ede), ("EDE-offen", gaps)] {
+        for (name, text) in [("IP", ip), ("Adressen", addresses), ("Buswerte", bus), ("EDE", ede), ("EDE-offen", gaps)] {
             fs::write(dir.join(format!("{name}.csv")), text).map_err(|e| e.to_string())?;
         }
         fs::remove_file(marker).map_err(|e| e.to_string())?;

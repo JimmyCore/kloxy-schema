@@ -64,3 +64,48 @@ pub fn library() -> LibraryContent {
 pub fn create_electro_library(company_dir: &Path, write: WriteLibrary) -> std::io::Result<PathBuf> {
     write(&company_dir.join("Symbole"), &library())
 }
+
+/// A bus is represented as a bundled connection. Protocol-specific conductor pinouts belong to
+/// device profiles. Keep each switch output electrically separate from every other output.
+pub fn bus_connector(kind: &str, pin: &str) -> kxmodel::symbol::SymbolDefinition {
+    use crate::library::sketch::{self, Sketch, HELVETICA};
+    use kxmodel::{Field, Role};
+    let (id, family) = match kind {
+        "Klemme" => ("GBX001", "Kle_X"),
+        "Kabel" => ("GBW001", "Kab_W"),
+        "Port" => ("GBA001", "Ger_A"),
+        "Abschluss" => ("GBR001", "Ger_R"),
+        "Versorgung" => ("GBG001", "Ger_G"),
+        _ => ("GBA002", "Ger_A"),
+    };
+    let mut d = sketch::device(id, kind, Role::Main, family, "");
+    let mut s = Sketch::new();
+    s.width(0.8);
+    match kind {
+        "Klemme" => {
+            s.rect(-4., -4., 8., 8.);
+        }
+        "Kabel" => {
+            s.line([-4., -5.], [4., 5.]);
+        }
+        "Abschluss" => {
+            s.rect(-8., -4., 16., 8.);
+        }
+        "Versorgung" => {
+            s.oval(-6., -6., 12., 12.).line([-3., 0.], [3., 0.]).line([0., -3.], [0., 3.]);
+        }
+        _ => {
+            s.rect(0., -8., 38., 16.);
+        }
+    }
+    d.pins = vec![sketch::pin(pin, [0., 0.], [3., -4., 32., 9.], 7., 1, HELVETICA)];
+    d.drawing = s.drawing;
+    d.fields = vec![sketch::field(Field::Tag, [-22., 9., 64., 10.], 8., 1, HELVETICA)];
+    d.frame = [-9., -9., 48., 29.];
+    sketch::finish(d)
+}
+
+/// Continuation of a bundled connection on the following sheet.
+pub fn bus_continuation(onward: bool) -> kxmodel::symbol::SymbolDefinition {
+    terminals::verweis(if onward { "GBV001" } else { "GBV002" }, onward)
+}

@@ -118,7 +118,14 @@ fn run_task(t: &Task, a: &Args, round: usize) -> Run {
         r.outcome.stopped = Some("no main agent".into());
         return r;
     };
+    let _company = aufgaben::capture_catalog(t, &dir);
     let sid = w.ai_new_task(main.id).expect("a task");
+    if t.id == "anlagenliste" {
+        if let Err(e) = aufgaben::attach_data(&mut w, sid) {
+            r.outcome.stopped = Some(e);
+            return r;
+        }
+    }
     if let Some(s) = w.ai.sessions.iter_mut().find(|s| s.id == sid) {
         s.mode = Mode::Auto;
         s.limit = a.limit;

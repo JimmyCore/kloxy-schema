@@ -404,7 +404,7 @@ impl Project {
                         if c.voltage.is_none() {
                             add(MissingKind::Consumer, "die Spannung fehlt.".into());
                         }
-                        if c.protection.is_empty() || c.switching.is_empty() || c.cable.is_empty() {
+                        if !self.equipment(cat, ObjectId::Aggregate(id)).is_ok_and(|v| v.is_some_and(|c| !c.protection.is_empty() && !c.switching.is_empty() && !c.cable.is_empty())) {
                             add(MissingKind::Consumer, "Schutz, Schaltgerät oder Kabel sind noch nicht gewählt.".into());
                         }
                     }
@@ -444,4 +444,83 @@ fn article_issue(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<String> 
     let replacement = product.meta.successor.as_deref().and_then(|id| cat.product(id)).filter(|p| p.meta.status == kxcatalog::Status::Released);
     let hint = replacement.map(|p| format!(" Ersatzvorschlag: {} {} ({}).", p.maker, p.typ, p.article_no)).unwrap_or_default();
     Some(format!("Artikel «{number}» ist abgekündigt.{hint}"))
+}
+
+/// A company-approved combination. Never extrapolate to a higher rating or another starting method.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rating {
+    min_kw: f64,
+    max_kw: f64,
+    voltage_v: f64,
+    start: String,
+    protection: String,
+    switching: String,
+    cable: String,
+}
+
+fn rating(table: &str, kw: f64, volts: f64, start: &str) -> Result<Rating, String> {
+    let rows: Vec<Rating> = serde_json::from_str(table).map_err(|e| format!("Ungültige Auslegungstabelle: {e}"))?;
+    if !kw.is_finite()
+        || kw <= 0.
+        || !volts.is_finite()
+        || volts <= 0.
+        || rows.iter().any(|r| r.min_kw < 0. || r.max_kw <= r.min_kw || r.voltage_v <= 0. || [&r.start, &r.protection, &r.switching, &r.cable].iter().any(|s| s.trim().is_empty()))
+    {
+        return Err("Unvollständige Auslegung oder ungültiger Leistungsbereich.".into());
+    }
+    let mut matches = rows.into_iter().filter(|r| r.start == start && r.voltage_v == volts && r.min_kw < kw && kw <= r.max_kw);
+    let row = matches.next().ok_or_else(|| format!("Keine Auslegung für {kw} kW, {volts} V, {start}."))?;
+    if matches.next().is_some() {
+        return Err("Mehrere Auslegungen passen. Leistungsbereiche prüfen.".into());
+    }
+    Ok(row)
+}
+
+impl Project {
+    /// Manual choices take priority. Compute the rated selection anew on every generation, so changing the
+    /// power does not leave a previously selected article in the drawing.
+    pub fn equipment(&self, cat: &dyn EngineeringCatalog, object: ObjectId) -> Result<Option<Consumer>, String> {
+        let ObjectId::Aggregate(id) = object else { return Ok(None) };
+        let Some(a) = self.objects().aggregates.get(id) else { return Ok(None) };
+        let Some(mut c) = consumer_of(cat, a) else { return Ok(None) };
+        c.aggregate = id;
+        if let Some((_, manual)) = self.objects().consumers.iter().find(|(_, x)| x.aggregate == id) {
+            for (target, value) in [(&mut c.protection, &manual.protection), (&mut c.switching, &manual.switching), (&mut c.cable, &manual.cable)] {
+                if !value.trim().is_empty() {
+                    target.clone_from(value);
+                }
+            }
+        }
+        if let Some(table) = value_of(cat, a, "equipment_table") {
+            let row = rating(&table, c.power_kw.unwrap_or_default(), c.voltage.map_or(0., |u| u.volts), c.start.code())?;
+            if c.protection.is_empty() {
+                c.protection = row.protection;
+            }
+            if c.switching.is_empty() {
+                c.switching = row.switching;
+            }
+            if c.cable.is_empty() {
+                c.cable = row.cable;
+            }
+        }
+        Ok(Some(c))
+    }
+}
+
+#[cfg(test)]
+mod engineering_sizing {
+    use super::*;
+    #[test]
+    fn exact_company_ranges_and_no_fallback() {
+        let one = r#"{"min_kw":0,"max_kw":1,"voltage_v":400,"start":"direct","protection":"F1","switching":"K1","cable":"W1"}"#;
+        let two = one.replace("\"min_kw\":0", "\"min_kw\":1").replace("\"max_kw\":1", "\"max_kw\":2").replace("F1", "F2");
+        let table = format!("[{one},{two}]");
+        assert_eq!(rating(&table, 1., 400., "direct").unwrap().protection, "F1");
+        assert_eq!(rating(&table, 1.1, 400., "direct").unwrap().protection, "F2");
+        assert!(rating(&table, 2.1, 400., "direct").is_err());
+        assert!(rating(&table, 1., 230., "direct").is_err());
+        assert!(rating(&table, 1., 400., "fu").is_err());
+        assert!(rating(&format!("[{one},{one}]"), 1., 400., "direct").is_err());
+    }
 }

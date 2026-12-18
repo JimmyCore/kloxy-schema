@@ -14,6 +14,9 @@ fn point(function: Function, channel: Channel, text: &str, key: &str) -> Datapoi
 }
 
 pub(crate) fn write_catalog(dir: &std::path::Path) {
+    write_pump_catalog(dir, false);
+}
+pub(super) fn write_pump_catalog(dir: &std::path::Path, rated: bool) {
     let who = Author("Test".into());
     let mut c = Catalog::open(dir);
     let option = |key: &str, default: &str, choices: &[&str]| ParamDef {
@@ -36,7 +39,14 @@ pub(crate) fn write_catalog(dir: &std::path::Path) {
         note: String::new(),
     };
     c.save_type(
-        ty("PU", "Umwälzpumpe", vec![option("power_kw", "1", &[])], vec![point(Function::S, Channel::Do, "Pumpe ein", "start"), point(Function::R, Channel::Di, "Pumpe läuft", "run")]),
+        ty("PU", "Umwälzpumpe", {
+ let mut params=vec![option("power_kw", "1", &[])];
+ if rated {
+ params.push(option("voltage_v","400",&[]));
+ params.push(option("equipment_table",r#"[{"min_kw":0,"max_kw":1,"voltage_v":400,"start":"direct","protection":"F1","switching":"K1","cable":"W1"},{"min_kw":1,"max_kw":3,"voltage_v":400,"start":"direct","protection":"F2","switching":"K2","cable":"W2"}]"#,&[]));
+ }
+ params
+}, vec![point(Function::S, Channel::Do, "Pumpe ein", "start"), point(Function::R, Channel::Di, "Pumpe läuft", "run")]),
         None,
         &who,
         "",
@@ -197,4 +207,30 @@ fn the_company_can_have_bacnet_objects_derived_from_a_first_instance() {
     let mut seen: Vec<(String, u32)> = p.objects().data_points.iter().map(|(_, d)| (d.bacnet.code().to_string(), d.bacnet_instance)).filter(|(o, _)| o != "none").collect();
     seen.sort();
     assert_eq!(seen, [("AI".to_string(), 1000), ("BI".to_string(), 1000), ("BO".to_string(), 1000)]);
+}
+
+#[test]
+fn engineering_catalog_editor_saves_checked_versions_and_drives_a_bus_plant() {
+    use kxcore::catalog_edit::engineering::{check, entries};
+    use kxcore::users::{Role, SignedIn, SignedInHere};
+    use serde_json::json;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let _user = SignedInHere::enter(SignedIn::named("anna", "Anna", &[Role::Draw, Role::Catalog]));
+    let (_p, mut w, _file, _firm) = open("editor-bus");
+    let data = entries();
+    let mut profile = data["profiles"].as_array().unwrap().iter().find(|p| p["id"] == "prof.pump").unwrap().clone();
+    profile["values"][0]["address"] = json!("41123");
+    let entry = json!({"kind":"profile","data":profile});
+    let saved = check(serde_json::from_value(entry.clone()).unwrap(), true).unwrap();
+    assert_eq!(saved["errors"], false, "{saved}");
+    assert!(check(serde_json::from_value(entry).unwrap(), true).is_err());
+    let plant = json!({"kind":"plant","data":{"id":"plant.editor","version":0,"name":"Heizung",
+        "options":[{"key":"pump","label":"Anschluss","choices":["wired","bus"],"default":"wired"}],
+        "aggregates":[{"code":"PU","aggregate_type":"aggr.pu","count":1,"bus_article":"PU-MB","connection_option":"pump"}]}});
+    let saved = check(serde_json::from_value(plant).unwrap(), true).unwrap();
+    assert_eq!(saved["errors"], false, "{saved}");
+    let mut input = new_plant("H91", "bus");
+    input.plant_type = "plant.editor".into();
+    w.doc.engineering_plant_make(&input).unwrap();
+    assert!(w.doc.engineering_value_list(None).unwrap().iter().any(|v| v.register == "41123"));
 }

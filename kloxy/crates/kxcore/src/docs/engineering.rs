@@ -428,6 +428,7 @@ pub(super) fn article_source() -> impl kxcatalog::repository::Articles {
 /// The import keeps the native PLC seats and point bindings. Ambiguous evidence stays visible.
 #[derive(serde::Serialize, Default)]
 pub struct Takeover {
+    pub wired: usize,
     pub stations: usize,
     pub channels: usize,
     pub plants: usize,
@@ -438,7 +439,22 @@ pub struct Takeover {
 impl crate::Workspace {
     pub fn engineering_takeover(&mut self) -> Result<Takeover, String> {
         self.doc.proposal.guard()?;
-        use kxsdk::api::plant::aggregates::{adopt, scan};
+        let mark = self.doc.step_mark();
+        match self.takeover_model() {
+            Ok(report) => {
+                self.doc.group_engineering_steps(mark);
+                Ok(report)
+            }
+            Err(e) => {
+                self.take_back_since(mark);
+                Err(e)
+            }
+        }
+    }
+
+    fn takeover_model(&mut self) -> Result<Takeover, String> {
+        use kxsdk::api::plant::aggregates::{adopt, parse_title, plant_key, scan};
+        let wired = self.doc.data_points(&crate::plant::io::patterns(self))?;
         let mut report = Takeover::default();
         let view = crate::plant::plc::derived(self, &crate::plant::plc::plc_catalog()).ok_or("Kein Schema geöffnet.")?;
         let rules = self.doc.derive_rules();
@@ -506,6 +522,49 @@ impl crate::Workspace {
                     if !usage.dp.is_empty() {
                         bindings.entry(usage.dp.clone()).or_insert_with(Vec::new).push(id);
                     }
+                }
+            }
+            for wire in &wired {
+                let code = plant_key(&wire.anl);
+                let unmatched = || format!("Blatt {} · {} {} {} · kein eindeutiges Aggregat oder Signal.", wire.page, wire.device, wire.aggregate, wire.code);
+                let Some((letter, num, _)) = parse_title(&wire.aggregate) else {
+                    report.open.push(unmatched());
+                    continue;
+                };
+                let Some(plant) = p.plant_of(&code, schematic) else {
+                    report.open.push(unmatched());
+                    continue;
+                };
+                let tag = format!("{letter}{num}");
+                if !p.objects().aggregates.iter().any(|(_, a)| a.plant == plant && a.tag() == tag) {
+                    report.open.push(unmatched());
+                    continue;
+                }
+                let Some(function) = wire.code.get(..1).and_then(kxproject::PointFunction::from_code) else {
+                    report.open.push(unmatched());
+                    continue;
+                };
+                let Some(number) = wire.code.get(1..).and_then(|v| v.parse::<u32>().ok()).filter(|n| *n > 0) else {
+                    report.open.push(unmatched());
+                    continue;
+                };
+                if function.io().class() != Some(wire.channel) {
+                    report.open.push(unmatched());
+                    continue;
+                }
+                if let Some((_, existing)) = p.objects().data_points.iter().find(|(_, d)| d.plant == plant && d.aggregate == tag && d.function == function && d.number == number) {
+                    if existing.io != function.io() {
+                        report.open.push(format!("{} · Signal im Schema weicht vom Modell ab.", existing.key(&code)));
+                    }
+                    continue;
+                }
+                let point = DataPoint { plant, aggregate: tag, function, number, io: function.io(), text: wire.device_name.clone(), ..Default::default() };
+                match p.apply(&Edit::Add(Object::DataPoint(point))) {
+                    Ok(added) => {
+                        changes.push(added.delta);
+                        report.wired += 1;
+                    }
+                    Err(e) => report.open.push(format!("{} · {e}", wire.device)),
                 }
             }
             let plants: Vec<_> = p.objects().plants.iter().filter(|(_, x)| x.belongs_to(schematic)).map(|(id, x)| (id, x.clone())).collect();

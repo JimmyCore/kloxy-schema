@@ -14,7 +14,7 @@ type Overview = {
 type Preview = {typical:string;objects:number;file:string;proposals:{key:string;template:string}[]};
 type Run = Parameters<typeof afterChange>[0] & {findings?:string[];overviews?:number[];plants:{code:string;left:string|null;done?:{
   unassigned:string[]; assigned:number; drawn:unknown[];sheets:number[];skipped:string[];gaps:{why:string}[];actions:{what:string;part:string}[]}}[]};
-export function Generation({back}:{back:()=>void}){
+export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   const [data,set]=useState<Overview>();
   const [name,rename]=useState("");
   const [aggregate,select]=useState("");
@@ -50,8 +50,8 @@ export function Generation({back}:{back:()=>void}){
   return <Win title="Generierung und Bausteine" width={1100} height={680} onClose={back} error={error}
     footer={<><Btn onClick={back}>Zurück</Btn>
     <Btn disabled={busy} onClick={()=>void run(async()=>{
-      const r=await invoke<{message:string;stations:number;channels:number;plants:number;open:string[]}>("generation_takeover");
-      report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle",...r.open]);
+      const r=await invoke<{message:string;stations:number;channels:number;wired:number;plants:number;open:string[]}>("generation_takeover");
+      report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle · "+r.wired+" neue verdrahtete Datenpunkte",...r.open]);
       window.dispatchEvent(new Event("kloxy-project"));
     })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>
     <div style={{overflow:"auto",padding:16}}>
@@ -64,6 +64,7 @@ export function Generation({back}:{back:()=>void}){
         {data.coverage.filter(c=>c.tag.startsWith(p.code+".")).map(c=><div key={c.aggregate}>{c.tag} · {c.connection} · {c.typical??"Von Hand zu zeichnen"}</div>)}
       </details>)}
       <Section>Auswahl als Baustein speichern</Section>
+      {macros&&<Btn onClick={macros}>Makros und Netze verwalten</Btn>}
       <label>Name<input className="sg-input" value={name} onChange={e=>{rename(e.target.value);show(undefined);}}/></label>
       <label>Vorlage für<select className="sg-input" value={aggregate} onChange={e=>{select(e.target.value);show(undefined);}}>
         <option value="">Ohne Platzhalter</option>

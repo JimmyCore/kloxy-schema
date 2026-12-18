@@ -323,21 +323,24 @@ impl Project {
     pub fn value_list(&self, cat: &dyn EngineeringCatalog, kind: Option<BusKind>) -> Vec<ValueRow> {
         let t = self.objects();
         let mut rows = Vec::new();
-        for (sid, seg) in t.bus_segments.iter().filter(|(_, s)| kind.is_none_or(|k| s.kind == k)) {
-            for (_, d) in self.devices_of(sid) {
-                let Some(profile) = cat.device_profile(&d.profile) else { continue };
-                for v in &profile.values {
-                    rows.push(ValueRow {
-                        segment: seg.name.clone(),
-                        device: d.name.clone(),
-                        address: d.address.trim().to_string(),
-                        key: v.key.clone(),
-                        text: v.text.clone(),
-                        register: v.address.clone(),
-                        data_type: v.data_type.clone(),
-                        scale: v.scale.clone(),
-                    });
-                }
+        for (_, d) in t.bus_devices.iter() {
+            let Some(profile) = cat.device_profile(&d.profile) else { continue };
+            let segment = d.segment.and_then(|id| t.bus_segments.get(id));
+            let protocol = segment.map(|s| s.kind).or_else(|| BusKind::from_code(&profile.bus));
+            if kind.is_some() && protocol != kind {
+                continue;
+            }
+            for v in &profile.values {
+                rows.push(ValueRow {
+                    segment: segment.map(|s| s.name.clone()).unwrap_or_default(),
+                    device: d.name.clone(),
+                    address: d.address.trim().to_string(),
+                    key: v.key.clone(),
+                    text: v.text.clone(),
+                    register: v.address.clone(),
+                    data_type: v.data_type.clone(),
+                    scale: v.scale.clone(),
+                });
             }
         }
         rows.sort_by(|a, b| a.segment.cmp(&b.segment).then_with(|| a.address.parse::<u32>().ok().cmp(&b.address.parse::<u32>().ok())).then(a.register.cmp(&b.register)));

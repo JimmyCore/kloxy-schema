@@ -453,13 +453,135 @@ fn plant_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// A private company catalog for this benchmark. Both the offline solution and the provider see the same choices.
+pub fn capture_catalog(task: &Task, dir: &Path) -> Option<kxcore::projdata::CompanyDirHere> {
+    use kxcatalog::{AggregateType, Author, Bind, Catalog, Meta, ParamDef, PartKind, PlantType, TypeAggregate, Typical, TypicalPart};
+    if task.id != "anlagenliste" {
+        return None;
+    }
+    let company = dir.join("projekt").join("Firma");
+    let guard = kxcore::projdata::CompanyDirHere::enter(&company);
+    let mut cat = Catalog::open(&company.join("Katalog"));
+    let who = Author("Test".into());
+    let power = ParamDef { key: "power_kw".into(), label: "Nennleistung".into(), unit: "kW".into(), default: None, choices: vec!["0.37".into(), "0.75".into(), "1.5".into()] };
+    cat.save_type(
+        AggregateType {
+            meta: Meta::new("aggr.pu"),
+            code: "PU".into(),
+            name: "Pumpe".into(),
+            trades: vec![],
+            category: String::new(),
+            symbol: None,
+            electrical: None,
+            params: vec![power.clone()],
+            datapoints: vec![],
+            note: String::new(),
+        },
+        None,
+        &who,
+        "",
+    )
+    .unwrap();
+    cat.save_plant_type(
+        PlantType {
+            meta: Meta::new("plant.heating"),
+            name: "Heizgruppe".into(),
+            trades: vec![],
+            options: vec![power],
+            aggregates: vec![TypeAggregate {
+                code: "PU".into(),
+                name: "Pumpe".into(),
+                aggregate_type: "aggr.pu".into(),
+                count: 1,
+                params: BTreeMap::new(),
+                from_options: BTreeMap::from([("power_kw".into(), "power_kw".into())]),
+                article: String::new(),
+                bus_article: String::new(),
+                connection_option: None,
+                when: None,
+            }],
+            note: String::new(),
+        },
+        None,
+        &who,
+        "",
+    )
+    .unwrap();
+    let part = TypicalPart {
+        key: "motor".into(),
+        what: PartKind::Kit { name: "Motorabgang 3~".into() },
+        when: None,
+        texts: BTreeMap::from([("text3".into(), "{param.power_kw} kW".into())]),
+        article: String::new(),
+        channel: None,
+        signal: String::new(),
+    };
+    cat.save_typical(
+        Typical {
+            meta: Meta::new("pump"),
+            name: "Pumpenabgang".into(),
+            aliases: vec![],
+            description: String::new(),
+            binds: vec![Bind { aggregate_type: "aggr.pu".into(), variant: String::new() }],
+            options: vec![],
+            parts: vec![part],
+            pipes: vec![],
+            notes: vec![],
+            note: String::new(),
+        },
+        None,
+        &who,
+        "",
+    )
+    .unwrap();
+    Some(guard)
+}
+
+pub fn attach_data(w: &mut Workspace, sid: u64) -> Result<(), String> {
+    w.ai_attach_bytes(sid, "pumpe.pdf", include_bytes!("pumpe.pdf"))?;
+    Ok(())
+}
+
+fn capture_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
+    w.ai.config.attachments = true;
+    attach_data(w, sid)?;
+    let codes = ["H41", "H42", "H43"];
+    let rows: Vec<_> = codes.iter().map(|code| json!({"code":code,"plant_type":"plant.heating","options":{"power_kw":"0.75"}})).collect();
+    tool(w, sid, "engineering_plant_types", json!({}))?;
+    tool(w, sid, "engineering_capture", json!({"source":"Anlagenliste und pumpe.pdf, Seite 1","plants":rows}))?;
+    tool(w, sid, "engineering_generate", json!({"codes":codes,"preview":true}))?;
+    tool(w, sid, "engineering_generate", json!({"codes":codes}))?;
+    Ok(())
+}
+
 fn capture_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
     let rows = w.doc.engineering_plant_states();
     ["H41", "H42", "H43"]
         .iter()
         .map(|code| {
             let parts = rows.iter().find(|r| r.code == *code).map_or(0, |r| r.parts);
-            ck("Anlage im Modell und gezeichnet", parts > 0, format!("{code} · {parts} Teile"))
+            let power = w.doc.engineering_script(code).is_ok_and(|s| {
+                s.steps.iter().any(|step| {
+                    let kxsdk::api::plant::generate::Step::Part { origin, texts, .. } = step else { return false };
+                    if texts.get("text3").is_none_or(|t| t != "0.75 kW") {
+                        return false;
+                    }
+                    let Some(k) = w.doc.kloxy.as_ref() else { return false };
+                    let Some(part) = k.generated().and_then(|g| g.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical)) else {
+                        return false;
+                    };
+                    w.doc.page_nums().iter().any(|n| {
+                        k.sheet_numbered(*n).is_some_and(|id| id.as_u32() == part.sheet)
+                            && w.doc.model(*n).is_some_and(|m| {
+                                m.devices.iter().any(|d| {
+                                    part.elements.contains(&d.id.as_u32())
+                                        && d.placement.is_some_and(|id| kxmodel::edit::Book::devices(k).placement(id).is_some_and(|p| p.texts.iter().any(|(n, t)| *n == 3 && t == "0.75 kW")))
+                                })
+                            })
+                    })
+                })
+            });
+            ck("Anlage mit Leistung laut Datenblatt im Modell und gezeichnet", parts > 0 && power, format!("{code} · {parts} Teile"))
         })
         .collect()
 }
@@ -516,7 +638,7 @@ pub fn tasks() -> Vec<Task> {
         Task { id: "klemmen-nummerieren", page: 102, prompt: "Nummerier die Klemmenleiste X2 auf Blatt 102 neu durch, ab 1.", setup: terms_setup, reference: Some(terms_ref), checks: terms_checks },
         Task { id: "befund-beheben", page: 101, prompt: "Auf Blatt 101 stimmt etwas mit den Leitungen nicht. Schau es dir an und flick es.", setup: broken_setup, reference: Some(broken_ref), checks: broken_checks },
         Task { id: "sicherheitskette", page: 105, prompt: "Zeichne auf Blatt 105 die Sicherheitskette mit 24 V: Not-Halt, Frostschutzthermostat und Rauchmelder in Reihe auf ein Hilfsrelais.", setup: no_setup, reference: None, checks: chain_checks },
-        Task { id:"anlagenliste",page:102,prompt:"Erfasse die Heizgruppen H41, H42 und H43 aus der Anlagenliste mit verdrahteten Pumpen und erzeuge ihre Blätter in weniger als zehn Werkzeugaufrufen.",setup:no_setup,reference:None,checks:capture_checks },
+        Task { id:"anlagenliste",page:102,prompt:"Erfasse die Heizgruppen H41, H42 und H43 aus der Anlagenliste mit verdrahteten Pumpen gemäss angehängtem Datenblatt (Nennleistung übernehmen) und erzeuge ihre Blätter in weniger als zehn Werkzeugaufrufen.",setup:no_setup,reference:Some(capture_ref),checks:capture_checks },
         Task { id: "anlage-mehrere-blaetter", page: 102, prompt: "Erstelle die Anlage L02 Lüftung Garderobe auf zwei neuen Blättern: ein Leistungsteil mit Zuluft- und Abluftventilator dreiphasig und ein Blatt Feldgeräte mit Zuluft- und Ablufttemperaturfühler PT100.", setup: no_setup, reference: Some(plant_ref), checks: plant_checks },
         Task { id: "vermerk-alle-blaetter", page: 102, prompt: "Schreib auf jedes Blatt der Anlage L01 oben links im Zeichenrahmen den Vermerk «Rev. B geprüft».", setup: no_setup, reference: Some(note_ref), checks: note_checks },
     ]

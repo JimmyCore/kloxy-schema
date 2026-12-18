@@ -2,6 +2,7 @@
 // domain logic is in the core (`kxcore::macros`); here are only inputs and display.
 
 import { useEffect, useState } from "react";
+import { Generation } from "../project/panels/Generation";
 import { execKernel } from "../commands/registry";
 import { Row } from "../project/PageDialogs";
 import { Btn, Note, Section, useAction, Win } from "../project/projectUi";
@@ -12,6 +13,7 @@ import { macros, type MacroInfo } from "./ipc";
 import { cell } from "./panelStyle";
 
 export function MacroPanel() {
+  const [legacy, setLegacy] = useState(false);
   const selected = useUi((s) => s.selection);
   const [list, setList] = useState<MacroInfo[]>([]);
   const [name, setName] = useState("");
@@ -23,6 +25,7 @@ export function MacroPanel() {
   useEffect(() => {
     void run(reload);
   }, []);
+  if (!legacy) return <Generation back={closePanel} macros={() => setLegacy(true)} />;
   const safe = macroName(name);
   const clash = macroClash(list, kind, safe);
   const saveIt = () =>

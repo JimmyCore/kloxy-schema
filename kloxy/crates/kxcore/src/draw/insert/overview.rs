@@ -1,5 +1,4 @@
-//! Project-wide sheets. A bus line is an overview of the order on a segment, separate
-//! from the conductors of the installation.
+//! Project sheets and single-line bus connections. Each link represents a complete bus cable.
 use super::ProjectRun;
 use crate::workspace::{Document, Workspace};
 use kxmodel::{
@@ -13,7 +12,16 @@ struct View {
     key: String,
     title: String,
     lines: Vec<String>,
-    bus: bool,
+    bus: Option<Link>,
+}
+#[derive(Debug)]
+struct Link {
+    star: bool,
+    first: bool,
+    last: bool,
+    supply: bool,
+    cable: String,
+    articles: Vec<String>,
 }
 
 impl Document {
@@ -23,6 +31,28 @@ impl Document {
         let k = self.kloxy.as_ref()?;
         let g = k.generated()?;
         let mut state = project.to_text();
+        let keep: Vec<_> = self.page_nums().into_iter().filter(|page| k.sheet_numbered(*page).is_some_and(|id| g.sheets.contains(&id.as_u32()))).collect();
+        let script = self.engineering_script_with(code, &keep).ok()?;
+        if !script.gaps.is_empty() {
+            return None;
+        }
+        let mut required = 0;
+        for step in &script.steps {
+            if let kxsdk::api::plant::generate::Step::Part { origin, .. } = step {
+                required += 1;
+                let fingerprint = step.fingerprint();
+                if !g.parts.iter().any(|r| r.aggregate == origin.aggregate.code() && r.typical == origin.typical && r.part == origin.part && r.script == fingerprint) {
+                    return None;
+                }
+            }
+        }
+        if required == 0 || required != g.parts.iter().filter(|p| ids.contains(&p.aggregate)).count() {
+            return None;
+        }
+        let channels = self.point_channels();
+        for d in self.project_demands().iter().filter(|d| d.dp.split_once('.').is_some_and(|(owner, _)| owner == code)) {
+            state.push_str(&format!("{}={}", d.dp, channels.get(&d.dp)?));
+        }
         for p in g.parts.iter().filter(|p| ids.contains(&p.aggregate)) {
             let m = k.sheet(SheetId::from_u32(p.sheet))?;
             let elements: Vec<_> = p.elements.iter().copied().map(ElementId::from_u32).collect();
@@ -48,7 +78,7 @@ impl Document {
         if self.engineering_sheet_plan()?.unplaced.iter().any(|u| u.tag.starts_with(&format!("{code}."))) {
             return Err("Die Anlage hat noch nicht platzierte Aggregate.".into());
         }
-        let key = self.release_key(code).ok_or("Erzeugte Teile fehlen.")?;
+        let key = self.release_key(code).ok_or("Teile fehlen oder Bausteine sind veraltet. Anlage neu abgleichen.")?;
         let page = self.page_nums().first().copied().ok_or("Kein Blatt.")?;
         self.edit_kloxy(page, false, |k| {
             let mut rec = k.generated().cloned().ok_or_else(|| EditError::Refused("Keine Herkunftsdaten.".into()))?;
@@ -76,7 +106,7 @@ impl Workspace {
             }
             lines.extend(c.control_voltages.iter().map(|u| format!("Steuerspannung {u}")));
             lines.extend(t.stations.iter().filter(|(_, s)| s.cabinet == Some(id)).map(|(_, s)| format!("{} · {} · {}", s.tag, s.name, s.head)));
-            views.push(View { key: ObjectId::from(id).code(), title: format!("Schrank · {}", c.name), lines, bus: false });
+            views.push(View { key: ObjectId::from(id).code(), title: format!("Schrank · {}", c.name), lines, bus: None });
         }
         let plc = crate::plant::plc::derived(self, &crate::plant::plc::plc_catalog()).unwrap_or_default();
         for (id, s) in t.stations.iter() {
@@ -86,12 +116,12 @@ impl Workspace {
                 lines.extend(st.modules.iter().map(|m| format!("Steckplatz {} · {} · {}", m.slot, st.module_tag(m.slot), m.typ)));
                 lines.extend(st.uses.iter().map(|u| format!("{} {} → {} · {}", st.module_tag(u.slot), u.channel, u.dp, u.text)));
             }
-            views.push(View { key: ObjectId::from(id).code(), title: format!("Steuerung · {}", s.tag), lines, bus: false });
+            views.push(View { key: ObjectId::from(id).code(), title: format!("Steuerung · {}", s.tag), lines, bus: None });
         }
         for (id, n) in t.networks.iter() {
             let mut lines = vec![format!("{} · Gateway {}", n.subnet, n.gateway)];
             lines.extend(t.bus_devices.iter().filter(|(_, b)| b.network == Some(id)).map(|(_, b)| format!("{} · {}", b.name, b.address)));
-            views.push(View { key: ObjectId::from(id).code(), title: format!("Netzwerk · {}", n.name), lines, bus: false });
+            views.push(View { key: ObjectId::from(id).code(), title: format!("Netzwerk · {}", n.name), lines, bus: None });
         }
         for (id, b) in t.bus_segments.iter() {
             let master = b
@@ -107,8 +137,16 @@ impl Workspace {
             lines.push(format!("Abschluss Anfang {first} · Ende {last} · Versorgung über Bus {power}"));
             let mut devices: Vec<_> = t.bus_devices.iter().filter(|(_, d)| d.segment == Some(id)).collect();
             devices.sort_by_key(|(i, d)| (d.position == 0, d.position, i.as_u32()));
+            let link = Link {
+                star: b.kind.medium() == kxproject::PortMedium::Ethernet,
+                first: b.terminated_first,
+                last: b.terminated_last,
+                supply: b.supply_on_cable,
+                cable: b.cable_type.clone(),
+                articles: devices.iter().map(|(_, d)| d.article.clone()).collect(),
+            };
             lines.extend(devices.into_iter().map(|(_, d)| format!("{} · {} · Adresse {} · {}", d.position, d.name, d.address, d.article)));
-            views.push(View { key: ObjectId::from(id).code(), title: format!("{} · {}", b.kind.label(), b.name), lines, bus: true });
+            views.push(View { key: ObjectId::from(id).code(), title: format!("{} · {}", b.kind.label(), b.name), lines, bus: Some(link) });
         }
         Ok(views)
     }
@@ -127,6 +165,7 @@ impl Workspace {
         }
         let nums = self.doc.page_nums();
         let first = nums.first().copied().ok_or("Kein Vorbild für die Übersicht.")?;
+        let mut changed = Vec::new();
         let mut next = nums.iter().max().copied().unwrap_or(0);
         self.doc
             .edit_kloxy(first, false, |s| {
@@ -136,7 +175,7 @@ impl Workspace {
                 for v in &views {
                     for (index, lines) in v.lines.chunks(16).enumerate() {
                         let key = format!("{}:{index}", v.key);
-                        let script = fnv_hex(&format!("{} {lines:?}", v.title));
+                        let script = fnv_hex(&format!("{} {lines:?} {:?}", v.title, v.bus));
                         let previous = rec.views.iter().find(|p| p.part == key);
                         let id = if let Some(p) = previous {
                             let sheet = SheetId::from_u32(p.sheet);
@@ -161,25 +200,94 @@ impl Workspace {
                         let dx = w / 20.0;
                         let dy = h / 21.0;
                         let mut elements = Vec::new();
-                        let mut last = None;
+                        let mut last: Option<[f64; 2]> = None;
+                        let offset = index * 16;
+                        let bus_x = x + dx * 1.8;
+                        let target = x + dx * 5.;
+                        let node = |s: &mut kxkxp::store::Project, kind: &str, at: [f64; 2], pin: &str, tag: String, article: &str| -> Result<Vec<ElementId>, EditError> {
+                            let def = kxsdk::api::library::electrical::bus_connector(kind, pin);
+                            let ids = kxsdk::api::ops::place(s, page, &def, at, Some(&tag))?;
+                            if !article.is_empty() {
+                                let device = *ids.first().ok_or_else(|| EditError::Refused("Busgerät fehlt.".into()))?;
+                                s.apply(&Edit::SetArticle { sheet: id, device, article: article.into() })?;
+                            }
+                            Ok(ids)
+                        };
+                        let cross = |s: &mut kxkxp::store::Project, at: [f64; 2], boundary: usize, onward: bool| -> Result<Vec<ElementId>, EditError> {
+                            let def = kxsdk::api::library::electrical::bus_continuation(onward);
+                            let name = format!("BUS-{}-{boundary}", v.key.trim_start_matches("bus_segment:"));
+                            let ids = kxsdk::api::ops::place(s, page, &def, at, Some(&name))?;
+                            let label = s
+                                .sheet(id)
+                                .and_then(|m| m.device_of(*ids.first()?)?.texts.iter().find(|t| matches!(t.field, kxmodel::Field::Pin | kxmodel::Field::Label)).map(|t| t.id))
+                                .ok_or_else(|| EditError::Refused("Verweis ohne Anschluss.".into()))?;
+                            kxsdk::api::ops::set_text(s, page, label, &name)?;
+                            Ok(ids)
+                        };
                         for (i, text) in std::iter::once(&v.title).chain(lines.iter()).enumerate() {
                             let top = y + h - dy * (i + 1) as f64;
-                            elements.extend(s.apply(&Edit::AddText { sheet: id, at: [x + dx * 3.0, top], text: text.clone(), size: if i == 0 { 14.0 } else { 10.0 } })?.new);
-                            if v.bus && i > 0 {
-                                let at = [x + dx, top];
-                                let mut segments = vec![(at, [x + 2.5 * dx, top])];
-                                if let Some(prev) = last {
-                                    segments.push((prev, at));
-                                }
-                                elements.extend(kxsdk::api::ops::add_wires(s, page, &segments, None, false));
-                                last = Some(at);
+                            elements.extend(
+                                s.apply(&Edit::AddText { sheet: id, at: [if v.bus.is_some() { target + 55. } else { x + dx * 3. }, top], text: text.clone(), size: if i == 0 { 14.0 } else { 10.0 } })?
+                                    .new,
+                            );
+                            let Some(bus) = &v.bus else { continue };
+                            if i == 0 || offset + i <= 2 {
+                                continue;
                             }
+                            let n = offset + i - 2;
+                            let mut segments = Vec::new();
+                            let start = [bus_x, top];
+                            if bus.star {
+                                elements.extend(node(s, "Port", start, "LAN", format!("-{page}P{n}"), "")?);
+                            } else {
+                                let prev = last.unwrap_or([bus_x, top + dy]);
+                                if last.is_none() {
+                                    if index == 0 {
+                                        elements.extend(node(s, "Master", prev, "BUS", format!("-{page}A0"), "")?);
+                                    } else {
+                                        elements.extend(cross(s, prev, index, false)?);
+                                    }
+                                    if bus.first && index == 0 {
+                                        let at = [x + dx * 0.6, prev[1]];
+                                        elements.extend(node(s, "Abschluss", at, "R", format!("-{page}R1"), "")?);
+                                        segments.push((at, prev));
+                                    }
+                                    if bus.supply && index == 0 {
+                                        let at = [bus_x, prev[1] + dy];
+                                        elements.extend(node(s, "Versorgung", at, "U", format!("-{page}G1"), "")?);
+                                        segments.push((at, prev));
+                                    }
+                                }
+                                segments.push((prev, start));
+                                last = Some(start);
+                                if i == lines.len() && n < bus.articles.len() {
+                                    let at = [bus_x, top - dy];
+                                    elements.extend(cross(s, at, index + 1, true)?);
+                                    segments.push((start, at));
+                                }
+                                if bus.last && n == bus.articles.len() {
+                                    let at = [bus_x, top - dy];
+                                    elements.extend(node(s, "Abschluss", at, "R", format!("-{page}R2"), "")?);
+                                    segments.push((start, at));
+                                }
+                            }
+                            let terminal = [x + dx * 3., top];
+                            let cable = [x + dx * 4., top];
+                            let end = [target, top];
+                            elements.extend(node(s, "Klemme", terminal, "00", format!("-{page}X{n}"), "")?);
+                            elements.extend(node(s, "Kabel", cable, "00", format!("-{page}W{n}"), &bus.cable)?);
+                            elements.extend(node(s, "Gerät", end, if bus.star { "LAN" } else { "BUS" }, format!("-{page}A{n}"), &bus.articles[n - 1])?);
+                            segments.extend([(start, terminal), (terminal, cable), (cable, end)]);
+                            elements.extend(kxsdk::api::ops::add_wires(s, page, &segments, None, true));
                         }
                         let Now::There(drawn) = look(s.sheet(id).ok_or(EditError::NoSheet(id))?.as_ref(), &elements) else {
                             return Err(EditError::Refused("Leere Übersicht.".into()));
                         };
                         rec.views.retain(|p| p.part != key);
+                        changed.push(key.clone());
                         rec.views.push(kxkxp::file::GeneratedPart {
+                            plant: String::new(),
+                            equipment: Default::default(),
                             aggregate: v.key.clone(),
                             typical: "overview".into(),
                             version: 1,
@@ -195,6 +303,24 @@ impl Workspace {
                 Ok(())
             })
             .map_err(|e| e.to_string())?;
+        // The follow-up numbers devices, terminals and cables. Record the result, not the provisional tags.
+        if !changed.is_empty() {
+            self.doc
+                .edit_kloxy(first, true, |s| {
+                    let mut rec = s.generated().cloned().unwrap_or_default();
+                    for view in rec.views.iter_mut().filter(|v| changed.contains(&v.part)) {
+                        let sheet = SheetId::from_u32(view.sheet);
+                        let m = s.sheet(sheet).ok_or(EditError::NoSheet(sheet))?;
+                        let ids: Vec<_> = view.elements.iter().copied().map(ElementId::from_u32).collect();
+                        if let Now::There(now) = look(&m, &ids) {
+                            view.drawn = now;
+                        }
+                    }
+                    s.set_generated(Some(rec));
+                    Ok(())
+                })
+                .map_err(|e| e.to_string())?;
+        }
         self.doc.touch_all();
         Ok(())
     }
