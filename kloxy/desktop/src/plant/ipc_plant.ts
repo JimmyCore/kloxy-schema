@@ -1,7 +1,17 @@
 // Befehle an den Kern für SPS-E/A und Prinzipschema (Tauri, `src-tauri/src/cmds_plant.rs`). Gelesen wird hier nur;
 // geändert wird über `execKernel("io.*" | "pr.*", arg)`.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
+
+const invoke = desktopClient<{
+  "IoOverview": IoOverview;
+  "CatalogOverview": CatalogOverview;
+  "Choices": { choices: AggregateChoice[]; from_catalog: boolean };
+  "AggregateDefaults": AggregateDefaults;
+  "ReconFinding": ReconFinding;
+  "MediumInfo": MediumInfo;
+  "DpInfo": DpInfo;
+}>();
 
 export type ChannelKind = "DI" | "DO" | "AI" | "AO";
 
@@ -149,11 +159,11 @@ export interface DpInfo {
 }
 
 export const plant = {
-  ioOverview: () => invoke<IoOverview>("io_overview"),
-  catalog: (dir?: string) => invoke<CatalogOverview>("pr_catalog", { dirArg: dir ?? null }),
-  choices: (dir?: string) => invoke<{ choices: AggregateChoice[]; from_catalog: boolean }>("pr_choices", { dirArg: dir ?? null }),
-  defaults: (page: number, code: string, name: string) => invoke<AggregateDefaults | null>("pr_defaults", { page, code, name }),
-  findings: (dir?: string) => invoke<ReconFinding[]>("pr_findings", { dirArg: dir ?? null }),
-  media: () => invoke<MediumInfo[]>("pr_media"),
-  datapointInfo: () => invoke<DpInfo>("pr_datapoint_info"),
+  ioOverview: () => invoke("io_overview"),
+  catalog: (dir?: string) => invoke("pr_catalog", { dirArg: dir ?? null }),
+  choices: (dir?: string) => invoke("pr_choices", { dirArg: dir ?? null }),
+  defaults: (page: number, code: string, name: string) => invoke("pr_defaults", { page, code, name }),
+  findings: (dir?: string) => invoke("pr_findings", { dirArg: dir ?? null }),
+  media: () => invoke("pr_media"),
+  datapointInfo: () => invoke("pr_datapoint_info"),
 };

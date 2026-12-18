@@ -2,7 +2,8 @@
 // fill-in of unchanged fields.
 
 import { invoke } from "@tauri-apps/api/core";
-import type { InputEv, InputOut } from "./ipc";
+import type { Commands } from "./commands.generated";
+import type { Flags, InputEv, InputOut } from "./ipc";
 
 /** How the binary answer arrived (ArrayBuffer = fast IPC channel, Array = JSON fallback). */
 export let pageTransport = "";
@@ -36,10 +37,18 @@ function probeFastLane(): Promise<Post | null> {
   return Promise.race([post<boolean>("bench_mode", {}).then(() => post, () => null), late]);
 }
 
-export async function quick<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+type FastApi = Pick<Commands<{
+  InputEv: InputEv;
+  "kxcore :: wire :: InputWire": InputWire;
+  "kxcore :: FollowOut": { message: string; changed: number[]; gen: number; flags: Flags };
+  "settings :: PinDot": { pt: [number, number]; connected: boolean };
+}>, "input" | "take_follow" | "take_written" | "pin_overlay" | "locked_frames" | "loose_marks">;
+
+export async function quick<K extends keyof FastApi>(cmd: K, args: FastApi[K][0]): Promise<FastApi[K][1]> {
+  type T = FastApi[K][1];
   if (!fastLane) fastLane = probeFastLane();
   const post = await fastLane;
-  return post ? post<T>(cmd, args) : invoke<T>(cmd, args);
+  return post ? post<T>(cmd, args ?? {}) : invoke<T>(cmd, args);
 }
 
 /**
@@ -53,7 +62,7 @@ let lastInput: InputWire | null = null;
 export async function input(ev: InputEv): Promise<InputOut> {
   // fill in from exactly the answer whose number was sent (even if another came in the meantime)
   const prev = lastInput;
-  const r = await quick<InputWire>("input", { ev, have: prev?.seq ?? 0 });
+  const r = await quick("input", { ev, have: prev?.seq ?? 0 });
   if (prev) {
     for (const f of r.same) {
       if (f === "selection") r.selection = prev.selection;

@@ -398,3 +398,21 @@ fn placement_batch_discards_the_whole_drawing_after_an_ignored_error() {
     assert!(result.is_err());
     assert_eq!(before, io::sheet_text(stored.folder.loaded(1).unwrap()));
 }
+
+#[test]
+fn background_save_only_acknowledges_its_snapshot_and_owner() {
+    let d = Dir::new("file-job");
+    let mut f = Folder::create(d.path(), project());
+    f.put_sheet(sheet(1, 101));
+    f.put_sheet(sheet(2, 102));
+    drop(f.begin_save().unwrap());
+    let job = f.begin_save().unwrap();
+    assert!(f.save().is_err());
+    f.sheet(1).unwrap().items.push(Item::Junction { id: 9, at: [0.0, 0.0], user_lock: false });
+    let done = std::thread::spawn(move || job.run()).join().unwrap().unwrap();
+    assert!(f.accept_save(done));
+    assert_eq!(f.save().unwrap().written, vec!["sheets/101.jsonl".to_string()]);
+    let done = f.begin_save().unwrap().run().unwrap();
+    assert!(!Folder::open(d.path()).unwrap().accept_save(done));
+    assert!(f.save().unwrap().written.is_empty());
+}

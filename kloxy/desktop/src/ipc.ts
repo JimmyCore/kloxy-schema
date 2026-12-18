@@ -362,18 +362,18 @@ function call<K extends keyof DesktopCommands>(name: K, args: DesktopCommands[K]
 export const core = {
   workspace: () => call("workspace", undefined),
   /** Result of the follow-up after the "follow" event (linked texts, references on other sheets). */
-  takeFollow: () => quick<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow", {}),
+  takeFollow: () => quick("take_follow", undefined),
   /** What the write-back into the EWF project had to say, after the "written" event; empty when nothing. */
-  takeWritten: () => quick<string>("take_written", {}),
+  takeWritten: () => quick("take_written", undefined),
   page: pageBytes,
   input,
   exec: (id: string) => call("exec", { id }),
   choices: (kind: string, query?: string) => call("choices", { kind, query: query ?? null }),
   setPage: (num: number) => call("set_page", { num }),
-  pinOverlay: (page: number) => quick<{ pt: [number, number]; connected: boolean }[]>("pin_overlay", { page }),
-  lockedFrames: (num: number) => quick<[number, number, number, number][]>("locked_frames", { num }),
+  pinOverlay: (page: number) => quick("pin_overlay", { page }),
+  lockedFrames: (num: number) => quick("locked_frames", { num }),
   /** frames of the symbols on a page that belong to no device */
-  looseMarks: (num: number) => quick<[number, number, number, number][]>("loose_marks", { num }),
+  looseMarks: (num: number) => quick("loose_marks", { num }),
   execArg: (id: string, arg: string) => call("exec_arg", { id, arg }),
   symbols: (query: string, page: number) => call("symbols", { query, page }),
   symbol: async (id: string): Promise<ArrayBuffer> => {

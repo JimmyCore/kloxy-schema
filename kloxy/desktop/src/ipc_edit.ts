@@ -2,7 +2,13 @@
 // Typen entsprechen den Serialize-Strukturen in `crates/kxcore/src/{search,xlink}.rs`; die Tauri-Seite steht in
 // `src-tauri/src/cmds_edit.rs`. Geändert wird über die Kernbefehle `edit.*`, `xlink.*` und `nav.*` (`execKernel`).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "./desktopClient";
+
+const invoke = desktopClient<{
+  "SearchResult": SearchResult;
+  "RenameTarget": RenameTarget;
+  "Goto": Goto;
+}>();
 
 /** Ein Ziel unter mehreren: die Oberfläche lässt wählen (`xlink.goto` mit `sym=…`). */
 export interface LinkChoice {
@@ -57,11 +63,11 @@ export interface RenameTarget {
 }
 
 export const edit = {
-  search: (query: SearchQuery) => invoke<SearchResult>("search_find", { query }),
-  renameTarget: () => invoke<RenameTarget | null>("rename_target"),
-  goto: () => invoke<Goto | null>("edit_goto"),
-  clipInfo: () => invoke<number | null>("clip_info"),
-  openUrl: (url: string) => invoke<void>("open_url", { url }),
+  search: (query: SearchQuery) => invoke("search_find", { query }),
+  renameTarget: () => invoke("rename_target"),
+  goto: () => invoke("edit_goto"),
+  clipInfo: () => invoke("clip_info"),
+  openUrl: (url: string) => invoke("open_url", { url }),
 };
 
 /** Argument der Suchbefehle: zeilenweise `schlüssel=wert` (der Suchtext darf `;` enthalten). */

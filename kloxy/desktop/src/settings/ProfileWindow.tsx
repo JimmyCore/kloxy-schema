@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
 import { afterChange, Btn, Win, useAction } from "../project/projectUi";
+
+const invoke = desktopClient<{
+  "settings :: profiles :: Preview": Preview;
+  "settings :: profiles :: Profile": Profile;
+  "kxcore :: CommandOut": CommandOut;
+}>();
 
 type Profile = {
   id: string; title: string; version: string; client: boolean; source: string;
@@ -19,17 +25,17 @@ export function ProfileWindow({ leave, manager }: { leave: () => void; manager: 
   const { busy, err, run } = useAction();
   const select = async (id: string) => {
     setPreview(undefined);
-    setPreview(await invoke<Preview>("profile_preview", { id }));
+    setPreview(await invoke("profile_preview", { id }));
   };
   useEffect(() => { void run(async () => {
-    const list = await invoke<Profile[]>("setting_profiles");
+    const list = await invoke("setting_profiles");
     setProfiles(list);
     if (list.length) await select(list.find(p => p.client)?.id ?? list[0].id);
   }); }, []);
   const apply = () => run(async () => {
     if (!preview) return;
     if (preview.conflict && !window.confirm("Kundenprofil für dieses Projekt trotz abweichender Firmensperre anwenden? Die Firmeneinstellung bleibt unverändert.")) return;
-    const r = await invoke<CommandOut>("profile_apply", { preview, clear: preview.active, confirmLock: preview.conflict });
+    const r = await invoke("profile_apply", { preview, clear: preview.active, confirmLock: preview.conflict });
     if (!r.ok) throw Error(r.message);
     await afterChange(r);
     setNote(r.message);
@@ -37,7 +43,7 @@ export function ProfileWindow({ leave, manager }: { leave: () => void; manager: 
   });
   const company = () => run(async () => {
     if (!preview || !window.confirm("Firmenstandard für " + preview.profile.title + " ändern? Projekte mit festgelegtem Versionsstand folgen erst nach einer Aktualisierung.")) return;
-    const result = await invoke<CommandOut>("company_profile_set", { preview });
+    const result = await invoke("company_profile_set", { preview });
     if (!result.ok) throw Error(result.message);
     await afterChange(result);
     setNote(result.message);

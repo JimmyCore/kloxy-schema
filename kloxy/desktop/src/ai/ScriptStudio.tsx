@@ -1,7 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import { useEffect, useRef, useState } from "react";
 import type { Agent } from "./ipc_agents";
 import { syncAi } from "./sync";
+
+const invoke = desktopClient<{
+  "Value": Info;
+  "Binding": Binding;
+  "Agent": Agent;
+}>();
 
 type Binding = { agent: number; name: string; trigger: string; proposal: boolean; code: string };
 type Info = {
@@ -23,7 +29,7 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
   const [cursor, at] = useState(0);
   const editor = useRef<HTMLTextAreaElement>(null);
   const update = (part: Partial<Binding>) => set(prev => ({ ...prev, ...part }));
-  const reload = async () => setInfo(await invoke<Info>("studio_info", { agent }));
+  const reload = async () => setInfo(await invoke("studio_info", { agent }));
   useEffect(() => { void reload().catch(e => show(String(e))); }, [agent]);
   const run = async (action: () => Promise<void>) => {
     wait(true);
@@ -50,7 +56,7 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
     <div>
       <button type="button" onClick={() => { set(fresh(agent)); remember(undefined); show(""); }}>Neu</button>
       {info?.files.map(name => <button type="button" key={name} onClick={() => run(async () => {
-        const file = await invoke<Binding>("studio_load", { name, agent });
+        const file = await invoke("studio_load", { name, agent });
         remember(file); set({ ...file, agent });
         show(file.agent === agent ? "" : "Speichern weist den Auslöser diesem Agenten zu.");
       })}>{name}</button>)}
@@ -66,16 +72,16 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
     </label>
     <div>
       <button type="button" disabled={!agent || !request.trim()} onClick={() => run(async () => {
-        const id = await invoke<number>("studio_request", { agent, request });
+        const id = await invoke("studio_request", { agent, request });
         show("Auftrag " + id + " läuft. Nach dem Probelauf Entwurf abrufen."); await syncAi();
       })}>Entwerfen und testen</button>
       <button type="button" onClick={() => run(async () => {
-        const { draft } = await invoke<Info>("studio_info", { agent });
+        const { draft } = await invoke("studio_info", { agent });
         if (!draft) return show("Noch kein erfolgreicher Probelauf dieses Agenten.");
         set({ ...fresh(agent), name: draft[1], code: draft[2] }); remember(undefined); show(draft[3]);
       })}>Entwurf abrufen</button>
       <button type="button" onClick={() => run(async () => {
-        const code = await invoke<string | null>("studio_record");
+        const code = await invoke("studio_record");
         if (code != null) { set({ ...fresh(agent), code }); remember(undefined); show("Aufnahme prüfen und als Vorschlag testen."); }
         else show("Fenster schliessen, Befehle ausführen und hier die Aufnahme beenden.");
       })}>{info?.recording ? "Aufnahme beenden" : "Befehle aufnehmen"}</button>
@@ -107,6 +113,6 @@ export function ScriptStudio({ agent, importAgent }: { agent: number; importAgen
     </div>
     <pre role="status" style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere"}}>{output || info?.last}</pre>
     {info?.agents.map(name => <button key={name} type="button" onClick={() => run(async () =>
-      importAgent(await invoke<Agent>("company_agent", { name }))) }>Firmenagent {name} als Entwurf laden</button>)}
+      importAgent(await invoke("company_agent", { name }))) }>Firmenagent {name} als Entwurf laden</button>)}
   </fieldset>;
 }

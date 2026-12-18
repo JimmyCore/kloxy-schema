@@ -1,8 +1,18 @@
 // Befehle des Symbol-Explorers (linke Spalte, Reiter „Symbole“). Typen entsprechen den Serialize-Strukturen in
 // `crates/kxcore/src/base/symtree.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_symbols.rs`.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import { noteSymbolsRev, symbolsChanged } from "./symbolCache";
+
+const invoke = desktopClient<{
+  "SymTree": SymTree;
+  "SymLists": SymLists;
+  "RoleRow": RoleRow;
+  "SymHit": SymFound;
+  "SymPlace": SymPlace;
+  "kxdocs :: articles :: ArtHit": ArtHit;
+  "kxcore :: symlibs :: LibList": LibList;
+}>();
 
 export interface TreeSym {
   id: string;
@@ -200,29 +210,29 @@ function seen(l: SymLists): SymLists {
 
 export const symbolsIpc = {
   /** Baum aller Symbolbibliotheken */
-  tree: () => invoke<SymTree>("symbols_tree"),
+  tree: () => invoke("symbols_tree"),
   /** Favoriten und zuletzt verwendet */
-  lists: () => invoke<SymLists>("symbols_lists").then(seen),
+  lists: () => invoke("symbols_lists").then(seen),
   /** Favorit setzen oder entfernen */
-  fav: (id: string, on: boolean) => invoke<SymLists>("symbols_fav", { id, on }).then(seen),
+  fav: (id: string, on: boolean) => invoke("symbols_fav", { id, on }).then(seen),
   /** Rollen (Klemme, Leiter, Verweis …) mit dem Symbol des Firmenstandards; `choices`: auch die Auswahl je Rolle */
-  roles: (choices = false) => invoke<RoleRow[]>("symbols_roles", { choices }),
+  roles: (choices = false) => invoke("symbols_roles", { choices }),
   /** Suche (dieselbe wie Wähler und KI): `principle` die Blattart, `null` egal; `max` 0: alle */
-  find: (query: string, principle: boolean | null, max = 0) => invoke<SymFound[]>("symbols_find", { query, principle, max }),
+  find: (query: string, principle: boolean | null, max = 0) => invoke("symbols_find", { query, principle, max }),
   /** Fachgruppe und Suchwörter eines Symbols */
-  placeGet: (id: string) => invoke<SymPlace>("symbols_place_get", { id }),
+  placeGet: (id: string) => invoke("symbols_place_get", { id }),
   /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
-  placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke<void>("symbols_place_set", { id, ...p }).then(symbolsChanged),
+  placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke("symbols_place_set", { id, ...p }).then(symbolsChanged),
   /** Artikel zum Suchtext (Katalog und Artikeldaten) mit dem Symbol, das «Setzen» nimmt; `max` 0: alle */
-  articles: (query: string, max = 0) => invoke<ArtHit[]>("symbols_articles", { query, max }),
+  articles: (query: string, max = 0) => invoke("symbols_articles", { query, max }),
   /** Bibliotheken in ihrer Reihenfolge (Einstellungen › Bibliotheken) */
-  libraries: () => invoke<LibList>("symbols_libraries"),
+  libraries: () => invoke("symbols_libraries"),
   /** Reihenfolge, Namen und ein/aus setzen; `showDuplicates`: fremde Symbole mit eigener Fassung trotzdem anbieten */
-  librariesSet: (prefs: LibPref[], showDuplicates: boolean) => invoke<LibList>("symbols_libraries_set", { prefs, showDuplicates }).then(changed),
+  librariesSet: (prefs: LibPref[], showDuplicates: boolean) => invoke("symbols_libraries_set", { prefs, showDuplicates }).then(changed),
   /** Bibliotheksordner hinzufügen */
-  libraryAdd: (path: string) => invoke<LibList>("symbols_library_add", { path }).then(changed),
+  libraryAdd: (path: string) => invoke("symbols_library_add", { path }).then(changed),
   /** hinzugefügten Bibliotheksordner entfernen */
-  libraryRemove: (path: string) => invoke<LibList>("symbols_library_remove", { path }).then(changed),
+  libraryRemove: (path: string) => invoke("symbols_library_remove", { path }).then(changed),
 };
 
 /** Nach einer Änderung an den Bibliotheken: Baum, Zeichenlisten und Vorschaubilder verwerfen. */

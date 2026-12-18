@@ -1,8 +1,26 @@
 // Read models and patches for the settings and project dialogs.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
 import { withViews } from "./settingsLogic";
+
+const invoke = desktopClient<{
+  "SettingView": SettingDef;
+  "kxcore :: CommandOut": CommandOut;
+  "EffectPreview": EffectPreview;
+  "Overview": StandardOverview;
+  "StandardStatus": StandardStatus;
+  "StandardDiff": StandardDiff;
+  "Manifest": BundleManifest;
+  "Imported": StandardImported;
+  "Created": CompanyCreated;
+  "SettingsView": RawSettings;
+  "ContextMenu": ContextMenu;
+  "TypicalList": TypicalList;
+  "RenameInfo": RenameInfo;
+  "RenamePreview": RenamePreview;
+  "FolderTree": FolderTree;
+}>();
 
 // ---------------------------------------------------------------- Settings
 
@@ -411,24 +429,24 @@ export interface FolderTree {
 }
 
 export const settingsIpc = {
-  list: (simple: boolean, query: string) => invoke<SettingDef[]>("setting_list", { simple, query }),
-  setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke<CommandOut>("setting_set", { key, scope, value, note }),
-  effect: (key: string, value: unknown) => invoke<EffectPreview | null>("setting_effect", { key, value }),
-  apply: (key: string, value: unknown, existing: Existing) => invoke<CommandOut>("setting_apply", { key, value, existing }),
-  lock: (key: string, on: boolean) => invoke<CommandOut>("setting_lock", { key, on }),
-  standardOverview: () => invoke<StandardOverview>("standard_overview"),
-  standardStatus: () => invoke<StandardStatus>("standard_status"),
-  standardDiff: () => invoke<StandardDiff>("standard_diff"),
-  standardUpdate: (existing: Existing) => invoke<CommandOut>("standard_update", { existing }),
-  standardDecline: () => invoke<CommandOut>("standard_decline"),
-  standardExport: (path: string) => invoke<BundleManifest>("standard_export", { path }),
-  standardImport: (path: string) => invoke<StandardImported>("standard_import", { path }),
-  companySetup: (spec: NewCompany) => invoke<CompanyCreated>("company_setup", { spec }),
-  get: async () => withViews(await invoke<RawSettings>("settings_get")),
-  set: async (patch: SettingsPatch) => withViews(await invoke<RawSettings>("settings_set", { patch })),
-  context: (page: number, x: number, y: number, tol: number) => invoke<ContextMenu>("context_items", { page, x, y, tol }),
-  typicalList: () => invoke<TypicalList>("typical_list"),
-  renameInfo: () => invoke<RenameInfo>("rename_info"),
-  renamePreview: (id: number, num: string | null, name: string | null) => invoke<RenamePreview>("rename_preview", { id, num, name }),
-  foldersTree: () => invoke<FolderTree>("folders_tree"),
+  list: (simple: boolean, query: string) => invoke("setting_list", { simple, query }),
+  setValue: (key: string, scope: SettingScope, value: unknown, note: string) => invoke("setting_set", { key, scope, value, note }),
+  effect: (key: string, value: unknown) => invoke("setting_effect", { key, value }),
+  apply: (key: string, value: unknown, existing: Existing) => invoke("setting_apply", { key, value, existing }),
+  lock: (key: string, on: boolean) => invoke("setting_lock", { key, on }),
+  standardOverview: () => invoke("standard_overview"),
+  standardStatus: () => invoke("standard_status"),
+  standardDiff: () => invoke("standard_diff"),
+  standardUpdate: (existing: Existing) => invoke("standard_update", { existing }),
+  standardDecline: () => invoke("standard_decline"),
+  standardExport: (path: string) => invoke("standard_export", { path }),
+  standardImport: (path: string) => invoke("standard_import", { path }),
+  companySetup: (spec: NewCompany) => invoke("company_setup", { spec }),
+  get: async () => withViews(await invoke("settings_get")),
+  set: async (patch: SettingsPatch) => withViews(await invoke("settings_set", { patch })),
+  context: (page: number, x: number, y: number, tol: number) => invoke("context_items", { page, x, y, tol }),
+  typicalList: () => invoke("typical_list"),
+  renameInfo: () => invoke("rename_info"),
+  renamePreview: (id: number, num: string | null, name: string | null) => invoke("rename_preview", { id, num, name }),
+  foldersTree: () => invoke("folders_tree"),
 };

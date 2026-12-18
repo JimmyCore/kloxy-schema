@@ -1,8 +1,18 @@
 // Befehle des Chats: Anhänge, Wahl für die Sitzung, Quellen und Sprache. Typen entsprechen `crates/kxcore/src/ai/chat.rs`
 // und `voice.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_chat.rs`. Schlüssel kommen hier nie vor.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { AiMsg, AiSession } from "../ipc";
+
+const invoke = desktopClient<{
+  "AttachResult": AttachResult;
+  "FileInfo": ChatFile;
+  "ChatOptions": ChatOptions;
+  "VoiceInfo": VoiceInfo;
+  "RecStatus": RecStatus;
+  "SpeakPlan": SpeakPlan;
+  "Response": ArrayBuffer | Uint8Array | number[];
+}>();
 
 export interface ChatFile {
   name: string;
@@ -131,36 +141,36 @@ async function bytesOf(r: ArrayBuffer | Uint8Array | number[]): Promise<ArrayBuf
 }
 
 export const chat = {
-  attachPaths: (session: number, paths: string[]) => invoke<AttachResult>("chat_attach_paths", { session, paths }),
+  attachPaths: (session: number, paths: string[]) => invoke("chat_attach_paths", { session, paths }),
   /** Datei aus dem Speicher (Zwischenablage): Rohdaten im Rumpf, Sitzung und Name im Kopf. */
   attachBytes: (session: number, name: string, data: Uint8Array) =>
-    invoke<ChatFile>("chat_attach_bytes", data, { headers: { "x-session": String(session), "x-name": encodeURIComponent(name) } }),
-  detach: (session: number, index: number) => invoke<void>("chat_detach", { session, index }),
-  options: (session: number) => invoke<ChatOptions>("chat_options", { session }),
-  set: (session: number, choice: ChatChoice) => invoke<void>("chat_set", { session, choice }),
-  openUrl: (url: string) => invoke<void>("chat_open_url", { url }),
+    invoke("chat_attach_bytes", data, { headers: { "x-session": String(session), "x-name": encodeURIComponent(name) } }),
+  detach: (session: number, index: number) => invoke("chat_detach", { session, index }),
+  options: (session: number) => invoke("chat_options", { session }),
+  set: (session: number, choice: ChatChoice) => invoke("chat_set", { session, choice }),
+  openUrl: (url: string) => invoke("chat_open_url", { url }),
 };
 
 export const voice = {
-  info: () => invoke<VoiceInfo>("voice_info"),
-  set: (config: VoiceConfig) => invoke<void>("voice_set", { config }),
-  start: () => invoke<void>("voice_start"),
-  status: () => invoke<RecStatus>("voice_status"),
+  info: () => invoke("voice_info"),
+  set: (config: VoiceConfig) => invoke("voice_set", { config }),
+  start: () => invoke("voice_start"),
+  status: () => invoke("voice_status"),
   /** Aufnahme beenden und erkennen: der Text, sonst ein Fehler mit fertigem Satz. */
-  stop: () => invoke<string>("voice_stop"),
-  cancel: () => invoke<void>("voice_cancel"),
-  plan: (text: string) => invoke<SpeakPlan>("voice_plan", { text }),
+  stop: () => invoke("voice_stop"),
+  cancel: () => invoke("voice_cancel"),
+  plan: (text: string) => invoke("voice_plan", { text }),
   /** Ein Abschnitt mit der KI-Stimme als WAV; mit `config` nach dem Entwurf (Probehören). */
-  wav: async (text: string, config?: VoiceConfig) => bytesOf(await invoke<ArrayBuffer | Uint8Array | number[]>("voice_wav", { text, config: config ?? null })),
+  wav: async (text: string, config?: VoiceConfig) => bytesOf(await invoke("voice_wav", { text, config: config ?? null })),
   /** Echtzeit-Gespräch: WebRTC-Angebot → Antwort (der Kern verbindet mit seinem Schlüssel). */
-  realtime: (offer: string) => invoke<string>("voice_realtime", { offer }),
+  realtime: (offer: string) => invoke("voice_realtime", { offer }),
 };
 
 /** Zentrale „kloxy“: Gesprächspartner, der Aufträge verteilt. */
 export const dispatch = {
   /** Werkzeug aus dem Echtzeit-Gespräch; Ergebnis als JSON-Text */
-  call: (name: string, input: unknown) => invoke<string>("ai_dispatch_call", { name, input }),
-  log: (user: boolean, text: string) => invoke<void>("ai_dispatch_log", { user, text }),
-  session: () => invoke<number>("ai_dispatch_session"),
-  live: (on: boolean) => invoke<void>("ai_voice_live", { on }),
+  call: (name: string, input: unknown) => invoke("ai_dispatch_call", { name, input }),
+  log: (user: boolean, text: string) => invoke("ai_dispatch_log", { user, text }),
+  session: () => invoke("ai_dispatch_session"),
+  live: (on: boolean) => invoke("ai_voice_live", { on }),
 };

@@ -1,4 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../../desktopClient";
+
+const invoke = desktopClient<{
+  "FunctionBook": Book;
+}>();
 export const kinds = { mode: "Betriebsart", interlock: "Verriegelung", alarm: "Alarm", setpoint: "Sollwert", loop: "Regelkreis", schedule: "Zeitprogramm" };
 export interface FunctionRow {
   key: string; kind: keyof typeof kinds; text: string; point: number | null; priority: string; value: string; min: number | null; max: number | null;
@@ -15,4 +19,4 @@ export interface Chapter {
   points: { id: number; key: string; text: string; functions: string[]; alarm_class: string; bacnet_instance: number }[];
 }
 export interface Book { tables: { title: string; headers: string[]; rows: string[][] }[][]; library: Library; chapters: Chapter[]; revision: string; registered: boolean; changed: boolean }
-export const readBook = (library: Library | null = null, draft: unknown = null) => invoke<Book>("function_book", { library, draft });
+export const readBook = (library: Library | null = null, draft: unknown = null) => invoke("function_book", { library, draft });

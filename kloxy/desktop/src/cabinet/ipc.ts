@@ -1,9 +1,20 @@
 // Calls of the cabinet, evaluation and macro windows. Types match the Serialize structs in
 // `crates/kxcore/src/{cabinet,evaluations,macros}.rs`; the Tauri side is in `src-tauri/src/cmds_cabinet.rs`.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { Stamp } from "../project/ipc";
 import type { RowRef } from "../lists/gridLogic";
+
+const invoke = desktopClient<{
+  "CabinetOverview": CabinetOverview;
+  "HousingInfo": HousingInfo;
+  "Out < CabinetOut >": CabinetOut;
+  "MovePlan": MovePlan;
+  "CabGeo": CabGeo;
+  "CabHit": CabHit;
+  "CabTarget": CabTarget;
+  "MacroInfo": MacroInfo;
+}>();
 
 /** What can be edited in a column of a list (as `kxdocs::lists::ListField`): a field on the sheet, a value of the
  *  cable's own record or the core of a connection (both kloxy projects), a value of a project article or data point of
@@ -183,18 +194,18 @@ export interface MacroInfo {
 }
 
 export const cab = {
-  overview: () => invoke<CabinetOverview>("cabinet_overview"),
-  housings: () => invoke<HousingInfo[]>("cabinet_housings"),
-  add: (ort: string, housing: string, num?: number, title?: string) => invoke<CabinetOut>("cabinet_add", { ort, housing, num, title }),
-  update: (ort?: string) => invoke<CabinetOut>("cabinet_update", { ort }),
-  move: (req: MoveReq) => invoke<CabinetOut>("cabinet_move", { req }),
-  planMove: (req: MoveReq) => invoke<MovePlan>("cabinet_plan_move", { req }),
-  geometry: (page: number) => invoke<CabGeo[]>("cabinet_geometry", { page }),
-  hit: (page: number, x: number, y: number) => invoke<CabHit | null>("cabinet_hit", { page, x, y }),
-  target: (page: number, ort: string, master: number, x: number, y: number) => invoke<CabTarget | null>("cabinet_target", { page, ort, master, x, y }),
+  overview: () => invoke("cabinet_overview"),
+  housings: () => invoke("cabinet_housings"),
+  add: (ort: string, housing: string, num?: number, title?: string) => invoke("cabinet_add", { ort, housing, num, title }),
+  update: (ort?: string) => invoke("cabinet_update", { ort }),
+  move: (req: MoveReq) => invoke("cabinet_move", { req }),
+  planMove: (req: MoveReq) => invoke("cabinet_plan_move", { req }),
+  geometry: (page: number) => invoke("cabinet_geometry", { page }),
+  hit: (page: number, x: number, y: number) => invoke("cabinet_hit", { page, x, y }),
+  target: (page: number, ort: string, master: number, x: number, y: number) => invoke("cabinet_target", { page, ort, master, x, y }),
 };
 
 export const macros = {
-  list: () => invoke<MacroInfo[]>("macro_list"),
-  remove: (kind: string, name: string) => invoke<string>("macro_delete", { kind, name }),
+  list: () => invoke("macro_list"),
+  remove: (kind: string, name: string) => invoke("macro_delete", { kind, name }),
 };

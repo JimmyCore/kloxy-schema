@@ -6,7 +6,70 @@ use std::path::{Path, PathBuf};
 /// How often saving follows up the linked texts and writes again; a settled schematic needs one round at most.
 const FOLLOW_ROUNDS: usize = 3;
 
+struct SaveContext {
+    gen: u64,
+    back: bool,
+    page: i64,
+    handles: Vec<u64>,
+    reason: Option<String>,
+}
+pub struct DesktopSave(kxkxp::FileSave, SaveContext);
+pub struct DesktopCommit(kxkxp::FileCommit, SaveContext);
+impl DesktopSave {
+    pub fn run(self) -> Result<DesktopCommit, String> {
+        self.0.run().map(|done| DesktopCommit(done, self.1)).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
+    }
+}
 impl Workspace {
+    pub fn is_form_document(&self) -> bool {
+        self.doc.form_file.is_some()
+    }
+    pub fn save_failure(&self, error: String) -> crate::CommandOut {
+        crate::out::no(self, error)
+    }
+
+    /// Perform the same checks as a foreground save before handing an immutable snapshot to the writer.
+    pub fn begin_desktop_save(&mut self, reason: Option<String>) -> Result<DesktopSave, String> {
+        if self.is_form_document() {
+            return Err("Formular direkt speichern.".into());
+        }
+        let page = self.view.page();
+        self.studio_trigger("save", page)?;
+        self.settle_follow();
+        if self.doc.proposal.project_work_waits() {
+            return Err(super::PROPOSAL_OPEN.into());
+        }
+        let handles = self.view.selection().iter().copied().map(kxmodel::handle).collect();
+        self.settle_for_save();
+        let back = self.prepare_write_back(reason.as_deref());
+        let k = self.doc.kloxy.as_mut().ok_or("Kein Schema geöffnet.")?;
+        let files = k.folder.begin_save().map_err(|e| e.to_string())?;
+        Ok(DesktopSave(files, SaveContext { gen: self.doc.gen, back, page, handles, reason }))
+    }
+
+    pub fn finish_desktop_save(&mut self, DesktopCommit(files, context): DesktopCommit) -> crate::CommandOut {
+        if !self.doc.kloxy.as_mut().is_some_and(|k| k.folder.accept_save(files)) {
+            return crate::out::no(self, "Das geöffnete Schema hat gewechselt. Bitte erneut speichern.");
+        }
+        if self.doc.gen != context.gen {
+            self.doc.kloxy_steps.dirty = true;
+            return crate::out::ok(self, "Zwischenstand gespeichert. Neuere Änderungen bitte erneut speichern.", vec![]);
+        }
+        self.doc.kloxy_saved();
+        if context.back {
+            self.write_back_twin();
+        }
+        let notes = std::mem::take(&mut self.doc.notes);
+        let mut out = crate::out::ok(self, format!("Gespeichert. {}", notes.join(" ")).trim_end(), vec![]);
+        let follow = self.follow_after();
+        out.changed = follow.pages;
+        if !follow.message.is_empty() {
+            out.message.push(' ');
+            out.message.push_str(&follow.message);
+        }
+        self.finish_studio_command("file.save", context.reason.as_deref(), context.handles, context.page, out)
+    }
+
     /// Saves. Returns the path of the backup copy of the original if one was made.
     pub fn save(&mut self) -> Result<Option<PathBuf>, String> {
         self.save_with(None)
@@ -17,20 +80,33 @@ impl Workspace {
         if self.doc.kloxy.is_none() {
             return Err("Kein Schema geöffnet".into());
         }
-        // what linked texts still have to follow is written too
+        self.settle_for_save();
+        self.save_settled(reason)
+    }
+
+    /// Workshop reports and saved sheets must see the same linked texts.
+    pub(crate) fn settle_for_save(&mut self) -> bool {
         for _ in 0..FOLLOW_ROUNDS {
             if !self.follow_pending() {
-                break;
+                return true;
             }
         }
-        self.run_pipeline_on_save();
-        let back = self.write_back_gate(reason);
+        false
+    }
+
+    pub(crate) fn save_settled(&mut self, reason: Option<&str>) -> Result<Option<PathBuf>, String> {
+        let back = self.prepare_write_back(reason);
         self.doc.save_kloxy()?;
         if back {
             self.write_back_twin();
         }
         self.write_form_file()?;
         Ok(None)
+    }
+
+    fn prepare_write_back(&mut self, reason: Option<&str>) -> bool {
+        self.run_pipeline_on_save();
+        self.write_back_gate(reason)
     }
 
     /// Writes the open form into its form file, locked; what could not be written goes to the notes.

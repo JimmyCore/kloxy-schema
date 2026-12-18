@@ -1,6 +1,12 @@
 // PLC hardware (core: kxcore::plc, data: kxplc). Read through these commands, change through execKernel("plc.*", arg).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
+
+const invoke = desktopClient<{
+  "PlcOverview": PlcOverview;
+  "ModuleSummary": ModuleSummary;
+  "kxplc :: ModuleType": ModuleType;
+}>();
 
 export type IoClass = "DI" | "DO" | "AI" | "AO";
 export type Severity = "fehler" | "warnung" | "hinweis";
@@ -231,9 +237,9 @@ export interface CatalogQuery {
 }
 
 export const plc = {
-  overview: () => invoke<PlcOverview>("plc_overview"),
-  catalog: (q: CatalogQuery) => invoke<ModuleSummary[]>("plc_catalog", { query: q.query, family: q.family ?? null, kind: q.kind ?? null, class: q.class ?? null, signal: q.signal ?? null, withOld: q.withOld ?? false }),
-  module: (typ: string) => invoke<ModuleType | null>("plc_module", { typ }),
+  overview: () => invoke("plc_overview"),
+  catalog: (q: CatalogQuery) => invoke("plc_catalog", { query: q.query, family: q.family ?? null, kind: q.kind ?? null, class: q.class ?? null, signal: q.signal ?? null, withOld: q.withOld ?? false }),
+  module: (typ: string) => invoke("plc_module", { typ }),
 };
 
 export { argVal } from "./plcLogic";

@@ -64,6 +64,7 @@ impl Document {
             .objects()
             .plants
             .iter()
+            .filter(|(_, plant)| plant.belongs_to(self.project.as_ref().map(|link| link.schematic)))
             .map(|(id, plant)| {
                 let aggregates = p.aggregates_of_plant(&plant.code);
                 let owner = ObjectId::from(id).code();
@@ -149,7 +150,7 @@ impl Document {
         let mut overview = BTreeSet::new();
         let mut owners = BTreeMap::new();
         if let Some(p) = self.objects_project() {
-            for (_, plant) in p.objects().plants.iter() {
+            for (_, plant) in p.objects().plants.iter().filter(|(_, plant)| plant.belongs_to(self.project.as_ref().map(|link| link.schematic))) {
                 for id in p.aggregates_of_plant(&plant.code) {
                     owners.insert(id.code(), plant.code.clone());
                 }

@@ -2,9 +2,21 @@
 // `crates/kxcore/src/symbol_edit.rs`; the Tauri side is in `src-tauri/src/cmds_catalog.rs`.
 // None of the calls changes the sheet.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import { symbolsIpc } from "./ipc";
 import type { SymField, SymKindOf, SymRole } from "./symbolKinds";
+
+const invoke = desktopClient<{
+  "SymbolOverview": SymOverview;
+  "SavedSymbol": SymSaved;
+  "SymbolDraw": SymDraw;
+  "SymUse": SymUse;
+  "RoleUse": RoleUse;
+  "ExportResult": SymExportResult;
+  "ImportPlan": SymImportPlan;
+  "ImportResult": SymImportResult;
+  "DrawingImport": SymDrawingImport;
+}>();
 
 export interface Pin {
   name: string;
@@ -197,31 +209,31 @@ function changed<T>(r: T): T {
 }
 
 export const sym = {
-  overview: (library: string | null, query: string) => invoke<SymOverview>("sym_overview", { library, query }),
-  save: (input: SymSaveInput) => invoke<SymSaved>("sym_save", { input }).then(changed),
-  edit: (input: SymEditInput) => invoke<SymSaved>("sym_edit", { input }).then(changed),
+  overview: (library: string | null, query: string) => invoke("sym_overview", { library, query }),
+  save: (input: SymSaveInput) => invoke("sym_save", { input }).then(changed),
+  edit: (input: SymEditInput) => invoke("sym_edit", { input }).then(changed),
   /** Drawing, pins and fields of a symbol for the drawing area (`library`: library searched in) */
-  draw: (id: string, library: string | null) => invoke<SymDraw>("sym_draw", { id, library }),
-  remove: (id: string, library: string | null, force = false) => invoke<string>("sym_delete", { id, library, force }).then(changed),
+  draw: (id: string, library: string | null) => invoke("sym_draw", { id, library }),
+  remove: (id: string, library: string | null, force = false) => invoke("sym_delete", { id, library, force }).then(changed),
   /** Copy into the company library (electrical or principle), number from 101 */
-  copy: (id: string) => invoke<SymSaved>("sym_copy", { id }).then(changed),
+  copy: (id: string) => invoke("sym_copy", { id }).then(changed),
   /** Template of a kind as a drawing for a new symbol (`letter`: letter code) */
-  template: (key: string, letter: string) => invoke<SymDraw>("sym_template", { key, letter }),
+  template: (key: string, letter: string) => invoke("sym_template", { key, letter }),
   /** Number of devices in the open project with this symbol */
-  uses: (id: string) => invoke<number>("sym_uses", { id }),
+  uses: (id: string) => invoke("sym_uses", { id }),
   /** Devices in the open project with this symbol, by sheet ("Im Schema suchen") */
-  devices: (id: string) => invoke<SymUse[]>("sym_devices", { id }),
+  devices: (id: string) => invoke("sym_devices", { id }),
   /** Roles for which the symbol is an own version of today's symbol */
-  roleOffers: (id: string) => invoke<RoleUse[]>("sym_role_offers", { id }),
+  roleOffers: (id: string) => invoke("sym_role_offers", { id }),
   /** Enter the symbol into the company standard for these roles */
-  useForRoles: (id: string, keys: string[]) => invoke<string>("sym_use_for_roles", { id, keys }).then(changed),
+  useForRoles: (id: string, keys: string[]) => invoke("sym_use_for_roles", { id, keys }).then(changed),
   /** Export a library, sector, group or symbol as a package (`to` ends in .kloxysym) or as an .ewl folder */
-  exportSymbols: (scope: SymExportScope, to: string) => invoke<SymExportResult>("sym_export", { scope, to }),
+  exportSymbols: (scope: SymExportScope, to: string) => invoke("sym_export", { scope, to }),
   /** Preview of the import: target ids and conflicts */
-  importPreview: (source: SymImportSource, target: SymImportTarget) => invoke<SymImportPlan>("sym_import_preview", { source, target }),
-  importApply: (source: SymImportSource, target: SymImportTarget, choices: SymImportChoice[]) => invoke<SymImportResult>("sym_import_apply", { source, target, choices }).then(changed),
+  importPreview: (source: SymImportSource, target: SymImportTarget) => invoke("sym_import_preview", { source, target }),
+  importApply: (source: SymImportSource, target: SymImportTarget, choices: SymImportChoice[]) => invoke("sym_import_apply", { source, target, choices }).then(changed),
   /** DXF or SVG as shapes for the drawing area */
-  importDrawing: (path: string) => invoke<SymDrawingImport>("sym_import_drawing", { path }),
+  importDrawing: (path: string) => invoke("sym_import_drawing", { path }),
 };
 
 /** What is exported: a library (folder), within it optionally sector, group or symbol. */

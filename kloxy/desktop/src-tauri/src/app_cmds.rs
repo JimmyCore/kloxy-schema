@@ -33,18 +33,28 @@ async fn command(core: &CoreHandle, id: String, arg: Option<String>) -> Result<C
         return core.call(move |c| c.studio_command(&id, arg.as_deref())).await;
     }
     let _guard = core.save_lock().await;
-    let prepare = core.call(|c| c.doc.kloxy.as_ref().map(|k| k.folder.prepare_save())).await?;
-    let Some(prepare) = prepare else { return Err("Kein Schema geöffnet".into()) };
-    let prepared = tauri::async_runtime::spawn_blocking(prepare).await.map_err(|e| e.to_string())?;
-    core.call_r(move |c| {
-        if !c.doc.kloxy.as_mut().is_some_and(|k| k.folder.accept_prepared(prepared)) {
-            return Err("Das geöffnete Schema hat gewechselt. Bitte erneut speichern.".into());
-        }
-        let result = c.studio_command(&id, arg.as_deref());
-        if let Some(k) = &mut c.doc.kloxy {
-            k.folder.clear_prepared();
-        }
-        Ok(result)
+    let start = core
+        .call(move |c| {
+            if c.is_form_document() {
+                return Err(Box::new(c.studio_command(&id, arg.as_deref())));
+            }
+            c.begin_desktop_save(arg).map_err(|e| Box::new(c.save_failure(e)))
+        })
+        .await?;
+    let job = match start {
+        Ok(job) => job,
+        Err(out) => return Ok(*out),
+    };
+    let writing = crate::kern::LocalWrite::begin();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let _writing = writing;
+        job.run()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    core.call(move |c| match done {
+        Ok(commit) => c.finish_desktop_save(commit),
+        Err(e) => c.save_failure(e),
     })
     .await
 }

@@ -1,8 +1,15 @@
 // Calls of the catalog window. Types match the Serialize structs in `crates/kxcore/src/catalog_edit.rs`;
 // the Tauri side is in `src-tauri/src/cmds_catalog.rs`. None of the calls changes the sheet.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { ParamDef } from "../plant/ipc_plant";
+
+const invoke = desktopClient<{
+  "CatalogList": CatList;
+  "SaveOut": SaveOut;
+  "ImportPreview": ImportPreview;
+  "ImportDone": ImportDone;
+}>();
 
 export type Status = "draft" | "released" | "deprecated";
 
@@ -177,11 +184,11 @@ export const emptyImport = (file: string): ImportRequest => ({ file, sheet: 0, h
 
 /** Empty `dir` = the company catalog. */
 export const cat = {
-  list: (query: string, typeId: string | null, includeDeprecated: boolean, dir?: string) => invoke<CatList>("cat_list", { dir: dir ?? null, query, typeId, includeDeprecated }),
-  save: (input: ProductInput, dir?: string) => invoke<SaveOut>("cat_product_save", { dir: dir ?? null, input }),
-  status: (kind: "produkt" | "typ", id: string, status: Status, successor?: string, dir?: string) => invoke<number>("cat_status", { dir: dir ?? null, kind, id, status: STATUS_WORD[status], successor: successor ?? null }),
-  remove: (id: string, hard: boolean, dir?: string) => invoke<string>("cat_delete", { dir: dir ?? null, id, hard, successor: null }),
-  importPreview: (req: ImportRequest, dir?: string) => invoke<ImportPreview>("cat_import_preview", { dir: dir ?? null, req }),
-  importApply: (req: ImportRequest, dir?: string) => invoke<ImportDone>("cat_import_apply", { dir: dir ?? null, req }),
-  export: (file: string, query: string, typeId: string | null, includeDeprecated: boolean, dir?: string) => invoke<number>("cat_export", { dir: dir ?? null, file, query, typeId, includeDeprecated }),
+  list: (query: string, typeId: string | null, includeDeprecated: boolean, dir?: string) => invoke("cat_list", { dir: dir ?? null, query, typeId, includeDeprecated }),
+  save: (input: ProductInput, dir?: string) => invoke("cat_product_save", { dir: dir ?? null, input }),
+  status: (kind: "produkt" | "typ", id: string, status: Status, successor?: string, dir?: string) => invoke("cat_status", { dir: dir ?? null, kind, id, status: STATUS_WORD[status], successor: successor ?? null }),
+  remove: (id: string, hard: boolean, dir?: string) => invoke("cat_delete", { dir: dir ?? null, id, hard, successor: null }),
+  importPreview: (req: ImportRequest, dir?: string) => invoke("cat_import_preview", { dir: dir ?? null, req }),
+  importApply: (req: ImportRequest, dir?: string) => invoke("cat_import_apply", { dir: dir ?? null, req }),
+  export: (file: string, query: string, typeId: string | null, includeDeprecated: boolean, dir?: string) => invoke("cat_export", { dir: dir ?? null, file, query, typeId, includeDeprecated }),
 };

@@ -4,8 +4,26 @@
 // Geändert wird über die Kernbefehle (`proj.designations.apply`, …) oder über Antworten mit `CommandOut`.
 
 import type { TerminalInsert } from "../settings/ipc";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
+
+const invoke = desktopClient<{
+  "Response": ArrayBuffer | Uint8Array | number[];
+  "DesigOut": DesigOut;
+  "Findings": Findings;
+  "CommandOut": CommandOut;
+  "StdInfo": StdInfo;
+  "StdRun": StdRun;
+  "StdEdit": StdEdit;
+  "Standard": Standard;
+  "SimView": SimView;
+  "SimOut": SimOut;
+  "SimDevice": SimDevice;
+  "SimTimer": SimTimer;
+  "RevMarks": RevMarks;
+  "RevCompare": RevCompare;
+  "RevOpenAsk": RevOpenAsk;
+}>();
 
 // ---------------------------------------------------------------- Befunde
 
@@ -233,42 +251,42 @@ export interface RevOpenAsk {
 }
 
 /** Die Antwort `ArrayBuffer`, `Uint8Array` oder Zahlenliste wird zu einem `ArrayBuffer`. */
-async function bytes(cmd: string, args: Record<string, unknown>): Promise<ArrayBuffer> {
-  const r = await invoke<ArrayBuffer | Uint8Array | number[]>(cmd, args);
+async function bytes(cmd: "rev_old_page", args: { id: string; page: number }): Promise<ArrayBuffer> {
+  const r = await invoke(cmd, args);
   if (r instanceof ArrayBuffer) return r;
   if (r instanceof Uint8Array) return r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) as ArrayBuffer;
   return new Uint8Array(r as number[]).buffer;
 }
 
 export const check = {
-  designations: (profile?: string) => invoke<DesigOut>("designation_check", { profile }),
-  chanCheck: () => invoke<Findings>("chan_check"),
-  chanFix: (gen: number, idx?: number) => invoke<CommandOut>("chan_fix", { gen, idx }),
-  pipeCheck: () => invoke<Findings>("pipe_check"),
-  deviceCheck: () => invoke<Findings>("device_check"),
+  designations: (profile?: string) => invoke("designation_check", { profile }),
+  chanCheck: () => invoke("chan_check"),
+  chanFix: (gen: number, idx?: number) => invoke("chan_fix", { gen, idx }),
+  pipeCheck: () => invoke("pipe_check"),
+  deviceCheck: () => invoke("device_check"),
 
-  stdInfo: () => invoke<StdInfo>("std_info"),
-  stdRun: () => invoke<StdRun>("std_run"),
-  stdFix: (gen: number, idx?: number) => invoke<CommandOut>("std_fix", { gen, idx }),
-  stdGet: () => invoke<StdEdit>("std_get"),
-  stdSave: (standard: Standard, note: string) => invoke<StdEdit>("std_save", { standard, note }),
-  stdLearn: (standard: Standard) => invoke<Standard>("std_learn", { standard }),
+  stdInfo: () => invoke("std_info"),
+  stdRun: () => invoke("std_run"),
+  stdFix: (gen: number, idx?: number) => invoke("std_fix", { gen, idx }),
+  stdGet: () => invoke("std_get"),
+  stdSave: (standard: Standard, note: string) => invoke("std_save", { standard, note }),
+  stdLearn: (standard: Standard) => invoke("std_learn", { standard }),
 
-  simSet: (on: boolean) => invoke<SimView>("sim_set", { on }),
-  simView: () => invoke<SimView>("sim_view"),
-  simReset: () => invoke<SimView>("sim_reset"),
-  simPointer: (page: number, x: number, y: number, tol: number, force: boolean) => invoke<SimOut>("sim_pointer", { page, x, y, tol, force }),
-  simOperate: (sym: number, page: number, force: boolean) => invoke<SimOut>("sim_operate", { sym, page, force }),
-  simDevices: (page: number, area?: [number, number, number, number]) => invoke<SimDevice[]>("sim_devices", { page, area }),
-  simTimers: () => invoke<SimTimer[]>("sim_timers"),
-  simTimerElapsed: (sym: number) => invoke<SimView>("sim_timer_elapsed", { sym }),
-  simArea: () => invoke<[number, [number, number, number, number]] | null>("sim_area"),
+  simSet: (on: boolean) => invoke("sim_set", { on }),
+  simView: () => invoke("sim_view"),
+  simReset: () => invoke("sim_reset"),
+  simPointer: (page: number, x: number, y: number, tol: number, force: boolean) => invoke("sim_pointer", { page, x, y, tol, force }),
+  simOperate: (sym: number, page: number, force: boolean) => invoke("sim_operate", { sym, page, force }),
+  simDevices: (page: number, area?: [number, number, number, number]) => invoke("sim_devices", { page, area }),
+  simTimers: () => invoke("sim_timers"),
+  simTimerElapsed: (sym: number) => invoke("sim_timer_elapsed", { sym }),
+  simArea: () => invoke("sim_area"),
 
-  revMarks: (id?: string) => invoke<RevMarks>("rev_marks", { id }),
-  revCompare: (id: string, page: number) => invoke<RevCompare>("rev_compare", { id, page }),
+  revMarks: (id?: string) => invoke("rev_marks", { id }),
+  revCompare: (id: string, page: number) => invoke("rev_compare", { id, page }),
   revOldPage: (id: string, page: number) => bytes("rev_old_page", { id, page }),
-  revOpenAsk: () => invoke<RevOpenAsk>("rev_open_ask"),
-  revPdfName: (id?: string) => invoke<string>("rev_pdf_name", { id }),
-  exportRevPdf: (path: string, id?: string) => invoke<[number, string]>("export_rev_pdf", { path, id }),
-  exportSvg: (path: string, page: number) => invoke<void>("export_svg", { path, page }),
+  revOpenAsk: () => invoke("rev_open_ask"),
+  revPdfName: (id?: string) => invoke("rev_pdf_name", { id }),
+  exportRevPdf: (path: string, id?: string) => invoke("export_rev_pdf", { path, id }),
+  exportSvg: (path: string, page: number) => invoke("export_svg", { path, page }),
 };
