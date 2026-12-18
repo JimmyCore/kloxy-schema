@@ -1,7 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../../desktopClient";
 import { useEffect, useState } from "react";
 import { Btn, Win } from "../../project/projectUi";
 import { WIN_H, WIN_W } from "./shared";
+
+const invoke = desktopClient<{
+
+}, {
+  "engineering_entries": Catalog;
+  "engineering_check": Check;
+}>();
 
 type Option = {key:string; label:string; default?:string; choices?:string[]};
 type Unit = {code:string; name?:string; aggregate_type:string; count?:number; article?:string; bus_article?:string;
@@ -21,14 +28,14 @@ export function EngineeringCatalog({back}:{back:()=>void}) {
   const [data,set]=useState<Plant|Profile>(empty);
   const [info,report]=useState("");
   const [busy,wait]=useState(false);
-  const load=async()=>setAll(await invoke<Catalog>("engineering_entries"));
+  const load=async()=>setAll(await invoke("engineering_entries"));
   useEffect(()=>{void load().catch(e=>report(String(e)));},[]);
   const profile="bus" in data;
   const change=(part:Partial<Plant & Profile>)=>{set({...data,...part}); report("");};
   const submit=async(save:boolean)=>{
     wait(true);
     try {
-      const result=await invoke<Check>("engineering_check",{entry:{kind:profile?"profile":"plant",data},save});
+      const result=await invoke("engineering_check",{entry:{kind:profile?"profile":"plant",data},save});
       report([result.version ? "Gespeichert · Version "+result.version : result.errors?"Bitte korrigieren":"Prüfung bestanden",...result.issues].join(" · "));
       if(result.version){set({...data,version:result.version});await load();}
     } catch(e){report(String(e));} finally{wait(false);}

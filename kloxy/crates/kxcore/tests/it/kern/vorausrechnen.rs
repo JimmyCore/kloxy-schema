@@ -132,3 +132,12 @@ fn lists_of_an_old_state_are_not_taken_on_a_kloxy_project() {
     assert_eq!(checks.get(), 2, "stop before computing findings and I/O");
     assert!(!w.doc.lists_ready());
 }
+
+#[test]
+fn closing_the_document_cancels_its_queued_lists() {
+    let (mut w, _p) = open_twin("lists-closed");
+    w.settle_follow();
+    let job = w.lists_job().expect("queued lists");
+    drop(w);
+    assert!(job.run_while(|| true).is_none());
+}

@@ -60,11 +60,15 @@ pub struct Lists {
 
 impl ListsJob {
     pub fn run(self) -> Lists {
-        self.run_while(|| true).expect("unconditional list job")
+        self.compute(|| true).expect("unconditional list job")
     }
 
     /// Stop between independent reads when a newer revision has superseded this snapshot.
     pub fn run_while(self, current: impl Fn() -> bool) -> Option<Lists> {
+        let owner = self.owner.clone();
+        self.compute(|| owner.strong_count() != 0 && current())
+    }
+    fn compute(self, current: impl Fn() -> bool) -> Option<Lists> {
         if !current() {
             return None;
         }

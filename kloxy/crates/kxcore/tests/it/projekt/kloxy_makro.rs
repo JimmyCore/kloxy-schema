@@ -154,3 +154,19 @@ fn a_macro_and_an_own_net_saved_from_a_kloxy_schematic_are_inserted_into_an_ewf_
     assert!(kxsdk::api::wiring::kits::rails_of(&ewf.doc.model(page).unwrap()).len() >= 3, "the rails of the net");
     assert!(!kxcore::exec_arg(&mut ewf, "insert.net", Some(&format!("own:{}", net.display()))).ok, "the same rails twice are refused");
 }
+
+#[test]
+fn desktop_save_keeps_new_changes_and_rejects_another_document() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = kloxy("save-in-flight");
+    let job = w.begin_desktop_save(None).unwrap();
+    w.doc.touch_all();
+    assert!(w.finish_desktop_save(job.run().unwrap()).ok);
+    assert!(w.doc.is_dirty());
+    let done = w.begin_desktop_save(None).unwrap().run().unwrap();
+    assert!(w.finish_desktop_save(done).ok);
+    assert!(!w.doc.is_dirty());
+    let done = w.begin_desktop_save(None).unwrap().run().unwrap();
+    let (mut other, _q) = kloxy("save-other");
+    assert!(!other.finish_desktop_save(done).ok);
+}

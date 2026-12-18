@@ -305,7 +305,11 @@ impl Workspace {
             }
         }
         let handles = if self.automations.recording.is_some() { self.view.selection().iter().copied().map(kxmodel::handle).collect() } else { vec![] };
-        let mut out = crate::exec_arg(self, id, arg);
+        let out = crate::exec_arg(self, id, arg);
+        self.finish_studio_command(id, arg, handles, page, out)
+    }
+
+    pub(crate) fn finish_studio_command(&mut self, id: &str, arg: Option<&str>, handles: Vec<u64>, page: i64, mut out: crate::CommandOut) -> crate::CommandOut {
         if out.ok {
             self.automations.command(id, arg, handles, page);
             if let Err(e) = self.studio_trigger(&format!("command:{id}"), page) {

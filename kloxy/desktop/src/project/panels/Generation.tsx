@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../../desktopClient";
 import { afterChange, Btn, Section, Win } from "../projectUi";
+
+const invoke = desktopClient<{
+  "kxcore :: engineering_typicals :: SavedTypical": Preview;
+  "kxcore :: engineering :: Takeover": {message:string;stations:number;channels:number;wired:number;plants:number;open:string[]};
+}, {
+  "generation_overview": Overview;
+  "generation_run": Run;
+}>();
 
 type Overview = {
   segments:[string,string][];
@@ -22,7 +30,7 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   const [error,fail]=useState("");
   const [busy,wait]=useState(false);
   const [messages,report]=useState<string[]>([]);
-  const load=async()=>set(await invoke<Overview>("generation_overview"));
+  const load=async()=>set(await invoke("generation_overview"));
   useEffect(()=>{void load().catch(e=>fail(String(e)));},[]);
   async function run(action:()=>Promise<void>){
     wait(true);fail("");
@@ -30,27 +38,27 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   }
   const update=(code:string|null,segment:string|null,renumber=false)=>run(async()=>{
     if(renumber && !await confirm("Alle bestehenden Geräteadressen dieses Segments neu vergeben?"))return;
-    report([await invoke<string>("generation_update",{code,segment,renumber})]);
+    report([await invoke("generation_update",{code,segment,renumber})]);
     window.dispatchEvent(new Event("kloxy-project"));
   });
   const draw=(code:string|null)=>run(async()=>{
     const directory=code?null:await open({directory:true,title:"Ziel für Projektlisten wählen oder abbrechen, um nur zu zeichnen"});
 
-    const result=await invoke<Run>("generation_run",{code,directory});
+    const result=await invoke("generation_run",{code,directory});
     await afterChange(result);
     report([...(result.findings??[]),...(result.overviews??[]).map(n=>"Übersicht "+n),...result.plants.flatMap(({code,done,left})=>done?
       [code+" · "+done.drawn.length+" Teile, "+done.sheets.length+" neue Blätter",...done.skipped,...done.unassigned,...done.gaps.map(g=>g.why),
       ...done.actions.filter(a=>/conflict|hand|deleted|away/i.test(a.what)).map(a=>a.part+" · "+a.what)]:[code+" · "+left])]);
   });
   const capture=(signature="")=>run(async()=>{
-    const result=await invoke<Preview>("generation_capture",{name,aggregate:aggregate||null,signature});
+    const result=await invoke("generation_capture",{name,aggregate:aggregate||null,signature});
     if(!signature){show(result);return;}
     report(["Gespeichert · "+result.file]);show(undefined);
   });
   return <Win title="Generierung und Bausteine" width={1100} height={680} onClose={back} error={error}
     footer={<><Btn onClick={back}>Zurück</Btn>
     <Btn disabled={busy} onClick={()=>void run(async()=>{
-      const r=await invoke<{message:string;stations:number;channels:number;wired:number;plants:number;open:string[]}>("generation_takeover");
+      const r=await invoke("generation_takeover");
       report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle · "+r.wired+" neue verdrahtete Datenpunkte",...r.open]);
       window.dispatchEvent(new Event("kloxy-project"));
     })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>

@@ -28,6 +28,10 @@ derived lists, P8 batched edits. Coordinate any shared change with those owners.
 
 ## Notes
 
+Queued list work checks the originating document between stages. Closing the document cancels the
+remaining reads. Publication also checks the revision, plant and patterns. Local desktop saves hold
+a writer lease until the snapshot is acknowledged or dropped. Performance acceptance stays in PERF.
+
 Develop the worker, caches and UI first. Run the [release checks](performance-acceptance.md) together afterwards. Proposed reference profile is Windows, four CPU
 cores, 16 GB RAM, integrated graphics, SSD and balanced power. Record actual hardware and distinguish a proxy
 from a real run. Use the 53-sheet replay for quick checks, the 173-sheet reference and 500-sheet fixture for

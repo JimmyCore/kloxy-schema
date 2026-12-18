@@ -1,10 +1,16 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../../desktopClient";
 import { save } from "@tauri-apps/plugin-dialog";
 import { closePanel } from "../../shell/panels/open";
 import { showSymbol } from "../../plant/DeviceTree";
 import type { CommandOut } from "../../ipc";
 import { afterChange, Btn, useAction, Win } from "../projectUi";
+
+const invoke = desktopClient<{
+  "kxdocs :: ga :: Board": Board;
+  "CommandOut": CommandOut;
+  "Protocol": Protocol;
+}>();
 
 type ResultRow = { state: "open" | "passed" | "failed"; tester: string; actual: string; note: string; date: string };
 type Test = { id: string; subject: string; expected: string; action: string; result: ResultRow; outdated: boolean };
@@ -20,11 +26,11 @@ export function GaPanel() {
   const [note, setNote] = useState("");
   const { busy, err, run } = useAction();
   const load = async (id: number) => {
-    setBoard(await invoke<Board>("ga_board", { id }));
+    setBoard(await invoke("ga_board", { id }));
     setDraft(undefined);
   };
   useEffect(() => { void run(async () => {
-    const options = await invoke<[number, string][]>("ga_plants");
+    const options = await invoke("ga_plants");
     setPlants(options);
     if (options.length) await load(options[0][0]);
   }); }, []);
@@ -35,7 +41,7 @@ export function GaPanel() {
   };
   const commit = () => run(async () => {
     if (!draft || !board) return;
-    const result = await invoke<CommandOut>("ga_save", { previous: board.protocol, returned: draft });
+    const result = await invoke("ga_save", { previous: board.protocol, returned: draft });
     if (!result.ok) throw Error(result.message);
     await afterChange(result);
     await load(draft.plant);
@@ -51,7 +57,8 @@ export function GaPanel() {
     }
   });
   const read = (file: File) => run(async () => {
-    const result = await invoke<Protocol>("ga_return", { previous: board?.protocol, text: await file.text() });
+    if (!board) return;
+    const result = await invoke("ga_return", { previous: board.protocol, text: await file.text() });
     setDraft(result);
     setNote("Rücklauf prüfen und anschliessend speichern.");
   });

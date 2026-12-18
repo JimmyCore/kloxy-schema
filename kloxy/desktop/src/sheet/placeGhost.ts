@@ -1,8 +1,12 @@
 // Schattenbild des Symbol-Werkzeugs: die Zeichenliste des Symbols in der gewählten Stellung (gedreht, gespiegelt) vom Kern.
 // Pro Stellung einmal geholt, nicht je Bewegung (der Plan der Vorschau kommt mit jeder Bewegung, das Bild nur beim Drehen).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import { decodePage, type Item } from "./decode";
+
+const invoke = desktopClient<{
+  "Response": ArrayBuffer | Uint8Array | number[];
+}>();
 
 const cache = new Map<string, Promise<Item[] | null>>();
 
@@ -14,7 +18,7 @@ export function loadPlaceGhost(id: string, rot: number, mirror: boolean): Promis
   let p = cache.get(key);
   if (!p) {
     if (cache.size > 64) cache.clear();
-    p = invoke<ArrayBuffer | Uint8Array | number[]>("symbol", { id, rot, mirror })
+    p = invoke("symbol", { id, rot, mirror })
       .then((r) => decodePage(r instanceof ArrayBuffer ? r : r instanceof Uint8Array ? (r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) as ArrayBuffer) : new Uint8Array(r).buffer).items)
       .catch(() => null);
     cache.set(key, p);

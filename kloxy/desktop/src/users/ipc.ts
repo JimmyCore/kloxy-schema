@@ -1,6 +1,12 @@
 // Who is signed in and the users of the company, as the core sends them (`kxcore::users`).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
+
+const invoke = desktopClient<{
+  "Start": Start;
+  "SignedIn": SignedIn;
+  "User": User;
+}>();
 
 export type Role = "draw" | "standard" | "catalog" | "admin";
 
@@ -26,11 +32,11 @@ export interface SignedIn extends User {
 export type Start = { kind: "ready"; who: SignedIn } | { kind: "choose"; account: string; users: User[] } | { kind: "first_run"; account: string };
 
 export const usersIpc = {
-  start: () => invoke<Start>("user_start"),
-  current: () => invoke<SignedIn>("user_current"),
+  start: () => invoke("user_start"),
+  current: () => invoke("user_current"),
   /** `listed`: the account of the chosen entry, `null`: as a guest */
-  choose: (listed: string | null) => invoke<SignedIn>("user_choose", { listed }),
-  firstRun: (name: string, short: string) => invoke<SignedIn>("user_first_run", { name, short }),
-  list: () => invoke<User[]>("users_list"),
-  save: (list: User[]) => invoke<SignedIn>("users_save", { list }),
+  choose: (listed: string | null) => invoke("user_choose", { listed }),
+  firstRun: (name: string, short: string) => invoke("user_first_run", { name, short }),
+  list: () => invoke("users_list"),
+  save: (list: User[]) => invoke("users_save", { list }),
 };

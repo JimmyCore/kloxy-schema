@@ -22,7 +22,7 @@ from the format. Measured on the reference schematic (173 sheets) and a generate
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| TEMPO-P0 | Measurement in the repository: replay of real input, timing of core commands, budget test on a generated 500-sheet project | baseline reproducible; budget test in `cargo xtask check` | done |
+| TEMPO-P0 | Measurement in the repository: replay of real input, timing of core commands, budget test on a generated 500-sheet project | baseline reproducible; budget test in `cargo xtask check --deep` | done |
 | TEMPO-P1 | Project index instead of searching all sheets | navigator after a change < 30 ms | done |
 | TEMPO-P2 | Input never waits: readers on a published read copy in workers, sheet images beside the core | input block < 16 ms while navigator, checks and export run | done |
 | TEMPO-P3 | Answer on release without follow-up work | release to new picture < 30 ms | done |
@@ -34,10 +34,11 @@ from the format. Measured on the reference schematic (173 sheets) and a generate
 
 ## Implementation and acceptance
 
-The folder reads sheets in bounded jobs. The desktop prepares changed sheet serialisations off the
-core thread. The final local file commit still runs on the core. EWF write-back uses its own worker.
+The folder reads sheets in bounded jobs. A normal desktop save writes a snapshot off the core thread.
+The disk baseline advances only for the originating folder. Edits during the write stay dirty and
+need another save before EWF write-back. Save As and standalone forms use the foreground path.
 The command map is generated with KX_WRITE_COMMANDS=1 cargo test -p kxdesk command_map_matches_the_desktop.
-The pipeline editor and the general desktop IPC client consume it. Domain DTOs and other clients still need migration.
+General and specialist clients use the generated signatures. Domain DTO definitions remain handwritten.
 The index reuses sheet facts, offer inputs and PDF links use the document generation.
 Manual kits and generated groups share the placement transaction and defer net construction.
 Verify the reference targets in [release acceptance](performance-acceptance.md).
