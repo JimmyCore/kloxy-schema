@@ -288,7 +288,7 @@ fn sensor_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     let used: Vec<f64> = devices(w, 104).iter().map(|d| d.x).collect();
     let right = used.iter().copied().fold(h.zero[0], f64::max);
     let x = h.zero[0] + (((right - h.zero[0]) / h.path_width()).floor() + 2.0) * h.path_width() + 40.0;
-    tool(w, sid, "place_field_feeder", json!({"device": "Fühler PT100", "x": x}))?;
+    tool(w, sid, "place_field_feeder", json!({"device": "Fühler PT100", "x": x, "stub":false}))?;
     Ok(())
 }
 
