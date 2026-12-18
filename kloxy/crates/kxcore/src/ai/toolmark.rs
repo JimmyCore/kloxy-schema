@@ -115,9 +115,20 @@ impl Document {
     /// What the checks before accepting find in the project as it is now.
     pub(crate) fn gate(&mut self, std: Option<&kxsdk::api::standard::drawing::Standard>) -> Gate {
         // a kloxy project has no consistency check against a project database; its sheets are the project
-        let connections = self.connection_findings().unwrap_or_default();
-        let standard = std.and_then(|st| self.std_findings(st).ok());
-        Gate::collect(Vec::new(), connections, standard)
+        let mut unavailable = Vec::new();
+        let connections = self.connection_findings().unwrap_or_else(|e| {
+            unavailable.push(format!("Verbindungsprüfung nicht verfügbar · {e}"));
+            Vec::new()
+        });
+        let standard = std.map(|st| {
+            self.std_findings(st).unwrap_or_else(|e| {
+                unavailable.push(format!("Standardprüfung nicht verfügbar · {e}"));
+                Vec::new()
+            })
+        });
+        let mut result = Gate::collect(Vec::new(), connections, standard);
+        result.unavailable = unavailable;
+        result
     }
 
     /// The findings the proposal `p` brought, as the gate before accepting counts them: those of the state now without

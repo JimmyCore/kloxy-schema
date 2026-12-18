@@ -188,6 +188,15 @@ fn engineering_generation_through_the_agent_can_be_discarded() {
     assert!(!call(&mut w, true)["items"][0]["script"]["steps"].as_array().unwrap().is_empty());
     assert_eq!(w.doc.page_nums(), before);
     assert!(!call(&mut w, false)["items"][0]["result"]["sheets"].as_array().unwrap().is_empty());
+    let pages = w.doc.page_nums();
+    let expected = serde_json::json!({"page":102,"tag":"-MISSING","source":"Prüffall","symbol":"Motor"});
+    let second = w.ai_tool(t, "engineering_generate", &serde_json::json!({"codes":["H30"],"expected":[expected]})).unwrap().0;
+    assert!(second["items"][0]["result"]["drawn"].as_array().unwrap().is_empty());
+    assert_eq!(pages, w.doc.page_nums());
+    let findings = w.gate_state().unwrap_err();
+    assert!(findings.iter().any(|s| s.contains("-MISSING")), "{findings:?}");
+    assert!(!findings.iter().any(|s| s.contains("Neu abgleichen")), "{findings:?}");
+    assert!(w.accept_proposal().is_err());
     assert!(w.discard_proposal().is_some());
     assert_eq!(w.doc.page_nums(), before);
     assert_eq!(w.doc.engineering_plant_states().iter().find(|r| r.code == "H30").unwrap().parts, 0);

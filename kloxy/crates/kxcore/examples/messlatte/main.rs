@@ -201,6 +201,14 @@ fn run_task(t: &Task, a: &Args, round: usize) -> Run {
     }
     // checked is what is on the sheet (also a proposal the gate blocks)
     r.checks = (t.checks)(&mut w, &before);
+    if t.id == "anlagenliste" {
+        r.checks.push(Check { name: "Weniger als zehn Werkzeugaufrufe".into(), ok: r.outcome.tool_calls < 10, detail: r.outcome.tool_calls.to_string() });
+        r.checks.push(Check {
+            name: "Über das Anlagenmodell erzeugt".into(),
+            ok: ["engineering_capture", "engineering_generate"].iter().all(|name| r.tools.iter().any(|t| t == name)),
+            detail: r.tools.join(", "),
+        });
+    }
     // no check is no verified completion
     r.outcome.checks_ok = !r.checks.is_empty() && r.checks.iter().all(|c| c.ok);
     let _ = std::fs::write(dir.join("verlauf.txt"), transcript(&w, sid));
@@ -237,7 +245,7 @@ fn markdown(runs: &[Run], a: &Args, model: &str, compared: Option<&Comparison>) 
         s.push('\n');
         s.push_str(&comparison_markdown(c));
     }
-    s.push_str("\n## Runs\n\n| Task | Result | Checks | Rounds | Tools | Errors | Questions (allowed) | Tokens in / cached / out | Cost | Time |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    s.push_str("\n## Runs\n\n| Task | Result | Checks | Rounds | Tools | Errors | Questions (allowed) | Tokens uncached / cached / out | Cost | Time |\n|---|---|---|---|---|---|---|---|---|---|\n");
     for r in runs {
         let o = &r.outcome;
         let ok = r.checks.iter().filter(|c| c.ok).count();
@@ -338,7 +346,7 @@ fn main() {
                 "id": r.id, "passed": o.verified(), "accepted": o.accepted, "stopped": o.stopped,
                 "checks": r.checks.iter().map(|c| json!({"name": c.name, "ok": c.ok, "detail": c.detail})).collect::<Vec<_>>(),
                 "gate": o.gate, "rounds": o.rounds, "tool_calls": o.tool_calls, "tool_errors": o.tool_errors, "questions": o.questions,
-                "plans": r.plans, "sub_tasks": r.sub_tasks, "tokens_in": o.tokens_in, "tokens_out": o.tokens_out, "cost": o.cost,
+                "plans": r.plans, "sub_tasks": r.sub_tasks, "tokens_in": o.tokens_in, "tokens_cached":o.tokens_cached, "tokens_out": o.tokens_out, "cost": o.cost,
                 "seconds": o.seconds, "model": o.model, "tools": r.tools, "report": r.report, "outcome": o,
             })
         })

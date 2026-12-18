@@ -35,6 +35,7 @@ impl Workspace {
     /// placed.
     fn gate_findings(&mut self, p: &Proposal) -> Vec<String> {
         let mut new = self.doc.proposal_findings(p);
+        new.extend(self.engineering_findings(p));
         if let Some(i) = self.session_index(p.session_id) {
             self.refresh_requests(i);
             new.extend(self.ai.sessions[i].requests.open().filter_map(|r| r.open_line()));
@@ -174,5 +175,102 @@ impl Workspace {
             // the model has seen the proposal: tell it how it ended
             s.conversation.push(Message::user_text(format!("[System] {note}")));
         }
+    }
+}
+
+impl Workspace {
+    fn engineering_findings(&mut self, p: &Proposal) -> Vec<String> {
+        use kxmodel::edit::Store;
+        use kxsdk::api::{
+            plant::regenerate::{look, Now},
+            tools::Endpoint,
+        };
+        if p.required_parts.is_empty() && p.expectations.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let channels = self.doc.point_channels();
+        let keep = self.generated_numbers();
+        let Some(k) = self.doc.kloxy.as_ref() else { return vec!["Schema nicht prüfbar.".into()] };
+        for (code, parts) in &p.required_parts {
+            if parts.is_empty() {
+                out.push(format!("{code} · keine zeichnungsfähigen Teile."));
+            }
+            let current = self.doc.engineering_script_with(code, &keep);
+            if !current.is_ok_and(|s| {
+                s.gaps.is_empty()
+                    && s.steps
+                        .iter()
+                        .filter_map(|step| match step {
+                            kxsdk::api::plant::generate::Step::Part { origin, .. } => Some((origin.clone(), step.fingerprint())),
+                            _ => None,
+                        })
+                        .eq(parts.iter().cloned())
+            }) {
+                out.push(format!("{code} · Modell oder Bausteine haben sich geändert. Neu abgleichen."));
+            }
+            for (origin, expected) in parts {
+                let part = k.generated().and_then(|g| {
+                    g.parts.iter().find(|r| r.aggregate == origin.aggregate.code() && r.typical == origin.typical && r.part == origin.part && r.version == origin.version && r.script == *expected)
+                });
+                let matches = part.is_some_and(|r| {
+                    let ids: Vec<_> = r.elements.iter().copied().map(kxmodel::ElementId::from_u32).collect();
+                    k.sheet(kxmodel::SheetId::from_u32(r.sheet)).is_some_and(|s| look(&s, &ids) == Now::There(r.drawn.clone()))
+                });
+                if !matches {
+                    out.push(format!("{code} · {} {} fehlt oder wurde geändert. Bitte prüfen.", origin.aggregate.code(), origin.part));
+                }
+            }
+        }
+        for d in self.doc.project_demands() {
+            if d.dp.split_once('.').is_some_and(|(code, _)| p.required_parts.contains_key(code)) && !channels.contains_key(&d.dp) {
+                out.push(format!("{} · Kanal fehlt.", d.dp));
+            }
+        }
+        if p.expectations.is_empty() {
+            return out;
+        }
+        let pots = match self.doc.potentials() {
+            Ok(v) => v,
+            Err(e) => {
+                out.push(format!("Verbindungen nicht prüfbar · {e}"));
+                return out;
+            }
+        };
+        for e in &p.expectations {
+            let Some(sheet) = self.doc.model(e.page) else {
+                out.push(format!("Blatt {} fehlt.", e.page));
+                continue;
+            };
+            let devices: Vec<_> = sheet.devices.iter().filter(|d| d.tag() == e.tag).collect();
+            let [device] = devices.as_slice() else {
+                out.push(format!("{} · {} fehlt oder ist nicht eindeutig.", e.source, e.tag));
+                continue;
+            };
+            let mut links = std::collections::BTreeMap::new();
+            if let (Some(graph), Some(sym)) = (pots.graphs.get(&e.page), device.placement) {
+                for pin in &device.pins {
+                    let Some(&net) = graph.net_of_obj.get(&pin.id) else { continue };
+                    let Some(potential) = pots.of_net.get(&(e.page, net)) else { continue };
+                    let mut peers = Vec::new();
+                    for ((page, index), id) in &pots.of_net {
+                        if id != potential {
+                            continue;
+                        }
+                        let Some(other) = pots.graphs.get(page).and_then(|g| g.nets.get(*index)) else { continue };
+                        for dest in &other.pins {
+                            if *page == e.page && dest.sym == sym && dest.obj == pin.id {
+                                continue;
+                            }
+                            peers.push(Endpoint { page: *page, tag: self.doc.tag_of(dest.sym, *page), pin: dest.name.clone() });
+                        }
+                    }
+                    links.insert(pin.name.clone(), peers);
+                }
+            }
+            let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();
+            out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, &channels));
+        }
+        out
     }
 }

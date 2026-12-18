@@ -466,7 +466,10 @@ impl Workspace {
             }
             s.conversation.push(Message::tool_results(results));
             s.rounds += 1;
-            if s.rounds >= MAX_ROUNDS {
+            if s.rounds >= 3 && repeated_failures(&s.conversation) {
+                s.push(Who::System, "Dreimal dieselben Werkzeugfehler. Bitte den Auftrag und den bisherigen Vorschlag prüfen.", vec![]);
+                self.finish_with_mode(i, false);
+            } else if s.rounds >= MAX_ROUNDS {
                 s.push(Who::System, "Abgebrochen: zu viele Schritte in einer Aufgabe. Ein bisheriger Vorschlag bleibt zur Prüfung stehen.", vec![]);
                 self.finish_task(i);
             } else if let Some(stop) = self.budget_hit(i) {
@@ -541,6 +544,10 @@ impl Workspace {
 
     /// Task finished: waits for approval when a proposal is open, else done.
     pub(crate) fn finish_task(&mut self, i: usize) {
+        self.finish_with_mode(i, true);
+    }
+
+    fn finish_with_mode(&mut self, i: usize, allow_auto: bool) {
         let open = self.doc.proposal.current.as_ref().map(|p| p.session_id) == Some(self.ai.sessions[i].id);
         let s = &mut self.ai.sessions[i];
         if open {
@@ -555,7 +562,7 @@ impl Workspace {
             self.ai.sessions[i].push(Who::System, note, vec![]);
             // automatic mode: accept at once when the gate passes (one undo step as by hand)
             let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::TASKS_ALLOW_AUTO.value();
-            if auto && self.gate_state().is_ok() {
+            if allow_auto && auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
                     Ok(m) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernommen: {m}"), vec![]),
                     Err(e) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernehmen ging nicht: {e}"), vec![]),
@@ -589,4 +596,36 @@ fn web_steps(m: &Message) -> Vec<Item> {
         v.push(Item { warn: false, text: line });
     }
     v
+}
+
+/// Stop a retry loop only if every call failed with the same diagnostics for three consecutive rounds.
+fn repeated_failures(history: &[Message]) -> bool {
+    let Some(last) = history.last() else { return false };
+    let errors = |m: &Message| {
+        m.parts
+            .iter()
+            .map(|p| match p {
+                Part::ToolResult { is_error: true, content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    let Some(now) = errors(last).filter(|v| !v.is_empty()) else { return false };
+    history.len() >= 6 && history.iter().rev().step_by(2).take(3).all(|m| errors(m).as_ref() == Some(&now))
+}
+
+#[cfg(test)]
+mod engineering_retries {
+    use super::*;
+    #[test]
+    fn three_failed_rounds_stop_but_progress_resets_the_count() {
+        let mut messages = Vec::new();
+        for i in 0..3 {
+            messages.push(Message::user_text("Versuch"));
+            messages.push(Message::tool_results(vec![Part::ToolResult { id: i.to_string(), content: "Fehler".into(), is_error: true }]));
+            assert_eq!(repeated_failures(&messages), i == 2);
+        }
+        messages[3] = Message::tool_results(vec![Part::ToolResult { id: "1".into(), content: "ok".into(), is_error: false }]);
+        assert!(!repeated_failures(&messages));
+    }
 }

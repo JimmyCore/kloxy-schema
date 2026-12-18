@@ -433,6 +433,29 @@ declare const kx: {
    */
   engineering_plant_types(args?: Record<string, unknown>): any;
   /**
+   * Sucht auf dem angegebenen Blatt Vorlagen nach Funktion oder Symbol, Signal und Anschlusstopologie. Liefert Unterschiede und offene Bindungen. Das Original bleibt unverändert.
+   */
+  engineering_comparable(args: {
+    article?: string;
+    /**
+     * Erwartete Nachbarn, je Anschluss ein Symbolname.
+     */
+    neighbours?: Record<string, string>;
+    page: number;
+    /**
+     * Erforderliche Anschlussnamen.
+     */
+    pins?: string[];
+    /**
+     * Funktionsklasse des Geräts oder sein exakter Symbolname.
+     */
+    role: string;
+    /**
+     * Exakte Signalbezeichnung aus Gerätebeschriftung oder Artikel.
+     */
+    signal?: string;
+  }): any;
+  /**
    * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.
    */
   engineering_capture(args: {
@@ -470,6 +493,34 @@ declare const kx: {
      * Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
      */
     codes: string[];
+    /**
+     * Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
+     */
+    expected?: {
+      /**
+       * Data point to assigned module and channel.
+       */
+      assignments?: Record<string, string>;
+      at?: number[];
+      forbidden?: Record<string, {
+        page: number;
+        pin: string;
+        tag: string;
+      }[]>;
+      label?: string;
+      /**
+       * Complete destination list for each specified pin, including the empty list.
+       */
+      links?: Record<string, {
+        page: number;
+        pin: string;
+        tag: string;
+      }[]>;
+      page: number;
+      source: string;
+      symbol: string;
+      tag: string;
+    }[];
     /**
      * Nur den Plan und fehlende Angaben zeigen.
      */

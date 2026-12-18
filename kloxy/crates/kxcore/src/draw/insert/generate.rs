@@ -192,7 +192,7 @@ impl Workspace {
     }
 
     /// Numbers of the sheets the generator made.
-    fn generated_numbers(&mut self) -> Vec<i64> {
+    pub(crate) fn generated_numbers(&mut self) -> Vec<i64> {
         let Some(k) = self.doc.kloxy.as_mut() else { return Vec::new() };
         let ids: Vec<u32> = k.generated().map(|g| g.sheets.clone()).unwrap_or_default();
         k.sheets().into_iter().filter(|i| k.open_sheet(i.number).is_some_and(|id| ids.contains(&id.as_u32()))).map(|i| i.number).collect()

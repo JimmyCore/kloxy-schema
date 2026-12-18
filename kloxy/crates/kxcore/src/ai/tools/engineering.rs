@@ -69,6 +69,9 @@ pub(crate) struct Capture {
 pub(crate) struct Generate {
     /// Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
     pub codes: Vec<String>,
+    /// Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
+    #[serde(default)]
+    pub expected: Vec<kxsdk::api::tools::ExpectedDevice>,
     /// Nur den Plan und fehlende Angaben zeigen.
     #[serde(default)]
     pub preview: bool,
@@ -242,16 +245,32 @@ impl Workspace {
         }
         let mut answer: Answer<Value> = self.model_answer();
         let mut work = Vec::new();
+        let mut required = BTreeMap::new();
+        if input.expected.iter().any(|e| e.source.trim().is_empty() || e.tag.trim().is_empty() || e.symbol.trim().is_empty()) {
+            return Err("Quelle, Kennzeichen und Symbol für jede Vorgabe nennen.".into());
+        }
         for code in &input.codes {
             let row = rows.iter().find(|r| r.code == *code).ok_or_else(|| format!("Anlage {code} fehlt."))?;
             if !seen.insert(code) {
                 return Err(format!("Anlage {code} doppelt angegeben."));
             }
             answer.open.extend(self.doc.engineering_missing(row.plant)?.into_iter().map(missing));
-            let script = self.doc.engineering_script(code)?;
+            let keep = if row.parts > 0 { self.generated_numbers() } else { Vec::new() };
+            let script = self.doc.engineering_script_with(code, &keep)?;
             if !input.preview && (row.lacking > 0 || !script.gaps.is_empty()) {
                 return Err(format!("Anlage {code} ist unvollständig. Zuerst fehlende Angaben klären."));
             }
+            required.insert(
+                code.clone(),
+                script
+                    .steps
+                    .iter()
+                    .filter_map(|step| match step {
+                        kxsdk::api::plant::generate::Step::Part { origin, .. } => Some((origin.clone(), step.fingerprint())),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            );
             if input.preview {
                 answer.items.push(json!({"plant":row.plant,"code":code,"script":script}));
             }
@@ -266,6 +285,15 @@ impl Workspace {
                 }
                 Ok(items)
             })?;
+        }
+        if !input.preview {
+            let proposal = self.doc.proposal.current.as_mut().ok_or("Kein Vorschlag.")?;
+            proposal.required_parts.extend(required);
+            for e in input.expected {
+                if !proposal.expectations.contains(&e) {
+                    proposal.expectations.push(e);
+                }
+            }
         }
         let line = if input.preview { "Blattplan" } else { "Anlagen erzeugt" };
         answered(&answer, format!("{line}: {}", input.codes.join(", ")))
@@ -373,5 +401,84 @@ impl Workspace {
         let message = self.ai_in_proposal(si, "Zeilen löschen", |w| w.doc.engineering_rows_remove(&ids))?;
         let ans: Answer<Ref> = self.model_answer();
         answered(&ans, message)
+    }
+}
+
+/// Search within one sheet. An article or signal constraint requires evidence on the actual device.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Comparable {
+    pub page: i64,
+    /// Funktionsklasse des Geräts oder sein exakter Symbolname.
+    pub role: String,
+    #[serde(default)]
+    pub article: String,
+    /// Exakte Signalbezeichnung aus Gerätebeschriftung oder Artikel.
+    #[serde(default)]
+    pub signal: String,
+    /// Erforderliche Anschlussnamen.
+    #[serde(default)]
+    pub pins: Vec<String>,
+    /// Erwartete Nachbarn, je Anschluss ein Symbolname.
+    #[serde(default)]
+    pub neighbours: std::collections::BTreeMap<String, String>,
+}
+
+impl Workspace {
+    pub(crate) fn ai_comparable(&mut self, a: Comparable) -> ToolResult {
+        let role = a.role.trim();
+        if role.is_empty() || !self.doc.have_page(a.page) {
+            return Err("Blatt und Gerätefunktion angeben.".into());
+        }
+        let pots = self.doc.potentials()?;
+        let graph = pots.graphs.get(&a.page).ok_or("Anschlüsse des Blattes fehlen.")?;
+        let sheet = self.doc.model(a.page).ok_or("Blatt fehlt.")?;
+        let mut rows = Vec::new();
+        for d in &sheet.devices {
+            let Some(sym) = d.placement else { continue };
+            if !role.eq_ignore_ascii_case(&format!("{:?}", d.class)) && !role.eq_ignore_ascii_case(&d.symbol_name) {
+                continue;
+            }
+            if !a.article.is_empty() && !d.article.eq_ignore_ascii_case(a.article.trim()) {
+                continue;
+            }
+            let matches = |s: &str| s.split(|c: char| !(c.is_alphanumeric() || "-.,".contains(c))).any(|t| t.eq_ignore_ascii_case(a.signal.trim()));
+            if !a.signal.is_empty() && !matches(&d.article) && !d.texts.iter().any(|t| matches(&t.text)) {
+                continue;
+            }
+            let pins: Vec<_> = d.pins.iter().map(|p| p.name.clone()).collect();
+            if !a.pins.iter().all(|p| pins.contains(p)) {
+                continue;
+            }
+            let mut topology = std::collections::BTreeMap::<String, Vec<String>>::new();
+            let mut free = Vec::new();
+            for pin in &d.pins {
+                let near = topology.entry(pin.name.clone()).or_default();
+                for net in graph.nets.iter().filter(|n| n.pins.iter().any(|p| p.sym == sym && p.obj == pin.id)) {
+                    near.extend(net.pins.iter().filter(|p| p.sym != sym).filter_map(|p| pots.facts.get(&p.sym).map(|f| f.name.clone())));
+                }
+                near.sort();
+                if near.is_empty() {
+                    free.push(pin.name.clone())
+                }
+            }
+            if !a.neighbours.iter().all(|(pin, name)| topology.get(pin).is_some_and(|v| v.contains(name))) {
+                continue;
+            }
+            let extra: Vec<_> = pins.iter().filter(|p| !a.pins.is_empty() && !a.pins.contains(p)).collect();
+            let mut open = vec!["Neues Kennzeichen vergeben."];
+            if !a.signal.is_empty() {
+                open.push("Kanal für das neue Gerät noch nicht zugewiesen.")
+            }
+            rows.push((
+                extra.len() + free.len(),
+                d.id.as_u32(),
+                json!({"page":a.page,"element":d.id.as_u32(),"tag":d.tag(),"article":d.article,"symbol":d.symbol_name,"pins":topology,"extra_pins":extra,"unconnected":free,"open":open}),
+            ));
+        }
+        rows.sort_by_key(|r| (r.0, r.1));
+        let count = rows.len();
+        let items: Vec<_> = rows.into_iter().take(20).map(|r| r.2).collect();
+        Ok((json!({"items":items,"total":count}), format!("{count} passende Vorlagen")))
     }
 }

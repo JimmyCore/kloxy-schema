@@ -19,6 +19,10 @@ use std::collections::{HashMap, HashSet};
 /// exists, the number of deviations per rule and sheet with an example of each.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gate {
+    /// Fail closed when a required evaluator has no result, even on both sides of the comparison.
+    pub unavailable: Vec<String>,
+    pub connections: HashMap<(kxmodel::norm::RuleId, i64, Option<kxmodel::ElementId>), String>,
+    pub deviations: HashMap<(crate::standard::drawing::StdRule, i64, Option<kxmodel::ElementId>), String>,
     /// consistency and connection findings
     pub findings: HashSet<String>,
     /// deviations of the company standard: "Regel Blatt n" → number of offending objects
@@ -32,16 +36,25 @@ impl Gate {
     /// a company standard exists, its deviations.
     pub fn collect(consistency: Vec<String>, connections: Vec<kxmodel::connections::Finding>, standard: Option<Vec<StdFinding>>) -> Gate {
         let mut findings: HashSet<String> = consistency.into_iter().collect();
+        let mut ids = HashMap::new();
+        let mut deviations = HashMap::new();
         for x in connections.into_iter().filter(|x| x.severity != kxmodel::connections::Severity::Info) {
-            findings.insert(format!("Verbindung Blatt {}: {}", x.page, x.text));
+            let text = format!("Verbindung Blatt {}: {}", x.page, x.text);
+            for object in x.objs.iter().copied().map(Some).chain(x.objs.is_empty().then_some(None)) {
+                ids.insert((x.rule, x.page, object), text.clone());
+            }
+            findings.insert(text);
         }
         let (mut n, mut examples) = (HashMap::new(), HashMap::new());
         for f in standard.into_iter().flatten() {
             let key = format!("{} Blatt {}", f.rule.name(), f.page);
+            for object in f.objs.iter().copied().map(Some).chain(f.objs.is_empty().then_some(None)) {
+                deviations.insert((f.rule, f.page, object), f.text.clone());
+            }
             *n.entry(key.clone()).or_default() += f.objs.len().max(1);
             examples.entry(key).or_insert(f.text);
         }
-        Gate { findings, standard: n, examples }
+        Gate { findings, standard: n, examples, connections: ids, deviations, unavailable: Vec::new() }
     }
 }
 
@@ -68,6 +81,8 @@ pub struct Proposal {
     pub page: i64,
     /// the findings at the start
     pub base: Gate,
+    pub required_parts: std::collections::BTreeMap<String, Vec<(crate::plant::generate::Origin, String)>>,
+    pub expectations: Vec<ExpectedDevice>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
     /// the rail sets of the company: a break at one of their potentials on a new sheet has no counterpart yet
@@ -80,7 +95,19 @@ pub struct Proposal {
 impl Proposal {
     /// A proposal from the state of `s`; `base` holds the findings of the gate at the start.
     pub fn new(session_id: u64, agent: String, page: i64, s: &Project, base: Gate) -> Proposal {
-        Proposal { session_id, agent, person: String::new(), page, base, copied: Vec::new(), rails: crate::wiring::kits::default_rail_sets(), keep: Ledger::new(s), authors: Vec::new() }
+        Proposal {
+            session_id,
+            agent,
+            person: String::new(),
+            page,
+            base,
+            required_parts: Default::default(),
+            expectations: Vec::new(),
+            copied: Vec::new(),
+            rails: crate::wiring::kits::default_rail_sets(),
+            keep: Ledger::new(s),
+            authors: Vec::new(),
+        }
     }
 
     /// An AI tool of `by` ran (`from` is the state at its start): what it did belongs to the proposal, under its author.
@@ -188,17 +215,7 @@ impl Proposal {
             })
         };
         let mut out: Vec<String> = now.findings.iter().filter(|f| !base.findings.contains(*f) && !rail_on_new_page(f) && !from_copy(f)).cloned().collect();
-        out.sort();
-        if with_standard {
-            let mut keys: Vec<&String> = now.standard.keys().collect();
-            keys.sort();
-            for k in keys {
-                let (n, b) = (now.standard[k], base.standard.get(k).copied().unwrap_or(0));
-                if n > b {
-                    out.push(format!("Standard {k}: {n} statt {b} Abweichungen, z. B. {}", now.examples.get(k).cloned().unwrap_or_default()));
-                }
-            }
-        }
+        now.append_differences(base, with_standard, &mut out, |text| rail_on_new_page(text) || from_copy(text));
         out
     }
 
@@ -212,5 +229,175 @@ impl Proposal {
     /// since).
     pub fn rollback_fresh(self, s: &mut Project) {
         self.keep.rollback(s);
+    }
+}
+
+impl Gate {
+    fn append_differences(&self, base: &Self, with_standard: bool, out: &mut Vec<String>, except: impl Fn(&str) -> bool) {
+        let now = self;
+        out.extend(now.unavailable.iter().cloned());
+        out.extend(base.unavailable.iter().map(|s| format!("Ausgangszustand · {s}")));
+        for (identity, text) in &now.connections {
+            if !base.connections.contains_key(identity) && !except(text) {
+                out.push(text.clone());
+            }
+        }
+        out.sort();
+        out.dedup();
+        if with_standard {
+            let mut replaced = Vec::new();
+            for ((rule, page, id), text) in &now.deviations {
+                let key = format!("{} Blatt {}", rule.name(), page);
+                if !base.deviations.contains_key(&(*rule, *page, *id)) && now.standard.get(&key) <= base.standard.get(&key) {
+                    replaced.push(format!("Standard {key} · neues betroffenes Objekt {id:?} · {text}"));
+                }
+            }
+            replaced.sort();
+            out.extend(replaced);
+            let mut keys: Vec<&String> = now.standard.keys().collect();
+            keys.sort();
+            for k in keys {
+                let (n, b) = (now.standard[k], base.standard.get(k).copied().unwrap_or(0));
+                if n > b {
+                    out.push(format!("Standard {k}: {n} statt {b} Abweichungen, z. B. {}", now.examples.get(k).cloned().unwrap_or_default()));
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod engineering_identity_tests {
+    use super::*;
+    use crate::standard::drawing::StdRule;
+
+    #[test]
+    fn replacing_a_violation_at_equal_count_and_a_missing_evaluator_block() {
+        let gate = |id| Gate::collect(vec![], vec![], Some(vec![StdFinding { page: 104, rule: StdRule::Grid, objs: vec![ElementId::from_u32(id)], text: "Raster".into(), at: None, fix: None }]));
+        let base = gate(1);
+        let mut reasons = Vec::new();
+        gate(1).append_differences(&base, true, &mut reasons, |_| false);
+        assert!(reasons.is_empty());
+        gate(2).append_differences(&base, true, &mut reasons, |_| false);
+        assert_eq!(reasons.len(), 1);
+        let mut missing = gate(1);
+        missing.unavailable.push("Prüfung fehlt".into());
+        reasons.clear();
+        missing.append_differences(&base, true, &mut reasons, |_| false);
+        assert_eq!(reasons, ["Prüfung fehlt"]);
+    }
+}
+
+/// Exact named endpoints keep a swapped destination visible even when both nets have the same size.
+#[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub struct Endpoint {
+    pub page: i64,
+    pub tag: String,
+    pub pin: String,
+}
+
+#[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectedDevice {
+    pub source: String,
+    pub page: i64,
+    pub tag: String,
+    pub symbol: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub at: Option<[f64; 2]>,
+    /// Complete destination list for each specified pin, including the empty list.
+    #[serde(default)]
+    pub links: std::collections::BTreeMap<String, Vec<Endpoint>>,
+    #[serde(default)]
+    pub forbidden: std::collections::BTreeMap<String, Vec<Endpoint>>,
+    /// Data point to assigned module and channel.
+    #[serde(default)]
+    pub assignments: std::collections::BTreeMap<String, String>,
+}
+impl ExpectedDevice {
+    pub fn differences(
+        &self,
+        symbol: &str,
+        labels: &[&str],
+        at: [f64; 2],
+        links: &std::collections::BTreeMap<String, Vec<Endpoint>>,
+        channels: &std::collections::BTreeMap<String, String>,
+    ) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut issue = |what: String| out.push(format!("{} · Blatt {} {} · {what}", self.source, self.page, self.tag));
+        if self.symbol != symbol {
+            issue(format!("Symbol {} erwartet, {symbol} gefunden", self.symbol));
+        }
+        if let Some(label) = &self.label {
+            if !labels.contains(&label.as_str()) {
+                issue(format!("Beschriftung «{label}» fehlt"));
+            }
+        }
+        if let Some(want) = self.at {
+            if want.iter().zip(at).any(|(a, b)| (a - b).abs() > 0.01) {
+                issue(format!("Position {want:?} erwartet, {at:?} gefunden"));
+            }
+        }
+        for (dp, want) in &self.assignments {
+            if channels.get(dp) != Some(want) {
+                issue(format!("{dp} · {want} erwartet, {:?} gefunden", channels.get(dp)));
+            }
+        }
+        for (pin, want) in &self.links {
+            let mut want = want.clone();
+            want.sort();
+            let mut actual = links.get(pin).cloned();
+            if let Some(v) = &mut actual {
+                v.sort();
+            }
+            if actual.as_ref() != Some(&want) {
+                issue(format!("Anschluss {pin} · {want:?} erwartet, {actual:?} gefunden"));
+            }
+        }
+        for (pin, banned) in &self.forbidden {
+            if links.get(pin).is_none_or(|v| v.iter().any(|e| banned.contains(e))) {
+                issue(format!("Anschluss {pin} · verbotene Verbindung oder Anschluss nicht prüfbar"));
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod engineering_contract {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn a_swapped_destination_an_extra_link_a_lost_label_or_a_wrong_assignment_each_block() {
+        let dst = |pin: &str| Endpoint { page: 104, tag: "-X1".into(), pin: pin.into() };
+        let want = ExpectedDevice {
+            page: 104,
+            source: "Test".into(),
+            tag: "-B1".into(),
+            symbol: "PT1000".into(),
+            label: Some("Vorlauf".into()),
+            at: Some([10., 20.]),
+            links: BTreeMap::from([("1".into(), vec![dst("3")]), ("2".into(), vec![dst("4")])]),
+            forbidden: BTreeMap::from([("1".into(), vec![dst("4")])]),
+            assignments: BTreeMap::from([("T01".into(), "AI1".into())]),
+        };
+        let valid =
+            |links: &BTreeMap<String, Vec<Endpoint>>, label: &str, channel: &str, at| want.differences("PT1000", &[label], at, links, &BTreeMap::from([("T01".into(), channel.into())])).is_empty();
+        let at = [10., 20.];
+        assert!(valid(&want.links, "Vorlauf", "AI1", at));
+        let mut links = want.links.clone();
+        links.insert("1".into(), vec![dst("4")]);
+        links.insert("2".into(), vec![dst("3")]);
+        assert!(!valid(&links, "Vorlauf", "AI1", at));
+        let mut extra = want.links.clone();
+        extra.get_mut("1").unwrap().push(dst("8"));
+        assert!(!valid(&extra, "Vorlauf", "AI1", at));
+        assert!(!valid(&want.links, "", "AI1", at));
+        assert!(!valid(&want.links, "Vorlauf", "AI2", at));
+        assert!(!valid(&want.links, "Vorlauf", "AI1", [20., 10.]));
     }
 }

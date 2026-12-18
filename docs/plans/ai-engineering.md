@@ -53,6 +53,21 @@ schematic for that plant. Existing drawings remain editable while generator cove
 | AI-9 | Call GEN-7 and later GEN-8/9. Compare expected functions, assignments, required and forbidden links, labels and layout against the resulting model. Use typed rule and object identities for finding differences. Limit repair to the authorised scope and stop on repeated failure without progress. | Swapped destinations with unchanged counts, an extra link, a lost label, an unavailable required check and a new violation replacing an old one on a different object all block automatic acceptance. A valid change passes after reopening. Regeneration preserves a moved terminal, reports conflicts and yields zero edits on an unchanged rerun. | open |
 | AI-10 | Extend the existing benchmark with reviewed reference outcomes, deliberately faulty variants and a fixed comparison protocol. Include GEN-11 capture from a plant list and data sheet when available. | Offline fixtures cover every preceding failure and a valid counterpart. Zero faulty cases are automatically accepted. Report false blocks, unnecessary questions, verified completions, rounds, tool errors, cached and uncached tokens, latency and cost per verified completion. Compare repeated runs on the same fixtures and model. | open |
 
+## Implementation and acceptance
+
+- The read-only engineering_comparable tool checks role, article, signal, pins and required neighbours on one
+  sheet. It reports additional pins, unconnected pins and bindings the new device needs. It does not infer a
+  missing signal from the picture.
+- engineering_generate takes optional source-backed device expectations. A proposal records the requested parts
+  and their fingerprints before drawing. Before acceptance it compares the current script, drawn elements, point
+  assignments, symbols, labels, positions and specified destination sets. Unavailable connection checks and new
+  rule/object pairs block acceptance. Three consecutive rounds with identical failures stop without auto-accept.
+- Offline tests cover swapped endpoints, an extra connection, missing labels, channel and position mismatches,
+  equal-count violations on different objects, a missing evaluator and an absent requested device. The benchmark
+  records cached tokens separately and requires the capture and generation tools within the three-plant call budget.
+  Human review of the reference outcomes, the PDF fixture, a reopened end-to-end installation and comparable
+  repeated provider measurements remain outstanding.
+
 ## Notes
 
 - Start AI-1 and the offline fixtures of AI-10 together. Follow with AI-2 and AI-3. Begin AI-4 and AI-8 when
