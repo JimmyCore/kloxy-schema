@@ -47,7 +47,7 @@ Read the plan on the branch you are working on and check the [generated status](
 | Area | Owner and deliverable | Handoff |
 |---|---|---|
 | Everyday editing | [DAY](../plans/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
-| Native files and exchange | [NAT](../plans/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
+| Native files and exchange | [NAT](../archive/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
 | Edits across a drawing and project | [ARC](../plans/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
 | Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |
 | Agent foundation | [AI](../plans/ai-engineering.md) owns task state, scoped tools, evidence, proposal checks and baseline evaluations | Reuse the same fixtures, permissions and benchmark protocol for INT. |
