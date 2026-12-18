@@ -506,16 +506,19 @@ mod tests {
             "find_point",
             "trace_connection",
             "engineering_plant_types",
+            "engineering_comparable",
             "engineering_missing",
             "engineering_table",
             "function_book",
         ]
         .into();
         assert_eq!(read, old_read);
+        assert!(!reads("engineering_capture") && !reads("engineering_generate"));
         let add: BTreeSet<&str> = infos().iter().filter(|i| i.team == Team::Add).map(|i| i.name).collect();
         assert_eq!(add, ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"].into());
         let helpers: BTreeSet<&str> = infos().iter().filter(|i| for_helpers(i.name)).map(|i| i.name).collect();
-        assert_eq!(helpers.len(), 20);
+        assert_eq!(helpers.len(), 21);
+        assert!(helpers.contains("engineering_comparable") && !helpers.contains("engineering_generate") && !helpers.contains("engineering_capture"));
         assert!(helpers.contains("function_book") && !helpers.contains("function_draft"));
         assert!(helpers.contains("check_standard") && !helpers.contains("delete_objects") && !helpers.contains("make_plan"));
         assert!(in_area("get_page") && in_area("connect") && !in_area("move_objects") && !in_area("run_command"));
