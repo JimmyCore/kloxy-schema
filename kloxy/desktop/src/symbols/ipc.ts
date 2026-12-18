@@ -5,6 +5,7 @@ import { desktopClient } from "../desktopClient";
 import { noteSymbolsRev, symbolsChanged } from "./symbolCache";
 
 const invoke = desktopClient<{
+  "kxsdk :: api :: symbols :: libs :: LibPref": LibPref;
   "SymTree": SymTree;
   "SymLists": SymLists;
   "RoleRow": RoleRow;

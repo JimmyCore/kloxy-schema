@@ -6,6 +6,8 @@ import type { Stamp } from "../project/ipc";
 import type { RowRef } from "../lists/gridLogic";
 
 const invoke = desktopClient<{
+  "MoveReq": MoveReq;
+  "kxmodel :: PlacementId": number;
   "CabinetOverview": CabinetOverview;
   "HousingInfo": HousingInfo;
   "Out < CabinetOut >": CabinetOut;

@@ -1,6 +1,8 @@
 import { desktopClient } from "../../desktopClient";
 
 const invoke = desktopClient<{
+  "FunctionLibrary": Library;
+  "FunctionDraft": FunctionDraft;
   "FunctionBook": Book;
 }>();
 export const kinds = { mode: "Betriebsart", interlock: "Verriegelung", alarm: "Alarm", setpoint: "Sollwert", loop: "Regelkreis", schedule: "Zeitprogramm" };
@@ -19,4 +21,5 @@ export interface Chapter {
   points: { id: number; key: string; text: string; functions: string[]; alarm_class: string; bacnet_instance: number }[];
 }
 export interface Book { tables: { title: string; headers: string[]; rows: string[][] }[][]; library: Library; chapters: Chapter[]; revision: string; registered: boolean; changed: boolean }
-export const readBook = (library: Library | null = null, draft: unknown = null) => invoke("function_book", { library, draft });
+export interface FunctionDraft { plant: string; previous: Description; next: Description }
+export const readBook = (library: Library | null = null, draft: FunctionDraft | null = null) => invoke("function_book", { library, draft });

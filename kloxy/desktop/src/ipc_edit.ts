@@ -5,6 +5,7 @@
 import { desktopClient } from "./desktopClient";
 
 const invoke = desktopClient<{
+  "SearchQuery": SearchQuery;
   "SearchResult": SearchResult;
   "RenameTarget": RenameTarget;
   "Goto": Goto;

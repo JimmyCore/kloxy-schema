@@ -4,6 +4,7 @@ import { desktopClient } from "../../desktopClient";
 import { afterChange, Btn, Section, Win } from "../projectUi";
 
 const invoke = desktopClient<{
+  "ObjectId": string;
   "kxcore :: engineering_typicals :: SavedTypical": Preview;
   "kxcore :: engineering :: Takeover": {message:string;stations:number;channels:number;wired:number;plants:number;open:string[]};
 }, {

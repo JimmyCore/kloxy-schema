@@ -4,6 +4,7 @@
 import { desktopClient } from "../desktopClient";
 
 const invoke = desktopClient<{
+  "Agent": Agent;
   "AgentsOverview": AgentsOverview;
 }>();
 

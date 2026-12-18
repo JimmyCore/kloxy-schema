@@ -5,6 +5,9 @@ import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
 
 const invoke = desktopClient<{
+  "kxmodel :: ElementId": number;
+  "ArtOrigin": ArtOrigin;
+  "ArtField": ArtField;
   "ArticleTable": ArticleTable;
   "ArticleItem": ArticleItem;
   "DeleteRow": ArtDeleteRow;
