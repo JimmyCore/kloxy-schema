@@ -82,8 +82,12 @@ Read the plan on the branch you are working on and check the [generated status](
 
 - **Persistence.** A [KXS folder](../decisions/2026-12-10-kxs-schematic-format.md) holds canonical JSON and
   JSON Lines. `kxkxp` is its historical crate name. `kxproject` handles the separate KXP file.
-  The [creation path](../../kloxy/crates/kxcore/src/plant/pages.rs) still relies on an EWF template for KXS.
-  NAT removes that dependency while preserving the explicit EWF workflow.
+  The [creation path](../../kloxy/crates/kxcore/src/plant/pages.rs) selects the company format for new
+  schematics. The [native store](../../kloxy/crates/kxkxp/src/store/create.rs) starts a blank A3 sheet
+  or copies drawing defaults from a KXS template. [Opening](../../kloxy/crates/kxadapter/src/native.rs)
+  supplies readers for embedded symbols and forms and the wire router. Only legacy symbols need decoding
+  during upgrade. The interactive workspace also discovers configured libraries, legacy profile paths,
+  development libraries and company libraries. Tests can supply an empty list explicitly.
 - **Polymorphism.** Use the [store and history traits](../../kloxy/crates/kxmodel/src/edit.rs) for editing.
   Foreign formats implement [Adapter](../../kloxy/crates/kxadapter/src/adapter.rs) and register with
   [Registry](../../kloxy/crates/kxadapter/src/registry.rs). Keep conversion estimates, loss reports, supported
@@ -99,6 +103,19 @@ Read the plan on the branch you are working on and check the [generated status](
 - **Responsiveness.** The [desktop worker](../../kloxy/desktop/src-tauri/src/kern.rs) performs background work.
   Invalidate only affected objects, limit queued work and drop stale results. Measure input latency and resource
   use together. The [original benchmark](../benchmarks/2026-12-15_tempo-p0.md) describes a specific machine.
+
+## Creating a schematic
+
+Use **Neu** (Ctrl+N), choose a name and destination, then select the format. Leave the template
+empty for a blank KXS sheet. A KXS template contributes the first sheet's paper, grid, form,
+sheet kind and bands, plus tagging rules, logo and settings. Its devices and project links stay
+with the source. Select **Neues Projekt (.kxp)** to create a project alongside the first schematic.
+An existing standalone schematic can join a project later.
+
+**Format neuer Schemas** in the company standard sets the initial selection. Choose EWF for
+MacSchema delivery and select an EWF template and a form. Changing this preference leaves existing
+files alone. The agent can read the preference as `new_schematic_format` in the project overview.
+Creating files stays in the interactive dialog because an open proposal belongs to its workspace.
 
 ## Crate map
 

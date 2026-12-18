@@ -284,6 +284,15 @@ pub static STANDARD_TEXTS: Setting<Vec<TextStyle>> = Setting {
     project: None,
 };
 
+pub static NEW_SCHEMATIC_FORMAT: Setting<String> = Setting {
+    meta: Meta::firm("standard.new_schematic_format", Area::Company, Level::Basis, "Format neuer Schemas", "Vorgabe für neue Schemas und das erste Schema eines Projekts").scopes(COMPANY_ONLY),
+    kind: Kind::Choice { options: &[opt("kloxy", "KXS"), opt("ewf", "EWF")] },
+    default: || Standard::default().new_schematic_format,
+    user: None,
+    company: rule_field!(new_schematic_format),
+    project: None,
+};
+
 pub static STANDARD_WIRE_WIDTH: Setting<f64> = Setting {
     meta: Meta::firm("standard.wire_width", Area::Style, Level::Experte, "Strichstärke der Leitungen", "Mindestens 1 pt, sonst zählt EWF die Linie nicht als Leitung")
         .section("Texte und Linien")

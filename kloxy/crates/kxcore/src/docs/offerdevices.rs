@@ -35,7 +35,7 @@ fn signature(path: &Path) -> u128 {
 fn load(path: &Path, format: SchematicFormat) -> Result<Arc<Devices>, String> {
     match format {
         SchematicFormat::Ewf => kxadapter::ewf::devices_of(path),
-        SchematicFormat::Kloxy => Ok(Book::devices(&kxadapter::ewf::open_kxs(path, None)?)),
+        SchematicFormat::Kloxy => Ok(Book::devices(&kxadapter::native::open_kxs(path, None)?)),
     }
 }
 

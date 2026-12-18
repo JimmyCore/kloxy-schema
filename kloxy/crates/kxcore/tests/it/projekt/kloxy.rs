@@ -3328,3 +3328,87 @@ fn converting_a_kxs_schema_says_it_is_one_already() {
     assert!(!r.ok && r.message == "Das ist schon ein KXS-Schema.", "{}", r.message);
     assert!(kxcore::commands::spec("file.tokloxy").is_some_and(|c| c.kloxy));
 }
+
+#[test]
+fn native_book_with_embedded_form_and_symbol_survives_project_edits() {
+    use kxcore::pages::{new_project_as, ProjectFormat};
+    use std::path::Path;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("native-book");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    let empty = Path::new("");
+    let make = |name, template| new_project_as(name, temp.path(), template, empty, "H01", ProjectFormat::Kloxy);
+    assert_eq!(ProjectFormat::preferred().unwrap(), ProjectFormat::Kloxy);
+    let path = make("H01", empty).unwrap();
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+    let mut w = Workspace::open_kxs(&path, &[]);
+    assert_eq!(w.doc.page_nums(), vec![1]);
+    let form_dir = kxtest::Temp::new("native-form");
+    let form = kxadapter::ewf::ensure_default_form(form_dir.path()).unwrap();
+    w.page_set_form(&[1], form.to_str().unwrap()).unwrap();
+    let book = w.doc.kloxy.as_mut().unwrap();
+    let def = symbol("H01BOX", kxmodel::Role::Linked, "Abb_inp", &[("1", [0., 0.])]);
+    put(book, 1, &def, [300., 400.], None, &[]);
+    wire(book, 1, [300., 400.], [300., 500.]);
+    book.folder.save().unwrap();
+    drop(w);
+    drop(form_dir);
+    let mut w = Workspace::open_kxs(&path, &[]);
+    let created = w.project_create();
+    assert!(created.ok, "{}", created.message);
+    assert!(exec(&mut w, "file.save").ok);
+    drop(w);
+    assert!(path.with_extension("kxp").is_file());
+    let mut w = Workspace::open_kxs(&path, &[]);
+    let data = &w.doc.kloxy.as_ref().unwrap().folder.data;
+    assert_eq!(data.project.version, 4);
+    assert_eq!((data.forms.len(), data.symbols.len()), (1, 1));
+    assert_eq!(pins(&w, 1)[0].1, [30000, 40000]);
+    assert_eq!(w.doc.model(1).unwrap().conductors.len(), 1);
+    assert!(w.doc.page_items(1).len() > 10);
+    w.page_move(1, 2).unwrap();
+    assert!(exec(&mut w, "edit.undo").ok);
+    assert_eq!(w.doc.page_nums(), vec![1]);
+    assert!(exec(&mut w, "edit.redo").ok);
+    assert!(exec(&mut w, "file.save").ok);
+    drop(w);
+    let mut reopened = Workspace::open_kxs(&path, &[]);
+    assert_eq!(pins(&reopened, 2)[0].1, [30000, 40000]);
+    assert!(reopened.doc.page_items(2).len() > 10);
+    let sheet_path = path.join("sheets/2.jsonl");
+    let bytes = std::fs::read(&sheet_path).unwrap();
+    reopened.save().unwrap();
+    assert_eq!(std::fs::read(sheet_path).unwrap(), bytes);
+    let snapshot = std::fs::read(path.join("project.json")).unwrap();
+    assert!(make("H01", empty).is_err());
+    let copy = make("Independent", &path).unwrap();
+    assert_eq!(std::fs::read(path.join("project.json")).unwrap(), snapshot);
+    let mut independent = Workspace::open_kxs(&copy, &[]);
+    assert!(independent.doc.model(1).unwrap().devices.is_empty());
+    assert!(independent.doc.page_items(1).len() > 10);
+    assert!(!copy.with_extension("kxp").exists());
+}
+
+#[test]
+fn new_project_checks_membership_before_writing_and_respects_company_format() {
+    use kxcore::pages::{create_workspace, ProjectFormat};
+    use std::path::Path;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("native-project");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    let create = |name| create_workspace(name, temp.path(), Path::new(""), Path::new(""), "H01", ProjectFormat::preferred().unwrap(), true);
+    let existing = temp.path().join("Occupied.kxp");
+    std::fs::write(&existing, "existing").unwrap();
+    assert!(create("Occupied").is_err());
+    assert_eq!(std::fs::read_to_string(existing).unwrap(), "existing");
+    assert!(!temp.path().join("Occupied.kxs").exists());
+    let mut w = create("Heating").unwrap();
+    assert!(temp.path().join("Heating.kxp").is_file());
+    assert!(temp.path().join("Heating.kxs/project.json").is_file());
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna", &[kxcore::users::Role::Standard]));
+    let changed = w.setting_set("standard.new_schematic_format", kxcore::settings::Scope::Company, Some(serde_json::json!("ewf")), "Lieferformat");
+    assert!(changed.ok, "{}", changed.message);
+    assert_eq!(ProjectFormat::preferred().unwrap(), ProjectFormat::Ewf);
+    assert!(create("MissingTemplate").is_err());
+    assert!(!temp.path().join("MissingTemplate.kxs").exists());
+}

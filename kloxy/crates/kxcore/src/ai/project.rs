@@ -145,7 +145,7 @@ impl Workspace {
                 let head = self.doc.project.as_ref().map(|l| (l.project.head().number.clone(), l.project.head().name.clone())).unwrap_or_default();
                 (
                     json!({ "number": head.0, "name": head.1, "parties": self.project_parties().len(), "spaces": s.spaces.len(), "plants": s.plants.len(), "offers": o.offers.len(), "orders": o.orders.len(),
-                            "documents": self.documents().documents.len(),
+                            "documents": self.documents().documents.len(), "new_schematic_format": crate::pages::ProjectFormat::preferred().ok().map(crate::pages::ProjectFormat::key),
                             "next": "Mit what: parties, plants, spaces, offers, orders, documents, issues oder attributes (und of) im Einzelnen." }),
                     "Projekt gelesen".to_string(),
                 )

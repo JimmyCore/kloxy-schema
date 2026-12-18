@@ -31,8 +31,7 @@ pub fn new_kxs_project(template: &Path, target: &Path, form: &Path, title: &str,
 
 /// The EWF project folder `from` written as a kloxy schematic folder `to`, which must not exist yet.
 pub fn convert_project(from: &Path, to: &Path) -> Result<Report, String> {
-    let mut s = Session::open(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    crate::ewf::write_kxs(&mut s, to)
+    crate::Registry::standard().import(from, to)
 }
 
 /// The device register of the EWF project at `path`, every sheet read.

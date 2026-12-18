@@ -100,8 +100,8 @@ impl Workspace {
     /// Opens a schematic: a kloxy project, a form file, or an EWF project or sheet file as its kloxy twin. What cannot be
     /// opened is an empty document whose error says why.
     pub fn open(path: &Path) -> Workspace {
-        if kxadapter::ewf::is_kxs(path) {
-            return Workspace::open_kxs(path);
+        if kxadapter::native::is_kxs(path) {
+            return Workspace::open_kxs(path, &library_paths());
         }
         if path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewp")) {
             return Workspace::open_form_file(path);
@@ -142,11 +142,12 @@ impl Workspace {
         w
     }
 
-    fn open_kxs(path: &Path) -> Workspace {
+    /// Open with exactly the supplied library roots, including an empty list for a self-contained book.
+    pub fn open_kxs(path: &Path, libraries: &[std::path::PathBuf]) -> Workspace {
         let mut w = Workspace::default();
         let t = Instant::now();
-        w.doc.book = SymbolBook::load(&library_paths());
-        match kxadapter::ewf::open_kxs(path, Some(w.doc.book.lookup())) {
+        w.doc.book = SymbolBook::load(libraries);
+        match kxadapter::native::open_kxs(path, Some(w.doc.book.lookup())) {
             Ok(p) => {
                 w.doc.kloxy = Some(p);
                 w.doc.path = Some(path.to_path_buf());

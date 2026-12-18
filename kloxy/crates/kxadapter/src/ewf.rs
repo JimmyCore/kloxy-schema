@@ -700,25 +700,7 @@ fn macro_register(m: &Sheet, d: &Drawing) -> Records {
     (devices, cables, placements)
 }
 
-/// Is `dir` a kloxy schematic folder (it has a `project.json`)?
-pub fn is_kxs(dir: &Path) -> bool {
-    dir.join(kxkxp::io::PROJECT).is_file()
-}
-
-/// The kloxy schematic at `dir` opened for work, brought to the current version: every sheet read, symbols found in `lookup`'s libraries and drawn from
-/// the kept definitions, forms read and drawn as EWF does, wires that follow a move routed.
-pub fn open_kxs(dir: &Path, lookup: Option<kxewf::session::SymbolLookupFn>) -> Result<kxkxp::store::Project, String> {
-    let mut folder = kxkxp::Folder::open(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    // a project of version 1 keeps EWF symbol files: they become definitions now, the next save writes them
-    kxkxp::upgrade::symbols_of_v2(&mut folder.data, &read_symbol);
-    kxkxp::upgrade::locks_of_v3(&mut folder.data);
-    let mut p = kxkxp::store::Project::new(folder);
-    p.load_all().map_err(|e| format!("{}: {e}", dir.display()))?;
-    p.set_symbols(Some(std::sync::Arc::new(EwfSymbols::new(lookup))));
-    p.set_forms(Some(std::sync::Arc::new(EwfForms)));
-    p.set_router(Some(std::sync::Arc::new(kxsdk::api::wiring::follow::Routing)));
-    Ok(p)
-}
+pub use crate::native::{is_kxs, open_kxs};
 
 /// Converts the project and writes it as a `.kxs` folder at `dir`, which must not exist yet.
 pub fn write_kxs(s: &mut Session, dir: &Path) -> Result<Report, String> {

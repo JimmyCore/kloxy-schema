@@ -8,6 +8,7 @@ mod adapter;
 mod registry;
 
 pub mod ewf;
+pub mod native;
 
 pub use adapter::{Adapter, Basis, Capability, Converted, Format, Report};
 pub use registry::Registry;

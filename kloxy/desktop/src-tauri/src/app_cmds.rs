@@ -129,8 +129,12 @@ pub async fn print_pdf(core: State<'_, CoreHandle>, page: i64, reason: Option<St
 
 /// Forms and page templates, next free number.
 #[tauri::command]
-pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64), String> {
-    core.call(|c| (kxcore::pages::forms(), c.doc.next_page_num())).await
+pub async fn page_defaults(core: State<'_, CoreHandle>) -> Result<(Vec<kxplant::structure::FormInfo>, i64, String), String> {
+    core.call_r(|c| {
+        let format = kxcore::pages::ProjectFormat::preferred()?.key();
+        Ok((kxcore::pages::forms(), c.doc.next_page_num(), format.into()))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -239,9 +243,10 @@ pub async fn new_project(
     title: String,
     discard: Option<bool>,
     format: Option<String>,
+    project: Option<bool>,
 ) -> Result<WorkspaceInfo, String> {
     let format = match format.as_deref() {
-        None | Some("") => kxcore::pages::ProjectFormat::Ewf,
+        None | Some("") => kxcore::pages::ProjectFormat::preferred()?,
         Some(f) => kxcore::pages::ProjectFormat::parse(f).ok_or_else(|| format!("Das Format „{f}“ gibt es nicht (EWF oder KXS)."))?,
     };
     core.call_r(move |c| {
@@ -252,8 +257,7 @@ pub async fn new_project(
         if c.info().dirty && discard != Some(true) {
             return Err("Es gibt Ungespeichertes: erst speichern (Strg+S).".to_string());
         }
-        let target = kxcore::pages::new_project_as(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format)?;
-        let new = kxcore::Workspace::open(&target);
+        let new = kxcore::pages::create_workspace(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format, project.unwrap_or(false))?;
         let info = new.info();
         match &info.error {
             Some(e) => Err(e.clone()),

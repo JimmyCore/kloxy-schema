@@ -207,36 +207,85 @@ pub fn pages_of(path: &Path) -> Result<Vec<(i64, String)>, String> {
 /// The format a new project is created in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProjectFormat {
-    #[default]
     Ewf,
+    #[default]
     Kloxy,
 }
 
 impl ProjectFormat {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Kloxy => "kloxy",
+            Self::Ewf => "ewf",
+        }
+    }
+
+    pub fn preferred() -> Result<Self, String> {
+        let value = crate::base::settings::company::standard()?.new_schematic_format;
+        if value.is_empty() {
+            return Ok(Self::Kloxy);
+        }
+        Self::parse(&value).ok_or_else(|| format!("Unbekanntes Schemaformat: {value}"))
+    }
+
     /// `ewf` or `kloxy`, as the UI names them.
     pub fn parse(s: &str) -> Option<ProjectFormat> {
         match s.trim().to_lowercase().as_str() {
             "ewf" => Some(ProjectFormat::Ewf),
-            "kloxy" => Some(ProjectFormat::Kloxy),
+            "kloxy" | "kxs" => Some(ProjectFormat::Kloxy),
             _ => None,
         }
     }
 }
 
-/// New project: header data, logo and settings from the template (an existing `.ewf`), a first page.
+/// Start a schematic using the company preference.
 pub fn new_project(name: &str, folder: &Path, template: &Path, form: &Path, title: &str) -> Result<PathBuf, String> {
-    new_project_as(name, folder, template, form, title, ProjectFormat::Ewf)
+    new_project_as(name, folder, template, form, title, ProjectFormat::preferred()?)
+}
+
+/// Open a newly created standalone schematic or create its project membership before returning it.
+pub fn create_workspace(name: &str, folder: &Path, template: &Path, form: &Path, title: &str, format: ProjectFormat, project: bool) -> Result<Workspace, String> {
+    let stem = schematic_name(name)?;
+    if project {
+        let file = folder.join(format!("{stem}.kxp"));
+        if file.try_exists().map_err(|e| e.to_string())? {
+            return Err(format!("{} gibt es schon.", file.display()));
+        }
+    }
+    let target = new_project_as(name, folder, template, form, title, format)?;
+    let mut new = Workspace::open(&target);
+    if let Some(error) = new.info().error {
+        return Err(error);
+    }
+    if project {
+        let result = new.project_create();
+        if !result.ok {
+            return Err(result.message);
+        }
+        new.save()?;
+    }
+    Ok(new)
+}
+
+fn schematic_name(name: &str) -> Result<&str, String> {
+    let n = name.trim().trim_end_matches(".ewf").trim_end_matches(".kxs").trim_end_matches(".kxp");
+    if n.is_empty() || n.contains(['/', '\\', ':']) {
+        return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());
+    }
+    Ok(n)
 }
 
 /// [`new_project`] in the format `format`: an EWF project folder `<name>.ewf` or a kloxy schematic folder `<name>.kxs`
 /// with the same first sheet.
 pub fn new_project_as(name: &str, folder: &Path, template: &Path, form: &Path, title: &str, format: ProjectFormat) -> Result<PathBuf, String> {
-    let n = name.trim().trim_end_matches(".ewf").trim_end_matches(".kxs");
-    if n.is_empty() || n.contains(['/', '\\', ':']) {
-        return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());
+    let n = schematic_name(name)?;
+    if format == ProjectFormat::Kloxy && (template.as_os_str().is_empty() || template.extension().is_some_and(|e| e.eq_ignore_ascii_case("kxs"))) {
+        let target = folder.join(format!("{n}.kxs"));
+        kxkxp::store::Project::create_native(&target, n, title, (!template.as_os_str().is_empty()).then_some(template))?;
+        return Ok(target);
     }
-    if !template.join("main.ewm").exists() {
-        return Err("Die Schemavorlage ist kein EWF-Schema (main.ewm fehlt).".into());
+    if form.as_os_str().is_empty() || !template.join("main.ewm").exists() {
+        return Err("Für EWF braucht es eine EWF-Vorlage und ein Formular.".into());
     }
     match format {
         ProjectFormat::Ewf => {

@@ -90,6 +90,7 @@ pub struct Standard {
     pub check_tags: bool,
     /// code letter profile (`Profile::id`)
     pub tag_profile: String,
+    pub new_schematic_format: String,
     /// symbol style: swap old symbols for company symbols (only with the same pins)
     pub check_symbols: bool,
     pub symbol_map: Vec<crate::symbols::style::StyleMap>,
@@ -129,6 +130,7 @@ impl Default for Standard {
             bands: Default::default(),
             check_tags: false,
             tag_profile: Profile::Din40719.id().into(),
+            new_schematic_format: "kloxy".into(),
             check_symbols: true,
             symbol_map: Vec::new(),
             symbol_roles: Default::default(),

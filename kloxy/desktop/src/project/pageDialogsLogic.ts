@@ -28,7 +28,7 @@ export const moveDisabled = (to: string, from: number): boolean => isNaN(num(to)
 
 export const insertDisabled = (n: string, src: string, srcNum: number): boolean => isNaN(num(n)) || !src || !srcNum;
 
-export const newProjectDisabled = (name: string, folder: string, template: string, form: string): boolean => !name.trim() || !folder || !template || !form;
+export const newProjectDisabled = (name: string, folder: string, template: string, form: string, format = "ewf"): boolean => !name.trim() || !folder || !format || (format === "ewf" && (!template || !form));
 
 // ---------------------------------------------------------------- remove sheets
 

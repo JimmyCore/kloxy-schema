@@ -64,6 +64,9 @@ test("dialog buttons are disabled until the input is usable", () => {
   assert.equal(newProjectDisabled("  ", "f", "t", "x"), true);
   assert.equal(newProjectDisabled("N", "", "t", "x"), true);
   assert.equal(newProjectDisabled("N", "f", "t", ""), true);
+  assert.equal(newProjectDisabled("N", "f", "", "", "kloxy"), false);
+  assert.equal(newProjectDisabled("N", "f", "", "", "ewf"), true);
+  assert.equal(newProjectDisabled("N", "f", "", "", ""), true);
 });
 
 test("remove splits known and missing sheets", () => {

@@ -16,6 +16,12 @@ fn the_standard_registry_finds_ewf_by_extension_in_any_case() {
 /// A format that only exists to show that a second adapter is one registration.
 struct Other;
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OtherSheet {
+    head: kxkxp::file::SheetHead,
+    items: Vec<kxkxp::file::Item>,
+}
+
 impl Adapter for Other {
     fn format(&self) -> Format {
         Format { name: "Other", extension: "oth" }
@@ -23,11 +29,29 @@ impl Adapter for Other {
     fn holds(&self) -> &'static [Capability] {
         &[Capability::Sheets]
     }
-    fn read(&self, _: &Path) -> Result<Converted, String> {
-        Err("not readable".into())
+    fn read(&self, path: &Path) -> Result<Converted, String> {
+        let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+        let (project, sheets): (kxkxp::file::ProjectFile, Vec<OtherSheet>) = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let data = ProjectData {
+            project,
+            forms: vec![],
+            devices: vec![],
+            cables: vec![],
+            placements: vec![],
+            potentials: vec![],
+            symbols: vec![],
+            plant: Default::default(),
+            checks: Default::default(),
+            objects: String::new(),
+        };
+        let sheets = sheets.into_iter().map(|s| SheetFile { head: s.head, items: s.items }).collect();
+        Ok(Converted { data, sheets, report: Report::default() })
     }
-    fn write(&self, _: &ProjectData, _: &[SheetFile], _: &Path, _: &Basis) -> Result<Report, String> {
-        Err("not writable".into())
+    fn write(&self, data: &ProjectData, sheets: &[SheetFile], target: &Path, _: &Basis) -> Result<Report, String> {
+        let file = std::fs::File::create_new(target).map_err(|e| e.to_string())?;
+        let records: Vec<_> = sheets.iter().map(|s| OtherSheet { head: s.head.clone(), items: s.items.clone() }).collect();
+        serde_json::to_writer(file, &(&data.project, records)).map_err(|e| e.to_string())?;
+        Ok(Report { sheets: sheets.len(), notes: vec!["Keine Symbolbibliothek".into()], ..Default::default() })
     }
 }
 
@@ -37,4 +61,36 @@ fn another_adapter_is_found_by_its_own_extension() {
     assert_eq!(r.find(Path::new("a.oth")).map(|a| a.format().extension), Some("oth"));
     assert_eq!(r.find(Path::new("a.ewf")).map(|a| a.format().extension), Some("ewf"));
     assert_eq!(r.all().count(), 2);
+}
+
+#[test]
+fn registered_sheet_exchange_preserves_typed_edits_and_refuses_overwrite() {
+    use kxkxp::store::Project;
+    use kxmodel::edit::{Book, SheetEdit};
+    let temp = kxtest::Temp::new("registry");
+    let dir = temp.path();
+    let source = dir.join("source.kxs");
+    Project::create_native(&source, "H01", "Pump", None).unwrap();
+    let registry = Registry::standard().with(Other);
+    let file = dir.join("first.oth");
+    let basis = Basis::default();
+    let mut folder = kxkxp::Folder::open(&source).unwrap();
+    assert!(registry.export(&mut folder, &dir.join("a.unknown"), &basis).is_err());
+    assert_eq!(registry.find(&file).unwrap().holds(), &[Capability::Sheets]);
+    let report = registry.export(&mut folder, &file, &basis).unwrap();
+    assert_eq!(report.notes, ["Keine Symbolbibliothek"]);
+    let edit = dir.join("edit.kxs");
+    registry.import(&file, &edit).unwrap();
+    let mut book = Project::open_native(&edit, &|_| panic!("unexpected legacy symbol")).unwrap();
+    let sheet = book.open_sheet(1).unwrap();
+    book.apply_sheet(&SheetEdit::Renumber { sheet, number: 42 }).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    assert!(registry.export(&mut book.folder, &file, &basis).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    let second = dir.join("second.oth");
+    registry.export(&mut book.folder, &second, &basis).unwrap();
+    let back = dir.join("back.kxs");
+    registry.import(&second, &back).unwrap();
+    let mut folder = kxkxp::Folder::open(&back).unwrap();
+    assert_eq!(folder.read(1).unwrap().head.number, 42);
 }
