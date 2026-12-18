@@ -548,7 +548,7 @@ impl crate::Workspace {
                     continue;
                 };
                 let tag = format!("{letter}{num}");
-                if !p.objects().aggregates.iter().any(|(_, a)| a.plant == plant && a.tag() == tag) {
+                if p.objects().aggregates.iter().filter(|(_, a)| a.plant == plant && a.tag() == tag).take(2).count() != 1 {
                     report.open.push(unmatched());
                     continue;
                 }
@@ -564,7 +564,12 @@ impl crate::Workspace {
                     report.open.push(unmatched());
                     continue;
                 }
-                if let Some((_, existing)) = p.objects().data_points.iter().find(|(_, d)| d.plant == plant && d.aggregate == tag && d.function == function && d.number == number) {
+                let existing: Vec<_> = p.objects().data_points.iter().filter(|(_, d)| d.plant == plant && d.aggregate == tag && d.function == function && d.number == number).take(2).collect();
+                if existing.len() > 1 {
+                    report.open.push(unmatched());
+                    continue;
+                }
+                if let Some((_, existing)) = existing.first() {
                     if existing.io != function.io() {
                         report.open.push(format!("{} · Signal im Schema weicht vom Modell ab.", existing.key(&code)));
                     }

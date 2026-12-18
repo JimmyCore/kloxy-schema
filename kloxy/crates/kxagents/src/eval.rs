@@ -43,7 +43,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn verified(&self) -> bool {
-        !self.faulty && self.stopped.is_none() && self.accepted && self.checks_ok
+        !self.faulty && self.stopped.is_none() && self.accepted && self.checks_ok && self.gate.is_empty()
     }
 
     pub fn false_block(&self) -> bool {
@@ -158,7 +158,9 @@ impl Comparison {
         for (id, rb) in &b {
             let Some(rn) = n.get(id) else { continue };
             let first = &rb[0];
-            if models.is_some() || first.fixture.is_empty() || rb.iter().chain(rn).any(|r| r.fixture != first.fixture || r.faulty != first.faulty || r.warranted_questions != first.warranted_questions)
+            if models.is_some()
+                || first.fixture.trim().is_empty()
+                || rb.iter().chain(rn).any(|r| r.fixture != first.fixture || r.faulty != first.faulty || r.warranted_questions != first.warranted_questions)
             {
                 incompatible.push(id.to_string());
                 continue;
@@ -184,35 +186,39 @@ impl Comparison {
 pub fn report_outcomes(v: &serde_json::Value, warranted: impl Fn(&str) -> usize) -> Result<Vec<Outcome>, String> {
     let model = v["model"].as_str().unwrap_or_default().to_string();
     let runs = v["runs"].as_array().ok_or("the report has no runs")?;
-    Ok(runs
-        .iter()
-        .map(|r| match serde_json::from_value::<Outcome>(r["outcome"].clone()) {
-            Ok(o) if !o.id.is_empty() => o,
-            _ => {
-                let n = |k: &str| r[k].as_u64().unwrap_or(0);
-                let id = r["id"].as_str().unwrap_or_default();
-                Outcome {
-                    id: id.into(),
-                    model: r["model"].as_str().map(String::from).filter(|m| !m.is_empty()).unwrap_or_else(|| model.clone()),
-                    accepted: r["accepted"].as_bool().unwrap_or(false),
-                    // no check is no verified completion
-                    checks_ok: r["checks"].as_array().is_some_and(|c| !c.is_empty() && c.iter().all(|c| c["ok"] == true)),
-                    gate: serde_json::from_value(r["gate"].clone()).unwrap_or_default(),
-                    questions: n("questions") as usize,
-                    warranted_questions: warranted(id),
-                    rounds: n("rounds") as usize,
-                    tool_calls: n("tool_calls") as usize,
-                    tool_errors: n("tool_errors") as usize,
-                    tokens_in: n("tokens_in"),
-                    tokens_out: n("tokens_out"),
-                    seconds: r["seconds"].as_f64().unwrap_or(0.0),
-                    cost: r["cost"].as_f64().unwrap_or(0.0),
-                    stopped: r["stopped"].as_str().map(String::from),
-                    ..Outcome::default()
+    runs.iter()
+        .enumerate()
+        .map(|(i, r)| {
+            if let Some(value) = r.get("outcome").filter(|v| !v.is_null()) {
+                let outcome: Outcome = serde_json::from_value(value.clone()).map_err(|e| format!("Invalid outcome in run {i}: {e}"))?;
+                if outcome.id.trim().is_empty() || r["id"].as_str().is_some_and(|id| id != outcome.id) {
+                    return Err(format!("Missing or inconsistent task id in run {i}"));
                 }
+                return Ok(outcome);
             }
+            let n = |k: &str| r[k].as_u64().unwrap_or(0);
+            let id = r["id"].as_str().filter(|id| !id.trim().is_empty()).ok_or_else(|| format!("Missing task id in run {i}"))?;
+            Ok(Outcome {
+                id: id.into(),
+                model: r["model"].as_str().map(String::from).filter(|m| !m.is_empty()).unwrap_or_else(|| model.clone()),
+                accepted: r["accepted"].as_bool().unwrap_or(false),
+                // no check is no verified completion
+                checks_ok: r["checks"].as_array().is_some_and(|c| !c.is_empty() && c.iter().all(|c| c["ok"] == true)),
+                gate: serde_json::from_value(r["gate"].clone()).unwrap_or_default(),
+                questions: n("questions") as usize,
+                warranted_questions: warranted(id),
+                rounds: n("rounds") as usize,
+                tool_calls: n("tool_calls") as usize,
+                tool_errors: n("tool_errors") as usize,
+                tokens_in: n("tokens_in"),
+                tokens_out: n("tokens_out"),
+                seconds: r["seconds"].as_f64().unwrap_or(0.0),
+                cost: r["cost"].as_f64().unwrap_or(0.0),
+                stopped: r["stopped"].as_str().map(String::from),
+                ..Outcome::default()
+            })
         })
-        .collect())
+        .collect()
 }
 
 /// The totals as a Markdown table row set (one line per field).
@@ -319,6 +325,16 @@ mod tests {
         let runs = report_outcomes(&baseline, |_| 0).unwrap();
         assert!(runs.len() >= 8 && runs.iter().all(|r| !r.model.is_empty() && r.rounds > 0), "{runs:?}");
         println!("baseline: {:?}", Summary::of(&runs));
+    }
+
+    #[test]
+    fn invalid_new_results_cannot_fall_back_to_passing_legacy_fields() {
+        for bad in [serde_json::json!({"id":"other"}), serde_json::json!({"id":"a","accepted":"yes"}), serde_json::json!({})] {
+            let report = serde_json::json!({"runs":[{"id":"a","outcome":bad,"accepted":true,"checks":[{"ok":true}]}]});
+            assert!(report_outcomes(&report, |_| 0).is_err());
+        }
+        let forced = Outcome { gate: vec!["blocked".into()], ..run("a", true, true, 1.) };
+        assert!(!forced.verified());
     }
 
     #[test]

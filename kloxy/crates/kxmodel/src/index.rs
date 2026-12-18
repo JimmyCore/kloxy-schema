@@ -19,6 +19,7 @@ pub struct DevAt {
 /// Index über alle Blätter eines Projekts.
 #[derive(Clone, Debug, Default)]
 pub struct ProjectIndex {
+    entries: Vec<Arc<SheetEntries>>,
     /// die Blätter in Projektreihenfolge
     sheets: Vec<(i64, Arc<Sheet>)>,
     /// Blattnummer → Platz in `sheets`
@@ -29,26 +30,57 @@ pub struct ProjectIndex {
     views: HashMap<String, (i64, ElementId)>,
 }
 
+#[derive(Debug, Default)]
+struct SheetEntries {
+    placements: Vec<(PlacementId, DevAt)>,
+    views: Vec<(String, ElementId)>,
+}
+
+impl SheetEntries {
+    fn read(page: i64, sheet: &Sheet) -> Self {
+        let mut entries = Self::default();
+        for (devices, locked) in [(&sheet.devices, false), (&sheet.locked_devices, true)] {
+            for (dev, d) in devices.iter().enumerate() {
+                if let Some(id) = d.placement {
+                    entries.placements.push((id, DevAt { page, dev, locked }));
+                }
+            }
+        }
+        entries.views = sheet.works().filter(|v| !v.place.is_empty()).map(|v| (v.place.clone(), v.id)).collect();
+        entries
+    }
+}
+
 impl ProjectIndex {
     /// Aus den Blättern in Projektreihenfolge. Zeigen zwei Symbolgruppen dieselbe Darstellung, gilt die erste: das
     /// frühere Blatt, auf einem Blatt die offene vor der gesperrten.
     pub fn build(sheets: Vec<(i64, Arc<Sheet>)>) -> ProjectIndex {
-        let mut ix = ProjectIndex { slot: HashMap::with_capacity(sheets.len()), ..Default::default() };
+        let mut index = Self::default();
+        index.refresh(sheets);
+        index
+    }
+
+    /// Reuse the page facts of unchanged models. Merge in book order so moving a sheet,
+    /// removing it or exposing the second occurrence of a placement preserves first-wins lookup.
+    pub fn refresh(&mut self, sheets: Vec<(i64, Arc<Sheet>)>) {
+        if self.sheets.len() == sheets.len() && self.sheets.iter().zip(&sheets).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y)) {
+            return;
+        }
+        let mut ix = Self::default();
         for (k, (page, sheet)) in sheets.iter().enumerate() {
             ix.slot.entry(*page).or_insert(k);
-            let open = sheet.devices.iter().enumerate().map(|(dev, d)| (d, DevAt { page: *page, dev, locked: false }));
-            let locked = sheet.locked_devices.iter().enumerate().map(|(dev, d)| (d, DevAt { page: *page, dev, locked: true }));
-            for (d, at) in open.chain(locked) {
-                if let Some(p) = d.placement {
-                    ix.by_placement.entry(p).or_insert(at);
-                }
+            let entries =
+                self.slot.get(page).filter(|&&pos| Arc::ptr_eq(&self.sheets[pos].1, sheet)).map(|&pos| self.entries[pos].clone()).unwrap_or_else(|| Arc::new(SheetEntries::read(*page, sheet)));
+            for &(id, at) in &entries.placements {
+                ix.by_placement.entry(id).or_insert(at);
             }
-            for v in sheet.works().filter(|t| !t.place.is_empty()) {
-                ix.views.entry(v.place.clone()).or_insert((*page, v.id));
+            for (place, id) in &entries.views {
+                ix.views.entry(place.clone()).or_insert((*page, *id));
             }
+            ix.entries.push(entries);
         }
         ix.sheets = sheets;
-        ix
+        *self = ix;
     }
 
     /// Das Blatt mit der Nummer `page`.
@@ -119,6 +151,19 @@ mod tests {
             pins: vec![],
             texts,
         }
+    }
+
+    #[test]
+    fn refreshed_index_reuses_only_unchanged_pages() {
+        let first = Arc::new(Sheet::default());
+        let second = Arc::new(Sheet::default());
+        let mut index = ProjectIndex::build(vec![(1, first.clone()), (2, second)]);
+        let before = index.entries.clone();
+        index.refresh(vec![(2, Arc::new(Sheet::default())), (1, first)]);
+        assert!(Arc::ptr_eq(&before[0], &index.entries[1]));
+        assert!(!Arc::ptr_eq(&before[1], &index.entries[0]));
+        index.refresh(vec![]);
+        assert!(index.sheet(1).is_none());
     }
 
     #[test]

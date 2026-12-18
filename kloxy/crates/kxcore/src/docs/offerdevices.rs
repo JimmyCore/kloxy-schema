@@ -44,7 +44,18 @@ impl Document {
     /// project, and a note for each that could not be read.
     pub(crate) fn project_devices(&mut self) -> (Vec<SchematicDevices>, Vec<String>) {
         let open = self.project.as_ref().map(|l| l.schematic);
-        let mut devices: Vec<SchematicDevices> = self.book().map(|b| (open, b.devices())).into_iter().collect();
+        let mut devices: Vec<SchematicDevices> = Vec::new();
+        if self.book().is_some() {
+            let current = match &self.lists.offer_devices {
+                Some((gen, d)) if *gen == self.gen => d.clone(),
+                _ => {
+                    let d = self.devices();
+                    self.lists.offer_devices = Some((self.gen, d.clone()));
+                    d
+                }
+            };
+            devices.push((open, current));
+        }
         let mut notes = Vec::new();
         let Some(link) = &self.project else { return (devices, notes) };
         let dir = link.file.parent().unwrap_or(Path::new(".")).to_path_buf();

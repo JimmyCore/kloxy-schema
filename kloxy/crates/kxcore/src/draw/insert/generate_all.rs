@@ -168,6 +168,8 @@ impl Document {
             }
         }
         let mut counts = BTreeMap::<(String, String), [usize; 2]>::new();
+        let potentials = self.potentials()?;
+        let mut wiring = Wiring::default();
         let mut sources = BTreeSet::new();
         let mut drawings = BTreeSet::new();
         for page in self.page_nums() {
@@ -184,7 +186,7 @@ impl Document {
                 continue;
             }
             let m = self.model(page).ok_or_else(|| format!("Blatt {page} fehlt."))?;
-            for d in &m.devices {
+            for d in m.devices.iter().chain(&m.locked_devices) {
                 if d.class.is_reference() {
                     continue;
                 }
@@ -192,6 +194,11 @@ impl Document {
                     drawings.insert(code.clone());
                 } else {
                     sources.insert(code.clone());
+                }
+                let tag = d.tag();
+                for pin in &d.pins {
+                    let net = potentials.graphs.get(&page).and_then(|g| g.net_of_obj.get(&pin.id)).and_then(|index| potentials.of_net.get(&(page, *index))).copied();
+                    wiring.add(&code, new, net, tag.trim(), pin.name.trim());
                 }
                 let item = format!("{} · {}", d.symbol_name, if d.article.is_empty() { "ohne Artikel" } else { &d.article });
                 counts.entry((code.clone(), item)).or_default()[usize::from(new)] += 1;
@@ -216,10 +223,81 @@ impl Document {
                     ));
                 }
             }
+            wiring.compare(code, &mut report);
             if report.len() == start {
-                report.push(format!("{code} · gleiche Symbol- und Artikelmengen."));
+                report.push(format!("{code} · gleiche Symbol- und Artikelmengen sowie gleiche Anschlussgruppen innerhalb der Anlage."));
             }
         }
         Ok(report)
+    }
+}
+
+/// Compare multisets of endpoints independently of sheet numbers, element ids and wire routes.
+/// Potential ids are local to the open document and never form part of a comparison key.
+#[derive(Default)]
+struct Wiring {
+    plants: std::collections::BTreeMap<String, [Connections; 2]>,
+}
+#[derive(Default)]
+struct Connections {
+    nets: std::collections::BTreeMap<usize, Vec<(String, String)>>,
+    free: Vec<(String, String)>,
+    unknown: usize,
+}
+impl Wiring {
+    fn add(&mut self, plant: &str, generated: bool, net: Option<usize>, tag: &str, pin: &str) {
+        let side = &mut self.plants.entry(plant.into()).or_default()[usize::from(generated)];
+        if tag.is_empty() || pin.is_empty() {
+            side.unknown += 1;
+            return;
+        }
+        let endpoint = (tag.to_owned(), pin.to_owned());
+        match net {
+            Some(id) => side.nets.entry(id).or_default().push(endpoint),
+            None => side.free.push(endpoint),
+        }
+    }
+
+    fn compare(&mut self, plant: &str, report: &mut Vec<String>) {
+        let Some(sides) = self.plants.remove(plant) else { return };
+        let mut counts = std::collections::BTreeMap::new();
+        for (i, side) in sides.into_iter().enumerate() {
+            if side.unknown > 0 {
+                let source = if i == 0 { "manuell" } else { "generiert" };
+                report.push(format!("{plant} · {source} · {} Anschlüsse ohne Kennzeichen oder Anschlussname nicht vergleichbar.", side.unknown));
+            }
+            for (connected, mut net) in side.nets.into_values().map(|net| (true, net)).chain(side.free.into_iter().map(|p| (false, vec![p]))) {
+                net.sort();
+                counts.entry((connected, net)).or_insert([0usize; 2])[i] += 1;
+            }
+        }
+        for ((connected, net), [old, new]) in counts {
+            if old == new {
+                continue;
+            }
+            let pins = net.into_iter().map(|(tag, pin)| format!("{tag}/{pin}")).collect::<Vec<_>>().join(" ↔ ");
+            let kind = if connected { "Anschlussgruppe" } else { "Freier Anschluss" };
+            report.push(format!("{plant} · {kind} {pins} · manuell {old}, generiert {new}"));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Wiring;
+    #[test]
+    fn comparison_ignores_net_ids_and_order_but_finds_crossed_wires() {
+        for crossed in [false, true] {
+            let mut w = Wiring::default();
+            for (n, source, target) in [(1, "1", "A"), (2, "2", "B")] {
+                w.add("H", false, Some(n), "X", source);
+                w.add("H", false, Some(n), "Y", target);
+                w.add("H", true, Some(n + 10), "Y", target);
+                w.add("H", true, Some(if crossed { 13 - n } else { n + 10 }), "X", source);
+            }
+            let mut report = vec![];
+            w.compare("H", &mut report);
+            assert_eq!(report.len(), if crossed { 4 } else { 0 });
+        }
     }
 }

@@ -116,6 +116,23 @@ fn user_locked(f: &SheetFile) -> std::collections::HashSet<ElementId> {
 
 /// The model of a sheet file.
 pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
+    let mut s = layout(f);
+    crate::nets::apply(&mut s, f, data);
+    // estimated values follow the drawing, as when read from EWF; set or stored ones stay
+    if s.kind.origin == kxmodel::Origin::Estimated {
+        s.kind = s.estimated_kind();
+    }
+    if s.terminal_line.is_none_or(|k| k.origin == kxmodel::Origin::Estimated) {
+        s.terminal_line = s.estimated_terminal_line();
+    }
+    if s.bands.as_ref().is_none_or(|k| k.origin == kxmodel::Origin::Estimated) {
+        s.bands = s.estimated_bands();
+    }
+    s
+}
+
+/// Geometry and placement information before connectivity and inferred layout are derived.
+pub(crate) fn layout(f: &SheetFile) -> Sheet {
     let h = &f.head;
     let order: Vec<ElementId> = h.order.iter().map(|i| e(*i)).collect();
     let mut s = Sheet {
@@ -241,17 +258,6 @@ pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
     }
     s.user_locked = user_locked(f);
     s.form.sort();
-    crate::nets::apply(&mut s, f, data);
-    // estimated values follow the drawing, as when read from EWF; set or stored ones stay
-    if s.kind.origin == kxmodel::Origin::Estimated {
-        s.kind = s.estimated_kind();
-    }
-    if s.terminal_line.is_none_or(|k| k.origin == kxmodel::Origin::Estimated) {
-        s.terminal_line = s.estimated_terminal_line();
-    }
-    if s.bands.as_ref().is_none_or(|k| k.origin == kxmodel::Origin::Estimated) {
-        s.bands = s.estimated_bands();
-    }
     s
 }
 

@@ -97,6 +97,11 @@ fn only_the_sheets_changed_since_the_last_write_back_are_synced() {
     assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![sheet]));
     write_back(&mut t.project, &mut t.link, None).unwrap();
     assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]));
+    let mut extra = t.project.folder.data.symbols[0].clone();
+    extra.name = "NEW_UNUSED_DEFINITION".into();
+    t.project.folder.data.symbols.push(extra);
+    assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]));
+    t.project.folder.data.symbols.pop();
     // the symbols the project keeps reach every sheet
     t.project.folder.data.symbols.pop();
     assert_eq!(changed_sheets(&t.project, &t.link), None);

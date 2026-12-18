@@ -149,6 +149,9 @@ pub fn record_prints(data: &kxkxp::file::ProjectData) -> BTreeMap<String, String
     out.insert("book".into(), hash(io::canonical(&book).as_bytes()));
     out.insert("project".into(), hash(io::canonical(&project).as_bytes()));
     out.insert("symbols".into(), hash(io::lines(&data.symbols).as_bytes()));
+    for symbol in &data.symbols {
+        out.insert(format!("s:{}", symbol.name), hash(io::canonical(symbol).as_bytes()));
+    }
     out.insert("forms".into(), hash(io::lines(&data.forms).as_bytes()));
     out.insert("potentials".into(), hash(io::lines(&data.potentials).as_bytes()));
     out.insert("plant".into(), hash(io::canonical(&data.plant).as_bytes()));
@@ -168,20 +171,36 @@ pub fn record_prints(data: &kxkxp::file::ProjectData) -> BTreeMap<String, String
 /// or placement on it changed in the register (a placement counts on the sheet it lay on and on the one it lies on).
 /// `None` when every sheet has to be synced: the link knows no earlier state, or the book or project-wide data changed.
 pub fn changed_sheets(project: &Project, link: &EwfLink) -> Option<Vec<kxmodel::SheetId>> {
+    changed_since(project, link, &hash_twin_sheets(project), &record_prints(&project.folder.data))
+}
+
+fn changed_since(project: &Project, link: &EwfLink, sheets: &BTreeMap<String, String>, now: &BTreeMap<String, String>) -> Option<Vec<kxmodel::SheetId>> {
     if link.twin_hashes.is_empty() || link.twin_records.is_empty() {
         return None;
     }
-    let now = record_prints(&project.folder.data);
-    if WHOLE.iter().any(|k| now.get(*k) != link.twin_records.get(*k)) {
+
+    if WHOLE.iter().filter(|k| **k != "symbols").any(|k| now.get(*k) != link.twin_records.get(*k)) {
         return None;
     }
-    let sheets = hash_twin_sheets(project);
     let book = &project.folder.data.project.sheets;
     let mut ids: std::collections::BTreeSet<u32> = book.iter().filter(|s| sheets.get(&io::sheet_file(s.number)) != link.twin_hashes.get(&io::sheet_file(s.number))).map(|s| s.id).collect();
+    // New library entries affect their users only. Older links, removed definitions and
+    // replacements keep the conservative full sync.
+    if now.get("symbols") != link.twin_records.get("symbols") {
+        let old = link.twin_records.iter().filter(|(k, _)| k.starts_with("s:")).collect::<Vec<_>>();
+        if old.is_empty() || old.iter().any(|(k, v)| now.get(*k) != Some(*v)) {
+            return None;
+        }
+        let added: std::collections::HashSet<_> = now.keys().filter(|k| !link.twin_records.contains_key(*k)).filter_map(|k| k.strip_prefix("s:")).collect();
+        if added.is_empty() {
+            return None;
+        }
+        ids.extend(project.folder.data.placements.iter().filter(|p| added.contains(p.symbol.as_str())).map(|p| p.sheet));
+    }
     // what changed in the register, by device, cable and placement
     let on_sheet = |v: &String| v.rsplit_once('@').and_then(|(_, n)| n.parse::<u32>().ok());
     let mut owners: std::collections::HashSet<i64> = std::collections::HashSet::new();
-    let keys: std::collections::BTreeSet<&String> = now.keys().chain(link.twin_records.keys()).filter(|k| !WHOLE.contains(&k.as_str())).collect();
+    let keys: std::collections::BTreeSet<&String> = now.keys().chain(link.twin_records.keys()).filter(|k| !k.starts_with("s:") && !WHOLE.contains(&k.as_str())).collect();
     for k in keys {
         let (a, b) = (link.twin_records.get(k), now.get(k));
         if a == b {
@@ -434,7 +453,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     let sidecar = sidecar_for(&Wide::of_project(project), &s);
     // the twin as it is now: what the sync is made from and what the link keeps afterwards
     let (twin_sheets, twin_records) = (hash_twin_sheets(project), record_prints(&project.folder.data));
-    let only = changed_sheets(project, link);
+    let only = changed_since(project, link, &twin_sheets, &twin_records);
     let (ids, report) = sync_into(project, &mut s, &link.ids, only);
     link.ids = ids;
     let sidecar = with_plc(sidecar, project, &s, &link.ids);

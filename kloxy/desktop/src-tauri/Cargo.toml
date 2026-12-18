@@ -31,3 +31,7 @@ kxcatalog = { path = "../../crates/kxcatalog" }
 kxproject = { path = "../../crates/kxproject" }
 cpal = "0.18.2"
 webbrowser = "1"
+
+[dev-dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"

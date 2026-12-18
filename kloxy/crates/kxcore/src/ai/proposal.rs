@@ -277,7 +277,7 @@ impl Workspace {
         }
         for d in self.doc.project_demands() {
             if d.dp.split_once('.').is_some_and(|(code, _)| p.required_parts.contains_key(code)) && !channels.contains_key(&d.dp) {
-                out.push(format!("{} · Kanal fehlt.", d.dp));
+                out.push(format!("{} · Kanal fehlt oder ist nicht eindeutig.", d.dp));
             }
         }
         // Check just the requested aggregates and the segments carrying their traffic.
@@ -327,7 +327,7 @@ impl Workspace {
                 out.push(format!("Blatt {} fehlt.", e.page));
                 continue;
             };
-            let devices: Vec<_> = sheet.devices.iter().filter(|d| d.tag() == e.tag).collect();
+            let devices: Vec<_> = sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.tag() == e.tag).collect();
             let [device] = devices.as_slice() else {
                 out.push(format!("{} · {} fehlt oder ist nicht eindeutig.", e.source, e.tag));
                 continue;

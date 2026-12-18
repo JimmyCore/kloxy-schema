@@ -125,7 +125,7 @@ impl Document {
         let mut steps = Vec::with_capacity(pipeline.steps.len());
         for step in &pipeline.steps {
             let at = Instant::now();
-            let mut report = if step.enabled { self.run_step(step, &mut ran) } else { StepReport { status: StepStatus::Off, ..empty_step(step) } };
+            let mut report = if step.enabled { self.run_step(step, &pipeline.profile, &mut ran) } else { StepReport { status: StepStatus::Off, ..empty_step(step) } };
             report.ms = at.elapsed().as_millis() as u64;
             steps.push(report);
         }
@@ -134,15 +134,16 @@ impl Document {
         Report { pipeline: pipeline.name.clone(), layer, trigger, at: now, ms: start.elapsed().as_millis() as u64, gate: pipeline.gate, red, counts, steps, overridden: None }
     }
 
-    fn run_step(&mut self, step: &Step, ran: &mut HashMap<Group, Result<crate::check::catalogue::Run, String>>) -> StepReport {
+    fn run_step(&mut self, step: &Step, profile: &str, ran: &mut HashMap<Group, Result<crate::check::catalogue::Run, String>>) -> StepReport {
+        if step.run == kxmodel::pipeline::Target::Rule(kxmodel::norm::RuleId::CompanyScript) {
+            return match self.script_findings(&step.name) {
+                Ok(findings) => completed_step(step, &findings, String::new()),
+                Err(note) => StepReport { status: StepStatus::NotRun, note, ..empty_step(step) },
+            };
+        }
         let group = step.run.group();
-        match ran.entry(group).or_insert_with(|| self.run_group(group)) {
-            Ok(run) => {
-                let all = step.matching(&run.findings);
-                let counts = Counts::of(&all);
-                let found = all.into_iter().take(KEEP_FINDINGS).collect();
-                StepReport { status: StepStatus::Ran, note: run.note.clone(), found, counts, ..empty_step(step) }
-            }
+        match ran.entry(group).or_insert_with(|| if group == Group::Texts { self.texts_run(profile) } else { self.run_group(group) }) {
+            Ok(run) => completed_step(step, &run.findings, run.note.clone()),
             Err(e) => StepReport { status: StepStatus::NotRun, note: e.clone(), ..empty_step(step) },
         }
     }
@@ -193,6 +194,12 @@ pub fn plain_message(message: &str) -> &str {
     message.strip_prefix(GATE_MARK).unwrap_or(message)
 }
 
+fn completed_step(step: &Step, findings: &[kxmodel::norm::Finding], note: String) -> StepReport {
+    let all = step.matching(findings);
+    let counts = Counts::of(&all);
+    let found = all.into_iter().take(KEEP_FINDINGS).collect();
+    StepReport { status: StepStatus::Ran, note, found, counts, ..empty_step(step) }
+}
 fn empty_step(step: &Step) -> StepReport {
     StepReport { name: step.label(), run: step.run, status: StepStatus::Ran, note: String::new(), ms: 0, found: Vec::new(), counts: Counts::default() }
 }

@@ -370,7 +370,7 @@ impl ExpectedDevice {
             }
         }
         if let Some(want) = self.at {
-            if want.iter().zip(at).any(|(a, b)| (a - b).abs() > 0.01) {
+            if want.iter().zip(at).any(|(a, b)| !a.is_finite() || !b.is_finite() || (a - b).abs() > 0.01) {
                 issue(format!("Position {want:?} erwartet, {at:?} gefunden"));
             }
         }
@@ -432,6 +432,13 @@ mod engineering_contract {
         assert!(invalid.validate().is_err());
         let at = [10., 20.];
         assert!(valid(&want.links, "Vorlauf", "AI1", at));
+        assert!(!valid(&want.links, "Vorlauf", "AI1", [f64::NAN, 20.]));
+        let mut other_page = want.links.clone();
+        other_page.get_mut("1").unwrap()[0].page += 1;
+        assert!(!valid(&other_page, "Vorlauf", "AI1", at));
+        let mut missing = want.links.clone();
+        missing.remove("1");
+        assert!(!valid(&missing, "Vorlauf", "AI1", at));
         let mut links = want.links.clone();
         links.insert("1".into(), vec![dst("4")]);
         links.insert("2".into(), vec![dst("3")]);

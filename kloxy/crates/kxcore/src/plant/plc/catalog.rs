@@ -56,7 +56,7 @@ impl Document {
     /// channel (`-A1.2 E3`).
     pub(crate) fn point_channels(&self) -> std::collections::BTreeMap<String, String> {
         let Some(d) = derived_of(self, &plc_catalog()) else { return Default::default() };
-        d.proj.stations.iter().flat_map(|st| st.uses.iter().map(move |u| (u.dp.clone(), format!("{} {}", st.module_tag(u.slot), u.channel)))).collect()
+        unique_channels(d.proj.stations.iter().flat_map(|st| st.uses.iter().map(move |u| (u.dp.clone(), format!("{} {}", st.module_tag(u.slot), u.channel)))))
     }
 
     pub(crate) fn point_bindings(&self) -> kxproject::points::Bindings {
@@ -165,4 +165,25 @@ pub fn overview(w: &Workspace) -> PlcOverview {
     // the data points are known once the schematic has a project, its own data points or a plant model
     let known = w.doc.project.is_some() || w.doc.objects_project().is_some_and(|p| !p.objects().data_points.is_empty()) || w.doc.plant_model().is_some_and(|p| !p.aggregates.is_empty());
     pv::overview(&w.doc.devices(), on_principle, &d, &demands(w), known, &cat, selection(w))
+}
+
+/// Only an unambiguous binding can prove a requested assignment. A third occurrence must
+/// not reinstate an ambiguous data point.
+fn unique_channels(rows: impl Iterator<Item = (String, String)>) -> std::collections::BTreeMap<String, String> {
+    let mut points = std::collections::BTreeMap::new();
+    for (point, channel) in rows {
+        points.entry(point).and_modify(|v| *v = None).or_insert(Some(channel));
+    }
+    points.into_iter().filter_map(|(p, c)| c.map(|c| (p, c))).collect()
+}
+
+#[cfg(test)]
+mod channel_tests {
+    #[test]
+    fn duplicate_bindings_never_satisfy_an_assignment() {
+        let rows = [("A", "AI1"), ("B", "AI2"), ("A", "AI3"), ("A", "AI4")];
+        let found = super::unique_channels(rows.into_iter().map(|(p, c)| (p.into(), c.into())));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found["B"], "AI2");
+    }
 }

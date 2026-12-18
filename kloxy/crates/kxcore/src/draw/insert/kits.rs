@@ -149,13 +149,13 @@ pub fn apply_kit_at(w: &mut Workspace, page: i64, pt: P, k: usize) -> CommandOut
         },
         None => None,
     };
-    let done = w.doc.edit(page, |s| {
+    let done = w.doc.edit_kloxy(page, false, |s| {
         if let (Some(set), Some(y)) = (&plan.new_rails, &breaks) {
             let missing = kxsdk::api::wiring::kits::missing_rails(s, page, set);
             kxsdk::api::wiring::kits::put_rails(s, page, &missing, y).map_err(EditError::Refused)?;
         }
-        let sheet = s.open_sheet(page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
-        Ok(place_kit(s, sheet, &plan.geometry, &syms))
+        let sheet = kxmodel::edit::Book::open_sheet(s, page).ok_or_else(|| EditError::Refused(format!("Das Blatt {page} gibt es nicht.")))?;
+        s.placement_batch(sheet, |batch| place_kit(batch, sheet, &plan.geometry, &syms))
     });
     match done {
         Ok(d) => {

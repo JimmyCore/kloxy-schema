@@ -20,6 +20,7 @@ pub struct ResolvedStep {
 /// The pipeline the layers give.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
+    pub profile: String,
     /// name, triggers and gate are those of the topmost file
     pub name: String,
     pub triggers: Vec<Trigger>,
@@ -33,6 +34,7 @@ impl Resolved {
     /// The pipeline the runner runs: the steps without the layers.
     pub fn pipeline(&self) -> Pipeline {
         let mut p = Pipeline::new(&self.name, self.steps.iter().map(|s| s.step.clone()).collect());
+        p.profile.clone_from(&self.profile);
         p.triggers = self.triggers.clone();
         p.gate = self.gate;
         p
@@ -82,8 +84,8 @@ pub fn resolve(profile: Option<&Pipeline>, company: Option<&Pipeline>, project: 
         }
     }
     match layers.iter().rev().find_map(|(layer, file)| file.map(|f| (*layer, f))) {
-        Some((top, file)) => Resolved { name: file.name.clone(), triggers: file.triggers.clone(), gate: file.gate, top: Some(top), steps },
-        None => Resolved { name: String::new(), triggers: vec![Trigger::Manual], gate: Gate::default(), top: None, steps },
+        Some((top, file)) => Resolved { profile: profile_id(company, project).into(), name: file.name.clone(), triggers: file.triggers.clone(), gate: file.gate, top: Some(top), steps },
+        None => Resolved { profile: String::new(), name: String::new(), triggers: vec![Trigger::Manual], gate: Gate::default(), top: None, steps },
     }
 }
 
