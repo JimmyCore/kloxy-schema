@@ -13,6 +13,7 @@ use kxsdk::api::tools::{Author, Gate, Proposal};
 pub(crate) struct ToolMark {
     store: Box<Mark>,
     project: usize,
+    settings: std::collections::BTreeMap<String, kxsdk::api::settings::Proposal>,
 }
 
 impl std::ops::Deref for ToolMark {
@@ -28,7 +29,7 @@ impl Document {
         // the follow-up of texts starts from the state before the first change
         self.ensure_follow_base();
         let project = self.proposal.project.len();
-        self.kloxy.as_ref().map(|k| ToolMark { store: Box::new(k.mark()), project })
+        self.kloxy.as_ref().map(|k| ToolMark { store: Box::new(k.mark()), project, settings: self.proposal.current.as_ref().map(|p| p.settings.clone()).unwrap_or_default() })
     }
 
     /// The rules of the schematic for what changed since `mark` (`kxsdk::api::rules`).
@@ -50,6 +51,10 @@ impl Document {
         if let Some(k) = self.kloxy.as_mut() {
             k.rewind(*mark.store);
         }
+        if let Some(p) = self.proposal.current.as_mut() {
+            p.settings = mark.settings;
+        }
+        self.refresh_numbering();
         let undone = self.proposal.project.split_off(mark.project.min(self.proposal.project.len()));
         self.merge_project(&undone, false);
         self.touch_all();

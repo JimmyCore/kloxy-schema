@@ -97,6 +97,10 @@ impl Workspace {
 
     pub(super) fn accept_checked(&mut self, force: bool, version: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
+        if let Err(reason) = self.review_settings(&p) {
+            self.doc.proposal.current = Some(p);
+            return Err(reason);
+        }
         let new = self.gate_findings(&p);
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
         if !new.is_empty() && !force {

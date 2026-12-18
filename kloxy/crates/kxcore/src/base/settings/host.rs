@@ -68,6 +68,22 @@ impl SettingsHost for Workspace {
 }
 
 impl Workspace {
+    /// Revalidate effective settings, including a company lock applied while the proposal was open.
+    pub(crate) fn review_settings(&self, p: &kxsdk::api::tools::Proposal) -> Result<(), String> {
+        if p.settings.is_empty() {
+            return Ok(());
+        }
+        let cx = self.settings_cx();
+        for change in p.settings.values() {
+            let d = find(&change.key).filter(|d| permitted(*d)).ok_or("Einstellung nicht mehr verfügbar.")?;
+            let current = d.resolve_json(&cx);
+            if current.locked || current.value != change.value || self.doc.project_setting(&change.key).as_ref() != Some(&change.value) {
+                return Err(format!("{} wurde inzwischen geändert oder gesperrt. Vorschlag verwerfen und neu prüfen.", change.key));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn stage_setting(&mut self, p: Proposal) -> Result<String, String> {
         if !self.doc.proposal.ai_command {
             return Err("Nur innerhalb eines Vorschlags.".into());

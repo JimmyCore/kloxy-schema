@@ -83,6 +83,8 @@ pub struct Proposal {
     pub base: Gate,
     pub required_parts: std::collections::BTreeMap<String, Vec<(crate::plant::generate::Origin, String)>>,
     pub expectations: Vec<ExpectedDevice>,
+    /// Project settings require a manual decision, including changes from delegated tasks and scripts.
+    pub settings: std::collections::BTreeMap<String, crate::settings::Proposal>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
     pub copied: Vec<(i64, i64)>,
     /// the rail sets of the company: a break at one of their potentials on a new sheet has no counterpart yet
@@ -103,6 +105,7 @@ impl Proposal {
             base,
             required_parts: Default::default(),
             expectations: Vec::new(),
+            settings: Default::default(),
             copied: Vec::new(),
             rails: crate::wiring::kits::default_rail_sets(),
             keep: Ledger::new(s),

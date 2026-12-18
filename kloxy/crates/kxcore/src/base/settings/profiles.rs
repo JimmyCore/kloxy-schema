@@ -311,8 +311,24 @@ impl Workspace {
             affected.extend(self.doc.page_nums().into_iter().map(|p| format!("Blatt {p} · Leiterfarben prüfen")));
         }
         let findings = self.trial(|w| -> Result<Vec<String>, String> {
-            if !active && !blocked {
-                w.install_profile(&profile, false)?;
+            if !blocked && (!active || !profile.values.contains_key(LETTERS)) {
+                w.install_profile(&profile, active)?;
+                let cx = w.settings_cx();
+                for change in &mut changes {
+                    let resolved = find(&change.key).ok_or("Einstellung fehlt.")?.resolve_json(&cx);
+                    change.to = resolved.value;
+                    if active {
+                        change.origin = match resolved.origin {
+                            Origin::StandardProfile => "Standardprofil",
+                            Origin::ClientProfile => "Kundenprofil",
+                            Origin::Company => "Firma",
+                            Origin::Project => "Projekt",
+                            Origin::User => "Benutzer",
+                            Origin::Default => "Programmstandard",
+                        }
+                        .to_owned();
+                    }
+                }
             }
             let r = w.doc.chan_report()?;
             if profile.values.contains_key(AKS) {

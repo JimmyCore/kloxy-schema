@@ -71,7 +71,7 @@ export function ProfileWindow({ leave, manager }: { leave: () => void; manager: 
             <h3>{c.label} · {c.origin}</h3>
             <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
               <div>Bisher<pre style={{ whiteSpace: "pre-wrap" }}>{show(c.from)}</pre></div>
-              <div>Mit Profil<pre style={{ whiteSpace: "pre-wrap" }}>{show(c.to)}</pre></div>
+              <div>{preview.active && canApply ? "Nach Entfernen" : "Mit Profil"}<pre style={{ whiteSpace: "pre-wrap" }}>{show(c.to)}</pre></div>
             </div>
             {c.origin !== preview.profile.title && <details><summary>Wert der Vorlage</summary><pre>{show(preview.profile.values[c.key])}</pre></details>}
           </section>)}
