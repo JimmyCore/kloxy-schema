@@ -1,6 +1,8 @@
 //! The typicals of the company and what one gives for an aggregate of the project: from the catalog, from the company
 //! files of the first format and the ones the program brings, with the placeholders filled from the engineering model.
 
+#[path = "composition.rs"]
+mod composition;
 use crate::base::settings::company_dir;
 use crate::plant::principle::catalog_dir;
 use crate::workspace::Document;
@@ -54,6 +56,10 @@ pub fn company_files_dir() -> std::path::PathBuf {
 /// The typicals of the catalog, the company files in `files` and the ones the program brings. A company file that
 /// cannot be read is skipped; the others of the folder still count.
 pub fn typicals_in(cat: &dyn TypicalRepository<Typical = Typical>, files: &Path) -> Vec<(Typical, TypicalSource)> {
+    with_recipes(cat, files, |_, _, _| {})
+}
+
+pub(super) fn with_recipes(cat: &dyn TypicalRepository<Typical = Typical>, files: &Path, mut gap: impl FnMut(&str, &str, String)) -> Vec<(Typical, TypicalSource)> {
     let mut all: Vec<(Typical, TypicalSource)> = cat.typicals().into_iter().map(|t| (t, TypicalSource::Catalog)).collect();
     let mut names: Vec<_> = std::fs::read_dir(files).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))).collect();
     names.sort();
@@ -62,6 +68,16 @@ pub fn typicals_in(cat: &dyn TypicalRepository<Typical = Typical>, files: &Path)
     for (t, source) in from_files.chain(brought) {
         if !all.iter().any(|(o, _)| o.name.eq_ignore_ascii_case(&t.name)) {
             all.push((t, source));
+        }
+    }
+    for path in names.iter().filter(|p| p.to_string_lossy().ends_with(".composition.json")) {
+        let Some(recipe) = std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice::<composition::Recipe>(&bytes).ok()) else {
+            continue;
+        };
+        match recipe.compose(&all) {
+            Ok(Some(t)) => all.push((t, TypicalSource::CompanyFile)),
+            Ok(None) => {}
+            Err(e) => gap(&recipe.aggregate_type, &recipe.connection, e),
         }
     }
     all

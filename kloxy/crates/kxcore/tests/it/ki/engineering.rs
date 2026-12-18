@@ -80,8 +80,11 @@ fn a_plant_made_by_the_tools_is_the_one_the_program_makes_and_discarding_restore
     let row = table["items"].as_array().unwrap().iter().find(|r| r["id"] == plant.as_str()).expect("H01 in the table").clone();
     assert_eq!(row["cells"]["name"], "Heizgruppe Halle");
     let base = table["revision"]["project"].as_u64().unwrap();
-    tool(&mut w, t, "engineering_cells_set", json!({ "base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Turnhalle", "was": "Heizgruppe Halle" }] }));
+    let saved =
+        tool(&mut w, t, "engineering_cells_set", json!({ "read_back":true,"base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Turnhalle", "was": "Heizgruppe Halle" }] }));
+    assert_eq!(saved["read_back"][0]["text"], "Heizgruppe Turnhalle");
     let again = tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }));
+    assert!(saved["read_back"].to_string().len() < again.to_string().len());
     assert!(again["items"].as_array().unwrap().iter().any(|r| r["id"] == plant.as_str() && r["cells"]["name"] == "Heizgruppe Turnhalle"));
 
     // a stale edit: what was read is no longer there; nothing is set and the field is named
@@ -221,6 +224,14 @@ fn engineering_comparable_is_read_only_and_filters_incompatible_articles() {
     assert!(same["items"].as_array().unwrap().iter().any(|r| r["element"] == reference["element"]));
     let wrong = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"neighbours":{(pin):"missing"}}));
     assert_eq!(wrong["total"], 0);
+    assert!(wrong["excluded"]["neighbours"].as_u64().unwrap() > 0);
+    let target = &reference["local_endpoints"][pin][0]["pin"];
+    let ranked = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"target_pins":{(pin):target}}));
+    assert_eq!(ranked["items"][0]["matched_paths"][pin], *target);
+    assert_eq!(ranked["items"][0]["gaps"], json!({}));
+    let incompatible = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"variant":"on_off","signal":"missing-signal"}));
+    assert_eq!(incompatible["total"], 0);
+    assert!(incompatible["excluded"]["signal"].as_u64().unwrap() > 0);
     assert_eq!(w.doc.model(104).unwrap().devices, original);
     let none = tool(&mut w, t, "engineering_comparable", json!({"page":104,"role":role,"article":"unrelated-article"}));
     assert_eq!(none["total"], 0);

@@ -192,10 +192,10 @@ fn plant_in(tag: &str) -> String {
 /// The devices and cables a name means: those with exactly this tag or a text of exactly this (a point key such as
 /// `L01.TF02`), else those whose tag or one-word text contains it. Several with the same tag (other plants) stay
 /// several unless the name gives the plant.
-fn named(devs: &Devices, asked: &str) -> Vec<(Ref, String)> {
+fn named(devs: &Devices, asked: &str, scope: Option<&str>) -> Vec<(Ref, String)> {
     let want = bare(asked);
     let key = asked.trim().to_uppercase();
-    let plant = plant_in(asked);
+    let plant = scope.map(str::to_owned).unwrap_or_else(|| plant_in(asked));
     if want.is_empty() {
         return Vec::new();
     }
@@ -212,6 +212,9 @@ fn named(devs: &Devices, asked: &str) -> Vec<(Ref, String)> {
         .collect();
     let pick = |fits: &dyn Fn(&str, &[String]) -> bool| -> Vec<(Ref, String)> { all.iter().filter(|(_, t, _, w)| fits(&t.to_uppercase(), w)).map(|(r, t, _, _)| (*r, t.clone())).collect() };
     let exact = pick(&|t, w| t == want || w.contains(&key));
+    if scope.is_some() {
+        return exact;
+    }
     if !exact.is_empty() {
         return exact;
     }
@@ -222,8 +225,24 @@ fn named(devs: &Devices, asked: &str) -> Vec<(Ref, String)> {
 /// over terminals, cable cores and references to where they end. A name that fits several gives no item but an
 /// ambiguity with all of them, without reading a sheet.
 pub fn point(src: &dyn Source, tag: &str, pin: Option<&str>) -> Result<Answer<PointItem>, String> {
+    lookup(src, tag, pin, None)
+}
+
+/// A project key must never resolve to a partial text or another plant.
+/// Only use the aggregate label when the point itself has no exact match.
+pub fn bound_point(src: &dyn Source, key: &str) -> Result<Answer<PointItem>, String> {
+    let (plant, _) = key.split_once('.').ok_or("Anlagenschlüssel fehlt.")?;
+    lookup(src, key, None, Some(plant))
+}
+
+fn lookup(src: &dyn Source, tag: &str, pin: Option<&str>, scope: Option<&str>) -> Result<Answer<PointItem>, String> {
     let mut r = Reader::new(src);
-    let found = named(&r.devices, tag);
+    let mut found = named(&r.devices, tag, scope);
+    if scope.is_some() && found.is_empty() {
+        if let Some((parent, _)) = tag.rsplit_once('.').filter(|(p, _)| p.contains('.')) {
+            found = named(&r.devices, parent, scope);
+        }
+    }
     match found.as_slice() {
         [] => Err(format!("Kein Gerät und kein Kabel heisst «{}». Prüfe das Kennzeichen (z. B. -104R2) oder frage nach der Anlage.", tag.trim())),
         [(one, _)] => {

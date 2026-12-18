@@ -79,6 +79,11 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     let sid = w.ai_new_task(w.main_agent().unwrap().id).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = t.page;
     let codes = ["H41", "H42", "H43"];
+    let conflict = serde_json::json!({"codes":codes,"choices":[{"code":"H41","aggregate":"aggregate:1","part":"feedback","evidence":[
+        {"basis":"explicit","source":"A","signal":"DI"},{"basis":"explicit","source":"B","signal":"AI"}]}]});
+    let err = w.ai_tool(sid, "engineering_generate", &conflict).unwrap_err();
+    assert!(err.contains("DI (A)") && err.contains("AI (B)"), "{err}");
+    assert!(!w.proposal_open());
     let result = w.ai_tool(sid, "engineering_generate", &serde_json::json!({"codes":codes})).unwrap().0;
     for item in result["items"].as_array().unwrap() {
         for key in ["drawn", "sheets"] {
@@ -106,4 +111,27 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     assert!(w.accept_proposal().is_err());
     w.discard_proposal().unwrap();
     assert_eq!(w.doc.page_nums(), pages);
+}
+
+#[test]
+fn held_out_contracts_reject_only_seeded_faults() {
+    use kxsdk::api::tools::{Endpoint, ExpectedDevice};
+    let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("held_out.json")).unwrap();
+    assert_eq!(cases.len(), 3);
+    for (case, (page, tag, key)) in cases.iter().zip([(71, "-X7", "H68.M3.FB"), (72, "-X9", "B42.K6.RUN"), (73, "-X2", "G27.R2.T")]) {
+        let expected: ExpectedDevice = serde_json::from_value(case["expected"].clone()).unwrap();
+        expected.validate().unwrap();
+        for variant in ["valid", "fault"] {
+            let v = &case[variant];
+            let endpoint = Endpoint { page, tag: tag.into(), pin: v["return_pin"].as_str().unwrap().into() };
+            let errors = expected.differences(
+                v["symbol"].as_str().unwrap(),
+                &[v["label"].as_str().unwrap()],
+                serde_json::from_value(v["at"].clone()).unwrap(),
+                &[("1".into(), vec![endpoint])].into(),
+                &[(key.into(), v["channel"].as_str().unwrap().into())].into(),
+            );
+            assert_eq!(errors.is_empty(), variant == "valid", "{} {variant} {errors:?}", case["family"]);
+        }
+    }
 }

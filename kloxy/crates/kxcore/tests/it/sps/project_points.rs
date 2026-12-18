@@ -106,7 +106,10 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     let result = exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=H01.PU001.A01"));
     assert!(result.ok, "{}", result.message);
     let before = w.doc.plc_record();
-    let edit = json!({"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});
+    let lookup = w.ai_tool(t, "find_point", &json!({"tag":"H01.PU001.A01"})).unwrap().0;
+    assert_eq!(lookup["binding"]["id"], id.code());
+    assert_eq!(lookup["binding"]["channels"][0]["channel"], "E2");
+    let edit = json!({"read_back":true,"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});
     let t = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
     let child = w.ai_new_task(1).unwrap();
@@ -126,7 +129,14 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     assert_eq!(point(&w), Some((id, "PU001".into())));
     assert_eq!(w.doc.plc_record(), before);
     // A task losing permission cannot accept even via the forced finding override.
+    let start_revision = w.doc.project_revision();
     let result = w.ai_tool(t, "engineering_cells_set", &edit).unwrap().0;
+    let proposal_revision = w.doc.project_revision();
+    let change = w.doc.proposal.current.as_ref().unwrap().point_edits[0].clone();
+    assert_eq!(result["read_back"][0]["text"], "PU002");
+    let changed = w.ai_tool(t, "find_point", &json!({"tag":"H01.PU002.A01"})).unwrap().0;
+    assert_eq!(changed["binding"]["id"], lookup["binding"]["id"]);
+    assert_ne!(changed["revision"]["project"], lookup["revision"]["project"]);
     assert_eq!(result["point_changes"][0]["channel"]["channel"], "E2");
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().mode = kxagents::flow::Mode::Ask;
     assert!(w.accept_proposal_with(true).is_err());
@@ -140,6 +150,10 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     w.ai_tool(task, "engineering_cells_set", &rename).unwrap();
     assert_eq!(point(&w), Some((id, "PU003".into())));
     w.accept_proposal().unwrap();
+    assert!(!w.review_point_correction(&change, "H01.PU003.A01", start_revision, proposal_revision));
+    w.doc.corrections.enabled = true;
+    assert!(w.review_point_correction(&change, "H01.PU003.A01", start_revision, proposal_revision));
+    assert_eq!(w.doc.corrections.development(proposal_revision).unwrap().replay(), (false, true));
     let bound = |w: &kxcore::Workspace, tag: &str| w.doc.plc_record().uses.iter().any(|u| u.channel == "E2" && u.device == format!("H01.{tag}"));
     assert!(bound(&w, "PU003"));
     assert!(w.undo());
@@ -153,6 +167,7 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     let w = kxcore::Workspace::open(&path);
     assert_eq!(point(&w), Some((id, "PU003".into())));
     assert!(bound(&w, "PU003"));
+    assert!(w.doc.corrections.development(proposal_revision).is_none());
 }
 
 #[test]

@@ -18,6 +18,26 @@ pub(super) fn pin_key(name: &str, id: kxmodel::ElementId) -> String {
 }
 
 impl Workspace {
+    /// Called explicitly by a reviewer after correcting a proposed point rename.
+    /// The current project must independently confirm the requested key.
+    pub fn review_point_correction(&mut self, proposal: &kxproject::points::Change, wanted: &str, start_revision: u64, proposal_revision: u64) -> bool {
+        use kxagents::corrections::{Correction, Review};
+        if !self.doc.corrections.enabled || self.proposal_open() {
+            return false;
+        }
+        let (kxproject::ObjectId::DataPoint(id), Some(old), Some(next)) = (proposal.id, &proposal.old, &proposal.next) else {
+            return false;
+        };
+        let Some(current) = self.doc.objects_project().and_then(|p| p.point_state(id)) else {
+            return false;
+        };
+        let revisions = [start_revision, proposal_revision, self.doc.project_revision()];
+        self.doc.corrections.capture(
+            proposal_revision,
+            Correction { start: old, requested: wanted, proposed: &next.key, manual_from: &next.key, manual_to: &current.key, saved: &current.key, revisions, review: Review::Reviewed },
+        )
+    }
+
     /// An AI proposal is open (see [`crate::workspace::ProposalSlot`]).
     pub fn proposal_open(&self) -> bool {
         self.doc.proposal.is_open()
@@ -371,9 +391,45 @@ impl Workspace {
                     links.insert(key, peers);
                 }
             }
+            if let Some(label) = &e.label {
+                let Some(items) = self.doc.kloxy.as_ref().and_then(|store| store.draw(sheet.id)) else {
+                    out.push(format!("{} · Blatt {} · Beschriftung nicht prüfbar.", e.source, e.page));
+                    continue;
+                };
+                let mut found = false;
+                for item in &items {
+                    let kxmodel::draw::Prim::Text { origin, w, h, rotate, text, .. } = &item.prim else { continue };
+                    if text.trim().is_empty() || !device.texts.iter().any(|t| Some(t.id) == item.obj && t.text == *label) {
+                        continue;
+                    }
+                    found = true;
+                    for terminal in sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.class == kxmodel::Class::Terminal && d.id != device.id) {
+                        if terminal.pins.iter().any(|pin| inside_label(*origin, [*w, *h], *rotate, pin.at)) {
+                            out.push(format!("{} · Blatt {} · {} verdeckt Klemme {}.", e.source, e.page, label, terminal.tag()));
+                        }
+                    }
+                }
+                if !found {
+                    out.push(format!("{} · Blatt {} · Beschriftung nicht sichtbar.", e.source, e.page));
+                }
+            }
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();
             out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, &channels));
         }
         out
     }
+}
+
+fn inside_label(origin: [f64; 2], size: [f64; 2], angle: f64, point: [f64; 2]) -> bool {
+    let (s, c) = angle.to_radians().sin_cos();
+    let dx = point[0] - origin[0];
+    let dy = point[1] - origin[1];
+    let (x, y) = (dx * c + dy * s, dy * c - dx * s);
+    x > 0.0 && x < size[0].abs() && y > 0.0 && y < size[1].abs()
+}
+#[test]
+fn terminal_inside_rotated_label() {
+    assert!(inside_label([10., 10.], [6., 2.], 90., [9., 14.]));
+    assert!(!inside_label([10., 10.], [6., 2.], 90., [14., 11.]));
+    assert!(!inside_label([10., 10.], [6., 2.], 0., [10., 11.]));
 }

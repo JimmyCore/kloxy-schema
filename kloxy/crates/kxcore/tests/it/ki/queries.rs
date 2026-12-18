@@ -33,11 +33,18 @@ fn a_point_is_found_with_its_device_its_path_and_its_missing_end_from_two_sheets
         let item = &a["items"][0];
         assert_eq!(item["device"], dev(&w, "104R2"), "{a}");
         // the sensor itself on the field device sheet, and its view in the principle diagram
+        let exact = kxagents::query::bound_point(&w.doc, "L01.TF02.A01").unwrap();
+        assert_eq!(exact.items[0].connections.len(), 3);
+        assert!(kxagents::query::bound_point(&w.doc, "L01.TF0.A01").is_err());
+        assert!(kxagents::query::bound_point(&w.doc, "H99.TF02.A01").is_err());
         let shown: Vec<(i64, &str)> = item["shown"].as_array().unwrap().iter().map(|s| (s["page"].as_i64().unwrap(), s["as_"].as_str().unwrap())).collect();
         assert_eq!(shown, [(104, "main"), (100, "view")]);
         // every pin runs over a core of -104W2 to a terminal of -104X2, whose wire towards the controller ends free
         let conns = item["connections"].as_array().unwrap();
         assert_eq!(conns.len(), 3, "{a}");
+        let impact = ask(&mut w, "find_point", serde_json::json!({"tag":"L01.TF02","replacement_pins":[]}));
+        assert_eq!(impact["affected"].as_array().unwrap().len(), 3);
+        assert_eq!(impact["revision"], a["revision"]);
         for c in conns {
             let via: Vec<&str> = c["via"].as_array().unwrap().iter().chain(c["ends"].as_array().unwrap()).map(|p| p["tag"].as_str().unwrap()).collect();
             assert!(via.contains(&"-104W2") && via.contains(&"-104X2"), "{c}");

@@ -236,9 +236,11 @@ impl Workspace {
         if tools.iter().any(|t| t.name == "run_script") {
             system.push_str("\nNutze für zusammenhängende Arbeiten ein Skript. Lies erst den Ist-Zustand, verwende Namen und stabile Referenzen und prüfe das Ergebnis. Bei unklaren Zuordnungen frage nach. Gib Änderungen, offene Punkte und die geprüften Blätter kompakt zurück. Beachte die verfügbaren Werkzeuge auch innerhalb von Skripten. Für wiederkehrende Aufgaben auf Wunsch run_script mit automation als Entwurf ausführen. Die Freigabe erteilt der Nutzer im Skripteditor.");
         }
-        let req = kxai::ChatRequest { model: access.model.clone(), effort: agent.effort.clone(), system, tools, messages: s.conversation.clone(), max_tokens: 16000, web };
+        let mut req = kxai::ChatRequest { model: access.model.clone(), effort: agent.effort.clone(), system, tools, messages: Vec::new(), max_tokens: 16000, web };
+        let budget = kxagents::budget::prepare(&mut req, &s.conversation);
         let backend = kxai::connect(&access.provider, access.key);
         let s = &mut self.ai.sessions[i];
+        s.last_budget = budget;
         s.clear_live();
         if access.provider.stream {
             let st = kxai::spawn_stream(backend, req, || {});

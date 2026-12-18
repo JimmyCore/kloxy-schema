@@ -266,3 +266,36 @@ fn engineering_agent_requires_segment_and_address_for_bus_plants_only() {
         w.discard_proposal().unwrap();
     }
 }
+
+#[test]
+fn company_roles_generate_without_a_whole_pump_typical() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("compose-pump");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let dir = p.firma().join("Katalog");
+    write_catalog(&dir);
+    let mut cat = Catalog::open(&dir);
+    for (id, what) in [("power", PartKind::Kit { name: "Motorabgang 3~".into() }), ("motor", PartKind::Feeder { device: "Drehstrom-Motor".into() })] {
+        let mut part = typical(id, "aggr.pu", what);
+        part.binds.clear();
+        cat.save_typical(part, None, &Author("Test".into()), "").unwrap();
+    }
+    let folder = p.firma().join("Typicals");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("pu.composition.json");
+    let mut recipe = serde_json::json!({"id":"assembled","aggregate_type":"aggr.pu","connection":"wired","roles":[
+        {"key":"main","kit":"Motorabgang 3~","alternatives":["motor","power"]},
+        {"key":"field","device":"Drehstrom-Motor","alternatives":["absent"]}
+    ]});
+    std::fs::write(&path, recipe.to_string()).unwrap();
+    let mut w = crate::projekt::kxs_of(p.path());
+    w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
+    assert!(w.doc.engineering_script("H30").unwrap_err().contains("field"));
+    recipe["roles"][1]["alternatives"] = serde_json::json!(["motor"]);
+    std::fs::write(&path, recipe.to_string()).unwrap();
+    let got = w.engineering_generate("H30").unwrap();
+    assert_eq!(got.drawn.len(), 2);
+    assert!(got.drawn.iter().all(|d| d.origin.typical == "assembled"));
+    let again = w.engineering_regenerate("H30").unwrap();
+    assert!(again.drawn.is_empty() && again.sheets.is_empty());
+}

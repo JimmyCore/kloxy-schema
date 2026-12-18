@@ -55,6 +55,9 @@ pub(crate) struct FindPlant {
 pub(crate) struct FindPoint {
     /// Kennzeichen des Geräts oder Kabels, z. B. -104R2 oder =L01-104R2; ein Teil davon (104R) listet alle passenden
     pub tag: String,
+    /// Anschlüsse des Ersatzgeräts. Fehlende Anschlüsse betreffen die angegebenen Verbindungen.
+    #[serde(default)]
+    pub replacement_pins: Option<Vec<String>>,
 }
 
 /// Input of `trace_connection`.
@@ -85,8 +88,55 @@ impl Workspace {
     }
 
     pub(crate) fn ai_find_point(&self, a: FindPoint) -> ToolResult {
-        let r = query::point(&self.doc, &a.tag, None)?;
-        told(&r, point_line(&r))
+        use serde_json::json;
+        let key = a.tag.trim();
+        if key.is_empty() {
+            return Err("Kennzeichen oder Datenpunkt angeben.".into());
+        }
+        let mut binding = None;
+        if let Some((plant, _)) = key.split_once('.') {
+            if let Some(project) = self.doc.objects_project() {
+                if let Some(plant) = project.point_plant(plant, self.doc.schematic()).map_err(|e| e.to_string())? {
+                    for (id, point) in project.objects().data_points.iter().filter(|(_, p)| p.plant == plant) {
+                        let Some(state) = project.point_state(id) else { continue };
+                        if !state.key.eq_ignore_ascii_case(key) {
+                            continue;
+                        }
+                        if binding.is_some() {
+                            return Err(format!("Datenpunkt {key} ist nicht eindeutig."));
+                        }
+                        let channels = self.doc.point_bindings().remove(&state.key).unwrap_or_default();
+                        binding = Some(
+                            json!({"id":kxagents::answer::Ref::Object(id.into()),"key":state.key,"signal":point.signal,"channels":channels,"requires_review":channels.len()!=1,"origin":"project/plc"}),
+                        );
+                    }
+                }
+            }
+        }
+        let drawing = if binding.is_some() { query::bound_point(&self.doc, key) } else { query::point(&self.doc, key, None) };
+        let r = match drawing {
+            Ok(r) => r,
+            Err(why) if binding.is_some() => return Ok((json!({"revision":self.doc.revision_of(&[]),"items":[],"binding":binding,"unresolved":[why]}), format!("{key}: Zeichnungsbezug offen"))),
+            Err(why) => return Err(why),
+        };
+        let (mut value, line) = told(&r, point_line(&r))?;
+        if let Some(b) = binding {
+            value["binding"] = b;
+        }
+        if let Some(pins) = a.replacement_pins {
+            if pins.len() > 128 || pins.iter().any(|p| p.trim().is_empty()) {
+                return Err("Ungültige Anschlussliste.".into());
+            }
+            let affected: Vec<_> = r
+                .items
+                .iter()
+                .flat_map(|item| &item.connections)
+                .filter(|c| !pins.iter().any(|p| p.trim() == c.from.pin.trim()))
+                .map(|c| json!({"pin":c.from.at,"via":c.via.iter().map(|p|p.at).collect::<Vec<_>>(),"ends":c.ends.iter().map(|p|p.at).collect::<Vec<_>>() }))
+                .collect();
+            value["affected"] = json!(affected);
+        }
+        Ok((value, line))
     }
 
     pub(crate) fn ai_trace_connection(&self, a: TraceConnection) -> ToolResult {

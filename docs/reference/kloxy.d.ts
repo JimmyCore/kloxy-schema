@@ -407,9 +407,13 @@ declare const kx: {
     code: string;
   }): any;
   /**
-   * Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.
+   * Liest bei exaktem Datenpunktschlüssel auch die SPS-Bindung. replacement_pins zeigt betroffene Verbindungen bei Ersatz. Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.
    */
   find_point(args: {
+    /**
+     * Anschlüsse des Ersatzgeräts. Fehlende Anschlüsse betreffen die angegebenen Verbindungen.
+     */
+    replacement_pins?: string[];
     /**
      * Kennzeichen des Geräts oder Kabels, z. B. -104R2 oder =L01-104R2; ein Teil davon (104R) listet alle passenden
      */
@@ -476,7 +480,7 @@ declare const kx: {
    */
   engineering_plant_types(args?: Record<string, unknown>): any;
   /**
-   * Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal und Nachbarn. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.
+   * Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal, Variante und Nachbarn. target_pins gewichtet passende Anschlusswege. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.
    */
   engineering_comparable(args: {
     article?: string;
@@ -497,6 +501,14 @@ declare const kx: {
      * Exakte Signalbezeichnung aus Gerätebeschriftung oder Artikel.
      */
     signal?: string;
+    /**
+     * Bevorzugte Zielanschlüsse je Quellanschluss. Fehlende Pfade werden ausgewiesen.
+     */
+    target_pins?: Record<string, string>;
+    /**
+     * Nur explizit belegte Ausführungen berücksichtigen.
+     */
+    variant?: "modulating" | "on_off";
   }): any;
   /**
    * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.
@@ -532,6 +544,19 @@ declare const kx: {
    * Plant oder erzeugt die Blätter der genannten Anlagen aus dem Modell. Zuerst preview=true, dann Lücken klären. Bereits erzeugte Anlagen abgleichen und Handänderungen behalten. Konflikte und übersprungene Teile melden.
    */
   engineering_generate(args: {
+    /**
+     * Signalvorgaben nach Anlage, Aggregat-ID und Teilschlüssel aus der Vorschau.
+     */
+    choices?: {
+      aggregate: string;
+      code: string;
+      evidence: {
+        basis: "explicit" | "company" | "inferred";
+        signal: string;
+        source: string;
+      }[];
+      part: string;
+    }[];
     /**
      * Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
      */
@@ -643,6 +668,10 @@ declare const kx: {
        */
       was?: string;
     }[];
+    /**
+     * Geänderte Felder nach dem Schreiben erneut lesen (benötigt engineering_table).
+     */
+    read_back?: boolean;
   }): any;
   /**
    * Legt Zeilen einer Tabelle an, je Zeile ein Objekt mit den Spalten als Schlüssel → Text. Gibt die neuen 'items'. Geht in den Vorschlag.

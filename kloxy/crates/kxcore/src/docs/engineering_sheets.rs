@@ -45,7 +45,23 @@ impl Document {
     pub fn engineering_script_with(&self, plant: &str, keep: &[i64]) -> Result<Script, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         let cat = kxcatalog::store::company(&catalog_dir());
-        let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
+        let mut gaps = std::collections::BTreeMap::new();
+        let typicals: Vec<Typical> = super::engineering_typicals::with_recipes(&cat, &company_files_dir(), |kind, connection, msg| {
+            gaps.insert((kind.to_owned(), connection.to_owned()), msg);
+        })
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+        if !gaps.is_empty() {
+            let scope = project.aggregates_of_plant(plant);
+            for c in project.typical_coverage(&typicals) {
+                if c.typical.is_none() && scope.contains(&c.aggregate) {
+                    if let Some(e) = gaps.get(&(c.aggregate_type, c.connection)) {
+                        return Err(format!("{} · {e}", c.tag));
+                    }
+                }
+            }
+        }
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         let taken = self.page_nums();
         let free: Vec<i64> = taken.iter().copied().filter(|n| !keep.contains(n)).collect();

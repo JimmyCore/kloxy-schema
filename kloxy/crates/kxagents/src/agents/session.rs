@@ -118,6 +118,7 @@ pub struct ChatSession {
     pub done_at: Option<Instant>,
     /// conversation as sent to the model (provider neutral; answers unchanged)
     pub conversation: Vec<kxai::Message>,
+    pub last_budget: crate::budget::Budget,
     /// request in flight
     pub pending: Option<std::sync::mpsc::Receiver<kxai::Outcome>>,
     /// text fragments of the running request (only when streaming)
@@ -215,6 +216,7 @@ impl ChatSession {
             started: Instant::now(),
             done_at: None,
             conversation: Vec::new(),
+            last_budget: Default::default(),
             pending: None,
             stream_rx: None,
             live: String::new(),
@@ -311,6 +313,7 @@ impl ChatSession {
         self.title = agent_name.to_string();
         self.started = Instant::now();
         self.conversation.clear();
+        self.last_budget = Default::default();
         self.pending = None;
         self.clear_live();
         self.pending_access = None;

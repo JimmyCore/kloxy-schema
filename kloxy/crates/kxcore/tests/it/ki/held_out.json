@@ -1,0 +1,155 @@
+[
+  {
+    "family": "heat-recovery",
+    "kind": "novel",
+    "source": "synthetic-v1",
+    "review": "unreviewed",
+    "question": null,
+    "reply": null,
+    "expected": {
+      "source": "H68",
+      "page": 21,
+      "tag": "-M3",
+      "symbol": "MOTOR",
+      "label": "Rückmeldung",
+      "at": [
+        120,
+        250
+      ],
+      "links": {
+        "1": [
+          {
+            "page": 71,
+            "tag": "-X7",
+            "pin": "12"
+          }
+        ]
+      },
+      "assignments": {
+        "H68.M3.FB": "DI7"
+      }
+    },
+    "valid": {
+      "symbol": "MOTOR",
+      "label": "Rückmeldung",
+      "at": [
+        120,
+        250
+      ],
+      "return_pin": "12",
+      "channel": "DI7"
+    },
+    "fault": {
+      "symbol": "MOTOR",
+      "label": "Rückmeldung",
+      "at": [
+        120,
+        250
+      ],
+      "return_pin": "13",
+      "channel": "DI7"
+    }
+  },
+  {
+    "family": "smoke-retrofit",
+    "kind": "retrofit",
+    "source": "synthetic-v1",
+    "review": "unreviewed",
+    "question": null,
+    "reply": null,
+    "expected": {
+      "source": "B42",
+      "page": 22,
+      "tag": "-K6",
+      "symbol": "RELAY",
+      "label": "Handbetrieb",
+      "at": [
+        140,
+        250
+      ],
+      "links": {
+        "1": [
+          {
+            "page": 72,
+            "tag": "-X9",
+            "pin": "4"
+          }
+        ]
+      },
+      "assignments": {
+        "B42.K6.RUN": "DI4"
+      }
+    },
+    "valid": {
+      "symbol": "RELAY",
+      "label": "Handbetrieb",
+      "at": [
+        140,
+        250
+      ],
+      "return_pin": "4",
+      "channel": "DI4"
+    },
+    "fault": {
+      "symbol": "RELAY",
+      "label": "Handbetrieb",
+      "at": [
+        160,
+        250
+      ],
+      "return_pin": "4",
+      "channel": "DI4"
+    }
+  },
+  {
+    "family": "glycol-loop",
+    "kind": "incomplete",
+    "source": "synthetic-v1",
+    "review": "unreviewed",
+    "question": "Welcher Fühlertyp?",
+    "reply": "PT1000",
+    "expected": {
+      "source": "G27",
+      "page": 23,
+      "tag": "-R2",
+      "symbol": "PT1000",
+      "label": "Rücklauf",
+      "at": [
+        160,
+        250
+      ],
+      "links": {
+        "1": [
+          {
+            "page": 73,
+            "tag": "-X2",
+            "pin": "8"
+          }
+        ]
+      },
+      "assignments": {
+        "G27.R2.T": "AI3"
+      }
+    },
+    "valid": {
+      "symbol": "PT1000",
+      "label": "Rücklauf",
+      "at": [
+        160,
+        250
+      ],
+      "return_pin": "8",
+      "channel": "AI3"
+    },
+    "fault": {
+      "symbol": "PT1000",
+      "label": "Rücklauf",
+      "at": [
+        160,
+        250
+      ],
+      "return_pin": "8",
+      "channel": "AI4"
+    }
+  }
+]

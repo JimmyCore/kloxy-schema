@@ -69,8 +69,11 @@ pub(crate) struct Capture {
 pub(crate) struct Generate {
     /// Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
     pub codes: Vec<String>,
-    /// Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
     #[serde(default)]
+    /// Signalvorgaben nach Anlage, Aggregat-ID und Teilschlüssel aus der Vorschau.
+    pub choices: Vec<kxagents::evidence::Choice>,
+    #[serde(default)]
+    /// Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
     pub expected: Vec<kxsdk::api::tools::ExpectedDevice>,
     /// Nur den Plan und fehlende Angaben zeigen.
     #[serde(default)]
@@ -112,6 +115,9 @@ pub(crate) struct CellsSet {
     pub base: Option<u64>,
     #[schemars(length(min = 1))]
     pub cells: Vec<CellSet>,
+    /// Geänderte Felder nach dem Schreiben erneut lesen (benötigt engineering_table).
+    #[serde(default)]
+    pub read_back: bool,
 }
 
 /// Input of `engineering_rows_add`.
@@ -249,6 +255,17 @@ impl Workspace {
         for expected in &input.expected {
             expected.validate()?;
         }
+        let mut choices = BTreeMap::new();
+        for c in &input.choices {
+            if !input.codes.contains(&c.code) {
+                return Err(format!("Anlage {} ausserhalb des Auftrags.", c.code));
+            }
+            let prefix = format!("{} {} {} = ", c.code, c.aggregate, c.part);
+            let reply = self.ai.sessions[si].msgs.iter().rev().find(|m| m.who == kxagents::agents::Who::User && m.text.trim().starts_with(&prefix)).map(|m| m.text.as_str());
+            if choices.insert((&c.code, &c.aggregate, &c.part), c.resolve(reply)?).is_some() {
+                return Err("Signalvorgaben pro Teil zusammenfassen.".into());
+            }
+        }
         for code in &input.codes {
             let row = rows.iter().find(|r| r.code == *code).ok_or_else(|| format!("Anlage {code} fehlt."))?;
             if !seen.insert(code) {
@@ -257,6 +274,21 @@ impl Workspace {
             answer.open.extend(self.doc.engineering_missing(row.plant)?.into_iter().map(missing));
             let keep = if row.parts > 0 { self.generated_numbers() } else { Vec::new() };
             let script = self.doc.engineering_script_with(code, &keep)?;
+            for ((plant, id, part), wanted) in &choices {
+                if *plant != code {
+                    continue;
+                }
+                let mut signals = script.steps.iter().filter_map(|step| match step {
+                    kxsdk::api::plant::generate::Step::Part { origin, signal, .. } if origin.part == **part && Ref::Object(origin.aggregate).to_string() == **id => Some(signal),
+                    _ => None,
+                });
+                let Some(actual) = signals.next() else {
+                    return Err(format!("{code} {id} {part} fehlt im Plan."));
+                };
+                if signals.next().is_some() || actual != wanted {
+                    return Err(format!("{code} {id} {part} · Plan {actual}, gefordert {wanted}. Zuordnung prüfen."));
+                }
+            }
             if !input.preview && (row.lacking > 0 || !script.gaps.is_empty()) {
                 return Err(format!("Anlage {code} ist unvollständig. Zuerst fehlende Angaben klären."));
             }
@@ -366,11 +398,32 @@ impl Workspace {
 
     /// `engineering_cells_set`.
     pub(crate) fn ai_engineering_cells_set(&mut self, si: usize, a: CellsSet) -> ToolResult {
+        let mut fields = Vec::new();
+        if a.read_back {
+            self.may_call(si, "engineering_table", &json!({}))?;
+            for c in &a.cells {
+                fields.push((object(&c.object)?, c.key.clone()));
+            }
+        }
         match self.engineering_cells_checked(si, a) {
             Ok(message) => {
                 let ans: Answer<Ref> = self.model_answer();
                 let mut v = serde_json::to_value(&ans).map_err(|e| e.to_string())?;
                 v["message"] = json!(message);
+                if !fields.is_empty() {
+                    let mut tables = BTreeMap::new();
+                    let mut results = Vec::with_capacity(fields.len());
+                    for (id, key) in fields {
+                        let kind = id.kind().code();
+                        let table = tables.entry(kind).or_insert_with(|| self.doc.engineering_table(kind).ok());
+                        let text = table.as_ref().and_then(|t| {
+                            let col = t.columns.iter().position(|c| c.key == key)?;
+                            t.rows.iter().find(|r| r.id == id)?.cells.get(col)
+                        });
+                        results.push(json!({"object":Ref::Object(id),"key":key,"text":text}));
+                    }
+                    v["read_back"] = Value::Array(results);
+                }
                 Ok((v, message))
             }
             Err(CellsRefused::Refused(e)) => Err(e),
@@ -422,6 +475,12 @@ pub(crate) struct Comparable {
     /// Erwartete Nachbarn, je Anschluss ein Symbolname.
     #[serde(default)]
     pub neighbours: std::collections::BTreeMap<String, String>,
+    /// Nur explizit belegte Ausführungen berücksichtigen.
+    #[serde(default)]
+    pub variant: Option<kxagents::fit::Variant>,
+    /// Bevorzugte Zielanschlüsse je Quellanschluss. Fehlende Pfade werden ausgewiesen.
+    #[serde(default)]
+    pub target_pins: BTreeMap<String, String>,
 }
 
 // Keep units and range separators. PT100, PT1000 and the upper bound of a range are distinct.
@@ -465,6 +524,10 @@ impl Workspace {
         let sheet = self.doc.model(a.page).ok_or("Blatt fehlt.")?;
         let mut rows = Vec::new();
         let mut tags = BTreeMap::new();
+        let mut excluded = BTreeMap::<&str, usize>::new();
+        if a.target_pins.iter().chain(&a.neighbours).any(|(p, t)| p.trim().is_empty() || t.trim().is_empty()) {
+            return Err("Leere Anschlussvorgabe.".into());
+        }
         for d in &sheet.devices {
             let Some(sym) = d.placement else { continue };
             let function = match d.class {
@@ -478,15 +541,25 @@ impl Workspace {
                 continue;
             }
             if !a.article.is_empty() && !d.article.eq_ignore_ascii_case(a.article.trim()) {
+                *excluded.entry("article").or_default() += 1;
                 continue;
             }
             let matches = |s: &str| signal_matches(s, signal);
             if !signal.is_empty() && !matches(&d.article) && !matches(&d.symbol_name) && !d.texts.iter().any(|t| matches(&t.text)) {
+                *excluded.entry("signal").or_default() += 1;
                 continue;
+            }
+            if let Some(wanted) = a.variant {
+                let mut variants = d.texts.iter().map(|t| t.text.as_str()).chain([d.symbol_name.as_str(), d.article.as_str()]).filter_map(kxagents::fit::Variant::in_words);
+                if variants.next() != Some(wanted) || variants.any(|v| v != wanted) {
+                    *excluded.entry("variant").or_default() += 1;
+                    continue;
+                }
             }
             use crate::ai::proposal::pin_key;
             let pins: Vec<_> = d.pins.iter().map(|p| pin_key(&p.name, p.id)).collect();
             if !a.pins.iter().all(|p| pins.contains(p)) {
+                *excluded.entry("pins").or_default() += 1;
                 continue;
             }
             let mut topology = std::collections::BTreeMap::<String, Vec<String>>::new();
@@ -501,8 +574,9 @@ impl Workspace {
                             near.push(f.name.clone());
                         }
                         assembly.insert(peer.sym.as_i64());
+                        let symbol = pots.facts.get(&peer.sym).map(|f| &f.name);
                         let tag = tags.entry(peer.sym).or_insert_with(|| self.doc.tag_of(peer.sym, a.page));
-                        endpoints.entry(key.clone()).or_default().push(json!({"page":a.page,"tag":tag,"pin":pin_key(&peer.name,peer.obj),"placement":peer.sym.as_i64()}));
+                        endpoints.entry(key.clone()).or_default().push(json!({"page":a.page,"tag":tag,"symbol":symbol,"pin":pin_key(&peer.name,peer.obj),"placement":peer.sym.as_i64()}));
                     }
                 }
                 near.sort();
@@ -511,7 +585,18 @@ impl Workspace {
                 }
             }
             if !a.neighbours.iter().all(|(pin, name)| topology.get(pin).is_some_and(|v| v.contains(name))) {
+                *excluded.entry("neighbours").or_default() += 1;
                 continue;
+            }
+            let mut matched = BTreeMap::new();
+            let mut gaps = BTreeMap::new();
+            for (pin, target) in &a.target_pins {
+                let exact = matches_path(endpoints.get(pin).map(Vec::as_slice).unwrap_or_default(), target, a.neighbours.get(pin).map(String::as_str));
+                if exact {
+                    matched.insert(pin, target);
+                } else {
+                    gaps.insert(pin, target);
+                }
             }
             let extra: Vec<_> = pins.iter().filter(|p| !a.pins.is_empty() && !a.pins.contains(p)).collect();
             let mut open = vec!["Neues Kennzeichen vergeben."];
@@ -519,15 +604,15 @@ impl Workspace {
                 open.push("Kanal für das neue Gerät noch nicht zugewiesen.")
             }
             rows.push((
-                extra.len() + free.len(),
+                path_rank(gaps.len(), extra.len(),free.len()),
                 d.id.as_u32(),
-                json!({"placement":sym.as_i64(),"neighbours":assembly,"local_endpoints":endpoints,"page":a.page,"element":d.id.as_u32(),"tag":d.tag(),"article":d.article,"symbol":d.symbol_name,"pins":topology,"extra_pins":extra,"unconnected":free,"open":open}),
+                json!({"matched_paths":matched,"gaps":gaps,"placement":sym.as_i64(),"neighbours":assembly,"local_endpoints":endpoints,"page":a.page,"element":d.id.as_u32(),"tag":d.tag(),"article":d.article,"symbol":d.symbol_name,"pins":topology,"extra_pins":extra,"unconnected":free,"open":open}),
             ));
         }
         rows.sort_by_key(|r| (r.0, r.1));
         let count = rows.len();
         let items: Vec<_> = rows.into_iter().take(20).map(|r| r.2).collect();
-        Ok((json!({"revision":revision,"items":items,"total":count}), format!("{count} passende Vorlagen")))
+        Ok((json!({"revision":revision,"items":items,"total":count,"excluded":excluded}), format!("{count} passende Vorlagen")))
     }
 }
 
@@ -599,4 +684,29 @@ impl Workspace {
         pending.entry(proposal.key.clone()).and_modify(|change| change.value = proposal.value.clone()).or_insert(proposal);
         Ok((data, msg))
     }
+}
+
+fn matches_path(ends: &[Value], target: &str, neighbour: Option<&str>) -> bool {
+    ends.iter().any(|e| e["pin"] == target && neighbour.is_none_or(|symbol| e["symbol"] == symbol))
+}
+fn path_rank(gaps: usize, extra: usize, free: usize) -> (usize, usize) {
+    (gaps, extra + free)
+}
+
+#[test]
+fn top_three_prefers_the_return_path_over_a_visual_match() {
+    let mut hits = [0, 0];
+    for (tag, page, x) in [("R2", 104, 120), ("R8", 240, 300)] {
+        let mut rows = Vec::new();
+        for (index, pin) in ["1", "2", "3", "4"].iter().enumerate() {
+            let ends = [json!({"symbol":"terminal","pin":pin,"tag":tag,"page":page,"x":x}), json!({"symbol":"switch","pin":"4"})];
+            let missing = usize::from(!matches_path(&ends, "4", Some("terminal")));
+            rows.push((index, path_rank(missing, index, 0)));
+        }
+        rows.sort_by_key(|r| r.1 .1);
+        hits[0] += usize::from(rows.iter().take(3).any(|r| r.0 == 3));
+        rows.sort_by_key(|r| r.1);
+        hits[1] += usize::from(rows.iter().take(3).any(|r| r.0 == 3));
+    }
+    assert_eq!(hits, [0, 2]);
 }
