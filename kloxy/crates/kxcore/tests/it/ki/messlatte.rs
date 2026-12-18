@@ -70,6 +70,11 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     w.save().unwrap();
     let path = w.doc.path.clone().unwrap();
     let pages = w.doc.page_nums();
+    // The same devices, origins and labels on pre-existing sheets cannot satisfy a generation task.
+    let existing = aufgaben::before(&mut w, Default::default());
+    let checks = (t.checks)(&mut w, &existing);
+    assert_eq!(checks.len(), 3);
+    assert!(checks.iter().all(|c| !c.ok));
     drop(w);
     let mut w = aufgaben::open(&path, &dir.join("reopened"));
     assert_eq!(w.doc.page_nums(), pages);

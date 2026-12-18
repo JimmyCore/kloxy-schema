@@ -554,7 +554,8 @@ fn capture_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     Ok(())
 }
 
-fn capture_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
+fn capture_checks(w: &mut Workspace, before: &Before) -> Vec<Check> {
+    let new_pages = before.new_pages(w);
     let rows = w.doc.engineering_plant_states();
     ["H41", "H42", "H43"]
         .iter()
@@ -570,7 +571,7 @@ fn capture_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
                     let Some(part) = k.generated().and_then(|g| g.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical)) else {
                         return false;
                     };
-                    w.doc.page_nums().iter().any(|n| {
+                    new_pages.iter().any(|(n, _)| {
                         k.sheet_numbered(*n).is_some_and(|id| id.as_u32() == part.sheet)
                             && w.doc.model(*n).is_some_and(|m| {
                                 m.devices.iter().any(|d| {
@@ -581,7 +582,7 @@ fn capture_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
                     })
                 })
             });
-            ck("Anlage mit Leistung laut Datenblatt im Modell und gezeichnet", parts > 0 && power, format!("{code} · {parts} Teile"))
+            ck("Anlage mit Leistung laut Datenblatt im Modell und auf neuem Blatt", parts > 0 && power, format!("{code} · {parts} Teile"))
         })
         .collect()
 }
