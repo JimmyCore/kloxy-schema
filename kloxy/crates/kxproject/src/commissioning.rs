@@ -83,9 +83,33 @@ impl Protocol {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Connection {
+    pub station: u32,
+    pub slot: u16,
+    pub module: String,
+    pub channel: String,
+    pub device: String,
+    pub terminals: Vec<String>,
+}
+
 impl Project {
     pub fn protocol(&self, id: Id<Plant>) -> Result<Protocol, String> {
+        self.protocol_with_connections(id, &BTreeMap::new())
+    }
+
+    /// The drawing supplies the connection of each point. Keep legacy definitions for
+    /// unconnected points, and invalidate both point and function tests after rewiring.
+    pub fn protocol_with_connections(&self, id: Id<Plant>, connections: &BTreeMap<String, Vec<Connection>>) -> Result<Protocol, String> {
         let plant = self.objects().plants.get(id).ok_or("Anlage fehlt.")?;
+        let station = plant.station.and_then(|s| self.objects().stations.get(s)).map(|s| s.bacnet_device);
+        let definition = |point: &crate::DataPoint, original: String| -> Result<String, String> {
+            let path = connections.get(&point.key(&plant.code));
+            if path.is_none() && station.is_none() {
+                return Ok(original);
+            }
+            serde_json::to_string(&(original, path, station)).map_err(|e| e.to_string())
+        };
         let mut tests = Vec::new();
         let mut add = |key: String, subject: String, action: String, expected: String, definition: String| {
             let prior = plant.commissioning.get(&key);
@@ -102,7 +126,7 @@ impl Project {
                 p.key(&plant.code),
                 format!("{} · Feldgerät, Kanal und Anzeige vergleichen", p.text),
                 format!("{} {} · {} {} · {}", p.io.code(), p.signal, p.bacnet.code(), p.bacnet_instance, p.address),
-                serde_json::to_string(&(plant.code.as_str(), p)).map_err(|e| e.to_string())?,
+                definition(p, serde_json::to_string(&(plant.code.as_str(), p)).map_err(|e| e.to_string())?)?,
             );
         }
         let mut keys = std::collections::BTreeSet::new();
@@ -127,7 +151,13 @@ impl Project {
                 format!("{} · {}", f.key, point.map(|d| d.key(&plant.code)).unwrap_or_default()),
                 action.into(),
                 format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")),
-                serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?,
+                {
+                    let raw = serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?;
+                    match point {
+                        Some(p) => definition(p, raw)?,
+                        None => raw,
+                    }
+                },
             );
         }
         let baseline = serde_json::to_string(&plant.commissioning.iter().map(|(id, t)| (id, &t.result)).collect::<Vec<_>>()).map_err(|e| e.to_string())?;

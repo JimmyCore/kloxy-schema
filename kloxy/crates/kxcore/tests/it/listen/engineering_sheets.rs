@@ -248,6 +248,9 @@ fn engineering_rating_changes_preserve_manual_positions() {
     let after = w.doc.model(kit.sheet).unwrap();
     assert_eq!(after.devices.iter().find(|d| d.id == dev).unwrap().at, moved);
     assert!(after.devices.iter().any(|d| d.id == dev && d.article == "F2"), "{changed:?}");
+    let repeated = w.engineering_regenerate("H30").unwrap();
+    assert!(repeated.drawn.is_empty() && repeated.sheets.is_empty(), "{repeated:?}");
+    assert_eq!(w.doc.model(kit.sheet).unwrap().devices.iter().find(|d| d.id == dev).unwrap().at, moved);
 }
 
 #[test]

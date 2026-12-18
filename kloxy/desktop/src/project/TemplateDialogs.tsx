@@ -6,10 +6,14 @@ import { applyPages } from "../commands/open";
 import { execKernel } from "../commands/registry";
 import { core, type FormInfo } from "../ipc";
 import { argVal, plc, type PlcOverview } from "../plc/ipc";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import { store, useUi } from "../state";
 import { close, Modal, Row } from "./PageDialogs";
 import { Seg } from "../settings/controls";
+
+const invoke = desktopClient<{
+  "kxcore :: templates :: TemplateNode": TemplateNode;
+}>();
 
 export interface TemplateNode {
   name: string;
@@ -19,7 +23,7 @@ export interface TemplateNode {
   children: TemplateNode[];
 }
 
-const templatesTree = () => invoke<TemplateNode[]>("templates_tree");
+const templatesTree = () => invoke("templates_tree");
 const num = (s: string) => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
 
 /** Baum flach mit Tiefe (für eine Liste mit Einrückung). */

@@ -1,7 +1,11 @@
 // Befehle des Fensters „Agenten“. Typen entsprechen den Strukturen in `crates/kxcore/src/ai/agents.rs`;
 // die Tauri-Seite steht in `src-tauri/src/cmds_agents.rs`. Schlüssel kommen hier nie vor (Schlüsselbund, `core.aiSetKey`).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
+
+const invoke = desktopClient<{
+  "AgentsOverview": AgentsOverview;
+}>();
 
 export type Scope = "Global" | { Project: string };
 export type Memory = "Reset" | "Manual" | "Project";
@@ -74,13 +78,13 @@ export interface AgentsOverview {
 }
 
 export const agents = {
-  overview: () => invoke<AgentsOverview>("agents_overview"),
-  create: (agent: Agent) => invoke<number>("agent_create", { agent }),
-  update: (agent: Agent) => invoke<void>("agent_update", { agent }),
-  duplicate: (id: number) => invoke<number>("agent_duplicate", { id }),
-  remove: (id: number) => invoke<void>("agent_delete", { id }),
-  move: (id: number, to: number) => invoke<void>("agent_move", { id, to }),
-  restoreStandard: () => invoke<number>("agents_restore_standard"),
+  overview: () => invoke("agents_overview"),
+  create: (agent: Agent) => invoke("agent_create", { agent }),
+  update: (agent: Agent) => invoke("agent_update", { agent }),
+  duplicate: (id: number) => invoke("agent_duplicate", { id }),
+  remove: (id: number) => invoke("agent_delete", { id }),
+  move: (id: number, to: number) => invoke("agent_move", { id, to }),
+  restoreStandard: () => invoke("agents_restore_standard"),
 };
 
 /** Entwurf eines neuen Agenten (wie `Agent::default()` im Kern). */

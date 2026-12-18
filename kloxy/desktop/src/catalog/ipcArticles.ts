@@ -1,8 +1,21 @@
 // Calls of the article table and the article assignment of devices. Types match the Serialize structs in
 // `crates/kxcore/src/articles.rs`; the Tauri side is in `src-tauri/src/cmds_cabinet.rs`.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
+
+const invoke = desktopClient<{
+  "ArticleTable": ArticleTable;
+  "ArticleItem": ArticleItem;
+  "DeleteRow": ArtDeleteRow;
+  "DeleteOut": ArtDeleteOut;
+  "DeviceDetail": DeviceDetail;
+  "TypeCand": TypeCand;
+  "CommandOut": CommandOut;
+  "ProductChoice": ProductChoice;
+  "ArtPlan": ArtPlan;
+  "MasterCand": MasterCand;
+}>();
 
 /** Origin of a row of the article table: catalog (article master) or article data of EWF (read only). */
 export type ArtOrigin = "katalog" | "artikeldaten";
@@ -107,22 +120,22 @@ export interface EvalKind {
 }
 
 export const art = {
-  table: () => invoke<ArticleTable>("article_table"),
-  set: (origin: ArtOrigin, id: string, version: number, field: ArtField, value: string) => invoke<ArticleItem>("article_set", { origin, id, version, field, value }),
-  add: (maker: string, typ: string) => invoke<ArticleItem>("article_add", { maker, typ }),
+  table: () => invoke("article_table", { dir: null }),
+  set: (origin: ArtOrigin, id: string, version: number, field: ArtField, value: string) => invoke("article_set", { origin, id, version, field, value }),
+  add: (maker: string, typ: string) => invoke("article_add", { maker, typ }),
   /** `.csv`, `.xlsx` or `.xml` (BMEcat); empty `ids` = all of the catalog */
-  export: (path: string, ids: string[]) => invoke<number>("article_export", { path, ids }),
-  takeProject: () => invoke<number>("article_take_project"),
+  export: (path: string, ids: string[]) => invoke("article_export", { path, ids }),
+  takeProject: () => invoke("article_take_project", { dir: null }),
   /** what deleting would do: articles used in the open project are deprecated instead of deleted */
-  deleteCheck: (ids: string[]) => invoke<ArtDeleteRow[]>("article_delete_check", { ids }),
-  remove: (ids: string[]) => invoke<ArtDeleteOut>("article_delete", { ids }),
+  deleteCheck: (ids: string[]) => invoke("article_delete_check", { ids }),
+  remove: (ids: string[]) => invoke("article_delete", { ids }),
 
-  device: () => invoke<DeviceDetail | null>("device_detail"),
-  typeCandidates: (query: string, onlyGroup: string | null, limit: number) => invoke<TypeCand[]>("type_candidates", { query, onlyGroup, limit }),
-  setType: (typ: string, at?: [number, number]) => invoke<CommandOut>("device_set_type", { typ, at }),
-  products: (query: string, limit: number) => invoke<ProductChoice[]>("article_products", { query, limit }),
-  plan: (product: string) => invoke<ArtPlan>("article_plan", { product }),
-  assign: (product: string, at?: [number, number]) => invoke<CommandOut>("device_assign_article", { product, at }),
-  auxCandidates: () => invoke<MasterCand[]>("aux_candidates"),
-  assignMaster: (master: string, at?: [number, number]) => invoke<CommandOut>("device_assign_master", { master, at }),
+  device: () => invoke("device_detail"),
+  typeCandidates: (query: string, onlyGroup: string | null, limit: number) => invoke("type_candidates", { query, onlyGroup, limit }),
+  setType: (typ: string, at?: [number, number]) => invoke("device_set_type", { typ, at }),
+  products: (query: string, limit: number) => invoke("article_products", { query, limit }),
+  plan: (product: string) => invoke("article_plan", { product }),
+  assign: (product: string, at?: [number, number]) => invoke("device_assign_article", { product, at }),
+  auxCandidates: () => invoke("aux_candidates"),
+  assignMaster: (master: string, at?: [number, number]) => invoke("device_assign_master", { master, at }),
 };

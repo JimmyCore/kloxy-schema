@@ -130,6 +130,7 @@ pub struct RevRow {
     pub title: String,
     pub status: String,
     pub frozen: bool,
+    pub workshop: bool,
     /// number of entries without the excluded ones
     pub changes: usize,
     pub pages: Vec<i64>,
@@ -302,6 +303,7 @@ fn info_of(st: Option<&Store>, available: bool, dir: Option<&Path>) -> RevInfo {
                 title: r.title.clone(),
                 status: r.status.clone(),
                 frozen: r.frozen,
+                workshop: r.frozen && r.check.is_some() && dir.is_some_and(|d| d.join("snapshots").join(&r.id).join("Werkstatt.zip").is_file()),
                 changes: r.changes.iter().filter(|c| !c.excluded).count(),
                 pages,
             }

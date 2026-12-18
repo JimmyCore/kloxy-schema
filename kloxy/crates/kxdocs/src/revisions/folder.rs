@@ -35,6 +35,14 @@ impl RevisionFolder {
         &self.dir
     }
 
+    /// Only a released revision can supply a workshop copy. Never rebuild from live data.
+    pub fn workshop(&self, id: &str) -> Result<Vec<u8>, String> {
+        if !id.starts_with('r') || id.len() < 2 || !id[1..].bytes().all(|b| b.is_ascii_digit()) || !self.store()?.revisions.iter().any(|r| r.id == id && r.frozen && r.check.is_some()) {
+            return Err("Keine geprüfte Freigabe für diesen Index.".into());
+        }
+        std::fs::read(self.snapshots().join(id).join("Werkstatt.zip")).map_err(|e| format!("Werkstattpaket nicht verfügbar: {e}"))
+    }
+
     fn snapshots(&self) -> PathBuf {
         self.dir.join("snapshots")
     }
@@ -173,6 +181,9 @@ impl RevisionFolder {
         let stages = st.settings.statuses.clone();
         let n = st.revisions.len();
         let r = &mut st.revisions[n - 1];
+        if self.snapshots().join(&r.id).join("Werkstatt.zip").try_exists().map_err(|e| e.to_string())? {
+            return Err("Werkstattausgabe bereits archiviert. Bitte eine neue Revision anlegen.".into());
+        }
         r.frozen = false;
         r.check = None;
         r.status = stages.get(stages.len().saturating_sub(2)).cloned().unwrap_or_default();
@@ -345,7 +356,15 @@ pub struct ReleaseFiles {
 impl ReleaseFiles {
     /// Saves the project's new state (already saved to disk by the caller) beside the old one and swaps it in.
     pub fn swap_in(&mut self) -> Result<(), String> {
+        self.swap_in_with_issue(None)
+    }
+
+    /// The optional workshop archive participates in the snapshot swap and crash recovery.
+    pub fn swap_in_with_issue(&mut self, issue: Option<&[u8]>) -> Result<(), String> {
         pack(&self.project_dir, &self.staging).map_err(|e| format!("Stand konnte nicht gesichert werden – Revision bleibt offen: {e}"))?;
+        if let Some(bytes) = issue {
+            std::fs::write(self.staging.join("Werkstatt.zip"), bytes).map_err(|e| e.to_string())?;
+        }
         if self.had_old {
             rename_dir(&self.fin, &self.keep).map_err(|e| format!("Alter Stand konnte nicht ausgelagert werden: {e}"))?;
         }

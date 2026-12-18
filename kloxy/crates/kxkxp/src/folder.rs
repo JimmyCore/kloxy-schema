@@ -41,7 +41,23 @@ pub struct PreparedSheets {
     sheets: BTreeMap<u32, (Arc<SheetFile>, String)>,
 }
 
+/// One generation of local files. The lease also protects against overlapping synchronous saves.
+pub struct FileSave {
+    copy: Folder,
+    owner: std::sync::Weak<()>,
+    lease: Arc<()>,
+}
+pub struct FileCommit(FileSave);
+
+impl FileSave {
+    pub fn run(mut self) -> std::io::Result<FileCommit> {
+        self.copy.save()?;
+        Ok(FileCommit(self))
+    }
+}
+
 pub struct Folder {
+    pending: std::sync::Weak<()>,
     identity: Arc<()>,
     prepared: PreparedSheets,
     dir: PathBuf,
@@ -58,19 +74,65 @@ pub struct Folder {
 impl Folder {
     /// A new project at `dir`; nothing is on disk until it is saved.
     pub fn create(dir: &Path, data: ProjectData) -> Folder {
-        Folder { identity: Arc::default(), prepared: PreparedSheets::default(), dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new(), saved: BTreeMap::new() }
+        Folder {
+            pending: Default::default(),
+            identity: Arc::default(),
+            prepared: PreparedSheets::default(),
+            dir: dir.to_path_buf(),
+            data,
+            sheets: BTreeMap::new(),
+            on_disk: BTreeMap::new(),
+            saved: BTreeMap::new(),
+        }
     }
 
     /// Opens a project folder; sheets are read when first asked.
     pub fn open(dir: &Path) -> Result<Folder, ReadError> {
         let data = io::read_project(dir)?;
         let on_disk = data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
-        Ok(Folder { identity: Arc::default(), prepared: PreparedSheets::default(), dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk, saved: BTreeMap::new() })
+        Ok(Folder {
+            pending: Default::default(),
+            identity: Arc::default(),
+            prepared: PreparedSheets::default(),
+            dir: dir.to_path_buf(),
+            data,
+            sheets: BTreeMap::new(),
+            on_disk,
+            saved: BTreeMap::new(),
+        })
+    }
+
+    fn check_writer(&self) -> std::io::Result<()> {
+        if self.pending.upgrade().is_some() {
+            return Err(std::io::Error::new(std::io::ErrorKind::WouldBlock, "Das Schema wird bereits gespeichert."));
+        }
+        Ok(())
+    }
+
+    pub fn begin_save(&mut self) -> std::io::Result<FileSave> {
+        self.check_writer()?;
+        let mut copy = self.read_view();
+        copy.saved = std::mem::take(&mut self.saved);
+        copy.prepared = std::mem::take(&mut self.prepared);
+        let lease = Arc::new(());
+        self.pending = Arc::downgrade(&lease);
+        Ok(FileSave { copy, owner: Arc::downgrade(&self.identity), lease })
+    }
+
+    /// Advance only the disk baseline. Edits made while the snapshot was being written stay live.
+    pub fn accept_save(&mut self, FileCommit(job): FileCommit) -> bool {
+        if !job.owner.ptr_eq(&Arc::downgrade(&self.identity)) || !self.pending.ptr_eq(&Arc::downgrade(&job.lease)) {
+            return false;
+        }
+        self.on_disk = job.copy.on_disk;
+        self.saved = job.copy.saved;
+        true
     }
 
     /// A copy to read from another thread: the sheets are shared, the project-wide data are copied.
     pub fn read_view(&self) -> Folder {
         Folder {
+            pending: Default::default(),
             identity: Arc::default(),
             prepared: PreparedSheets::default(),
             dir: self.dir.clone(),
@@ -164,6 +226,7 @@ impl Folder {
     /// first, so none stays behind in the old folder, which is left as it was. When writing fails the project keeps its
     /// old folder.
     pub fn save_as(&mut self, dir: &Path) -> std::io::Result<Saved> {
+        self.check_writer()?;
         if dir.exists() {
             return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} gibt es schon.", dir.display())));
         }
@@ -225,6 +288,7 @@ impl Folder {
     /// Writes what changed: renamed sheets first (through temporary names, so two sheets may swap numbers), then the
     /// read sheets, then the project-wide files with `project.json` last; files of sheets no longer in the book go.
     pub fn save(&mut self) -> std::io::Result<Saved> {
+        self.check_writer()?;
         let prepared = std::mem::take(&mut self.prepared);
         let mut saved = Saved::default();
         let targets: BTreeMap<u32, String> = self.data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();

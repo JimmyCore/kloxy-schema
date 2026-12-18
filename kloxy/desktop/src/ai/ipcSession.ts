@@ -1,7 +1,13 @@
 // AI session, task and provider calls into the core (Tauri) and their types. Spread into `core` (ipc.ts).
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { Flags } from "../ipc";
+
+const invoke = desktopClient<{
+  "kxagents :: access :: ProviderInfo": AiProvider;
+  "kxagents :: access :: ProviderTest": { ok: boolean; message: string };
+  "kxcore :: ai :: snapshot :: AiSnapshot": AiSnapshot;
+}>();
 
 export interface AiProvider {
   id: string;
@@ -86,30 +92,30 @@ export interface AiPointer { session: number; agent: number; name: string; color
 export interface AiSnapshot { rev: number; agents: AiAgent[]; sessions: AiSession[]; tasks: AiTask[]; day: { cost: number; limit: number }; notify: boolean; proposal: AiProposal | null; changed: number[]; pointers: AiPointer[]; gen: number; flags: Flags; voice_notes: string[]; goto: number | null; pages: boolean }
 
 export const coreAi = {
-  aiProviders: () => invoke<AiProvider[]>("ai_providers"),
-  aiSetKey: (provider: string, key: string) => invoke<void>("ai_set_key", { provider, key }),
-  aiRemoveKey: (provider: string) => invoke<void>("ai_remove_key", { provider }),
-  aiProviderAdd: (kind: AiProviderKind) => invoke<string>("ai_provider_add", { kind }),
-  aiProviderRemove: (id: string) => invoke<void>("ai_provider_remove", { id }),
-  aiProviderDefault: (id: string) => invoke<void>("ai_provider_default", { id }),
-  aiProviderUpdate: (id: string, patch: AiProviderPatch) => invoke<void>("ai_provider_update", { id, patch }),
+  aiProviders: () => invoke("ai_providers"),
+  aiSetKey: (provider: string, key: string) => invoke("ai_set_key", { provider, key }),
+  aiRemoveKey: (provider: string) => invoke("ai_remove_key", { provider }),
+  aiProviderAdd: (kind: AiProviderKind) => invoke("ai_provider_add", { kind }),
+  aiProviderRemove: (id: string) => invoke("ai_provider_remove", { id }),
+  aiProviderDefault: (id: string) => invoke("ai_provider_default", { id }),
+  aiProviderUpdate: (id: string, patch: AiProviderPatch) => invoke("ai_provider_update", { id, patch }),
   /** Test the connection; `ok` and a finished sentence */
-  aiProviderTest: (id: string) => invoke<{ ok: boolean; message: string }>("ai_provider_test", { id }),
-  aiSnapshot: () => invoke<AiSnapshot>("ai_snapshot"),
-  aiSession: (agent: number) => invoke<number>("ai_session", { agent }),
-  aiNewTask: (agent: number) => invoke<number>("ai_new_task", { agent }),
-  aiOpenTask: (id: number) => invoke<number>("ai_open_task", { id }),
-  aiTaskRename: (id: number, title: string) => invoke<void>("ai_task_rename", { id, title }),
-  aiTaskPin: (id: number, pinned: boolean) => invoke<void>("ai_task_pin", { id, pinned }),
-  aiTaskDelete: (id: number) => invoke<void>("ai_task_delete", { id }),
-  aiSetMode: (session: number, mode: AiMode) => invoke<void>("ai_set_mode", { session, mode }),
-  aiSetLimit: (session: number, limit: number) => invoke<void>("ai_set_limit", { session, limit }),
-  aiQueueRemove: (session: number, index: number) => invoke<string>("ai_queue_remove", { session, index }),
-  aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke<void>("ai_answer", { session, answer, page }),
-  aiSend: (session: number, text: string, page: number) => invoke<void>("ai_send", { session, text, page }),
-  aiSetClock: (tzMin: number) => invoke<void>("ai_set_clock", { tzMin }),
-  aiNotify: (title: string, body: string) => invoke<void>("ai_notify", { title, body }),
-  aiStop: (session: number) => invoke<void>("ai_stop", { session }),
-  aiReset: (session: number) => invoke<void>("ai_reset", { session }),
-  aiDecide: (accept: boolean, force?: boolean) => invoke<string>("ai_decide", { accept, force: force ?? null }),
+  aiProviderTest: (id: string) => invoke("ai_provider_test", { id }),
+  aiSnapshot: () => invoke("ai_snapshot"),
+  aiSession: (agent: number) => invoke("ai_session", { agent }),
+  aiNewTask: (agent: number) => invoke("ai_new_task", { agent }),
+  aiOpenTask: (id: number) => invoke("ai_open_task", { id }),
+  aiTaskRename: (id: number, title: string) => invoke("ai_task_rename", { id, title }),
+  aiTaskPin: (id: number, pinned: boolean) => invoke("ai_task_pin", { id, pinned }),
+  aiTaskDelete: (id: number) => invoke("ai_task_delete", { id }),
+  aiSetMode: (session: number, mode: AiMode) => invoke("ai_set_mode", { session, mode }),
+  aiSetLimit: (session: number, limit: number) => invoke("ai_set_limit", { session, limit }),
+  aiQueueRemove: (session: number, index: number) => invoke("ai_queue_remove", { session, index }),
+  aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke("ai_answer", { session, answer, page }),
+  aiSend: (session: number, text: string, page: number) => invoke("ai_send", { session, text, page }),
+  aiSetClock: (tzMin: number) => invoke("ai_set_clock", { tzMin }),
+  aiNotify: (title: string, body: string) => invoke("ai_notify", { title, body }),
+  aiStop: (session: number) => invoke("ai_stop", { session }),
+  aiReset: (session: number) => invoke("ai_reset", { session }),
+  aiDecide: (accept: boolean, force?: boolean) => invoke("ai_decide", { accept, force: force ?? null }),
 };

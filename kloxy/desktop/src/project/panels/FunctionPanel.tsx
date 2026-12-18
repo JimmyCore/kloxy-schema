@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../../desktopClient";
 import { save } from "@tauri-apps/plugin-dialog";
 import { closePanel, openPanel } from "../../shell/panels/open";
 import { execKernel } from "../../commands/registry";
@@ -8,6 +8,11 @@ import { useUi } from "../../state";
 import { afterChange, Btn, useAction, Win } from "../projectUi";
 import { Blocks, Model, Texts } from "./FunctionEditors";
 import { readBook, type Book, type Description, type Library } from "./functions";
+
+const invoke = desktopClient<{
+  "CommandOut": CommandOut;
+  "kxcore :: functions :: Marker": Marker;
+}>();
 
 let target = "";
 let paragraph = "";
@@ -43,8 +48,8 @@ export function FunctionPanel() {
   const c = preview?.chapters.find(x => x.id === plant);
   const d = own ?? base?.description;
   const discard = () => !dirty || window.confirm("Ungespeicherte Änderungen verwerfen?");
-  const commit = async (name: string, args: Record<string, unknown>) => {
-    const r = await invoke<CommandOut>(name, args);
+  const commit = async (pending: Promise<CommandOut>) => {
+    const r = await pending;
     if (!r.ok) throw Error(r.message);
     await afterChange(r);
     setNote(r.message);
@@ -52,14 +57,14 @@ export function FunctionPanel() {
   };
   const store = () => run(async () => {
     if (library) { await invoke("function_library", { library }); window.dispatchEvent(new Event("kloxy-project")); setNote("Firmenbausteine gespeichert."); await load(); }
-    else if (draft) await commit("function_save", { draft });
+    else if (draft) await commit(invoke("function_save", { draft }));
   });
   const output = (ext: string) => run(async () => {
     const path = await save({ defaultPath: "Funktionsbeschreibung." + ext, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (path) { await invoke("function_export", { path }); setNote("Gespeichert · " + path); }
   });
   const jump = (tag: string) => run(async () => {
-    const [page, obj] = await invoke<[number, number]>("function_target", { plant, tag });
+    const [page, obj] = await invoke("function_target", { plant, tag });
     const r = await execKernel("edit.find", "seite=" + page + "\nobjekt=" + obj);
     if (!r.ok) throw Error(r.message);
     closePanel();
@@ -69,7 +74,7 @@ export function FunctionPanel() {
     <Btn disabled={locked || !c} onClick={() => void output("pdf")}>PDF</Btn>
     <Btn disabled={locked || !c} onClick={() => void output("docx")}>Word</Btn>
     <input aria-label="Neue Revision" className="sg-input" style={{ width: 98 }} placeholder="Revision" value={revision} onChange={e => setRevision(e.target.value)} />
-    <Btn disabled={locked || !c || !revision.trim()} onClick={() => void run(() => commit("function_register", { revision }))}>In Planversand aufnehmen</Btn>
+    <Btn disabled={locked || !c || !revision.trim()} onClick={() => void run(() => commit(invoke("function_register", { revision })))}>In Planversand aufnehmen</Btn>
     <span style={{ flex: 1 }} />
     <Btn disabled={busy} onClick={() => { if (discard()) void run(load); }}>Neu laden</Btn>
     <Btn disabled={locked} onClick={() => { closePanel(); openPanel("proj.documents"); }}>Planversand</Btn>
@@ -129,7 +134,7 @@ export function FunctionMarkers() {
     const read = () => {
       const id = ++seq;
       setIndex({});
-      if (path) void invoke<Record<number, Marker[]>>("function_markers").then(rows => { if (seq === id) setIndex(rows); }).catch(() => { });
+      if (path) void invoke("function_markers").then(rows => { if (seq === id) setIndex(rows); }).catch(() => { });
     };
     read();
     window.addEventListener("kloxy-project", read);

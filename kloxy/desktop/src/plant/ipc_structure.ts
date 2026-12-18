@@ -2,8 +2,19 @@
 // Vorlage, zuletzt geöffnete Projekte, Inspektor, Gerätebaum, Objektliste). Typen entsprechen den Serialize-Strukturen in
 // `crates/kxcore/src/{structure,inspector,devtree}.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_structure.rs`.
 
-import { invoke } from "@tauri-apps/api/core";
+import { desktopClient } from "../desktopClient";
 import type { FormInfo, Inspect, Workspace } from "../ipc";
+
+const invoke = desktopClient<{
+  "StructureInfo": StructureInfo;
+  "StructOut": StructOut;
+  "LevelsInfo": LevelsInfo;
+  "PageProps": PageProps;
+  "Recent": Recent;
+  "Inspect": InspectFull;
+  "DevTree": DevTree;
+  "PageObjects": PageObjects;
+}>();
 
 // ---------------------------------------------------------------- Anlage und Blatt
 
@@ -239,18 +250,18 @@ export interface PageObjects {
 }
 
 export const structure = {
-  info: () => invoke<StructureInfo>("structure_info"),
-  plantNew: (plant: PlantNew) => invoke<StructOut>("plant_new", { plant }),
-  plantChange: (from: number, to: number, anl?: string, ort?: string) => invoke<StructOut>("plant_change", { from, to, anl, ort }),
-  levels: () => invoke<LevelsInfo>("levels"),
-  levelsSet: (plants: PlantLevel[], places: PlaceLevel[]) => invoke<string>("levels_set", { plants, places }),
-  pageProps: (num: number) => invoke<PageProps | null>("page_props", { num }),
-  pagePropsSet: (num: number, patch: PagePatch) => invoke<StructOut>("page_props_set", { num, patch }),
-  sheetKindSet: (num: number, kind: SheetChoice) => invoke<StructOut>("sheet_kind_set", { num, kind }),
-  templateSave: (num: number, path: string) => invoke<string>("page_template_save", { num, path }),
-  recentList: () => invoke<Recent[]>("recent_list"),
-  recentRemove: (path?: string) => invoke<Recent[]>("recent_remove", { path }),
-  inspect: () => invoke<InspectFull>("inspect_full"),
-  deviceTree: () => invoke<DevTree>("device_tree"),
-  pageObjects: (page: number) => invoke<PageObjects>("page_objects", { page }),
+  info: () => invoke("structure_info"),
+  plantNew: (plant: PlantNew) => invoke("plant_new", { plant }),
+  plantChange: (from: number, to: number, anl?: string, ort?: string) => invoke("plant_change", { from, to, anl, ort }),
+  levels: () => invoke("levels"),
+  levelsSet: (plants: PlantLevel[], places: PlaceLevel[]) => invoke("levels_set", { plants, places }),
+  pageProps: (num: number) => invoke("page_props", { num }),
+  pagePropsSet: (num: number, patch: PagePatch) => invoke("page_props_set", { num, patch }),
+  sheetKindSet: (num: number, kind: SheetChoice) => invoke("sheet_kind_set", { num, kind }),
+  templateSave: (num: number, path: string) => invoke("page_template_save", { num, path }),
+  recentList: () => invoke("recent_list"),
+  recentRemove: (path?: string) => invoke("recent_remove", { path }),
+  inspect: () => invoke("inspect_full"),
+  deviceTree: () => invoke("device_tree"),
+  pageObjects: (page: number) => invoke("page_objects", { page }),
 };

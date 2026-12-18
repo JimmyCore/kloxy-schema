@@ -34,11 +34,19 @@ impl Workspace {
     /// [`Workspace::rev_release`] with the reason a red check gate is passed. The release keeps the report of the check
     /// (and the reason) with the revision.
     pub fn rev_release_with(&mut self, reason: Option<&str>) -> Result<RevOut, String> {
+        self.release_revision(reason, false)
+    }
+
+    /// A workshop issue needs a configured release check. Ordinary revision tracking remains available without it.
+    pub fn release_revision(&mut self, reason: Option<&str>, workshop: bool) -> Result<RevOut, String> {
         let f = self.doc.rev_guard()?;
         let mut st = f.store()?;
         let i = open_index(&st).ok_or("Keine offene Revision.")?;
         f.release_ready(&st)?;
-        let check = self.doc.check_gate(Trigger::Release, reason)?;
+        let mut check = self.doc.check_gate(Trigger::Release, reason)?;
+        if workshop {
+            require_issue_check(check.as_ref())?;
+        }
         self.doc.rev_refresh_in(&mut st)?;
         let id = st.revisions[i].id.clone();
         let form = if st.settings.sheet_enabled { Some(self.doc.form_def_for(kxmodel::form::SheetType::Revisions)?) } else { None };
@@ -54,13 +62,21 @@ impl Workspace {
             }
         };
         let step: Result<(), String> = (|| {
-            self.save().map_err(|e| format!("Schema konnte nicht gespeichert werden: {e}"))?;
-            files.swap_in()?;
+            if workshop {
+                if !self.settle_for_save() {
+                    return Err("Verknüpfte Texte vor der Werkstattausgabe aktualisieren.".into());
+                }
+                check = self.doc.check_gate(Trigger::Release, reason)?;
+                require_issue_check(check.as_ref())?;
+            }
             let r = &mut st2.revisions[i];
             r.frozen = true;
             r.check = check.clone();
             r.date = kxmodel::form::today();
             r.status = st2.settings.statuses.last().cloned().unwrap_or_default();
+            let archive = if workshop { Some(self.workshop_files(r)?) } else { None };
+            (if workshop { self.save_settled(None) } else { self.save() }).map_err(|e| format!("Schema konnte nicht gespeichert werden: {e}"))?;
+            files.swap_in_with_issue(archive.as_deref())?;
             f.write(&st2)
         })();
         match step {
@@ -107,5 +123,53 @@ impl Workspace {
             format!("Unterbrochene Freigabe ({}) zurückgenommen: Stand vor der Freigabe zurückgespielt ({files} Schemadateien), Reste aufgeräumt. Die Revision ist weiter offen; erneut freigeben, wenn alles stimmt.", ids.join(", ")),
             ch,
         ))
+    }
+}
+
+fn require_issue_check(check: Option<&kxmodel::pipeline::Report>) -> Result<(), String> {
+    let report = check.filter(|r| !r.steps.is_empty()).ok_or("Für die Werkstatt einen Prüfablauf mit Auslöser Freigabe einrichten.")?;
+    use kxmodel::pipeline::StepStatus;
+    if !report.steps.iter().any(|s| s.status == StepStatus::Ran) || report.steps.iter().any(|s| s.status == StepStatus::NotRun) {
+        return Err("Die Freigabeprüfung konnte nicht vollständig ausgeführt werden.".into());
+    }
+    if report.red && (report.overridden.is_none() || !crate::users::may(crate::users::Role::Standard) || crate::docs::projdata::ai_origin()) {
+        return Err("Werkstattausnahmen erfordern die Standardverwaltung und eine Begründung.".into());
+    }
+    Ok(())
+}
+
+impl Workspace {
+    fn workshop_files(&mut self, revision: &rev::Revision) -> Result<Vec<u8>, String> {
+        let mut files = Vec::new();
+        let mut tables = Vec::new();
+        for kind in ["klemmen", "kabel", "stueck", "datenpunkte"] {
+            let data = self.doc.table_data(kind)?;
+            tables.push(serde_json::json!({"kind":kind,"rows":data.rows.len(),"references":data.refs}));
+            files.push((format!("{kind}.csv"), kxdocs::lists::csv_text(&data).into_bytes()));
+        }
+        let mut pages = Vec::new();
+        for number in self.doc.page_nums() {
+            let id = self.doc.sheet_id(number).ok_or("Blatt-ID fehlt.")?;
+            let paper = self.doc.header(number).ok_or("Blattrahmen fehlt.")?.paper;
+            let name = format!("Blaetter/{number}.svg");
+            let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(number).iter().cloned());
+            pages.push(serde_json::json!({"id":id.as_u32(),"number":number,"file":name}));
+            files.push((name, svg.into_bytes()));
+        }
+        let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
+        let manifest = serde_json::json!({"format":1,"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+            "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
+        files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
+        Ok(kxcatalog::zip::write(&files))
+    }
+}
+
+impl crate::workspace::Document {
+    pub fn export_workshop(&self, id: &str, path: &std::path::Path) -> Result<(), String> {
+        if !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("zip")) {
+            return Err("ZIP-Datei für die Werkstatt wählen.".into());
+        }
+        let bytes = self.rev_required()?.workshop(id)?;
+        kxmodel::files::write_atomic(path, &bytes).map_err(|e| e.to_string())
     }
 }

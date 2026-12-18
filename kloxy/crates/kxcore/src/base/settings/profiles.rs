@@ -33,6 +33,8 @@ pub(super) fn confirmed(cx: &Cx, key: &str, locked_value: &Value) -> bool {
     };
     doc.project_setting(CONSENT) == Some(serde_json::json!([profile, locked_value]))
 }
+const TERMINAL: &str = "numbering.terminal_insert";
+const ORDER: &str = "norm.document_order";
 const CLIENT: &str = "profiles.client";
 const AKS: &str = "channels.aks";
 const LETTERS: &str = "standard.tag_profile";
@@ -41,6 +43,8 @@ const STRUCTURE: &str = "checks.structure_classes";
 
 fn slot(key: &str) -> Option<&'static str> {
     match key {
+        TERMINAL => Some("profiles.terminal"),
+        ORDER => Some("profiles.order"),
         AKS => Some("profiles.points"),
         LETTERS => Some("profiles.letters"),
         COLOURS => Some("profiles.colours"),
@@ -100,6 +104,7 @@ pub struct Preview {
     profile: Profile,
     pub changes: Vec<Change>,
     pub affected: Vec<String>,
+    pub targets: Vec<Impact>,
     pub findings: Vec<String>,
     prior: Option<Value>,
     company: Option<Value>,
@@ -107,6 +112,16 @@ pub struct Preview {
     pub active: bool,
     pub blocked: bool,
     pub conflict: bool,
+}
+
+/// Typed references keep identically labelled objects distinct during preview revalidation.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Impact {
+    pub page: i64,
+    pub object: String,
+    pub elements: Vec<u32>,
+    pub from: String,
+    pub to: String,
 }
 
 fn matches_format(text: &str, mask: &str) -> bool {
@@ -256,6 +271,7 @@ impl Workspace {
         let mut conflict = false;
         let mut changes = Vec::new();
         let mut affected = Vec::new();
+        let mut targets = Vec::new();
         let mut blocked = false;
         for (key, value) in &profile.values {
             let def = find(key).ok_or("Einstellung fehlt.")?;
@@ -295,15 +311,18 @@ impl Workspace {
             });
             if key == LETTERS && !lock {
                 if let Some(effect) = self.setting_effect(key, Some(value.clone()))? {
-                    affected.extend(effect.items.into_iter().map(|i| format!("Blatt {} · {} → {}", i.page, i.from, i.to)));
+                    for item in effect.items {
+                        affected.push(format!("Blatt {} · {} → {}", item.page, item.from, item.to));
+                        targets.push(Impact { page: item.page, object: item.object, elements: item.objs.iter().map(|id| id.as_u32()).collect(), from: item.from, to: item.to });
+                    }
                 }
             }
         }
         if profile.values.contains_key(AKS) || profile.values.contains_key(STRUCTURE) {
             if let Some(p) = self.doc.objects_project() {
-                for (_, pt) in p.objects().data_points.iter() {
+                for (id, pt) in p.objects().data_points.iter() {
                     if let Some(pl) = p.objects().plants.get(pt.plant).filter(|pl| pl.belongs_to(self.doc.project.as_ref().map(|l| l.schematic))) {
-                        affected.push(pt.key(&pl.code));
+                        affected.push(format!("{} · {}", kxproject::ObjectId::from(id).code(), pt.key(&pl.code)));
                     }
                 }
             }
@@ -311,7 +330,7 @@ impl Workspace {
         if profile.values.contains_key(COLOURS) {
             affected.extend(self.doc.page_nums().into_iter().map(|p| format!("Blatt {p} · Leiterfarben prüfen")));
         }
-        let findings = self.trial(|w| -> Result<Vec<String>, String> {
+        let mut findings = self.trial(|w| -> Result<Vec<String>, String> {
             if !blocked && (!active || !profile.values.contains_key(LETTERS)) {
                 w.install_profile(&profile, active)?;
                 let cx = w.settings_cx();
@@ -338,9 +357,23 @@ impl Workspace {
             }
             Ok(w.doc.profile_findings(None, &r).into_iter().map(|(_, _, s)| s).collect())
         })?;
+        if profile.values.contains_key(ORDER) {
+            affected.extend(self.doc.page_nums().into_iter().map(|p| format!("Blatt {p} · Reihenfolge prüfen")));
+        }
+        if let Some(value) = &prior {
+            let pinned: Profile = serde_json::from_value(value.clone()).map_err(|_| "Gespeichertes Profil unvollständig. Profilversion prüfen.")?;
+            if pinned.version.trim().is_empty() {
+                return Err("Gespeicherte Profilversion fehlt.".into());
+            }
+            if !active {
+                findings.insert(0, format!("Bisher festgelegt: {} · {}. Erst die Übernahme ersetzt diese Version.", pinned.title, pinned.version));
+            }
+        }
+        targets.sort();
+        targets.dedup();
         affected.sort();
         affected.dedup();
-        Ok(Preview { conflict, company, company_active, profile, changes, affected, findings, prior, active, blocked })
+        Ok(Preview { conflict, company, company_active, profile, changes, affected, targets, findings, prior, active, blocked })
     }
 
     pub fn profile_apply(&mut self, preview: Preview, clear: bool, confirm_lock: bool) -> CommandOut {
@@ -356,6 +389,7 @@ impl Workspace {
                 return Err("Profil kann nicht so übernommen werden.".into());
             }
             self.install_profile(&live.profile, clear)?;
+            self.doc.refresh_numbering();
             Ok(format!("{} {}", live.profile.title, if clear { "entfernt." } else { "übernommen." }))
         })();
         match result {
@@ -414,7 +448,7 @@ mod tests {
         assert!(client_address("bern", "BE-1234-510-01-1234-GA001-02-1235-L001-BK001-R01", true));
         assert!(!client_address("bern", "BE-1234-510-01-1234-GA001-02-1235-L001-BSK001-R01", true));
         let profiles = shipped().unwrap();
-        assert_eq!(profiles.len(), 10);
+        assert_eq!(profiles.len(), 13);
         for p in profiles {
             assert!(p.slot().is_ok() && !p.source.is_empty() && !p.refs.is_empty() && !p.version.is_empty());
         }

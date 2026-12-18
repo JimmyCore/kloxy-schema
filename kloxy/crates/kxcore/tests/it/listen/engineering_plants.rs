@@ -237,6 +237,10 @@ fn commissioning_returns_by_id_rejects_stale_results_and_exports_the_accepted_mo
     let archive = kxcatalog::zip::Archive::open(&bytes, "zip").unwrap();
     let bindings = archive.text("bindings.json").unwrap().unwrap();
     assert!(bindings.contains(&original.tests[0].id));
+    assert!(bindings.contains("connections"));
+    assert!(archive.text("Datenpunkte.csv").unwrap().unwrap().contains(&original.tests[0].id));
+    assert!(archive.text("EDE.csv").unwrap().unwrap().contains("object-instance"));
+    assert!(archive.text("EDE-offen.csv").unwrap().is_some());
     assert!(archive.text("anlage-1.svg").unwrap().unwrap().contains("<svg"));
     assert!(archive.text("pruefprotokoll.json").unwrap().unwrap().contains("passed"));
     assert!(w.undo());

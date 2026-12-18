@@ -38,6 +38,19 @@ const FOLLOW_FALLBACK: Duration = Duration::from_millis(400);
 /// write-backs into an EWF project under way
 static WRITING: AtomicUsize = AtomicUsize::new(0);
 
+pub(crate) struct LocalWrite;
+impl LocalWrite {
+    pub fn begin() -> Self {
+        WRITING.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+impl Drop for LocalWrite {
+    fn drop(&mut self) {
+        WRITING.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 type Job = Box<dyn FnOnce(&mut Option<Workspace>) + Send>;
 /// Work for the worker: computes without the workspace and gives the job that puts the result into the core thread.
 type Work = Box<dyn FnOnce(&Weak<()>) -> Option<Job> + Send>;

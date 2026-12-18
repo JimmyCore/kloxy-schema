@@ -528,8 +528,13 @@ pub async fn rev_refresh(core: State<'_, CoreHandle>) -> Result<Out<RevOut>, Str
 }
 
 #[tauri::command]
-pub async fn rev_release(core: State<'_, CoreHandle>, reason: Option<String>) -> Result<Out<RevOut>, String> {
-    core.call_r(move |c| rev(c, |c| c.rev_release_with(reason.as_deref()))).await
+pub async fn rev_release(core: State<'_, CoreHandle>, reason: Option<String>, workshop: Option<bool>) -> Result<Out<RevOut>, String> {
+    core.call_r(move |c| rev(c, |c| c.release_revision(reason.as_deref(), workshop.unwrap_or(false)))).await
+}
+
+#[tauri::command]
+pub async fn rev_workshop(core: State<'_, CoreHandle>, id: String, path: String) -> Result<(), String> {
+    core.call_r(move |c| c.doc.export_workshop(&id, std::path::Path::new(&path))).await
 }
 
 #[tauri::command]
