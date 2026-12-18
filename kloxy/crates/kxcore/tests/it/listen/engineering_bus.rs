@@ -43,3 +43,26 @@ fn a_bus_breaks_its_limits_and_gets_its_addresses_by_rule() {
     assert_eq!(w.doc.engineering_bus_check().unwrap().iter().filter(|f| f.problem == BusProblem::NoAddress).count(), 2);
     assert!(w.doc.engineering_bus_assign(kxproject::ObjectId::Plant(kxproject::Id::from_u32(1))).unwrap_err().contains("kein Bussegment"));
 }
+
+#[test]
+fn engineering_bus_order_is_explicit_and_overviews_are_reused() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("bus-overview");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+    let (segments, _) = w.doc.engineering_rows_add("bus_segment", vec![row(&[("name", "Feldbus"), ("kind", "Modbus RTU")])]).unwrap();
+    w.doc.engineering_rows_add("bus_device", vec![row(&[("name", "Gerät"), ("segment", "Feldbus"), ("address", "17")])]).unwrap();
+    w.doc.engineering_bus_assign(segments[0]).unwrap();
+    assert_eq!(w.doc.engineering_address_list().unwrap()[0].address, "17");
+    let first = w.engineering_generate_project().unwrap();
+    assert!(!first.overviews.is_empty());
+    let pages = w.doc.page_nums();
+    w.doc.engineering_bus_order(segments[0], true).unwrap();
+    assert_eq!(w.doc.engineering_address_list().unwrap()[0].address, "1");
+    let again = w.engineering_generate_project().unwrap();
+    assert!(again.overviews.is_empty() && again.findings.is_empty(), "{:?}", again.findings);
+    assert_eq!(pages, w.doc.page_nums());
+    let dir = w.doc.engineering_bundle(&p.firma()).unwrap();
+    assert!(dir.join("EDE.csv").exists() && dir.join("Anlagen.xlsx").exists());
+    assert_ne!(dir, w.doc.engineering_bundle(&p.firma()).unwrap());
+}

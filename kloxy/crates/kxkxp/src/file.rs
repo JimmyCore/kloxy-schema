@@ -93,6 +93,12 @@ pub struct ProjectFile {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeneratedRec {
+    /// Content fingerprints of explicitly released plants, indexed by stable plant id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub released: std::collections::BTreeMap<String, String>,
+    /// Cabinet and bus overview pages with the elements owned by the generator.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<GeneratedPart>,
     pub parts: Vec<GeneratedPart>,
     /// the sheets the generator made (their ids), so that a new generation numbers them the same way
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

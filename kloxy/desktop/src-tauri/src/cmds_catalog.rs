@@ -190,3 +190,13 @@ pub async fn sym_import_apply(core: State<'_, CoreHandle>, source: ImportSource,
 pub async fn sym_import_drawing(path: String) -> Result<DrawingImport, String> {
     symbol_io::import_drawing(&PathBuf::from(path))
 }
+
+#[tauri::command]
+pub fn engineering_entries() -> serde_json::Value {
+    catalog_edit::engineering::entries()
+}
+
+#[tauri::command]
+pub fn engineering_check(entry: catalog_edit::engineering::Entry, save: bool) -> Result<serde_json::Value, String> {
+    catalog_edit::engineering::check(entry, save)
+}

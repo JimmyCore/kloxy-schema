@@ -17,7 +17,29 @@ pub(crate) fn derived_of(doc: &Document, cat: &Catalog) -> Option<Derived> {
     let stored = doc.plc_record();
     let devs = doc.devices();
     let nat = native_of(doc)?;
-    Some(derive_with(&devs, &nat, cat, &stored, &doc.seats()))
+    let mut view = derive_with(&devs, &nat, cat, &stored, &doc.seats());
+    if let Some(project) = doc.objects_project() {
+        let schematic = doc.project.as_ref().map(|l| l.schematic);
+        let cabinet = schematic.and_then(|id| project.objects().schematics.get(id)).and_then(|s| s.cabinet);
+        for (_, source) in project.objects().stations.iter() {
+            if source.schematic.is_some() && source.schematic != schematic || source.cabinet.is_some() && cabinet.is_some() && source.cabinet != cabinet {
+                continue;
+            }
+            let Some(st) = view.proj.stations.iter_mut().find(|st| source.cpu.map_or_else(|| !source.tag.is_empty() && source.tag == st.tag, |cpu| st.sym.is_some_and(|sym| sym == cpu))) else {
+                continue;
+            };
+            if !source.name.is_empty() {
+                st.name.clone_from(&source.name);
+            }
+            if st.family.is_empty() {
+                st.family.clone_from(&source.family);
+            }
+            if st.head.is_empty() {
+                st.head.clone_from(&source.head);
+            }
+        }
+    }
+    Some(view)
 }
 
 /// The cards and channels in the drawing of the open project.

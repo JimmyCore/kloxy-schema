@@ -842,3 +842,74 @@ pub async fn engineering_plant_derive(core: State<'_, CoreHandle>, plant: Object
 pub async fn engineering_missing(core: State<'_, CoreHandle>, plant: ObjectId) -> Result<Vec<kxcore::engineering_plants::MissingOut>, String> {
     core.call_r(move |c| c.doc.engineering_missing(plant)).await
 }
+
+#[tauri::command]
+pub async fn generation_overview(core: State<'_, CoreHandle>) -> Result<serde_json::Value, String> {
+    core.call_r(|c| {
+        let doc = &c.doc;
+        Ok(serde_json::json!({"plants":doc.engineering_plant_states(),"coverage":doc.engineering_typical_coverage()?,
+            "segments":doc.engineering_segments(),"plan":doc.engineering_sheet_plan()?,"bus":doc.engineering_bus_check()?,"addresses":doc.engineering_address_list()?}))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn generation_capture(core: State<'_, CoreHandle>, name: String, aggregate: Option<ObjectId>, signature: String) -> Result<kxcore::engineering_typicals::SavedTypical, String> {
+    core.call_r(move |c| c.capture_selection(&name, aggregate, &signature)).await
+}
+
+#[tauri::command]
+pub async fn generation_run(core: State<'_, CoreHandle>, code: Option<String>, directory: Option<String>) -> Result<serde_json::Value, String> {
+    core.call_r(move |c| {
+        if !kxcore::users::may(kxcore::users::Role::Draw) {
+            return Err("Keine Zeichenberechtigung.".into());
+        }
+        if let Some(code) = code {
+            let row = c.doc.engineering_plant_states().into_iter().find(|r| r.code == code).ok_or("Anlage wurde entfernt.")?;
+            if row.lacking > 0 {
+                return Err(format!("{} Angaben fehlen noch.", row.lacking));
+            }
+            let run = if row.parts > 0 { c.engineering_regenerate(&code)? } else { c.engineering_generate(&code)? };
+            Ok(serde_json::json!({"plants":[{"code":code,"done":run}],"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
+        } else {
+            let mut run = c.engineering_generate_project()?;
+            if let Some(directory) = directory {
+                run.findings.push(match c.doc.engineering_bundle(std::path::Path::new(&directory)) {
+                    Ok(path) => format!("Listen gespeichert in {}", path.display()),
+                    Err(e) => format!("Listenexport unvollständig · {e}"),
+                });
+            }
+            Ok(serde_json::json!({"plants":run.plants,"findings":run.findings,"overviews":run.overviews,"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn generation_takeover(core: State<'_, CoreHandle>) -> Result<kxcore::engineering::Takeover, String> {
+    core.call_r(|c| {
+        if !kxcore::users::may(kxcore::users::Role::Draw) {
+            return Err("Keine Zeichenberechtigung.".into());
+        }
+        c.engineering_takeover()
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn generation_update(core: State<'_, CoreHandle>, code: Option<String>, segment: Option<ObjectId>, renumber: bool) -> Result<String, String> {
+    core.call_r(move |c| {
+        if !kxcore::users::may(kxcore::users::Role::Draw) {
+            return Err("Keine Zeichenberechtigung.".into());
+        }
+        match (code, segment) {
+            (Some(code), None) => {
+                c.doc.engineering_release(&code)?;
+                Ok(format!("Anlage {code} freigegeben."))
+            }
+            (None, Some(id)) => c.doc.engineering_bus_order(id, renumber),
+            _ => Err("Anlage oder Segment wählen.".into()),
+        }
+    })
+    .await
+}

@@ -213,6 +213,18 @@ impl Project {
     /// Gives the devices of `segment` that have none the lowest free address of the bus kind, and the ones not yet in
     /// the line the next places. KNX and IP addresses are the planner's. Gives what changed, for undo.
     pub fn bus_assign(&mut self, segment: Id<BusSegment>, rules: &BusRules) -> Result<Vec<Delta>, String> {
+        self.bus_order(segment, rules, false)
+    }
+
+    /// Explicit renumbering follows the physical line. Ordinary assignment preserves addresses.
+    pub fn bus_order(&mut self, segment: Id<BusSegment>, rules: &BusRules, renumber: bool) -> Result<Vec<Delta>, String> {
+        let mut next = self.clone();
+        let changes = next.order_devices(segment, rules, renumber)?;
+        *self = next;
+        Ok(changes)
+    }
+
+    fn order_devices(&mut self, segment: Id<BusSegment>, rules: &BusRules, renumber: bool) -> Result<Vec<Delta>, String> {
         let seg = self.objects().bus_segments.get(segment).cloned().ok_or("Das Segment gibt es nicht.")?;
         if matches!(seg.kind, BusKind::Knx | BusKind::ModbusTcp | BusKind::BacnetIp | BusKind::Ethernet) {
             return Err(format!("Die Adressen von {} vergibt der Planer.", seg.kind.label()));
@@ -222,15 +234,19 @@ impl Project {
         let mut used: Vec<u32> = devices.iter().filter_map(|(_, d)| d.address.trim().parse().ok()).collect();
         let mut next_position = devices.iter().map(|(_, d)| d.position).max().unwrap_or(0);
         let mut deltas = Vec::new();
-        for (id, mut d) in devices {
+        for (index, (id, mut d)) in devices.into_iter().enumerate() {
             let before = d.clone();
-            if d.address.trim().is_empty() {
+            if renumber {
+                let pos = u32::try_from(index).map_err(|_| "Zu viele Geräte.")?;
+                d.position = pos.checked_add(1).ok_or("Zu viele Geräte.")?;
+                d.address = rule.address_first.checked_add(pos).filter(|n| *n <= rule.address_last).ok_or_else(|| format!("Auf {} ist keine Adresse mehr frei.", seg.kind.label()))?.to_string();
+            } else if d.address.trim().is_empty() {
                 let free = (rule.address_first..=rule.address_last).find(|n| !used.contains(n)).ok_or_else(|| format!("Auf {} ist keine Adresse mehr frei.", seg.kind.label()))?;
                 used.push(free);
                 d.address = free.to_string();
             }
             if d.position == 0 {
-                next_position += 1;
+                next_position = next_position.checked_add(1).ok_or("Keine freie Busposition.")?;
                 d.position = next_position;
             }
             if d != before {

@@ -116,12 +116,28 @@ fn macro_folder() -> std::path::PathBuf {
     company_dir().join("Makros")
 }
 
+pub(crate) fn load_drawing(file: &str) -> Result<Drawing, String> {
+    if file.is_empty() || file.contains(['/', '\\', ':']) || matches!(file, "." | "..") {
+        return Err("Ungültiger Zeichnungsname.".into());
+    }
+    let path = ["kxd", "ewd"].iter().map(|e| macro_folder().join(format!("{file}.{e}"))).find(|p| p.is_file()).ok_or_else(|| format!("Die Zeichnung «{file}» gibt es im Makroordner nicht."))?;
+    if path.extension().is_some_and(|e| e == "kxd") {
+        Drawing::load(&path)
+    } else {
+        kxadapter::ewf::macro_drawing(&path)
+    }
+}
+
 impl Document {
     /// Saves the elements `ids` of sheet `page` as a typical: the drawing goes into the company's macro folder and the
     /// typical, one part that draws it, into the catalog. With the aggregate the group was drawn for, the texts that say
     /// what the model knows about it (tag, name, power, article …) become placeholders. A typical of the same name is
     /// replaced.
     pub fn engineering_typical_save(&mut self, page: i64, ids: &[ElementId], name: &str, aggregate: Option<ObjectId>) -> Result<SavedTypical, String> {
+        self.capture_typical(page, ids, name, aggregate, None)
+    }
+
+    pub fn capture_typical(&mut self, page: i64, ids: &[ElementId], name: &str, aggregate: Option<ObjectId>, review: Option<&str>) -> Result<SavedTypical, String> {
         let file = drawing_name(name);
         if file.is_empty() || file.chars().count() > 100 {
             return Err("Der Name des Bausteins fehlt oder ist als Dateiname nicht möglich.".into());
@@ -148,9 +164,24 @@ impl Document {
             None => (Vec::new(), Vec::new()),
         };
         let folder = macro_folder();
+        let signature = kxsdk::api::plant::regenerate::fnv_hex(&format!("{name} {aggregate:?} {} {}", serde_json::to_string(&proposals).map_err(|e| e.to_string())?, drawing.to_text()));
+        if let Some(expected) = review {
+            if expected.is_empty() {
+                return Ok(SavedTypical { typical: signature, file: file.clone(), objects: drawing.items.len(), proposals });
+            }
+            if expected != signature {
+                return Err("Die Auswahl hat sich geändert. Vorschau erneuern.".into());
+            }
+            if !crate::users::may(crate::users::Role::Catalog) {
+                return Err("Keine Berechtigung für die Katalogpflege.".into());
+            }
+            if cat.typical(&id_from_name(name)).is_some() || folder.join(format!("{file}.{}", kxkxp::drawing::EXTENSION)).exists() {
+                return Err("Der Baustein existiert bereits. Einen neuen Namen wählen.".into());
+            }
+        }
         std::fs::create_dir_all(&folder).map_err(|e| format!("Der Ordner {} lässt sich nicht anlegen: {e}", folder.display()))?;
         let path = folder.join(format!("{file}.{}", kxkxp::drawing::EXTENSION));
-        std::fs::write(&path, drawing.to_text()).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
+        kxmodel::files::write_atomic(&path, drawing.to_text().as_bytes()).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
 
         let mut part =
             TypicalPart { key: "drawn".into(), what: PartKind::Macro { file: file.clone() }, when: None, texts: Default::default(), article: String::new(), channel: None, signal: String::new() };
@@ -183,12 +214,7 @@ impl Document {
         for part in &filled.parts {
             match &part.what {
                 PartKind::Macro { file } => {
-                    let path = ["kxd", "ewd"]
-                        .iter()
-                        .map(|e| macro_folder().join(format!("{file}.{e}")))
-                        .find(|p| p.is_file())
-                        .ok_or_else(|| format!("Die Zeichnung «{file}» gibt es im Makroordner nicht."))?;
-                    let mut d = if path.extension().is_some_and(|e| e == "kxd") { Drawing::load(&path)? } else { kxadapter::ewf::macro_drawing(&path)? };
+                    let mut d = load_drawing(file)?;
                     for (key, text) in &part.texts {
                         d.set_text(key, text);
                     }
@@ -225,5 +251,13 @@ impl Document {
         let all: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let p = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         Ok(p.typical_coverage(&all))
+    }
+}
+
+impl crate::Workspace {
+    pub fn capture_selection(&mut self, name: &str, aggregate: Option<ObjectId>, signature: &str) -> Result<SavedTypical, String> {
+        let page = self.view.sel_page();
+        let ids = self.view.selection().to_vec();
+        self.doc.capture_typical(page, &ids, name, aggregate, Some(signature))
     }
 }

@@ -93,6 +93,11 @@ pub struct Port {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Station {
+    /// Stable link to the drawn head. A sheet move or a new equipment tag keeps the same station.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<kxmodel::PlacementId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schematic: Option<Id<crate::Schematic>>,
     pub cabinet: Option<Id<Cabinet>>,
     /// equipment designation, `-A1`
     pub tag: String,
@@ -108,7 +113,7 @@ pub struct Station {
 
 impl Linked for Station {
     fn refs(&self) -> Vec<ObjectId> {
-        self.cabinet.map(ObjectId::from).into_iter().collect()
+        self.cabinet.map(ObjectId::from).into_iter().chain(self.schematic.map(ObjectId::from)).collect()
     }
 
     fn name(&self) -> String {

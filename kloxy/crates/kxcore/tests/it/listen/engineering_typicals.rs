@@ -96,7 +96,10 @@ fn a_hand_drawn_group_becomes_a_typical_and_draws_for_another_pump_with_its_own_
     let note = crate::projekt::apply_edit(&mut w, 102, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [300.0, 40.0], text: "Umwälzpumpe Nord 0,75 kW".into(), size: 8.0 });
     let ids: Vec<_> = motor.iter().copied().chain(note.iter().copied()).collect();
 
-    let saved = w.doc.engineering_typical_save(102, &ids, "Pumpenabgang Hand", Some(first)).unwrap();
+    let preview = w.doc.capture_typical(102, &ids, "Pumpenabgang Hand", Some(first), Some("")).unwrap();
+    assert!(w.doc.capture_typical(102, &ids, "Anderer Name", Some(first), Some(&preview.typical)).is_err());
+    let _who = kxcore::users::SignedInHere::enter(kxcore::users::SignedIn::named("anna", "Anna Muster", &[kxcore::users::Role::Draw, kxcore::users::Role::Catalog]));
+    let saved = w.doc.capture_typical(102, &ids, "Pumpenabgang Hand", Some(first), Some(&preview.typical)).unwrap();
     assert_eq!(saved.typical, "pumpenabgang-hand");
     assert!(std::path::Path::new(&saved.file).is_file());
     assert_eq!(saved.proposals.len(), 1, "{:?}", saved.proposals);

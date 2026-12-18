@@ -57,7 +57,7 @@ impl From<Missing> for MissingOut {
 }
 
 impl Document {
-    fn derive_rules(&self) -> DeriveRules {
+    pub(crate) fn derive_rules(&self) -> DeriveRules {
         DeriveRules { bacnet_first: Some(GENERATION_BACNET_FIRST.value_in(self)).filter(|n| *n > 0).map(|n| n as u32) }
     }
 
@@ -99,17 +99,25 @@ impl Document {
     /// Makes a plant of a plant type with its options: the plant, its aggregates, their data points, bus devices and
     /// consumers, in one undo step. Gives the new plant.
     pub fn engineering_plant_make(&mut self, input: &NewPlantIn) -> Result<(ObjectId, String), String> {
+        self.engineering_plants_make(std::slice::from_ref(input))?.pop().ok_or("Die Anlage wurde nicht angelegt.".into())
+    }
+
+    pub(crate) fn engineering_plants_make(&mut self, rows: &[NewPlantIn]) -> Result<Vec<(ObjectId, String)>, String> {
         let cat = kxcatalog::store::company(&catalog_dir());
         let rules = self.derive_rules();
-        let mut made = None;
-        let message = self.objects_commit(|p, schematic| {
-            let (m, deltas) = p.make_plant(&cat, &NewPlant { schematic, plant_type: input.plant_type.trim(), code: &input.code, name: &input.name, options: &input.options }, &rules)?;
-            made = Some(ObjectId::from(m.plant));
-            let code = input.code.trim().trim_start_matches('=');
-            let name = cat.plant_type(input.plant_type.trim()).map(|t| t.name.clone()).unwrap_or_default();
-            Ok((deltas, format!("Anlage ={code} aus «{name}» angelegt: {} Aggregate. {}", m.aggregates, m.derived.message())))
+        let mut made = Vec::new();
+        self.objects_commit(|p, schematic| {
+            let mut changes = Vec::new();
+            for input in rows {
+                let (m, deltas) = p.make_plant(&cat, &NewPlant { schematic, plant_type: input.plant_type.trim(), code: &input.code, name: &input.name, options: &input.options }, &rules)?;
+                changes.extend(deltas);
+                let code = input.code.trim().trim_start_matches('=');
+                let name = cat.plant_type(input.plant_type.trim()).map(|t| t.name.clone()).unwrap_or_default();
+                made.push((ObjectId::from(m.plant), format!("Anlage ={code} aus «{name}» angelegt: {} Aggregate. {}", m.aggregates, m.derived.message())));
+            }
+            Ok((changes, String::new()))
         })?;
-        Ok((made.ok_or("Die Anlage wurde nicht angelegt.")?, message))
+        Ok(made)
     }
 
     /// Derives what the aggregates of a plant need and the project lacks; what is there stays. One undo step.

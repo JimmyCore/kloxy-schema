@@ -137,7 +137,15 @@ fn consumer_of(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<Consumer> 
         None if value_of(cat, a, "drive").is_some_and(|d| d == "fu") => StartKind::Converter,
         None => StartKind::Direct,
     };
-    Some(Consumer { aggregate: Id::from_u32(0), power_kw: Some(power), voltage: volts.map(|volts| Voltage { volts, current: Current::Ac }), start, ..Consumer::default() })
+    Some(Consumer {
+        aggregate: Id::from_u32(0),
+        power_kw: Some(power),
+        voltage: volts.map(|volts| Voltage { volts, current: Current::Ac }),
+        start,
+        protection: value_of(cat, a, "protection").unwrap_or_default(),
+        switching: value_of(cat, a, "switching").unwrap_or_default(),
+        cable: value_of(cat, a, "cable").unwrap_or_default(),
+    })
 }
 
 impl Project {
@@ -298,7 +306,18 @@ impl Project {
                         }
                         Some((cid, x)) => {
                             // what the planner set stays; only a gap is filled
-                            let filled = Consumer { power_kw: x.power_kw.or(c.power_kw), voltage: x.voltage.or(c.voltage), ..x.clone() };
+                            let mut filled = Consumer { power_kw: x.power_kw.or(c.power_kw), voltage: x.voltage.or(c.voltage), ..x.clone() };
+                            if filled.power_kw == c.power_kw && filled.voltage == c.voltage && filled.start == c.start {
+                                if filled.protection.is_empty() {
+                                    filled.protection = c.protection;
+                                }
+                                if filled.switching.is_empty() {
+                                    filled.switching = c.switching;
+                                }
+                                if filled.cable.is_empty() {
+                                    filled.cable = c.cable;
+                                }
+                            }
                             if filled != x {
                                 out.deltas.push(self.apply(&Edit::Set(ObjectId::Consumer(cid), Object::Consumer(filled))).map_err(|e| e.to_string())?.delta);
                                 out.consumers += 1;

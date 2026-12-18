@@ -424,3 +424,124 @@ pub fn aggregates_take(w: &mut crate::workspace::Workspace) -> crate::commands::
 pub(super) fn article_source() -> impl kxcatalog::repository::Articles {
     kxcatalog::store::company(&crate::base::settings::catalog_dir())
 }
+
+/// The import keeps the native PLC seats and point bindings. Ambiguous evidence stays visible.
+#[derive(serde::Serialize, Default)]
+pub struct Takeover {
+    pub stations: usize,
+    pub channels: usize,
+    pub plants: usize,
+    pub open: Vec<String>,
+    pub message: String,
+}
+
+impl crate::Workspace {
+    pub fn engineering_takeover(&mut self) -> Result<Takeover, String> {
+        self.doc.proposal.guard()?;
+        use kxsdk::api::plant::aggregates::{adopt, scan};
+        let mut report = Takeover::default();
+        let view = crate::plant::plc::derived(self, &crate::plant::plc::plc_catalog()).ok_or("Kein Schema geöffnet.")?;
+        let rules = self.doc.derive_rules();
+        let cat = kxcatalog::store::company(&crate::plant::principle::catalog_dir());
+        let first = self.doc.page_nums().first().copied().ok_or("Kein Blatt geöffnet.")?;
+        self.doc
+            .edit_plant_moving(first, false, true, |s, model| {
+                let proposed = scan(s, model, Some(&cat));
+                for a in &proposed {
+                    if a.type_id.is_none() || a.anl.is_empty() {
+                        report.open.push(format!("{} {}{} · Anlage oder Aggregattyp fehlt auf Blatt {:?}.", a.anl, a.code, a.num, a.pages));
+                    }
+                }
+                let known: Vec<_> = proposed.into_iter().filter(|a| !a.anl.is_empty() && a.type_id.is_some()).collect();
+                let count = adopt(model, Some(&cat), &known);
+                report.message = format!("{count} neue Aggregate aus Blattfunktionen übernommen.");
+                Ok(())
+            })
+            .map_err(String::from)?;
+        self.doc.objects_commit(|p, schematic| {
+            let mut changes = Vec::new();
+            let cabinet = schematic.and_then(|id| p.objects().schematics.get(id)).and_then(|s| s.cabinet);
+            let mut bindings = BTreeMap::new();
+            for plc in &view.proj.stations {
+                let cpu = plc.sym;
+                let candidates: Vec<_> = p
+                    .objects()
+                    .stations
+                    .iter()
+                    .filter(|(_, s)| {
+                        (s.schematic.is_none() || s.schematic == schematic) && (s.cabinet.is_none() || s.cabinet == cabinet) && (cpu.is_some() && s.cpu == cpu || s.cpu.is_none() && s.tag == plc.tag)
+                    })
+                    .map(|(id, s)| (id, s.clone()))
+                    .collect();
+                if candidates.len() > 1 {
+                    report.open.push(format!("{}: Station nicht eindeutig.", plc.tag));
+                    continue;
+                }
+                let mut station = candidates.first().map(|(_, s)| s.clone()).unwrap_or_default();
+                station.cpu = cpu;
+                station.schematic = schematic;
+                station.cabinet = cabinet;
+                station.tag.clone_from(&plc.tag);
+                if station.name.is_empty() {
+                    station.name.clone_from(&plc.name);
+                }
+                station.head.clone_from(&plc.head);
+                station.family.clone_from(&plc.family);
+                let id = match candidates.first() {
+                    Some((id, old)) => {
+                        if *old != station {
+                            changes.push(p.apply(&Edit::Set(ObjectId::Station(*id), Object::Station(station))).map_err(|e| e.to_string())?.delta);
+                        }
+                        *id
+                    }
+                    None => {
+                        let added = p.apply(&Edit::Add(Object::Station(station))).map_err(|e| e.to_string())?;
+                        changes.push(added.delta);
+                        let Some(ObjectId::Station(id)) = added.new else { return Err("Station fehlt.".into()) };
+                        id
+                    }
+                };
+                report.stations += 1;
+                for usage in &plc.uses {
+                    if !usage.dp.is_empty() {
+                        bindings.entry(usage.dp.clone()).or_insert_with(Vec::new).push(id);
+                    }
+                }
+            }
+            let plants: Vec<_> = p.objects().plants.iter().filter(|(_, x)| x.belongs_to(schematic)).map(|(id, x)| (id, x.clone())).collect();
+            for (id, mut plant) in plants {
+                report.plants += 1;
+                match p.derive_plant(&cat, id, &rules) {
+                    Ok(derived) => changes.extend(derived.deltas),
+                    Err(e) => report.open.push(format!("{}: {e}", plant.code)),
+                }
+                let mut stations = BTreeSet::new();
+                for (_, point) in p.objects().data_points.iter().filter(|(_, d)| d.plant == id) {
+                    let key = point.key(&plant.code);
+                    match bindings.remove(&key).as_deref() {
+                        Some([station]) => {
+                            stations.insert(*station);
+                            report.channels += 1;
+                        }
+                        Some(_) => report.open.push(format!("{key}: Mehrere Kanäle.")),
+                        None if point.io.class().is_some() => report.open.push(format!("{key}: Kanal fehlt.")),
+                        None => {}
+                    }
+                }
+                if stations.len() == 1 && plant.station.is_none() {
+                    plant.station = stations.first().copied();
+                    changes.push(p.apply(&Edit::Set(ObjectId::Plant(id), Object::Plant(plant))).map_err(|e| e.to_string())?.delta);
+                } else if plant.station.is_some_and(|id| !stations.is_empty() && !stations.contains(&id)) {
+                    report.open.push(format!("{}: Kanäle gehören zu einer anderen Station.", plant.code));
+                } else if stations.len() > 1 {
+                    report.open.push(format!("{}: Mehrere Stationen.", plant.code));
+                }
+                report.open.extend(p.missing(&cat, id).into_iter().map(|m| m.text));
+            }
+            report.open.extend(bindings.into_keys().map(|key| format!("{key}: Kein passender Datenpunkt.")));
+            Ok((changes, "Stationen und Datenpunkte abgeglichen.".into()))
+        })?;
+        report.open.extend(self.doc.engineering_bus_check()?.into_iter().map(|f| f.text));
+        Ok(report)
+    }
+}

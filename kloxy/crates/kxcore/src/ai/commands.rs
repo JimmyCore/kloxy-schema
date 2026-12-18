@@ -287,11 +287,20 @@ impl Workspace {
             f(self)
         };
         self.doc.proposal.ai_command = false;
+        // A failing tool must not leave part of its work inside an earlier proposal.
+        if r.is_err() && !fresh {
+            self.take_back_since(mark);
+        }
         let folded = self.fold_kloxy_steps_since(mark);
         // fetch all sheets again: numbering, updating and lists act on the whole project
         let pages: Vec<i64> = self.doc.loaded_pages();
         self.ai.changed_pages.extend(pages);
         if !folded {
+            if fresh {
+                if let Some(p) = self.doc.proposal.current.take() {
+                    self.doc.proposal_rollback(p);
+                }
+            }
             return Err(format!("„{what}“ ändert Projektdaten neben dem Schema und wurde deshalb zurückgenommen. Bitte den Nutzer, ihn selbst aufzurufen."));
         }
         if r.is_err() && fresh {

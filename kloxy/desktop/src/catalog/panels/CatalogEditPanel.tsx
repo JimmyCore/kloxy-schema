@@ -8,10 +8,11 @@ import { closePanel } from "../../shell/panels/index";
 import { cat, emptyProduct, productInput, STATUS_LABEL, type CatList, type CatType, type ProductInput, type Status } from "../ipc";
 import { emptyCatalogText, exportMessage, firstTypeId, listError, money, noProductsText } from "../catalogLogic";
 import { ImportWizard } from "./ImportWizard";
+import { EngineeringCatalog } from "./EngineeringCatalog";
 import { ProductForm } from "./ProductForm";
 import { STATUSES, WIN_H, WIN_W } from "./shared";
 
-type Mode = "list" | "edit" | "import";
+type Mode = "engineering" | "list" | "edit" | "import";
 
 export function CatalogEditPanel() {
   const [mode, setMode] = useState<Mode>("list");
@@ -57,6 +58,7 @@ export function CatalogEditPanel() {
     });
 
   if (mode === "edit" && edit) return <ProductForm data={data} initial={edit} onBack={back} />;
+  if (mode === "engineering") return <EngineeringCatalog back={back} />;
   if (mode === "import") return <ImportWizard onBack={back} />;
 
   const products = data?.products ?? [];
@@ -71,6 +73,7 @@ export function CatalogEditPanel() {
       footer={
         <>
           <span className="sg-muted sg-mono" style={{ marginRight: "auto", ...cell, minWidth: 0, flex: 1 }} title={data?.dir}>{data?.dir}</span>
+          <Btn onClick={() => setMode("engineering")}>Anlagen und Profile</Btn>
           <Btn onClick={() => void exportCsv()} disabled={tab !== "produkte" || products.length === 0} title="Die angezeigten Produkte als CSV für Excel speichern">Exportieren …</Btn>
           <Btn onClick={() => { setErr(""); setMode("import"); }} title="Produktliste (Excel, CSV) oder Herstellerdaten (BMEcat) einlesen">Einlesen …</Btn>
           <Btn primary onClick={newProduct} disabled={!data || data.types.length === 0} title={data && data.types.length === 0 ? "Zuerst den Startkatalog anlegen (Fenster Katalog)" : undefined}>Neues Produkt</Btn>

@@ -156,6 +156,7 @@ pub fn project() -> ProjectData {
                     drawn: "b2".into(),
                 }],
                 sheets: vec![1],
+                ..Default::default()
             }),
             cabinets: Some(kxmodel::Cabinets {
                 views: vec![kxmodel::CabinetRec {

@@ -10,6 +10,7 @@ import { guessMapping, parsePaste, pasteInto, type ImportRead, type MissingOut, 
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../engineering.css";
+import { Generation } from "./Generation";
 
 /** A cell: the text is taken over when the field is left or Enter is pressed. */
 function CellEdit({ column, value, onCommit, onPaste, label }: { column: TableColumn; value: string; onCommit: (text: string) => void; onPaste?: (text: string) => boolean; label: string }) {
@@ -52,6 +53,7 @@ function CellEdit({ column, value, onCommit, onPaste, label }: { column: TableCo
 type Draft = Record<string, string>;
 
 export function EngineeringPanel() {
+  const [generation,showGeneration]=useState(false);
   const [kinds, setKinds] = useState<TableKind[]>([]);
   const [kind, setKind] = useState("plant");
   const [t, setT] = useState<ModelTable | null>(null);
@@ -274,6 +276,7 @@ export function EngineeringPanel() {
     setMarked(m);
   };
 
+  if (generation) return <Generation back={()=>showGeneration(false)} />;
   return (
     <Win
       title="Anlagenmodell"
@@ -285,6 +288,7 @@ export function EngineeringPanel() {
       onClose={closePanel}
       footer={
         <>
+          <Btn onClick={()=>showGeneration(true)}>Generierung und Bausteine</Btn>
           <Btn disabled={busy} title="Alle Tabellen in eine Excel-Mappe schreiben" onClick={() => void exportTo(false)}>Excel …</Btn>
           <Btn disabled={busy} title="Nur diese Tabelle als CSV schreiben" onClick={() => void exportTo(true)}>CSV …</Btn>
           <Btn disabled={busy} title="Excel oder CSV einlesen: bestehende Zeilen ändern sich, neue kommen dazu" onClick={() => void importFrom()}>Einlesen …</Btn>

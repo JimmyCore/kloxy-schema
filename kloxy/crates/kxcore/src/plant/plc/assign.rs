@@ -201,22 +201,8 @@ pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             return Err("Keine Datenpunkte im Anlagenmodell. Zuerst Aggregate anlegen (Prinzipschema oder Katalog).".into());
         }
         let id = station_id(proj, &args)?;
-        let (props, missing) = auto_assign(cat, proj, id, &dem, &options);
-        let l = layout(cat, proj.station(id).expect("station_id checks"));
-        let st = proj.station_mut(id).expect("station_id checks");
-        for p in &props {
-            let d = dem.iter().find(|d| d.dp == p.dp).expect("proposal comes from the data points");
-            if let Some(k) = &p.config {
-                if l.rio {
-                    st.head_config.insert(p.channel.clone(), k.clone());
-                } else if let Some(m) = st.module_at_mut(p.slot) {
-                    m.config.insert(p.channel.clone(), k.clone());
-                }
-            }
-            st.uses.push(ChannelUse { slot: p.slot, channel: p.channel.clone(), dp: d.dp.clone(), device: d.device.clone(), class: Some(d.class), signal: d.signal, text: d.text.clone() });
-        }
-        st.uses.sort_by(|a, b| (a.slot, &a.channel).cmp(&(b.slot, &b.channel)));
-        let mut msg = format!("{} Datenpunkt(e) auf {} verteilt.", props.len(), st.tag);
+        let (assigned, missing) = assign_free(cat, proj, id, &dem, &options);
+        let mut msg = format!("{} Datenpunkt(e) auf {} verteilt.", assigned, proj.station(id).expect("station_id checks").tag);
         if !missing.is_empty() {
             let mut by: BTreeMap<&str, usize> = BTreeMap::new();
             for (_, why) in &missing {
@@ -225,9 +211,30 @@ pub fn auto(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             let parts: Vec<String> = by.iter().map(|(why, n)| format!("{n} × {why}")).collect();
             msg.push_str(&format!(" Ohne Kanal: {}. Modul stecken oder Station wählen.", parts.join(", ")));
         }
-        if props.is_empty() && missing.is_empty() {
+        if assigned == 0 && missing.is_empty() {
             msg = "Alle Datenpunkte haben schon einen Kanal.".into();
         }
         Ok(msg)
     })
+}
+
+/// Both the manual and the generated assignment keep installed cards and existing bindings.
+pub(crate) fn assign_free(cat: &kxplc::Catalog, proj: &mut kxplc::PlcProject, id: u32, dem: &[kxplc::Demand], options: &AutoOptions) -> (usize, Vec<(String, String)>) {
+    let (props, missing) = auto_assign(cat, proj, id, dem, options);
+    let l = layout(cat, proj.station(id).expect("station_id checks"));
+    let st = proj.station_mut(id).expect("station_id checks");
+    for p in &props {
+        let d = dem.iter().find(|d| d.dp == p.dp).expect("proposal comes from the data points");
+        if let Some(k) = &p.config {
+            if l.rio {
+                st.head_config.insert(p.channel.clone(), k.clone());
+            } else if let Some(m) = st.module_at_mut(p.slot) {
+                m.config.insert(p.channel.clone(), k.clone());
+            }
+        }
+        st.uses.push(ChannelUse { slot: p.slot, channel: p.channel.clone(), dp: d.dp.clone(), device: d.device.clone(), class: Some(d.class), signal: d.signal, text: d.text.clone() });
+    }
+    st.uses.sort_by(|a, b| (a.slot, &a.channel).cmp(&(b.slot, &b.channel)));
+
+    (props.len(), missing)
 }

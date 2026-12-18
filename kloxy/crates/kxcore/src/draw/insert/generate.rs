@@ -41,6 +41,8 @@ pub struct Generated {
     pub skipped: Vec<String>,
     /// placeholders the model could not fill
     pub gaps: Vec<Gap>,
+    pub assigned: usize,
+    pub unassigned: Vec<String>,
     /// regenerating: what was done with every part, and why it was left as it is
     pub actions: Vec<Action>,
 }
@@ -50,6 +52,7 @@ type FeederSyms = (Vec<(String, [f64; 2])>, FieldSyms);
 
 /// The library symbols the script needs, read before anything is drawn so that nothing is drawn halfway.
 struct Prepared {
+    drawings: BTreeMap<String, kxkxp::drawing::Drawing>,
     kits: BTreeMap<usize, KitSyms>,
     feeders: BTreeMap<String, FeederSyms>,
     breaks: Option<BreakSyms>,
@@ -126,9 +129,11 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
     Ok(())
 }
 
+type ChannelPlan = (kxplc::Catalog, kxplant::plc::native::Derived, kxplc::PlcProject, kxmodel::PlcRecord, Option<std::rc::Rc<kxmodel::symbol::SymbolDefinition>>);
+
 impl Workspace {
     fn prepare_symbols(&mut self, script: &kxsdk::api::plant::generate::Script) -> Result<Prepared, String> {
-        let mut p = Prepared { kits: BTreeMap::new(), feeders: BTreeMap::new(), breaks: None, rail_sets: crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc) };
+        let mut p = Prepared { drawings: BTreeMap::new(), kits: BTreeMap::new(), feeders: BTreeMap::new(), breaks: None, rail_sets: crate::base::settings::ELECTRICAL_RAIL_SETS.value_in(&self.doc) };
         let index = self.doc.book.index();
         let roles = self.doc.std_load().map(|s| s.symbol_roles).unwrap_or_default();
         for step in &script.steps {
@@ -160,7 +165,14 @@ impl Workspace {
                     };
                     p.feeders.insert(device.clone(), (fp.pins.clone(), syms));
                 }
-                _ => {}
+                PartKind::Macro { file } => {
+                    p.drawings.insert(file.clone(), crate::engineering_typicals::load_drawing(file)?);
+                }
+                PartKind::Symbol { symbol, .. } => {
+                    if kxsdk::api::principle::typical::company_symbol(symbol).is_none() {
+                        return Err(format!("Firmensymbol {symbol} fehlt."));
+                    }
+                }
             }
         }
         Ok(p)
@@ -186,11 +198,48 @@ impl Workspace {
         k.sheets().into_iter().filter(|i| k.open_sheet(i.number).is_some_and(|id| ids.contains(&id.as_u32()))).map(|i| i.number).collect()
     }
 
+    fn channel_plan(&mut self, plant: &str, out: &mut Generated) -> Result<Option<ChannelPlan>, String> {
+        use crate::base::settings::{PLC_SET_CONFIG, PLC_SPARE_CHANNELS};
+        use crate::plant::plc;
+        let demands: Vec<_> = self.doc.project_demands().into_iter().filter(|d| d.dp.split_once('.').is_some_and(|(code, _)| code == plant)).collect();
+        if demands.is_empty() {
+            return Ok(None);
+        }
+        let cat = plc::plc_catalog();
+        let Some(before) = plc::derived(self, &cat) else { return Ok(None) };
+        let mut after = before.proj.clone();
+        let project = self.doc.objects_project().ok_or("Kein Projekt.")?;
+        let requested = project.objects().plants.iter().find(|(_, p)| p.code == plant).and_then(|(_, p)| p.station).and_then(|id| project.objects().stations.get(id));
+        let station = match requested {
+            Some(st) => after.stations.iter().find(|a| st.cpu.map_or_else(|| a.tag == st.tag, |cpu| a.sym == Some(cpu))),
+            None if after.stations.len() == 1 => after.stations.first(),
+            _ => None,
+        };
+        let Some(id) = station.map(|s| s.id) else {
+            out.unassigned = demands.iter().filter(|d| after.find_dp(&d.dp).is_empty()).map(|d| format!("{}: Station nicht eindeutig.", d.dp)).collect();
+            return Ok(None);
+        };
+        let options = kxplc::AutoOptions { spare_channels: PLC_SPARE_CHANNELS.value_in(&self.doc), set_config: PLC_SET_CONFIG.value_in(&self.doc) };
+        let (assigned, missing) = plc::assign_free(&cat, &mut after, id, &demands, &options);
+        out.assigned = assigned;
+        out.unassigned = missing.into_iter().map(|(dp, reason)| format!("{dp}: {reason}")).collect();
+        if assigned == 0 {
+            return Ok(None);
+        }
+        drop(project);
+        let record = kxplc::record::record_of(&after, &self.doc.plc_record());
+        let slot_ref = self.doc.book.named_definition(kxsdk::api::library::plc::SLOT_REF);
+        Ok(Some((cat, before, after, record, slot_ref)))
+    }
+
     fn generate_run(&mut self, plant: &str, again: bool) -> Result<Generated, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
-        self.doc.proposal.guard()?;
+        self.doc.proposal.project_guard()?;
+        if self.doc.engineering_plant_states().iter().any(|r| r.code == plant.trim().trim_start_matches('=') && r.state == super::PlantState::Released) {
+            return Err("Die Anlage ist freigegeben.".into());
+        }
         // regenerating: the sheets the generator made count as free, so that the plan gives them the same numbers
         let keep = if again { self.generated_numbers() } else { Vec::new() };
         let script = self.doc.engineering_script_with(plant, &keep)?;
@@ -209,7 +258,16 @@ impl Workspace {
             return Err(format!("Die Anlage {plant} ist schon erzeugt. Neu erzeugen führt die Handänderungen mit."));
         }
         let mut out = Generated { gaps: script.gaps.clone(), ..Default::default() };
+        let plc = self.channel_plan(plant, &mut out)?;
+        let seats = self.doc.seats();
         let done = self.doc.edit_kloxy(first, false, |s| {
+            if let Some((cat, before, after, record, slot_ref)) = &plc {
+                kxplant::plc::ewf::apply(s, cat, before, after).map_err(EditError::Refused)?;
+                s.set_plc(record.clone());
+                let devs = Book::devices(s);
+                let now = kxplant::plc::native::derive_with(&devs, &kxplant::plc::native::read_model(&devs), cat, record, &seats);
+                kxplant::plc::ewf::sync_slot_refs(s, cat, &now, slot_ref.as_deref());
+            }
             let mut rec = s.generated().cloned().unwrap_or_default();
             let mut drawn_now: Vec<Drawn> = Vec::new();
             for step in &script.steps {
@@ -330,7 +388,7 @@ impl Workspace {
                 });
             }
             out.drawn = drawn_now;
-            s.set_generated(Some(rec).filter(|r| !r.parts.is_empty() || !r.sheets.is_empty()));
+            s.set_generated(Some(rec).filter(|r| !r.parts.is_empty() || !r.sheets.is_empty() || !r.views.is_empty()));
             Ok(())
         });
         done.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?;
@@ -370,18 +428,42 @@ fn draw_part<S: kxmodel::edit::Schematic + ?Sized>(
     skipped: &mut Vec<String>,
 ) -> Result<Option<Drawn>, EditError> {
     let Step::Part { sheet, x, what, texts, article, origin, .. } = step else { return Ok(None) };
-    let part = match what {
-        PartKind::Kit { name } => Part::Kit(super::kit_index(name).ok_or_else(|| EditError::Refused(format!("Paket «{name}» gibt es nicht.")))?),
-        PartKind::Feeder { device } => Part::Feeder(device.clone()),
-        other => {
-            skipped.push(format!("{} {}: {} wird vom Generator noch nicht gezeichnet.", origin.aggregate.code(), origin.part, other.target()));
-            return Ok(None);
-        }
-    };
     let id = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?;
     let m = s.sheet(id).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?;
     let page = base.for_page(&m);
     let line = page.y(&m.header, Band::Terminals);
+    let part = match what {
+        PartKind::Kit { name } => Part::Kit(super::kit_index(name).ok_or_else(|| EditError::Refused(format!("Paket «{name}» gibt es nicht.")))?),
+        PartKind::Feeder { device } => Part::Feeder(device.clone()),
+        other => {
+            let elements = match other {
+                PartKind::Macro { file } => {
+                    let mut d = syms.drawings.get(file).ok_or_else(|| EditError::Refused(format!("Zeichnung {file} fehlt.")))?.clone();
+                    for (key, value) in texts {
+                        d.set_text(key, value);
+                    }
+                    let b = d.bbox().ok_or_else(|| EditError::Refused(format!("Zeichnung {file} ist leer.")))?;
+                    kxsdk::api::wiring::drawing::place_drawing(s, id, &d, [x - b[0], line - b[1]]).objects
+                }
+                PartKind::Symbol { symbol, at, aggregate_code, .. } => {
+                    let def = kxsdk::api::principle::typical::company_symbol(symbol).ok_or_else(|| EditError::Refused(format!("Symbol {symbol} fehlt.")))?;
+                    let tag = (!aggregate_code.is_empty()).then_some(aggregate_code.as_str());
+                    let ids = kxsdk::api::ops::place(s, *sheet, &def, [x + at[0], line + at[1]], tag)?;
+                    set_device_texts(s, id, aggregate_code, texts, article, origin, skipped)?;
+                    ids
+                }
+                _ => unreachable!(),
+            };
+            if elements.is_empty() {
+                return Err(EditError::Refused(format!("Baustein {} ist leer.", origin.part)));
+            }
+            let drawn = s.sheet(id).map(|m| look(&m, &elements));
+            let Some(Now::There(fingerprint)) = drawn else {
+                return Err(EditError::Refused("Baustein nicht lesbar.".into()));
+            };
+            return Ok(Some(Drawn { origin: origin.clone(), sheet: *sheet, elements, script: step.fingerprint(), look: fingerprint }));
+        }
+    };
     let layout =
         Layout { line, bands: page.bands_at(&m.header, line), protect: base.is_learned(Band::Protect).then(|| page.y(&m.header, Band::Protect)), x: *x, right: m.header.frame[0] + m.header.frame[2] };
     let list = [group::Typical { name: origin.part.clone(), parts: vec![part] }];

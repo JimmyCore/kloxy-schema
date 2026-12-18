@@ -17,7 +17,7 @@ use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetP
 use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
-use super::tools::engineering::{CellsSet, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
+use super::tools::engineering::{Capture, CellsSet, Generate, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
 use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
@@ -102,6 +102,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .word("Anlagentypen")
         .team(Team::Read),
+        Spec::new("engineering_capture","Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.",Need::Draw,|c:&mut Call,a:Capture|c.w.ai_capture(c.si,a)).word("Anlagen erfassen"),
+        Spec::new("engineering_generate","Plant oder erzeugt die Blätter der genannten Anlagen aus dem Modell. Zuerst preview=true, dann Lücken klären. Bereits erzeugte Anlagen abgleichen und Handänderungen behalten. Konflikte und übersprungene Teile melden.",Need::Draw,|c:&mut Call,a:Generate|c.w.ai_generate(c.si,a)).word("Anlagen erzeugen"),
         Spec::new(
             "engineering_plant_make",
             "Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.",

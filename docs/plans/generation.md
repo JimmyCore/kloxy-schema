@@ -85,6 +85,23 @@ Levels of automation a company climbs, one per typical it adds:
 | GEN-11 | Agents on the model: the capture agent fills the model from plant lists, data sheets, Modbus register tables, principle diagrams and tenders; agents change the model and call the generator instead of drawing; the schema plan is the engineering model | a list with three plants and a data sheet PDF become a model and generated sheets in under ten tool calls; benchmark task added | open |
 | GEN-12 | Take over existing schematics: plants, aggregates, data points, channels and bus devices read from a hand-drawn project into the model, with what could not be matched listed; afterwards the project can be regenerated | the sample project's hand-drawn version gives the same model as the one entered in GEN-2, apart from listed differences | open |
 
+## Implementation and remaining acceptance work
+
+- The catalog editor saves checked plant types and device profiles. In the plant model, Generierung und Bausteine
+  previews selection bindings, shows coverage, runs one or all plants and lists unmatched parts. The old standalone
+  macro command is still available.
+- Batch capture, preview, generation and regeneration use the proposal history. The generator places drawing and
+  principle parts, fills free PLC channels and keeps manual changes. Article-backed consumer defaults fill gaps only.
+  Automatic protection sizing, physical terminal and cable routing and verification of all cross references remain open.
+- The takeover recognises named sheet functions and matches stations by placement or tag. It reports unknown types,
+  ambiguous channels and missing values. Complete equivalence to the hand-drawn project is still to be measured.
+- Project runs include cabinet, station, network and segment overviews. Segment renumbering is explicit. An overview
+  is a diagram of the order, not a wiring drawing of terminals, supplies and Ethernet switch ports. The latter is
+  still open. The optional export creates a new folder with the workbook, lists, BACnet rows and unmatched EDE keys.
+  Release records are conservative and expire on changes to the project model.
+- The three-plant capture test uses structured inputs. End-to-end extraction from a PDF and a reviewed comparison to
+  the sample installation have not been established.
+
 ## Notes
 
 - Decisions to take first: [source and hand changes](../decisions/2026-12-09-generated-schematic-and-hand-changes.md),

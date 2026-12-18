@@ -436,7 +436,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             ]
         }
         ObjectRef::Station(x) => {
-            let Station { cabinet, tag, name, family, head, ports, bacnet_device } = x;
+            let Station { cabinet, tag, name, family, head, ports, bacnet_device, .. } = x;
             let ports: Vec<String> = ports.iter().map(|p| format!("{} ({})", p.name, p.medium.label())).collect();
             vec![
                 ("tag", text(tag)),

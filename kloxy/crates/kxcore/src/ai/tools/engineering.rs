@@ -54,6 +54,26 @@ pub(crate) struct PlantMake {
     pub options: BTreeMap<String, String>,
 }
 
+/// A reviewed group of plants read from a schedule or a data sheet.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Capture {
+    /// Anlagen mit den Optionen des Firmenkatalogs. Keine fehlenden Angaben erfinden.
+    pub plants: Vec<PlantMake>,
+    /// Herkunft, zum Beispiel Dateiname und Seite der Anlageliste.
+    pub source: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Generate {
+    /// Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
+    pub codes: Vec<String>,
+    /// Nur den Plan und fehlende Angaben zeigen.
+    #[serde(default)]
+    pub preview: bool,
+}
+
 /// Input of the tools on one plant.
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnPlant {
@@ -188,6 +208,67 @@ impl Workspace {
         let from = object(&a.plant)?;
         let (plant, message) = self.ai_in_proposal(si, "Anlage kopieren", |w| w.doc.engineering_plant_copy(from, &a.code, &a.name))?;
         self.plant_answer(plant, from.code(), message)
+    }
+
+    pub(crate) fn ai_capture(&mut self, si: usize, input: Capture) -> ToolResult {
+        if input.source.trim().is_empty() || input.plants.is_empty() || input.plants.len() > 100 {
+            return Err("Quelle und 1 bis 100 Anlagen angeben.".into());
+        }
+        let n = input.plants.len();
+        let mut codes = std::collections::BTreeSet::new();
+        let mut rows = Vec::new();
+        let types = self.doc.engineering_plant_types();
+        for p in input.plants {
+            let code = p.code.trim().to_string();
+            if code.is_empty() || !codes.insert(code.to_lowercase()) || !types.iter().any(|t| t.id == p.plant_type) {
+                return Err(format!("Kennzeichen oder Anlagentyp prüfen: {code} / {}", p.plant_type));
+            }
+            rows.push(NewPlantIn { code, plant_type: p.plant_type, name: p.name, options: p.options });
+        }
+        let results = self.ai_in_proposal(si, "Anlagen aus Liste übernehmen", |w| w.doc.engineering_plants_make(&rows))?;
+        let mut answer: Answer<PlantDone> = self.model_answer();
+        for (id, message) in results {
+            answer.open.extend(self.doc.engineering_missing(id)?.into_iter().map(missing));
+            answer.items.push(PlantDone { plant: Ref::Object(id), source: input.source.clone(), message });
+        }
+        answered(&answer, format!("{n} Anlagen übernommen"))
+    }
+
+    pub(crate) fn ai_generate(&mut self, si: usize, input: Generate) -> ToolResult {
+        let rows = self.doc.engineering_plant_states();
+        let mut seen = std::collections::BTreeSet::new();
+        if input.codes.is_empty() || input.codes.len() > 100 {
+            return Err("1 bis 100 Anlagen angeben.".into());
+        }
+        let mut answer: Answer<Value> = self.model_answer();
+        let mut work = Vec::new();
+        for code in &input.codes {
+            let row = rows.iter().find(|r| r.code == *code).ok_or_else(|| format!("Anlage {code} fehlt."))?;
+            if !seen.insert(code) {
+                return Err(format!("Anlage {code} doppelt angegeben."));
+            }
+            answer.open.extend(self.doc.engineering_missing(row.plant)?.into_iter().map(missing));
+            let script = self.doc.engineering_script(code)?;
+            if !input.preview && (row.lacking > 0 || !script.gaps.is_empty()) {
+                return Err(format!("Anlage {code} ist unvollständig. Zuerst fehlende Angaben klären."));
+            }
+            if input.preview {
+                answer.items.push(json!({"plant":row.plant,"code":code,"script":script}));
+            }
+            work.push((code, row.parts > 0));
+        }
+        if !input.preview {
+            answer.items = self.ai_in_proposal(si, "Anlagen erzeugen", |w| {
+                let mut items = Vec::new();
+                for (code, again) in work {
+                    let result = if again { w.engineering_regenerate(code)? } else { w.engineering_generate(code)? };
+                    items.push(json!({"code":code,"result":result}));
+                }
+                Ok(items)
+            })?;
+        }
+        let line = if input.preview { "Blattplan" } else { "Anlagen erzeugt" };
+        answered(&answer, format!("{line}: {}", input.codes.join(", ")))
     }
 
     fn plant_answer(&mut self, plant: ObjectId, source: String, message: String) -> ToolResult {

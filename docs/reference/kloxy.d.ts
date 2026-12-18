@@ -433,6 +433,49 @@ declare const kx: {
    */
   engineering_plant_types(args?: Record<string, unknown>): any;
   /**
+   * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.
+   */
+  engineering_capture(args: {
+    /**
+     * Anlagen mit den Optionen des Firmenkatalogs. Keine fehlenden Angaben erfinden.
+     */
+    plants: {
+      /**
+       * Kennzeichen der neuen Anlage ohne '=', z. B. H01
+       */
+      code: string;
+      /**
+       * Bezeichnung, z. B. Heizgruppe Halle
+       */
+      name?: string;
+      /**
+       * Optionen des Typs (Schlüssel und Wahl aus engineering_plant_types), z. B. {"pump": "bus"}; fehlende = Vorgabe
+       */
+      options?: Record<string, string>;
+      /**
+       * Anlagentyp des Firmenkatalogs ('id' aus engineering_plant_types)
+       */
+      plant_type: string;
+    }[];
+    /**
+     * Herkunft, zum Beispiel Dateiname und Seite der Anlageliste.
+     */
+    source: string;
+  }): any;
+  /**
+   * Plant oder erzeugt die Blätter der genannten Anlagen aus dem Modell. Zuerst preview=true, dann Lücken klären. Bereits erzeugte Anlagen abgleichen und Handänderungen behalten. Konflikte und übersprungene Teile melden.
+   */
+  engineering_generate(args: {
+    /**
+     * Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
+     */
+    codes: string[];
+    /**
+     * Nur den Plan und fehlende Angaben zeigen.
+     */
+    preview?: boolean;
+  }): any;
+  /**
    * Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.
    */
   engineering_plant_make(args: {

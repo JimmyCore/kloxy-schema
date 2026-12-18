@@ -19,6 +19,7 @@ pub enum PlantState {
     Complete,
     /// drawn by the generator
     Generated,
+    Released,
 }
 
 /// One plant for the state list.
@@ -49,6 +50,8 @@ pub struct PlantRun {
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct ProjectRun {
     pub plants: Vec<PlantRun>,
+    pub overviews: Vec<i64>,
+    pub findings: Vec<String>,
 }
 
 impl Document {
@@ -66,7 +69,12 @@ impl Document {
                 // only a missing type or parameter stops the drawing; the rest (article, station, protection) stays in the list of what is missing
                 let lacking = p.missing(&cat, id).iter().filter(|m| matches!(m.kind, MissingKind::Type | MissingKind::Parameter)).count();
                 let state = if parts > 0 {
-                    PlantState::Generated
+                    let release = self.kloxy.as_ref().and_then(|k| k.generated()).and_then(|g| g.released.get(&ObjectId::from(id).code()));
+                    if release.is_some_and(|r| self.release_key(&plant.code).as_ref() == Some(r)) {
+                        PlantState::Released
+                    } else {
+                        PlantState::Generated
+                    }
                 } else if lacking > 0 {
                     PlantState::Entered
                 } else {
@@ -93,12 +101,14 @@ impl Workspace {
                 PlantState::Entered => Err(format!("{} Angaben fehlen noch", row.lacking)),
                 PlantState::Complete => self.engineering_generate(&row.code),
                 PlantState::Generated => self.engineering_regenerate(&row.code),
+                PlantState::Released => Err("Freigegebene Anlage bleibt unverändert.".into()),
             };
             run.plants.push(match result {
                 Ok(g) => PlantRun { code: row.code, state: row.state, done: Some(g), left: None },
                 Err(e) => PlantRun { code: row.code, state: row.state, done: None, left: Some(e) },
             });
         }
+        self.generate_overviews(&mut run)?;
         Ok(run)
     }
 }

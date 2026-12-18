@@ -16,10 +16,26 @@ impl Document {
 
     /// Gives the devices of a segment the addresses and places they lack; what is set stays. One undo step.
     pub fn engineering_bus_assign(&mut self, segment: ObjectId) -> Result<String, String> {
+        self.engineering_bus_order(segment, false)
+    }
+
+    pub fn engineering_segments(&self) -> Vec<(ObjectId, String)> {
+        let Some(p) = self.objects_project() else { return Vec::new() };
+        p.objects()
+            .bus_segments
+            .iter()
+            .map(|(id, _)| {
+                let key = ObjectId::BusSegment(id);
+                (key, p.label(key))
+            })
+            .collect()
+    }
+
+    pub fn engineering_bus_order(&mut self, segment: ObjectId, renumber: bool) -> Result<String, String> {
         let ObjectId::BusSegment(id) = segment else { return Err(format!("{} ist kein Bussegment.", segment.code())) };
         let rules = GENERATION_BUS_RULES.value_in(self);
         self.objects_commit(|p, _| {
-            let deltas = p.bus_assign(id, &rules)?;
+            let deltas = p.bus_order(id, &rules, renumber)?;
             let message =
                 if deltas.is_empty() { "Alle Geräte haben schon eine Adresse und eine Stelle.".to_string() } else { format!("{} Geräte haben eine Adresse und eine Stelle bekommen.", deltas.len()) };
             Ok((deltas, message))
@@ -40,5 +56,70 @@ impl Document {
         };
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         Ok(project.value_list(&kxcatalog::store::company(&catalog_dir()), kind))
+    }
+}
+
+impl Document {
+    /// Reserve a fresh directory before writing any files. Keep unfinished output visibly separate.
+    pub fn engineering_bundle(&mut self, parent: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        use std::fs;
+        let mut number = 1;
+        let dir = loop {
+            let dir = parent.join(format!("Projektlisten-{number}"));
+            match fs::create_dir(&dir) {
+                Ok(()) => break dir,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        let marker = dir.join("Unvollständig.txt");
+        fs::write(&marker, "Export nicht abgeschlossen").map_err(|e| e.to_string())?;
+        for kind in ["klemmen", "kabel", "stueck", "datenpunkte"] {
+            self.list_export_csv(kind, &dir.join(format!("{kind}.csv")))?;
+        }
+        self.engineering_export(&dir.join("Anlagen.xlsx"), None)?;
+        fn line(out: &mut String, cells: &[&str]) {
+            out.push_str(&cells.iter().map(|s| kxcatalog::pricelist::csv_field(s)).collect::<Vec<_>>().join(";"));
+            out.push_str("\r\n");
+        }
+        let mut addresses = String::from("Segment;Bus;Position;Gerät;Adresse;Aggregat;Netz\r\n");
+        for a in self.engineering_address_list()? {
+            line(&mut addresses, &[&a.segment, &a.kind, &a.position.to_string(), &a.device, &a.address, &a.aggregate, &a.network]);
+        }
+        let mut bus = String::from("Segment;Gerät;Adresse;Wert;Text;Register;Datentyp;Skalierung\r\n");
+        for v in self.engineering_value_list(None)? {
+            line(&mut bus, &[&v.segment, &v.device, &v.address, &v.key, &v.text, &v.register, &v.data_type, &v.scale]);
+        }
+        let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
+        let t = project.objects();
+        let mut ede = String::from("#keyname;device obj.-instance;object-name;object-type;object-instance;description\r\n");
+        let mut gaps = String::from("Datenpunkt;Grund\r\n");
+        for (_, d) in t.data_points.iter() {
+            let ty = match d.bacnet.code() {
+                "AI" => "0",
+                "AO" => "1",
+                "AV" => "2",
+                "BI" => "3",
+                "BO" => "4",
+                "BV" => "5",
+                "MI" => "13",
+                "MO" => "14",
+                "MV" => "19",
+                _ => continue,
+            };
+            let plant = t.plants.get(d.plant).ok_or("Anlage des Datenpunkts fehlt.")?;
+            let key = d.key(&plant.code);
+            let device = plant.station.and_then(|s| t.stations.get(s)).map_or(0, |s| s.bacnet_device);
+            if device == 0 || d.bacnet_instance == 0 {
+                line(&mut gaps, &[&key, "Geräte- oder Objektinstanz fehlt"]);
+                continue;
+            }
+            line(&mut ede, &[&key, &device.to_string(), &key, ty, &d.bacnet_instance.to_string(), &d.text]);
+        }
+        for (name, text) in [("Adressen", addresses), ("Buswerte", bus), ("EDE", ede), ("EDE-offen", gaps)] {
+            fs::write(dir.join(format!("{name}.csv")), text).map_err(|e| e.to_string())?;
+        }
+        fs::remove_file(marker).map_err(|e| e.to_string())?;
+        Ok(dir)
     }
 }

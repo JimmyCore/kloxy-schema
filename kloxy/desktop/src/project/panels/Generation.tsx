@@ -1,0 +1,86 @@
+import { useEffect, useState } from "react";
+import { open, confirm } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
+import { afterChange, Btn, Section, Win } from "../projectUi";
+
+type Overview = {
+  segments:[string,string][];
+  plants: {code:string; name:string; state:string; parts:number; lacking:number}[];
+  coverage:{aggregate:string; tag:string; typical:string|null; connection:string}[];
+  plan:{sheets:{number:number; title:string; plant:string}[];unplaced:{tag:string; why:string}[]};
+  bus:{text:string}[];
+  addresses:{segment:string;position:number;device:string;address:string}[];
+};
+type Preview = {typical:string;objects:number;file:string;proposals:{key:string;template:string}[]};
+type Run = Parameters<typeof afterChange>[0] & {findings?:string[];overviews?:number[];plants:{code:string;left:string|null;done?:{
+  unassigned:string[]; assigned:number; drawn:unknown[];sheets:number[];skipped:string[];gaps:{why:string}[];actions:{what:string;part:string}[]}}[]};
+export function Generation({back}:{back:()=>void}){
+  const [data,set]=useState<Overview>();
+  const [name,rename]=useState("");
+  const [aggregate,select]=useState("");
+  const [preview,show]=useState<Preview>();
+  const [error,fail]=useState("");
+  const [busy,wait]=useState(false);
+  const [messages,report]=useState<string[]>([]);
+  const load=async()=>set(await invoke<Overview>("generation_overview"));
+  useEffect(()=>{void load().catch(e=>fail(String(e)));},[]);
+  async function run(action:()=>Promise<void>){
+    wait(true);fail("");
+    try{await action();await load();}catch(e){fail(String(e));}finally{wait(false);}
+  }
+  const update=(code:string|null,segment:string|null,renumber=false)=>run(async()=>{
+    if(renumber && !await confirm("Alle bestehenden Geräteadressen dieses Segments neu vergeben?"))return;
+    report([await invoke<string>("generation_update",{code,segment,renumber})]);
+    window.dispatchEvent(new Event("kloxy-project"));
+  });
+  const draw=(code:string|null)=>run(async()=>{
+    const directory=code?null:await open({directory:true,title:"Ziel für Projektlisten wählen oder abbrechen, um nur zu zeichnen"});
+
+    const result=await invoke<Run>("generation_run",{code,directory});
+    await afterChange(result);
+    report([...(result.findings??[]),...(result.overviews??[]).map(n=>"Übersicht "+n),...result.plants.flatMap(({code,done,left})=>done?
+      [code+" · "+done.drawn.length+" Teile, "+done.sheets.length+" neue Blätter",...done.skipped,...done.unassigned,...done.gaps.map(g=>g.why),
+      ...done.actions.filter(a=>/conflict|hand|deleted|away/i.test(a.what)).map(a=>a.part+" · "+a.what)]:[code+" · "+left])]);
+  });
+  const capture=(signature="")=>run(async()=>{
+    const result=await invoke<Preview>("generation_capture",{name,aggregate:aggregate||null,signature});
+    if(!signature){show(result);return;}
+    report(["Gespeichert · "+result.file]);show(undefined);
+  });
+  return <Win title="Generierung und Bausteine" width={1100} height={680} onClose={back} error={error}
+    footer={<><Btn onClick={back}>Zurück</Btn>
+    <Btn disabled={busy} onClick={()=>void run(async()=>{
+      const r=await invoke<{message:string;stations:number;channels:number;plants:number;open:string[]}>("generation_takeover");
+      report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle",...r.open]);
+      window.dispatchEvent(new Event("kloxy-project"));
+    })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>
+    <div style={{overflow:"auto",padding:16}}>
+      {messages.map((m,i)=><div role="status" key={i}>{m}</div>)}
+      <Section>Anlagen und Abdeckung</Section>
+      {data?.plants.map(p=><details key={p.code} open>
+        <summary>{p.code} · {p.name} · {p.state==="released"?"Freigegeben":p.state==="generated"?"Erzeugt":p.state==="complete"?"Vollständig":"Erfasst"} · {p.parts} erzeugte Teile · {p.lacking} fehlende Angaben</summary>
+        <Btn disabled={busy||!!p.lacking||p.state==="released"} onClick={()=>void draw(p.code)}>{p.parts?"Neu erzeugen":"Erzeugen"}</Btn>
+        {p.state==="generated"&&<Btn disabled={busy||!!p.lacking} onClick={()=>void update(p.code,null)}>Freigeben</Btn>}
+        {data.coverage.filter(c=>c.tag.startsWith(p.code+".")).map(c=><div key={c.aggregate}>{c.tag} · {c.connection} · {c.typical??"Von Hand zu zeichnen"}</div>)}
+      </details>)}
+      <Section>Auswahl als Baustein speichern</Section>
+      <label>Name<input className="sg-input" value={name} onChange={e=>{rename(e.target.value);show(undefined);}}/></label>
+      <label>Vorlage für<select className="sg-input" value={aggregate} onChange={e=>{select(e.target.value);show(undefined);}}>
+        <option value="">Ohne Platzhalter</option>
+        {data?.coverage.map(c=><option key={c.aggregate} value={c.aggregate}>{c.tag}</option>)}</select></label>
+      <Btn disabled={busy||!name.trim()} onClick={()=>void capture()}>Platzhalter prüfen</Btn>
+      {preview && <div>{preview.objects} Objekte · {preview.proposals.length} Platzhalter
+        {preview.proposals.map(p=><div key={p.key}>{p.key} → {p.template}</div>)}
+        <Btn disabled={busy} primary onClick={()=>void capture(preview.typical)}>Als Baustein speichern</Btn></div>}
+      <Section>Blattplan</Section>
+      {data?.plan.unplaced.map((u,i)=><div key={i}>{u.tag} · {u.why}</div>)}
+      {data?.plan.sheets.map(s=><div key={s.number}>{s.number} · {s.plant} {s.title}</div>)}
+      <Section>Busprüfung und Adressen</Section>
+      {data?.segments.map(([id,label])=><div key={id}>{label}
+        <Btn disabled={busy} onClick={()=>void update(null,id)}>Adressen ergänzen</Btn>
+        <Btn disabled={busy} onClick={()=>void update(null,id,true)}>Neu nummerieren</Btn></div>)}
+      {data?.bus.map((b,i)=><div key={i}>{b.text}</div>)}
+      {data?.addresses.map((a,i)=><div key={i}>{a.segment} · {a.position} · {a.device} · {a.address}</div>)}
+    </div>
+  </Win>;
+}

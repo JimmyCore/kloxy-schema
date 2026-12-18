@@ -178,3 +178,22 @@ fn points_of(w: &mut Workspace, kind: &str, code: &str) -> Vec<(String, Value)> 
     let table = tool(w, t, "engineering_table", json!({ "kind": kind }));
     table["items"].as_array().unwrap().iter().filter(|r| r["cells"]["plant"] == code).map(|r| (r["id"].as_str().unwrap().to_string(), r.clone())).collect()
 }
+
+#[test]
+fn engineering_capture_of_three_plants_is_one_reversible_proposal() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("capture-three");
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let before = model(&w);
+    let plants: Vec<_> = ["H41", "H42", "H43"].iter().map(|code| json!({"plant_type":"plant.heating","code":code,"options":{"pump":"wired"}})).collect();
+    let a = tool(&mut w, t, "engineering_capture", json!({"source":"Anlagenliste, Seite 2","plants":plants}));
+    assert_eq!(a["items"].as_array().unwrap().len(), 3);
+    assert!(!points(&w, "H43").is_empty());
+    let captured = model(&w);
+    let invalid = json!({"source":"Nachtrag","plants":[{"plant_type":"plant.heating","code":"H44","options":{"pump":"wired"}},plants[0]]});
+    assert!(w.ai_tool(t, "engineering_capture", &invalid).is_err());
+    assert_eq!(model(&w), captured);
+    assert!(w.discard_proposal().is_some());
+    assert_eq!(model(&w), before);
+}

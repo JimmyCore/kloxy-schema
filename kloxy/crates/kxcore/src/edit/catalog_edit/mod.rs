@@ -15,6 +15,7 @@
 
 mod access;
 mod command;
+pub mod engineering;
 mod export;
 mod list;
 mod product;

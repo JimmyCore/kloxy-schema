@@ -453,6 +453,17 @@ fn plant_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     Ok(())
 }
 
+fn capture_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
+    let rows = w.doc.engineering_plant_states();
+    ["H41", "H42", "H43"]
+        .iter()
+        .map(|code| {
+            let parts = rows.iter().find(|r| r.code == *code).map_or(0, |r| r.parts);
+            ck("Anlage im Modell und gezeichnet", parts > 0, format!("{code} · {parts} Teile"))
+        })
+        .collect()
+}
+
 fn plant_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
     let pages = new_with_prefix(w, b, "L02");
     let devs: Vec<Dev> = pages.iter().flat_map(|p| devices(w, *p)).collect();
@@ -505,6 +516,7 @@ pub fn tasks() -> Vec<Task> {
         Task { id: "klemmen-nummerieren", page: 102, prompt: "Nummerier die Klemmenleiste X2 auf Blatt 102 neu durch, ab 1.", setup: terms_setup, reference: Some(terms_ref), checks: terms_checks },
         Task { id: "befund-beheben", page: 101, prompt: "Auf Blatt 101 stimmt etwas mit den Leitungen nicht. Schau es dir an und flick es.", setup: broken_setup, reference: Some(broken_ref), checks: broken_checks },
         Task { id: "sicherheitskette", page: 105, prompt: "Zeichne auf Blatt 105 die Sicherheitskette mit 24 V: Not-Halt, Frostschutzthermostat und Rauchmelder in Reihe auf ein Hilfsrelais.", setup: no_setup, reference: None, checks: chain_checks },
+        Task { id:"anlagenliste",page:102,prompt:"Erfasse die Heizgruppen H41, H42 und H43 aus der Anlagenliste mit verdrahteten Pumpen und erzeuge ihre Blätter in weniger als zehn Werkzeugaufrufen.",setup:no_setup,reference:None,checks:capture_checks },
         Task { id: "anlage-mehrere-blaetter", page: 102, prompt: "Erstelle die Anlage L02 Lüftung Garderobe auf zwei neuen Blättern: ein Leistungsteil mit Zuluft- und Abluftventilator dreiphasig und ein Blatt Feldgeräte mit Zuluft- und Ablufttemperaturfühler PT100.", setup: no_setup, reference: Some(plant_ref), checks: plant_checks },
         Task { id: "vermerk-alle-blaetter", page: 102, prompt: "Schreib auf jedes Blatt der Anlage L01 oben links im Zeichenrahmen den Vermerk «Rev. B geprüft».", setup: no_setup, reference: Some(note_ref), checks: note_checks },
     ]

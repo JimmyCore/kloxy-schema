@@ -48,7 +48,7 @@ impl Workspace {
 
     /// Takes back the steps created after number `mark`, newest first, with what they changed in the project file; the
     /// redo list they cleared stays gone. `true` if there were such steps.
-    fn take_back_since(&mut self, mark: u64) -> bool {
+    pub(crate) fn take_back_since(&mut self, mark: u64) -> bool {
         let steps = &mut self.doc.kloxy_steps;
         let at = steps.undo.iter().position(|(id, _)| *id > mark).unwrap_or(steps.undo.len());
         let popped = steps.undo.split_off(at);

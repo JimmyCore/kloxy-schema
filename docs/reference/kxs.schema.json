@@ -10068,12 +10068,26 @@
             },
             "type": "array"
           },
+          "released": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Content fingerprints of explicitly released plants, indexed by stable plant id.",
+            "type": "object"
+          },
           "sheets": {
             "description": "the sheets the generator made (their ids), so that a new generation numbers them the same way",
             "items": {
               "format": "uint32",
               "minimum": 0.0,
               "type": "integer"
+            },
+            "type": "array"
+          },
+          "views": {
+            "description": "Cabinet and bus overview pages with the elements owned by the generator.",
+            "items": {
+              "$ref": "#/definitions/GeneratedPart"
             },
             "type": "array"
           }

@@ -68,11 +68,31 @@ impl EngineeringCatalog for Catalog {
 }
 
 pub trait CatalogEditor: ArticleRepository + EngineeringCatalog {
+    fn plant_templates(&self) -> &[crate::PlantType];
+    fn profiles(&self) -> &[crate::DeviceProfile];
+    fn validate_plant(&self, t: &crate::PlantType) -> Vec<crate::Issue>;
+    fn save_plant(&mut self, t: crate::PlantType, expected: Option<u32>, who: &Author) -> Result<u32, SaveError>;
+    fn save_profile(&mut self, t: crate::DeviceProfile, expected: Option<u32>, who: &Author) -> Result<u32, SaveError>;
     fn set_type_status(&mut self, id: &str, status: crate::Status, successor: Option<String>, who: &Author) -> Result<u32, SaveError>;
     fn remove_product(&mut self, id: &str, expected: Option<u32>, who: &Author, note: &str) -> Result<(), SaveError>;
 }
 
 impl CatalogEditor for Catalog {
+    fn plant_templates(&self) -> &[crate::PlantType] {
+        &self.plant_types
+    }
+    fn profiles(&self) -> &[crate::DeviceProfile] {
+        &self.profiles
+    }
+    fn validate_plant(&self, t: &crate::PlantType) -> Vec<crate::Issue> {
+        self.check_plant_type(t)
+    }
+    fn save_plant(&mut self, t: crate::PlantType, expected: Option<u32>, who: &Author) -> Result<u32, SaveError> {
+        self.save_plant_type(t, expected, who, "Anlagentyp")
+    }
+    fn save_profile(&mut self, t: crate::DeviceProfile, expected: Option<u32>, who: &Author) -> Result<u32, SaveError> {
+        self.save_device_profile(t, expected, who, "Geräteprofil")
+    }
     fn set_type_status(&mut self, id: &str, status: crate::Status, successor: Option<String>, who: &Author) -> Result<u32, SaveError> {
         Catalog::set_type_status(self, id, status, successor, who)
     }

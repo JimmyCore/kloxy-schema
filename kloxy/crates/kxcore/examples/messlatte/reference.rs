@@ -28,7 +28,9 @@ pub fn outcome(id: &str) -> Outcome {
 pub fn of(id: &str) -> Option<Reference> {
     Some(match id {
         // every task names what to draw, where and how: a correct run asks nothing and is accepted
-        "heizgruppe" | "anlage-kopieren" | "fuehler-ergaenzen" | "schrift-wie" | "klemmen-nummerieren" | "sicherheitskette" | "anlage-mehrere-blaetter" | "vermerk-alle-blaetter" => PLAIN,
+        "anlagenliste" | "heizgruppe" | "anlage-kopieren" | "fuehler-ergaenzen" | "schrift-wie" | "klemmen-nummerieren" | "sicherheitskette" | "anlage-mehrere-blaetter" | "vermerk-alle-blaetter" => {
+            PLAIN
+        }
         // "something is wrong with the wires": finding it is the task, one question about the fix is fair
         "befund-beheben" => Reference { questions: 1, ..PLAIN },
         _ => return None,

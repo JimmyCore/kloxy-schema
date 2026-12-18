@@ -176,3 +176,32 @@ fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() 
     assert!(calm.drawn.is_empty() && calm.sheets.is_empty(), "{calm:?}");
     assert_eq!(w.doc.page_nums(), pages);
 }
+
+#[test]
+fn engineering_generation_through_the_agent_can_be_discarded() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("generate-agent");
+    let before = w.doc.page_nums();
+    let t = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let call = |w: &mut kxcore::Workspace, preview: bool| w.ai_tool(t, "engineering_generate", &serde_json::json!({"codes":["H30"],"preview":preview})).unwrap().0;
+    assert!(!call(&mut w, true)["items"][0]["script"]["steps"].as_array().unwrap().is_empty());
+    assert_eq!(w.doc.page_nums(), before);
+    assert!(!call(&mut w, false)["items"][0]["result"]["sheets"].as_array().unwrap().is_empty());
+    assert!(w.discard_proposal().is_some());
+    assert_eq!(w.doc.page_nums(), before);
+    assert_eq!(w.doc.engineering_plant_states().iter().find(|r| r.code == "H30").unwrap().parts, 0);
+}
+
+#[test]
+fn engineering_takeover_keeps_known_aggregates_and_does_not_duplicate_stations() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = generated_sample("takeover-repeat");
+    let first = w.engineering_takeover().unwrap();
+    let before = w.doc.engineering_table("station").unwrap().rows.len();
+    let again = w.engineering_takeover().unwrap();
+    assert_eq!(first.stations, again.stations);
+    assert_eq!(before, w.doc.engineering_table("station").unwrap().rows.len());
+    assert_eq!(first.plants, again.plants);
+    assert!(w.doc.engineering_plant_states().iter().any(|p| p.code == "H30"));
+}

@@ -350,7 +350,7 @@ pub struct Placed {
 }
 
 /// The library symbol of a company principle symbol by its id.
-fn company_symbol(id: &str) -> Option<SymbolDefinition> {
+pub fn company_symbol(id: &str) -> Option<SymbolDefinition> {
     crate::library::principle::symbols().into_iter().find(|(_, def)| def.id == id).map(|(_, def)| def)
 }
 

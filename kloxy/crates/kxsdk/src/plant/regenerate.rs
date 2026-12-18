@@ -95,6 +95,9 @@ pub fn look(m: &kxmodel::Sheet, elements: &[kxmodel::ElementId]) -> Now {
     for (id, a, b) in m.lines().into_iter().filter(|l| elements.contains(&l.0)) {
         text.push_str(&format!("|l {} {:.2} {:.2} {:.2} {:.2}", id.as_u32(), a[0], a[1], b[0], b[1]));
     }
+    for t in m.texts.iter().filter(|t| elements.contains(&t.id)) {
+        text.push_str(&format!("|t {} {:?} {} {:?} {} {}", t.id.as_u32(), t.at, t.size, t.text, t.bold, t.font));
+    }
     Now::There(fnv_hex(&text))
 }
 

@@ -11,6 +11,7 @@ mod generate;
 mod generate_all;
 mod kits;
 mod macros;
+mod overview;
 mod rails;
 mod swap;
 
