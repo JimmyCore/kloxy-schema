@@ -17,6 +17,7 @@ pub mod engineering_tables;
 pub mod engineering_typicals;
 pub mod evaluations;
 pub mod formedit;
+pub mod functions;
 pub mod kloxy;
 pub mod listcells;
 pub mod listdefs;

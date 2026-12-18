@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
-import { closePanel } from "../../shell/panels/index";
+import { closePanel, openPanel } from "../../shell/panels/index";
 import { onFocus, takeFocus } from "../focus";
 import { documentIn, heldBy, holders, issueProblem, outdatedFor, type DocumentIn, type DocumentsOut, type Purpose } from "../documents";
 import { proj } from "../ipc";
@@ -81,6 +81,7 @@ export function DocumentsPanel() {
       onClose={closePanel}
       footer={
         <>
+          <Btn disabled={busy || dirty} onClick={() => { closePanel(); openPanel("proj.functions"); }}>Funktionsbeschreibung</Btn>
           <span style={{ flex: 1 }} />
           <Btn onClick={closePanel}>Schliessen</Btn>
           <Btn primary disabled={busy || !dirty || !row} onClick={() => row && draft && void change(() => proj.documentSet(row.id, draft))}>

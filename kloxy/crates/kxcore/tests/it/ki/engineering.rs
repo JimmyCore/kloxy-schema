@@ -214,3 +214,22 @@ fn engineering_comparable_is_read_only_and_filters_incompatible_articles() {
     assert_eq!(model(&w), before);
     assert!(!w.proposal_open());
 }
+
+#[test]
+fn chapter_is_a_single_reversible_proposal() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-functions");
+    w.doc.engineering_plant_make(&made("wired", "H03")).unwrap();
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let book = tool(&mut w, t, "function_book", json!({}));
+    let plant = book["chapters"].as_array().unwrap().iter().find(|p| p["code"] == "H03").unwrap();
+    let input = json!({"plant":plant["id"],"text":"Frostschutz aktiv."});
+    tool(&mut w, t, "function_draft", input.clone());
+    w.discard_proposal().unwrap();
+    assert_eq!(tool(&mut w, t, "function_book", json!({})), book);
+    tool(&mut w, t, "function_draft", input);
+    w.accept_proposal().unwrap();
+    let result = tool(&mut w, t, "function_book", json!({}));
+    assert!(result["chapters"].as_array().unwrap().iter().any(|p| p["id"] == plant["id"] && p["description"]["chapter"] == "Frostschutz aktiv."));
+}

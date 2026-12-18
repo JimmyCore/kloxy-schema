@@ -44,11 +44,31 @@ impl Project {
                 }
                 deltas.push(applied.delta);
             }
-            let points: Vec<DataPoint> = self.objects().data_points.iter().filter(|(_, d)| d.plant == from).map(|(_, d)| d.clone()).collect();
-            for d in points {
+            let mut copied = BTreeMap::new();
+            let points: Vec<(Id<DataPoint>, DataPoint)> = self.objects().data_points.iter().filter(|(_, d)| d.plant == from).map(|(id, d)| (id, d.clone())).collect();
+            for (original, d) in points {
                 let device = d.device.and_then(|x| devices.get(&x).copied());
                 let applied = self.apply(&Edit::Add(Object::DataPoint(DataPoint { plant, device, ..d }))).map_err(|e| e.to_string())?;
+                if let Some(ObjectId::DataPoint(new)) = applied.new {
+                    copied.insert(original, new);
+                }
                 deltas.push(applied.delta);
+            }
+            let mut cloned = self.objects().plants.get(plant).cloned().ok_or("Anlage fehlt.")?;
+            if !cloned.description.is_empty() {
+                for f in &mut cloned.description.functions {
+                    f.point = f.point.and_then(|id| copied.get(&id).copied());
+                }
+                cloned.description.edits = cloned
+                    .description
+                    .edits
+                    .into_iter()
+                    .map(|(key, value)| {
+                        let mapped = key.rsplit_once(':').and_then(|(prefix, n)| aggregates.get(&Id::from_u32(n.parse().ok()?)).map(|id| format!("{prefix}:{}", id.as_u32())));
+                        (mapped.unwrap_or(key), value)
+                    })
+                    .collect();
+                deltas.push(self.apply(&Edit::Set(plant.into(), Object::Plant(cloned))).map_err(|e| e.to_string())?.delta);
             }
             Ok((plant, deltas))
         })();

@@ -7,7 +7,7 @@ status: accepted
 
 Function descriptions in EWF projects are text boxes on sheets: hard to maintain, not bound to the plant, never
 updated when the plant changes. kloxy builds them from the company's text blocks filled with plant data
-([FUNC](../plans/function-descriptions.md)). Planners and clients still exchange them as Word files.
+([FUNC](../archive/function-descriptions.md)). Planners and clients still exchange them as Word files.
 
 ## Options
 

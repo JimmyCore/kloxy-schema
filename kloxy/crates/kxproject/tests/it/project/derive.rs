@@ -283,3 +283,44 @@ fn editing_and_importing_a_pump_rebinds_the_article_before_commit() {
     project.upsert_rows_with_articles(None, ObjectKind::Aggregate, &[row], Some(&source)).unwrap();
     assert_eq!(project.objects().aggregates.get(id).unwrap().article_key.order_number, "PU-MB");
 }
+
+#[test]
+fn function_text_tracks_the_pump_and_preserves_authored_paragraphs() {
+    use kxproject::functions::{Block, Function, Kind, Override};
+    let cat = catalog();
+    let mut p = Project::new();
+    let (made, _) = p.make_plant(&cat, &NewPlant { schematic: None, plant_type: "plant.heating-mixed", code: "H20", name: "", options: &BTreeMap::new() }, &DeriveRules::default()).unwrap();
+    let mut plant = p.objects().plants.get(made.plant).unwrap().clone();
+    let point = p.objects().data_points.iter().next().unwrap().0;
+    plant.description.functions.push(Function { kind: Kind::Setpoint, key: "supply".into(), value: "45".into(), point: Some(point), ..Default::default() });
+    let set = |p: &mut Project, x: &Plant| p.apply(&Edit::Set(made.plant.into(), Object::Plant(x.clone()))).unwrap();
+    set(&mut p, &plant);
+    let blocks = [Block {
+        key: "heat".into(),
+        title: "Heizgruppe Pumpe".into(),
+        role: "pump".into(),
+        text: "{{plant.name}} {{aggregate.tag}} {{function.supply.value}}".into(),
+        version: 1,
+        ..Default::default()
+    }];
+    let first = p.chapters(&cat, &[], &blocks).remove(0);
+    let para = &first.paragraphs[0];
+    assert!(para.text.contains("Heizgruppe gemischt PU") && para.text.ends_with("45"), "{}", para.text);
+    plant.description.edits.insert(para.key.clone(), Override { text: "Handtext".into(), original: para.generated.clone(), version: 1 });
+    plant.description.functions[0].value = "50".into();
+    plant.description.functions.push(Function { key: "frost".into(), kind: Kind::Alarm, ..Default::default() });
+    plant.description.chapter = "{{plant.unknown}}".into();
+    set(&mut p, &plant);
+    let changed = p.chapters(&cat, &[], &blocks).remove(0);
+    let own = &changed.paragraphs[0];
+    assert!(own.stale && own.generated.ends_with("50"));
+    assert_eq!(own.text, "Handtext");
+    for fault in ["Priorität", "gültigen Datenpunkt", "plant.unknown", "ohne Funktion"] {
+        assert!(changed.findings.iter().any(|s| s.contains(fault)), "{fault}: {:?}", changed.findings);
+    }
+    let (copy, _) = p.copy_plant(made.plant, "H21", "").unwrap();
+    let copied = &p.objects().plants.get(copy).unwrap().description;
+    let new_point = copied.functions[0].point.unwrap();
+    assert_eq!(p.objects().data_points.get(new_point).unwrap().plant, copy);
+    assert_eq!(p.chapters(&cat, &[], &blocks)[1].paragraphs[0].text, "Handtext");
+}

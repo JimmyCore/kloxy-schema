@@ -482,3 +482,36 @@ impl Workspace {
         Ok((json!({"items":items,"total":count}), format!("{count} passende Vorlagen")))
     }
 }
+
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct DraftChapter {
+    /// Anlage aus function_book, z. B. plant:3
+    pub plant: Ref,
+    /// Ergänzung aus Kundenauftrag oder Anlage mit {{plant.name}} und {{function.key.value}}. Vorhandenen Text beibehalten.
+    pub text: String,
+}
+
+impl Workspace {
+    pub(crate) fn ai_function_book(&self) -> ToolResult {
+        let book = self.function_book(None, None)?;
+        let count = book.chapters.len();
+        Ok((serde_json::to_value(book).map_err(|e| e.to_string())?, format!("{count} Funktionsbeschriebe")))
+    }
+
+    pub(crate) fn ai_function_draft(&mut self, si: usize, input: DraftChapter) -> ToolResult {
+        let plant = object(&input.plant)?;
+        if input.text.trim().is_empty() {
+            return Err("Text fehlt.".into());
+        }
+        let msg = self.ai_in_proposal(si, "Funktionsbeschreibung", move |w| {
+            let c = w.function_book(None, None)?.chapters.into_iter().find(|c| c.id == plant).ok_or("Anlage fehlt.")?;
+            let mut next = c.description.clone();
+            if !next.chapter.is_empty() {
+                next.chapter.push_str("\n\n");
+            }
+            next.chapter.push_str(input.text.trim());
+            w.save_description(crate::functions::Draft { plant, previous: c.description, next })
+        })?;
+        Ok((json!({"plant":plant,"proposal":true}), msg))
+    }
+}

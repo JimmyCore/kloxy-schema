@@ -242,7 +242,14 @@ impl Workspace {
             d.title = x.title.trim().to_string();
             d.dcc = x.dcc.trim().to_string();
             d.release = x.release;
-            if d.sheet.is_none() {
+            if d.function_snapshot.is_some() {
+                if d.revision != x.revision.trim() {
+                    return Err("Revision im Funktionsbeschrieb anlegen.".into());
+                }
+                if d.release == Release::Released {
+                    super::functions::check_issue(p, &d)?;
+                }
+            } else if d.sheet.is_none() {
                 d.kind = x.kind;
                 d.revision = x.revision.trim().to_string();
             }
@@ -300,6 +307,7 @@ impl Workspace {
             for id in documents {
                 let did = document_id(*id)?;
                 let d = p.objects().documents.get(did).ok_or("Ein gewähltes Dokument gibt es nicht mehr.")?;
+                super::functions::check_issue(p, d)?;
                 if d.release != Release::Released && matches!(purpose, IssuePurpose::Execution | IssuePurpose::AsBuilt) {
                     open.push(d.name());
                 }
