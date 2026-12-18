@@ -34,13 +34,13 @@ from the format. Measured on the reference schematic (173 sheets) and a generate
 
 ## Implementation and acceptance
 
-The folder stages parallel reads and writes changed sheets in bounded jobs before publishing the
-project file. Saving still waits for the local commit. EWF write-back runs on the existing worker.
+The folder reads sheets in bounded jobs. The desktop prepares changed sheet serialisations off the
+core thread. The final local file commit still runs on the core. EWF write-back uses its own worker.
 The command map is generated with KX_WRITE_COMMANDS=1 cargo test -p kxdesk command_map_matches_the_desktop.
-The pipeline editor consumes it. Other clients still own their domain DTOs and need migration.
+The pipeline editor and the general desktop IPC client consume it. Domain DTOs and other clients still need migration.
 The index reuses sheet facts, offer inputs and PDF links use the document generation.
-Kit placements share a register transaction and defer net construction. Verify the 100 ms target
-on the reference hardware independently of the normal performance budget.
+Manual kits and generated groups share the placement transaction and defer net construction.
+Verify the reference targets in [release acceptance](performance-acceptance.md).
 
 ## Notes
 
