@@ -197,10 +197,19 @@ pub fn save(dirs: &Dirs, scope: Layer, edit: PipelineEdit) -> Result<PipelineVie
 pub fn set_profile(dirs: &Dirs, scope: Layer, profile: &str) -> Result<PipelineView, String> {
     may_edit(dirs, scope)?;
     let profile = profile.trim();
-    profile_of(profile)?;
+    let preset = profile_of(profile)?;
     let loaded = load(dirs)?;
     let own = if scope == Layer::Company { loaded.company } else { loaded.project };
     let mut file = own.unwrap_or_else(|| Pipeline::new(DEFAULT_NAME, Vec::new()));
+    if let Some(template) = preset {
+        let previous = profiles::get(&file.profile).unwrap_or_else(|| Pipeline::new(DEFAULT_NAME, Vec::new()));
+        if file.triggers == previous.triggers {
+            file.triggers = template.triggers;
+        }
+        if file.name == DEFAULT_NAME || file.name == previous.name {
+            file.name = template.name;
+        }
+    }
     file.profile = profile.to_string();
     write(&dirs.file(scope).expect("an editable layer has a file"), &file)?;
     view(dirs, scope)

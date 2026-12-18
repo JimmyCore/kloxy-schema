@@ -199,6 +199,7 @@ catalogue! {
     DocTitleField { Forms, "Schriftfeld", "Ein Feld des Schriftfelds, das das Profil verlangt, ist leer", Warning, Sheet, ("kloxy", "Schriftfeld: Felder, die das Profil verlangt", Source::Own("Schriftfeld vollständig ausgefüllt")), None },
     FormTitleMissing { Forms, "Schriftfeld unvollständig", "Dem Schriftfeld des Formulars fehlt ein Feld, das ISO 7200 verlangt", Warning, Sheet, ("ISO 7200", "Datenfelder in Schriftfeldern: Pflichtfelder", ISO_7200), None },
     // company standard
+    CompanyScript { Standard, "Firmenprüfung", "Ein Prüfskript aus dem Firmenordner liefert Befunde", Error, Project, ("Firmenstandard", "Prüfskript", STANDARD), None },
     StdText { Standard, "Texte", "Schriftgrösse, Schrift und Stil der Textarten entsprechen dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Texte", STANDARD), Some(FixKind::Restyle) },
     StdWire { Standard, "Leitungen", "Strichstärke der Leitungen entspricht dem Firmenstandard", Warning, Sheet, ("Firmenstandard", "Leitungen", STANDARD), Some(FixKind::Restyle) },
     StdGrid { Standard, "Raster", "Geräte liegen im Raster des Firmenstandards", Warning, Sheet, ("Firmenstandard", "Raster", STANDARD), Some(FixKind::Move) },

@@ -285,12 +285,20 @@ impl Document {
     }
 
     /// The rules of the channel texts and the references principle ↔ electrical.
-    pub(super) fn texts_run(&mut self) -> Result<Run, String> {
+    pub(super) fn texts_run(&mut self, profile: &str) -> Result<Run, String> {
         let r = self.chan_report()?;
         let mut findings: Vec<Found> = r.findings.iter().map(|f| f.finding()).collect();
-        for (page, sym, text) in self.profile_findings(&r) {
+        let client = match profile {
+            "bern" | "uzh" => Some(crate::settings::profiles::shipped()?.into_iter().find(|p| p.id == profile && p.client).ok_or_else(|| format!("Kundenprofil {profile} fehlt."))?),
+            _ => None,
+        };
+        for (page, sym, text) in self.profile_findings(client.as_ref(), &r) {
             let objs = sym.map(|s| self.symbols_of_views(page, &[s])).unwrap_or_default();
-            findings.push(Found::new(RuleId::TextCodeMismatch, page, objs, None, text));
+            let mut f = Found::new(RuleId::TextCodeMismatch, page, objs, None, text);
+            if client.is_some() {
+                f.severity = kxmodel::norm::Severity::Error;
+            }
+            findings.push(f);
         }
         findings.extend(self.xref_findings(&r).iter().map(|f| f.finding()));
         findings.extend(self.reference_findings());

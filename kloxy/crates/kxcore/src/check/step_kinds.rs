@@ -85,6 +85,11 @@ fn severity_word(s: Severity) -> &'static str {
 /// The parameters of a step that runs `target`. Every step can be named, switched off, given a severity and kept to some
 /// sheets; what the severity falls back to depends on what runs.
 pub fn params(target: Target) -> Vec<Param> {
+    let (name_label, name_help) = if target == Target::Rule(kxmodel::norm::RuleId::CompanyScript) {
+        ("Prüfskript", "Dateiname ohne .ts im Firmenordner Automationen. Das Skript darf nur lesen.")
+    } else {
+        ("Name", "So heisst der Schritt im Bericht. Leer übernimmt den Namen der Regel.")
+    };
     let keep = match target {
         Target::Rule(r) => format!("Wie die Regel ({})", severity_word(r.severity()).to_lowercase()),
         Target::Group(_) => "Wie die jeweilige Regel".to_string(),
@@ -96,7 +101,7 @@ pub fn params(target: Target) -> Vec<Param> {
     };
     vec![
         Param { field: Field::Enabled, label: "Aktiv".into(), help: "Ein ausgeschalteter Schritt bleibt im Ablauf und im Bericht und prüft nichts".into(), kind: ParamKind::Switch },
-        Param { field: Field::Name, label: "Name".into(), help: "So heisst der Schritt im Bericht; leer: der Name der Regel".into(), kind: ParamKind::Text },
+        Param { field: Field::Name, label: name_label.into(), help: name_help.into(), kind: ParamKind::Text },
         Param {
             field: Field::Severity,
             label: "Schwere".into(),

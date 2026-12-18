@@ -4,6 +4,7 @@
 pub(crate) mod args;
 pub mod geometry;
 pub mod num;
+pub(crate) mod script_file;
 pub mod settings;
 pub mod symbols;
 pub mod symlibs;

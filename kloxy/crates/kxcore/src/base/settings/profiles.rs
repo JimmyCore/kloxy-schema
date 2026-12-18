@@ -152,9 +152,10 @@ impl Document {
         (client_address(&profile.id, address, false) && address.rsplit(sep).nth(1) == Some(code)) || (client_address(&profile.id, address, true) && address.rsplit(sep).nth(2) == Some(code))
     }
 
-    pub(crate) fn profile_findings(&self, report: &kxmodel::chantext::ChanReport) -> Vec<(i64, Option<kxmodel::PlacementId>, String)> {
+    pub(crate) fn profile_findings(&self, override_client: Option<&Profile>, report: &kxmodel::chantext::ChanReport) -> Vec<(i64, Option<kxmodel::PlacementId>, String)> {
         let mut out = Vec::new();
-        let client = selected(self, CLIENT);
+        let current = selected(self, CLIENT);
+        let client = override_client.or(current.as_ref());
         let structure = super::CHECKS_STRUCTURE_CLASSES.value_in(self);
         if client.is_none() && !structure {
             return out;
@@ -319,7 +320,7 @@ impl Workspace {
                 affected.extend(r.tokens.values().filter_map(Clone::clone));
                 affected.extend(r.devices.values().cloned());
             }
-            Ok(w.doc.profile_findings(&r).into_iter().map(|(_, _, s)| s).collect())
+            Ok(w.doc.profile_findings(None, &r).into_iter().map(|(_, _, s)| s).collect())
         })?;
         affected.sort();
         affected.dedup();
