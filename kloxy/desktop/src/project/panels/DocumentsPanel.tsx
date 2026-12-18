@@ -82,6 +82,7 @@ export function DocumentsPanel() {
       footer={
         <>
           <Btn disabled={busy || dirty} onClick={() => { closePanel(); openPanel("proj.functions"); }}>Funktionsbeschreibung</Btn>
+          <Btn disabled={busy || dirty} onClick={() => { closePanel(); openPanel("proj.ga"); }}>GA / Inbetriebnahme</Btn>
           <span style={{ flex: 1 }} />
           <Btn onClick={closePanel}>Schliessen</Btn>
           <Btn primary disabled={busy || !dirty || !row} onClick={() => row && draft && void change(() => proj.documentSet(row.id, draft))}>

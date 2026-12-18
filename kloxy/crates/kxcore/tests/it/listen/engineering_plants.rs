@@ -198,3 +198,37 @@ fn the_company_can_have_bacnet_objects_derived_from_a_first_instance() {
     seen.sort();
     assert_eq!(seen, [("AI".to_string(), 1000), ("BI".to_string(), 1000), ("BO".to_string(), 1000)]);
 }
+
+#[test]
+fn commissioning_returns_by_id_rejects_stale_results_and_exports_the_accepted_model() {
+    let (_project, mut w, _file, _firm) = open("ga-protocol");
+    let (plant, _) = w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
+    let kxproject::ObjectId::Plant(id) = plant else { panic!("expected plant") };
+    let original = w.ga_board(id).unwrap().protocol;
+    assert!(!original.tests.is_empty());
+    let temp = kxtest::Temp::new("ga-export");
+    let zip = temp.path().join("anlage.zip");
+    assert!(w.ga_export(id, "built", &zip).is_err());
+    let mut returned = original.clone();
+    returned.tests.reverse();
+    for t in &mut returned.tests {
+        t.result = kxproject::commissioning::ResultRow { state: kxproject::commissioning::State::Passed, actual: "OK".into(), tester: "Test".into(), date: "2026-12-18".into(), note: String::new() };
+    }
+    let mut wrong = returned.clone();
+    wrong.tests[0].expected.push('?');
+    assert!(!w.ga_save(original.clone(), wrong).ok);
+    let saved = w.ga_save(original.clone(), returned.clone());
+    assert!(saved.ok, "{}", saved.message);
+    let now = w.ga_board(id).unwrap().protocol;
+    assert!(now.ready());
+    assert!(!w.ga_save(now, returned).ok);
+    w.ga_export(id, "built", &zip).unwrap();
+    let bytes = std::fs::read(zip).unwrap();
+    let archive = kxcatalog::zip::Archive::open(&bytes, "zip").unwrap();
+    let bindings = archive.text("bindings.json").unwrap().unwrap();
+    assert!(bindings.contains(&original.tests[0].id));
+    assert!(archive.text("anlage-1.svg").unwrap().unwrap().contains("<svg"));
+    assert!(archive.text("pruefprotokoll.json").unwrap().unwrap().contains("passed"));
+    assert!(w.undo());
+    assert_eq!(w.ga_board(id).unwrap().protocol, original);
+}

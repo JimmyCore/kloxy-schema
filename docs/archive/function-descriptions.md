@@ -43,7 +43,7 @@ PRJ-4), typicals bound to catalog fields
 
 ## Notes
 
-- Replaces GA-3 and GA-7 of [GA](../plans/ga-engineering.md).
+- Replaces GA-3 and GA-7 of [GA](ga-engineering.md).
 - Order: FUNC-1 to FUNC-6 give the simple level; FUNC-7 and FUNC-8 the advanced one, added per function type.
 - Existing EWF text boxes are not converted; a block can be made from their text by hand or by the AI (FUNC-10).
 

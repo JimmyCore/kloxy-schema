@@ -1,0 +1,136 @@
+//! Commissioning records stay with their plant. A changed test definition invalidates its result.
+use crate::{Id, Plant, Project};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    #[default]
+    Open,
+    Passed,
+    Failed,
+}
+
+#[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultRow {
+    pub state: State,
+    pub actual: String,
+    pub tester: String,
+    pub date: String,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Test {
+    pub id: String,
+    pub subject: String,
+    pub action: String,
+    pub expected: String,
+    pub definition: String,
+    pub result: ResultRow,
+    pub outdated: bool,
+}
+
+pub type Records = BTreeMap<String, Test>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Protocol {
+    pub project: String,
+    pub baseline: String,
+    pub plant: Id<Plant>,
+    pub code: String,
+    pub name: String,
+    pub tests: Vec<Test>,
+}
+
+impl Protocol {
+    pub fn ready(&self) -> bool {
+        !self.tests.is_empty() && self.tests.iter().all(|t| t.result.state == State::Passed && !t.outdated)
+    }
+
+    /// Reconcile by stable ID, never by row order. Reject a stale or partial return as one unit.
+    pub fn reconcile(&self, returned: Self) -> Result<Records, String> {
+        if self.baseline != returned.baseline
+            || self.project != returned.project
+            || self.plant != returned.plant
+            || self.code != returned.code
+            || self.name != returned.name
+            || self.tests.len() != returned.tests.len()
+        {
+            return Err("Prüfprotokoll gehört zu einem anderen Anlagenstand.".into());
+        }
+        let mut rows: Records = returned.tests.into_iter().map(|t| (t.id.clone(), t)).collect();
+        for current in &self.tests {
+            let t = rows.get_mut(&current.id).ok_or("Prüfpunkt fehlt oder ist doppelt.")?;
+            if (t.subject.as_str(), t.action.as_str(), t.expected.as_str(), t.definition.as_str())
+                != (current.subject.as_str(), current.action.as_str(), current.expected.as_str(), current.definition.as_str())
+            {
+                return Err(format!("{} hat sich geändert. Protokoll neu erstellen.", current.subject));
+            }
+            let r = &t.result;
+            if r.state != State::Open
+                && (r.tester.trim().is_empty()
+                    || r.actual.trim().is_empty()
+                    || serde_json::from_value::<crate::Date>(serde_json::Value::String(r.date.clone())).is_err()
+                    || (r.state == State::Failed && r.note.trim().is_empty()))
+            {
+                return Err(format!("{}: Prüfer, Datum, Istwert und bei Mängeln eine Notiz angeben.", t.subject));
+            }
+            t.outdated = current.outdated && r.state == State::Open;
+        }
+        Ok(rows)
+    }
+}
+
+impl Project {
+    pub fn protocol(&self, id: Id<Plant>) -> Result<Protocol, String> {
+        let plant = self.objects().plants.get(id).ok_or("Anlage fehlt.")?;
+        let mut tests = Vec::new();
+        let mut add = |key: String, subject: String, action: String, expected: String, definition: String| {
+            let prior = plant.commissioning.get(&key);
+            let outdated = prior.is_some_and(|old| old.definition != definition || old.outdated);
+            let mut result = prior.map(|old| old.result.clone()).unwrap_or_default();
+            if outdated {
+                result.state = State::Open;
+            }
+            tests.push(Test { id: key, subject, action, expected, definition, result, outdated });
+        };
+        for (pid, p) in self.objects().data_points.iter().filter(|(_, d)| d.plant == id) {
+            add(
+                format!("dp-{}", pid.as_u32()),
+                p.key(&plant.code),
+                format!("{} · Feldgerät, Kanal und Anzeige vergleichen", p.text),
+                format!("{} {} · {} {} · {}", p.io.code(), p.signal, p.bacnet.code(), p.bacnet_instance, p.address),
+                serde_json::to_string(&(plant.code.as_str(), p)).map_err(|e| e.to_string())?,
+            );
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        for f in &plant.description.functions {
+            if f.key.trim().is_empty() || !keys.insert(&f.key) {
+                return Err("Funktionsschlüssel fehlen oder sind doppelt.".into());
+            }
+            let point = f.point.and_then(|pid| self.objects().data_points.get(pid)).filter(|p| p.plant == id);
+            if f.point.is_some() && point.is_none() {
+                return Err(format!("{}: Datenpunkt fehlt.", f.key));
+            }
+            let action = match f.kind {
+                crate::functions::Kind::Alarm => "Alarm auslösen und quittieren",
+                crate::functions::Kind::Interlock => "Verriegelung auslösen und zurücknehmen",
+                crate::functions::Kind::Setpoint => "Sollwert und Grenzen prüfen",
+                crate::functions::Kind::Mode => "Betriebsart wechseln",
+                crate::functions::Kind::Loop => "Regelabweichung und Reaktion prüfen",
+                crate::functions::Kind::Schedule => "Schaltzeiten prüfen",
+            };
+            add(
+                format!("fn-{}", f.key),
+                format!("{} · {}", f.key, point.map(|d| d.key(&plant.code)).unwrap_or_default()),
+                action.into(),
+                format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")),
+                serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?,
+            );
+        }
+        let baseline = serde_json::to_string(&plant.commissioning.iter().map(|(id, t)| (id, &t.result)).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
+        Ok(Protocol { baseline, project: format!("{} · {}", self.head().number, self.head().name), plant: id, code: plant.code.clone(), name: plant.name.clone(), tests })
+    }
+}

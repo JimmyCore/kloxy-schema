@@ -47,6 +47,7 @@ mod attributes;
 mod automation;
 pub mod bus;
 mod commerce;
+pub mod commissioning;
 pub mod derive;
 mod documents;
 mod edit;

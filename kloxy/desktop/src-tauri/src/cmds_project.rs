@@ -950,3 +950,27 @@ pub async fn function_markers(core: State<'_, CoreHandle>) -> Result<std::collec
 pub async fn function_target(core: State<'_, CoreHandle>, plant: ObjectId, tag: String) -> Result<(i64, u64), String> {
     core.call_r(move |c| c.function_target(plant, tag)).await
 }
+
+use kxproject::commissioning::Protocol;
+#[tauri::command]
+pub async fn ga_plants(core: State<'_, CoreHandle>) -> Result<Vec<(u32, String)>, String> {
+    core.call_r(move |c| c.ga_plants()).await
+}
+#[tauri::command]
+pub async fn ga_board(core: State<'_, CoreHandle>, id: kxproject::Id<kxproject::Plant>) -> Result<kxdocs::ga::Board, String> {
+    core.call_r(move |c| c.ga_board(id)).await
+}
+#[tauri::command]
+pub async fn ga_export(core: State<'_, CoreHandle>, id: kxproject::Id<kxproject::Plant>, kind: String, path: PathBuf) -> Result<(), String> {
+    core.call_r(move |c| c.ga_export(id, &kind, &path)).await
+}
+#[tauri::command]
+pub async fn ga_save(core: State<'_, CoreHandle>, previous: Protocol, returned: Protocol) -> Result<CommandOut, String> {
+    core.call(move |c| c.ga_save(previous, returned)).await
+}
+#[tauri::command]
+pub fn ga_return(previous: Protocol, text: String) -> Result<Protocol, String> {
+    let returned: Protocol = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    previous.reconcile(returned.clone())?;
+    Ok(returned)
+}

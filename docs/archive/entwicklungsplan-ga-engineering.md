@@ -1,6 +1,6 @@
 ---
 status: archived
-summary: Building automation engineering roadmap (project folder, data points, function description, BACnet, HMI); continued in plans/ga-engineering.md.
+summary: Building automation engineering roadmap (project folder, data points, function description, BACnet, HMI); continued in ga-engineering.md.
 ---
 
 # kloxy.ai: Entwicklungsplan GA-Engineering

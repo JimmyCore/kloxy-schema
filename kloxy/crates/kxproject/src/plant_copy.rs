@@ -17,7 +17,7 @@ impl Project {
         let result = (|| {
             let mut deltas = Vec::new();
             let name = if name.trim().is_empty() { source.name.clone() } else { name.trim().to_string() };
-            let applied = self.apply(&Edit::Add(Object::Plant(Plant { code: code.to_string(), name, ..source }))).map_err(|e| e.to_string())?;
+            let applied = self.apply(&Edit::Add(Object::Plant(Plant { code: code.to_string(), name, commissioning: Default::default(), ..source }))).map_err(|e| e.to_string())?;
             let plant = match applied.new {
                 Some(ObjectId::Plant(p)) => p,
                 _ => return Err("Die Anlage wurde nicht angelegt.".to_string()),
