@@ -8,6 +8,15 @@ use kxdocs::versions::{Note, VerKind};
 use kxsdk::api::tools::Proposal;
 use std::time::Instant;
 
+/// Some field devices have several unnamed terminals. Keep those distinct in both search and verification.
+pub(super) fn pin_key(name: &str, id: kxmodel::ElementId) -> String {
+    if name.trim().is_empty() {
+        format!("@{}", id.as_u32())
+    } else {
+        name.to_owned()
+    }
+}
+
 impl Workspace {
     /// An AI proposal is open (see [`crate::workspace::ProposalSlot`]).
     pub fn proposal_open(&self) -> bool {
@@ -228,6 +237,30 @@ impl Workspace {
                 out.push(format!("{} · Kanal fehlt.", d.dp));
             }
         }
+        // Check just the requested aggregates and the segments carrying their traffic.
+        if let Some(project) = self.doc.objects_project() {
+            let aggregates: std::collections::BTreeSet<_> = p.required_parts.keys().flat_map(|code| project.aggregates_of_plant(code)).collect();
+            use kxproject::derive::MissingKind;
+            let catalog = kxcatalog::store::company(&crate::plant::principle::catalog_dir());
+            for (id, plant) in project.objects().plants.iter().filter(|(_, plant)| p.required_parts.contains_key(&plant.code)) {
+                for missing in project.missing(&catalog, id).into_iter().filter(|m| matches!(m.kind, MissingKind::Bus | MissingKind::Address)) {
+                    out.push(format!("{} · {} · {}", plant.code, missing.object.code(), missing.text));
+                }
+            }
+            let mut scope = std::collections::BTreeSet::new();
+            for (id, device) in project.objects().bus_devices.iter() {
+                if device.aggregate.is_some_and(|a| aggregates.contains(&kxproject::ObjectId::from(a))) {
+                    scope.insert(kxproject::ObjectId::from(id));
+                    scope.extend(device.segment.map(kxproject::ObjectId::from));
+                }
+            }
+            if !scope.is_empty() {
+                match self.doc.engineering_bus_check() {
+                    Ok(found) => out.extend(found.into_iter().filter(|f| scope.contains(&f.object)).map(|f| format!("{} · {}", f.object.code(), f.text))),
+                    Err(e) => out.push(format!("Bus nicht prüfbar · {e}")),
+                }
+            }
+        }
         if p.expectations.is_empty() {
             return out;
         }
@@ -238,6 +271,14 @@ impl Workspace {
                 return out;
             }
         };
+        let mut networks = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for (location, id) in &pots.of_net {
+            networks.entry(*id).or_default().push(*location);
+        }
+        for locations in networks.values_mut() {
+            locations.sort_unstable();
+        }
+        let mut tags = std::collections::BTreeMap::new();
         for e in &p.expectations {
             let Some(sheet) = self.doc.model(e.page) else {
                 out.push(format!("Blatt {} fehlt.", e.page));
@@ -250,23 +291,41 @@ impl Workspace {
             };
             let mut links = std::collections::BTreeMap::new();
             if let (Some(graph), Some(sym)) = (pots.graphs.get(&e.page), device.placement) {
+                let mut checked = std::collections::BTreeSet::new();
                 for pin in &device.pins {
+                    let key = pin_key(&pin.name, pin.id);
+                    if !e.links.contains_key(&key) && !e.forbidden.contains_key(&key) {
+                        continue;
+                    }
+                    if !checked.insert(key.clone()) {
+                        links.remove(&key);
+                        out.push(format!("{} · Blatt {} {} · Anschluss {} nicht eindeutig.", e.source, e.page, e.tag, key));
+                        continue;
+                    }
                     let Some(&net) = graph.net_of_obj.get(&pin.id) else { continue };
                     let Some(potential) = pots.of_net.get(&(e.page, net)) else { continue };
                     let mut peers = Vec::new();
-                    for ((page, index), id) in &pots.of_net {
-                        if id != potential {
+                    for (page, index) in &networks[potential] {
+                        let Some(other) = pots.graphs.get(page).and_then(|g| g.nets.get(*index)) else {
+                            out.push(format!("{} · Blatt {page} · Verbindungsziel nicht prüfbar.", e.source));
                             continue;
-                        }
-                        let Some(other) = pots.graphs.get(page).and_then(|g| g.nets.get(*index)) else { continue };
+                        };
                         for dest in &other.pins {
                             if *page == e.page && dest.sym == sym && dest.obj == pin.id {
                                 continue;
                             }
-                            peers.push(Endpoint { page: *page, tag: self.doc.tag_of(dest.sym, *page), pin: dest.name.clone() });
+                            let tag = tags.entry((*page, dest.sym)).or_insert_with(|| self.doc.tag_of(dest.sym, *page)).clone();
+                            if tag.trim().is_empty() || tag == format!("Sym {}", dest.sym.as_i64()) {
+                                out.push(format!("{} · Blatt {page} · Ziel ohne Kennzeichen an {}.", e.source, key));
+                            }
+                            peers.push(Endpoint { page: *page, tag, pin: pin_key(&dest.name, dest.obj) });
                         }
                     }
-                    links.insert(pin.name.clone(), peers);
+                    peers.sort();
+                    if peers.windows(2).any(|p| p[0] == p[1]) {
+                        out.push(format!("{} · Blatt {} {} · Ziel an {} nicht eindeutig.", e.source, e.page, e.tag, key));
+                    }
+                    links.insert(key, peers);
                 }
             }
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();

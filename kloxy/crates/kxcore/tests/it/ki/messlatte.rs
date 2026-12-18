@@ -54,3 +54,56 @@ fn every_reference_solution_passes_its_checks_and_the_gate() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(failed.is_empty(), "Messlatte misst falsch:\n{}", failed.join("\n"));
 }
+
+#[test]
+fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let tmp = kxtest::Projekt::mehrzweckhalle("capture-reopen");
+    let dir = tmp.dir().join("capture");
+    let t = aufgaben::tasks().into_iter().find(|t| t.id == "anlagenliste").unwrap();
+    let (mut w, b) = aufgaben::prepare(&t, &dir).unwrap();
+    let _company = aufgaben::capture_catalog(&t, &dir);
+    let sid = w.ai_new_task(w.main_agent().unwrap().id).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = t.page;
+    t.reference.unwrap()(&mut w, sid).unwrap();
+    w.accept_proposal().unwrap();
+    w.save().unwrap();
+    let path = w.doc.path.clone().unwrap();
+    let pages = w.doc.page_nums();
+    drop(w);
+    let mut w = aufgaben::open(&path, &dir.join("reopened"));
+    assert_eq!(w.doc.page_nums(), pages);
+    for c in (t.checks)(&mut w, &b) {
+        assert!(c.ok, "{} {}", c.name, c.detail);
+    }
+    let sid = w.ai_new_task(w.main_agent().unwrap().id).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = t.page;
+    let codes = ["H41", "H42", "H43"];
+    let result = w.ai_tool(sid, "engineering_generate", &serde_json::json!({"codes":codes})).unwrap().0;
+    for item in result["items"].as_array().unwrap() {
+        for key in ["drawn", "sheets"] {
+            assert_eq!(item["result"][key], serde_json::json!([]));
+        }
+    }
+    assert_eq!(w.doc.page_nums(), pages);
+    assert!(w.proposal_open());
+    w.gate_state().unwrap();
+
+    // Keep the drawing and counts unchanged. An independent, wrong destination must block the same proposal.
+    let m = w.doc.model(104).unwrap();
+    let sensor = m.devices.iter().find(|d| aufgaben::is_sensor(d.class) && !d.pins.is_empty() && !d.tag().is_empty()).unwrap();
+    let pin = &sensor.pins[0];
+    let pin = if pin.name.is_empty() { format!("@{}", pin.id.as_u32()) } else { pin.name.clone() };
+    let mut expected = serde_json::json!({"source":"Prüfblatt 104","tag":sensor.tag(),"page":104,"symbol":sensor.symbol_name,
+        "links":{(pin):[{"page":104,"tag":"-X99999","pin":"1"}]}});
+    expected["forbidden"] = expected["links"].clone();
+    assert!(w.ai_tool(sid, "engineering_generate", &serde_json::json!({"codes":codes,"expected":[expected]})).is_err());
+    w.gate_state().unwrap();
+    expected["forbidden"] = serde_json::json!({});
+    w.ai_tool(sid, "engineering_generate", &serde_json::json!({"codes":codes,"expected":[expected]})).unwrap();
+    let findings = w.gate_state().unwrap_err();
+    assert!(findings.iter().any(|s| s.contains("X99999")), "{findings:?}");
+    assert!(w.accept_proposal().is_err());
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.page_nums(), pages);
+}

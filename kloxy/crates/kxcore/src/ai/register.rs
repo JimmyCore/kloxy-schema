@@ -106,7 +106,7 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
         )
         .word("Anlagentypen")
         .team(Team::Read),
-        Spec::new("engineering_comparable","Sucht auf dem angegebenen Blatt Vorlagen nach Funktion oder Symbol, Signal und Anschlusstopologie. Liefert Unterschiede und offene Bindungen. Das Original bleibt unverändert.",Need::Read,|c:&mut Call,a:Comparable|c.w.ai_comparable(a)).word("Vorlagen vergleichen").team(Team::Read),
+        Spec::new("engineering_comparable","Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal und Nachbarn. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.",Need::Read,|c:&mut Call,a:Comparable|c.w.ai_comparable(a)).word("Vorlagen vergleichen").team(Team::Read),
         Spec::new("engineering_capture","Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.",Need::Draw,|c:&mut Call,a:Capture|c.w.ai_capture(c.si,a)).word("Anlagen erfassen"),
         Spec::new("engineering_generate","Plant oder erzeugt die Blätter der genannten Anlagen aus dem Modell. Zuerst preview=true, dann Lücken klären. Bereits erzeugte Anlagen abgleichen und Handänderungen behalten. Konflikte und übersprungene Teile melden.",Need::Draw,|c:&mut Call,a:Generate|c.w.ai_generate(c.si,a)).word("Anlagen erzeugen"),
         Spec::new(

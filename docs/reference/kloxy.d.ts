@@ -472,7 +472,7 @@ declare const kx: {
    */
   engineering_plant_types(args?: Record<string, unknown>): any;
   /**
-   * Sucht auf dem angegebenen Blatt Vorlagen nach Funktion oder Symbol, Signal und Anschlusstopologie. Liefert Unterschiede und offene Bindungen. Das Original bleibt unverändert.
+   * Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal und Nachbarn. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.
    */
   engineering_comparable(args: {
     article?: string;
