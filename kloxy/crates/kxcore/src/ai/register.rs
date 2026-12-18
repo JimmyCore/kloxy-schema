@@ -17,7 +17,7 @@ use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetP
 use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
-use super::tools::engineering::{Capture, CellsSet, Comparable, DraftChapter, Generate, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
+use super::tools::engineering::{Capture, CellsSet, Comparable, DraftChapter, Generate, OnPlant, PlantCopy, PlantMake, ProposeSetting, ReadSettings, ReadTable, RowsAdd, RowsRemove};
 use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
@@ -93,6 +93,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             .word("Verbindung verfolgen")
             .team(Team::Read),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
+        Spec::new("settings_read","Liest durchsuchbare Projekteinstellungen mit Wert, Herkunft und Sperre. Nur proposable=true kann vorgeschlagen werden.",Need::Read,|c: &mut Call,a:ReadSettings|c.w.ai_settings_read(a)).word("Projekteinstellungen lesen"),
+        Spec::new("settings_propose","Schlägt einen neuen Projektwert als rückgängig machbare Änderung vor. Vorher settings_read ausführen. Keine Firmenwerte.",Need::Draw,|c: &mut Call,a:ProposeSetting|c.w.ai_settings_propose(c.si,a)).word("Projekteinstellung vorschlagen"),
         Spec::new("function_book","Liest Anlagen, Funktionsmodell, Bausteine, Felder und Befunde vor einem Entwurf.",Need::Read,|c: &mut Call, _:NoArgs|c.w.ai_function_book()).word("Funktionsbeschreibungen").team(Team::Read),
         Spec::new("function_draft","Entwirft aus Freitext oder eingelesenen Kunden- und Lieferantenunterlagen einen Textbaustein als Ergänzung der Anlage, auch ohne Typ. Nur als Vorschlag. Zuerst function_book lesen. Keine unbekannten Werte erfinden.",Need::Draw,|c: &mut Call,a:DraftChapter|c.w.ai_function_draft(c.si,a)).word("Funktionsbeschreibung entwerfen"),
         // the engineering model: plants from plant types and the tables of the project's objects
@@ -509,6 +511,7 @@ mod tests {
             "engineering_comparable",
             "engineering_missing",
             "engineering_table",
+            "settings_read",
             "function_book",
         ]
         .into();

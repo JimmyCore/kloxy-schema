@@ -30,6 +30,7 @@ mod plant;
 mod principle;
 mod project;
 mod rules;
+mod settings;
 mod standard;
 mod symbols;
 mod sync;
@@ -38,6 +39,9 @@ mod wiring;
 
 /// Domain services shared by the app, agents and script registry.
 pub mod api {
+    pub mod settings {
+        pub use crate::settings::*;
+    }
     /// One source for script bindings and editor completion. The host supplies the
     /// tools that require workspace state in addition to the document tools.
     pub fn script_specs<'a, C: ?Sized>(host: &[tools::registry::Spec<'a, C>]) -> Vec<(&'static str, String, serde_json::Value)> {

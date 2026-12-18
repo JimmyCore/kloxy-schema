@@ -204,3 +204,21 @@ mod tests {
         assert!(saved == now, "{} is out of date: run `KLOXY_BLESS=1 cargo test -p kxdesk the_window_tests_read` and commit it", file.display());
     }
 }
+
+#[tauri::command]
+pub fn setting_profiles() -> Result<Vec<settings::profiles::Profile>, String> {
+    settings::profiles::shipped()
+}
+#[tauri::command]
+pub async fn profile_preview(core: State<'_, CoreHandle>, id: String) -> Result<settings::profiles::Preview, String> {
+    core.call_r(move |w| w.profile_preview(&id)).await
+}
+#[tauri::command]
+pub async fn profile_apply(core: State<'_, CoreHandle>, preview: settings::profiles::Preview, clear: bool, confirm_lock: bool) -> Result<kxcore::CommandOut, String> {
+    core.call(move |w| w.profile_apply(preview, clear, confirm_lock)).await
+}
+
+#[tauri::command]
+pub async fn company_profile_set(core: State<'_, CoreHandle>, preview: settings::profiles::Preview) -> Result<kxcore::CommandOut, String> {
+    core.call(move |w| w.company_profile_set(preview)).await
+}

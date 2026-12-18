@@ -288,6 +288,10 @@ impl Document {
     pub(super) fn texts_run(&mut self) -> Result<Run, String> {
         let r = self.chan_report()?;
         let mut findings: Vec<Found> = r.findings.iter().map(|f| f.finding()).collect();
+        for (page, sym, text) in self.profile_findings(&r) {
+            let objs = sym.map(|s| self.symbols_of_views(page, &[s])).unwrap_or_default();
+            findings.push(Found::new(RuleId::TextCodeMismatch, page, objs, None, text));
+        }
         findings.extend(self.xref_findings(&r).iter().map(|f| f.finding()));
         findings.extend(self.reference_findings());
         let note = if r.tokens.is_empty() && findings.is_empty() { "Keine E/A-Boxen (Kanäle) und keine Verweise ins Prinzipschema.".to_string() } else { String::new() };

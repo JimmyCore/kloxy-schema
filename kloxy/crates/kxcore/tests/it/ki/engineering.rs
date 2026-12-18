@@ -259,3 +259,56 @@ fn list_profiles_share_points_and_preserve_their_own_columns() {
     assert_eq!(tables[2].rows.len(), 1);
     assert!(w.function_target(ch.id, "-missing".into()).is_err());
 }
+
+#[test]
+fn numbering_is_a_project_proposal_only_and_discard_restores_the_setting() {
+    use kxsdk::api::settings::SettingsHost;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-set-numbering");
+    let key = "numbering.terminal_insert";
+    let before = w.settings(key).unwrap();
+    assert_eq!(before.len(), 1);
+    let value = if before[0]["value"] == "next" { "between" } else { "next" };
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let listed = tool(&mut w, t, "settings_read", json!({"query":key}));
+    assert_eq!(listed["items"][0]["proposable"], true);
+    assert!(w.ai_tool(t, "settings_propose", &json!({"key":"company.logo_lines","value":["x"]})).is_err());
+    assert!(w.ai_tool(t, "settings_propose", &json!({"key":key,"value":"bad"})).is_err());
+    assert!(!w.proposal_open());
+    let proposal = json!({"key":key,"value":value});
+    tool(&mut w, t, "settings_propose", proposal.clone());
+    assert!(w.proposal_open());
+    assert_eq!(w.settings(key).unwrap()[0]["value"], value);
+    w.discard_proposal().unwrap();
+    assert_eq!(w.settings(key).unwrap(), before);
+    tool(&mut w, t, "settings_propose", proposal);
+    w.accept_proposal().unwrap();
+    assert_eq!(w.settings(key).unwrap()[0]["value"], value);
+    assert!(w.undo());
+    assert_eq!(w.settings(key).unwrap(), before);
+}
+
+#[test]
+fn project_profiles_show_objects_and_change_the_rule_in_one_step() {
+    use kxcore::settings::{Origin, CHANNELS_AKS};
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("set-profiles");
+    w.doc.engineering_plant_make(&made("wired", "H03")).unwrap();
+    let prior = CHANNELS_AKS.value_in(&w.doc);
+    let preview = w.profile_preview("bern").unwrap();
+    assert!(!preview.affected.is_empty() && !preview.findings.is_empty());
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc), prior);
+    let applied = w.profile_apply(preview.clone(), false, false);
+    assert!(applied.ok, "{}", applied.message);
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
+    assert_eq!(CHANNELS_AKS.resolve(&w.settings_cx()).origin, Origin::ClientProfile);
+    assert!(!w.profile_apply(preview, false, false).ok);
+    let other = w.profile_preview("uzh").unwrap();
+    assert!(w.profile_apply(other, false, false).ok);
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "_");
+    assert!(w.undo());
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
+    assert!(w.undo());
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc), prior);
+}

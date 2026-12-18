@@ -33,8 +33,9 @@ already built; details in [archive/entwicklungsplan-ga-engineering.md](../archiv
 
 Open GA / Inbetriebnahme under Dokumente und Planversand. Draw pipes, media, arrows and data point marks
 with the principle tools. Connect a symbol to its electrical device or assign the aggregate AKS. The network
-view reads those placements, so a jump to a circuit uses the device ID. The HMI ZIP includes whole referenced
-principle sheets, also when they show additional plants. Review these sheets before sending the package.
+view reads those placements, so a jump to a circuit uses the device ID. The HMI ZIP includes complete referenced
+principle sheets only when the project enables the GA extension setting `ext.ga.include_sheets`.
+Review these sheets before sharing the package, as they may show additional plants.
 The plant faceplates use 16:9 SVG pages and bindings.json. They contain display bindings without live control.
 
 Return the exported JSON protocol with the result of each test. Keep all identifiers and test definitions.

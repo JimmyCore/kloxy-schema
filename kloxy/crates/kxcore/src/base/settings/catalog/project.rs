@@ -541,3 +541,13 @@ pub static NORM_FREE_TITLE_FIELDS: Setting<Vec<String>> = Setting {
     company: Some(CompanyField::Own),
     project: Some(ProjectField::Own),
 };
+
+pub static CHECKS_STRUCTURE_CLASSES: Setting<bool> = Setting {
+    meta: Meta::firm("checks.structure_classes", Area::Checks, Level::Experte, "Klassenkennzeichen Gebäudetechnik", "Prüft den Aufbau der Klassenkennzeichen von Anlagen nach ISO 81346-12.")
+        .synonyms(&["Gebäude", "81346", "Struktur"]),
+    kind: Kind::Switch,
+    default: || false,
+    user: None,
+    company: Some(CompanyField::Own),
+    project: Some(ProjectField::Own),
+};

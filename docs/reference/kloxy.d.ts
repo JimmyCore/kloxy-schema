@@ -429,6 +429,28 @@ declare const kx: {
     tag: string;
   }): any;
   /**
+   * Liest durchsuchbare Projekteinstellungen mit Wert, Herkunft und Sperre. Nur proposable=true kann vorgeschlagen werden.
+   */
+  settings_read(args?: {
+    /**
+     * Suchwort, leer für alle Projekteinstellungen
+     */
+    query?: string;
+  }): any;
+  /**
+   * Schlägt einen neuen Projektwert als rückgängig machbare Änderung vor. Vorher settings_read ausführen. Keine Firmenwerte.
+   */
+  settings_propose(args: {
+    /**
+     * Schlüssel aus settings_read mit proposable=true
+     */
+    key: string;
+    /**
+     * Neuer Projektwert als JSON, z.B. "between" für numbering.terminal_insert
+     */
+    value: unknown;
+  }): any;
+  /**
    * Liest Anlagen, Funktionsmodell, Bausteine, Felder und Befunde vor einem Entwurf.
    */
   function_book(args?: Record<string, unknown>): any;

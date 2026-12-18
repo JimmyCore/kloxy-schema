@@ -446,7 +446,7 @@ impl Workspace {
             // AKS renamed at the device: free texts with the old AKS follow (label in the principle …)
             if !renames.is_empty() {
                 let sheets: Vec<(i64, Arc<kxmodel::Sheet>)> = self.doc.page_nums().into_iter().filter_map(|n| Some((n, self.doc.model(n)?))).collect();
-                let rule = crate::base::settings::CHANNELS_AKS.value().rule();
+                let rule = crate::base::settings::CHANNELS_AKS.value_in(&self.doc).rule();
                 for (old, new) in &renames {
                     let more = aks_text_fixes(sheets.iter().map(|(n, m)| (*n, m.as_ref())), old, new, &rule);
                     if !more.is_empty() {

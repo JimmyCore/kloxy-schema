@@ -172,13 +172,14 @@ pub fn channel_report(src: &ChanSources, rule: &AksRule) -> ChanReport {
             Some((f, a, token)) => {
                 let (code, num) = a.point.clone().unwrap();
                 // code against channel type
-                if let Some(want) = rule.channel_of_code(&code) {
-                    let bad = match (i.channel, i.input) {
-                        (Some(ch), _) => ch != want,
-                        (None, Some(inp)) => inp != matches!(want, Channel::Di | Channel::Ai),
-                        _ => false,
-                    };
-                    if bad {
+                if rule.channel_of_code(&code).is_some() {
+                    // A command may drive either an analog or a binary output (e.g. Bern Y).
+                    let matches = rule.codes.iter().filter(|(c, _)| c.eq_ignore_ascii_case(&code)).any(|(_, want)| match (i.channel, i.input) {
+                        (Some(ch), _) => ch == *want,
+                        (None, Some(input)) => input == matches!(want, Channel::Di | Channel::Ai),
+                        _ => true,
+                    });
+                    if !matches {
                         let ty = i.channel.map(|c| c.code().to_string()).unwrap_or_else(|| if i.input == Some(true) { "Eingang".into() } else { "Ausgang".into() });
                         out.push(mk(Severity::Warning, ChanKind::CodeMismatch, format!("{}: „{token}“ – {code} passt nicht zu {ty}", chan_name(i)), None));
                     }

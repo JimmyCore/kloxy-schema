@@ -75,7 +75,20 @@ impl<T: Val> Setting<T> {
             let origin = if value == default { Origin::Default } else { Origin::User };
             return ResolvedValue { value, origin, locked: false };
         }
-        resolve(default, self.company_layer(cx), self.project_layer(cx))
+        let company = self.company_layer(cx);
+        let project = self.project_layer(cx);
+        let locked = company.as_ref().is_some_and(|c| c.locked);
+        let confirmed = locked && company.as_ref().is_some_and(|c| super::profiles::confirmed(cx, self.meta.key, &to_json(&c.value)));
+        if !locked || confirmed {
+            if let Some((origin, json, _)) = super::profiles::layer(cx, self.meta.key, company.is_some()) {
+                if let Some(value) = from_json::<T>(&json) {
+                    if confirmed || project.is_none() || (self.meta.key == "standard.tag_profile" && project.as_ref() == Some(&value)) {
+                        return ResolvedValue { value, origin, locked };
+                    }
+                }
+            }
+        }
+        resolve(default, company, project)
     }
 
     /// The value without a project.
@@ -159,6 +172,7 @@ pub trait Def: Sync {
     fn meta(&self) -> &Meta;
     fn kind(&self) -> &Kind;
     fn default_json(&self) -> Value;
+    fn validate_value(&self, v: &Value) -> Result<Value, String>;
     fn resolve_json(&self, cx: &Cx) -> ResolvedValue<Value>;
     /// What one layer holds on its own, `None` when it leaves the value to the level above.
     fn layer_json(&self, scope: Scope, cx: &Cx) -> Option<Value>;
@@ -184,6 +198,11 @@ pub trait Def: Sync {
 }
 
 impl<T: Val> Def for Setting<T> {
+    fn validate_value(&self, v: &Value) -> Result<Value, String> {
+        let clean = self.kind.check(self.meta.label, v)?;
+        let typed = from_json::<T>(&clean).ok_or_else(|| format!("{}: Wert nicht passend.", self.meta.label))?;
+        Ok(to_json(&typed))
+    }
     fn meta(&self) -> &Meta {
         &self.meta
     }

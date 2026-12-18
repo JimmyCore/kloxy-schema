@@ -68,6 +68,7 @@ impl Workspace {
             self.doc.kloxy_steps.dirty = true;
             self.doc.navs += 1;
         }
+        self.doc.refresh_numbering();
         self.doc.touch_all();
         rolled
     }

@@ -28,7 +28,7 @@ schematic for that plant. Existing drawings remain editable while generator cove
   Reuse [typical bindings](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md) and
   [hand-edit handling](../decisions/2026-12-09-generated-schematic-and-hand-changes.md).
 - **Platform handoff.** Read the neutral model, symbol definitions and project graphs. Use existing SDK operations,
-  rules and history. [ADP](../archive/ewf-adapter.md) owns format conversion, [SET](settings.md) owns settings,
+  rules and history. [ADP](../archive/ewf-adapter.md) owns format conversion, [SET](../archive/settings.md) owns settings,
   [NORM](norm.md) owns rule definitions and release checks. Agent tools respect the signed-in user's rights,
   task mode and delegated scope, including calls from scripts.
 - **Completion.** Derive testable expectations from the request, project and approved rules before drawing.

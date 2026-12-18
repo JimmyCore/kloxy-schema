@@ -1,7 +1,7 @@
 # Fixed rules
 
 Constants of the code that a company could in principle do differently, and that stay fixed on purpose. Everything else
-a company does differently is a setting or master data ([plan](../plans/settings.md)). A constant is listed here with
+a company does differently is a setting or master data ([plan](../archive/settings.md)). A constant is listed here with
 the reason; `kloxy/crates/kxcore/tests/it/projekt/fixed_rules.rs` checks that every entry is still in the code and that
 the list and the inventory in the test agree. A new constant of this kind is first a setting; it comes here only with a
 decision.

@@ -74,7 +74,7 @@ export function SettingRow({ def, scope, who, s, can, staged, hit, query, other,
   const helpHit = !!query.trim() && !!help && marks(help, query).some((m) => m.hit) && !marks(def.label, query).some((m) => m.hit);
   const showHelp = !!help && (helpOpen || helpHit);
   const info = help ? <InfoButton label={def.label} help={help} open={showHelp} controls={helpId} onToggle={() => setHelpOpen(!showHelp)} /> : null;
-  const label: ReactNode = <Marked text={def.label} query={query} />;
+  const label: ReactNode = <><Marked text={def.label} query={query} />{scope === "project" && def.profile && !staged && <small> · {def.profile}</small>}</>;
   const above = scope === "project" ? "Firmenwert" : "Standardwert";
   const reset = s.deviates && can.ok && !fixedTheme;
   const cls = `st-row${check ? " is-check" : ""}${staged ? " is-staged" : ""}${hit ? " is-hit" : ""}${can.ok ? "" : " is-off"}`;

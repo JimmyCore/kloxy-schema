@@ -256,7 +256,7 @@ fn assign(w: &mut Workspace, args: &[(String, String)]) -> CommandOut {
         if aks.is_empty() {
             return out(w, false, "Keine AKS angegeben (aks=H12.PU001).", vec![]);
         }
-        if parse_aks(&aks, &crate::base::settings::CHANNELS_AKS.value().rule()).is_none() {
+        if parse_aks(&aks, &crate::base::settings::CHANNELS_AKS.value_in(&w.doc).rule()).is_none() {
             return out(w, false, format!("„{aks}“ lässt sich nicht als AKS lesen (z. B. H12.PU001)."), vec![]);
         }
     }

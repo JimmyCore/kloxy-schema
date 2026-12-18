@@ -10,7 +10,7 @@ branch: norm
 A planner draws to the highest standard and can show it: the rules of the norms, of the company and of the client are
 checked by a pipeline in the app that runs on its triggers, stops a release that breaks them and proposes fixes. See
 the decision [norm check as a pipeline](../decisions/2026-12-11-norm-check-as-a-pipeline.md). Profiles of norms and
-clients come from [settings](settings.md) (SET-8); the pipeline runs on the kloxy model
+clients come from [settings](../archive/settings.md) (SET-8); the pipeline runs on the kloxy model
 ([EWF as an adapter](../archive/ewf-adapter.md)).
 
 ## Stages

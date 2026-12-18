@@ -14,7 +14,7 @@ so either store can be filled. A kloxy schematic opens in the app, but cannot ye
 
 ## Decision
 
-- The company standard has a setting for the format of new schematics ([SET](../plans/settings.md)). The project
+- The company standard has a setting for the format of new schematics ([SET](../archive/settings.md)). The project
   only records which format each schematic has.
 - "Neues Projekt" creates the project and a first schematic in the format of the setting. "Neues Schema" in an
   existing project asks for the format and preselects the setting.

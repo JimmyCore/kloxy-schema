@@ -10,17 +10,17 @@ use serde_json::Value;
 
 /// The setting with this key.
 pub fn find(key: &str) -> Option<&'static dyn Def> {
-    ALL.iter().copied().find(|d| d.meta().key == key)
+    super::host::registered().find(|d| d.meta().key == key)
 }
 
 /// The settings the window shows. With a level only that one: the simple mode shows `Basis` and nothing else.
 pub fn definitions(level: Option<Level>) -> Vec<&'static dyn Def> {
-    ALL.iter().copied().filter(|d| d.meta().shown && level.is_none_or(|l| d.meta().level == l)).collect()
+    super::host::registered().filter(|d| d.meta().shown && level.is_none_or(|l| d.meta().level == l)).collect()
 }
 
 /// Search over everything, whatever the level: label, synonyms, key and help.
 pub fn search(query: &str) -> Vec<&'static dyn Def> {
-    ALL.iter().copied().filter(|d| d.meta().shown && d.meta().matches(query)).collect()
+    super::host::registered().filter(|d| d.meta().shown && d.meta().matches(query)).collect()
 }
 
 /// A setting with its value, for the window.
@@ -39,6 +39,7 @@ pub struct SettingView {
     /// what applies, and where it comes from
     pub value: Value,
     pub origin: Origin,
+    pub profile: Option<String>,
     pub locked: bool,
     /// what the company layer holds on its own now; none: it leaves the value to the program
     pub company: Option<Value>,
@@ -68,6 +69,7 @@ pub fn view(cx: &Cx, level: Option<Level>, query: &str) -> Vec<SettingView> {
                 default: d.default_json(),
                 value: r.value,
                 origin: r.origin,
+                profile: matches!(r.origin, Origin::ClientProfile | Origin::StandardProfile).then(|| super::profiles::layer(cx, d.meta().key, false).map(|(_, _, name)| name)).flatten(),
                 locked: r.locked,
                 company: d.has_scope(Scope::Company).then(|| d.layer_json(Scope::Company, &live)).flatten(),
                 followed: d.has_scope(Scope::Company).then(|| d.layer_json(Scope::Company, cx)).flatten(),

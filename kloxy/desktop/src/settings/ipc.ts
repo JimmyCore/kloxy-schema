@@ -94,7 +94,7 @@ export type TerminalInsert = "next" | "between";
 
 export type SettingScope = "user" | "company" | "project";
 export type SettingLevel = "basis" | "experte";
-export type SettingOrigin = "default" | "user" | "company" | "project";
+export type SettingOrigin = "standard_profile" | "client_profile" | "default" | "user" | "company" | "project";
 
 /** A `{placeholder}` of a pattern with a value for the sample shown under it. */
 export interface Placeholder {
@@ -169,6 +169,7 @@ export interface SettingDef {
   /** what applies, and where it comes from */
   value: unknown;
   origin: SettingOrigin;
+  profile?: string | null;
   locked: boolean;
   /** what the company layer holds on its own */
   company: unknown;

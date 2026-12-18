@@ -13,6 +13,7 @@ import { store, useUi } from "../../state";
 import { usersIpc, type User } from "../../users/ipc";
 import { has, sameUsers, usersProblem } from "../../users/usersLogic";
 import { COVERED } from "../covered";
+import { ProfileWindow } from "../ProfileWindow";
 import { EffectDialog } from "../EffectDialog";
 import { needsAnswer, touchesSheets } from "../effectLogic";
 import { settingsIpc, type EffectPreview, type Existing, type SettingDef, type SettingScope, type StandardStatus } from "../ipc";
@@ -39,6 +40,7 @@ function pageOf(tree: ReturnType<typeof treeOf>, cursor: string | null): Page | 
 }
 
 export function SettingsPanel() {
+  const [profiles, setProfiles] = useState(false);
   const [defs, setDefs] = useState<SettingDef[] | null>(null);
   const [status, setStatus] = useState<StandardStatus | null>(null);
   const [err, setErr] = useState("");
@@ -236,6 +238,7 @@ export function SettingsPanel() {
       <div className={`st-status${err ? " is-error" : ""}`} role={err ? "alert" : undefined} title={err || footerNotice(status)}>
         {err || footerNotice(status)}
       </div>
+      <Btn disabled={busy || !project || pending > 0} onClick={() => setProfiles(true)}>Projektprofile</Btn>
       <Btn onClick={leave} disabled={busy}>Schliessen</Btn>
       <Btn primary onClick={() => void apply()} disabled={busy || !pending}>Übernehmen</Btn>
     </>
@@ -245,6 +248,7 @@ export function SettingsPanel() {
       {body}
     </Win>
   );
+  if (profiles) return <ProfileWindow manager={who.manager} leave={() => { setProfiles(false); void load(); }} />;
   if (!defs) return frame(<div className="st-empty">Lädt …</div>);
 
   const scope = page?.scope ?? "user";

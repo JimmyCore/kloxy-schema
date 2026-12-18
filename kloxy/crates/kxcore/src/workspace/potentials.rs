@@ -65,7 +65,7 @@ impl Document {
         let place_of = |s: PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
         let report = Arc::new(kxmodel::chantext::channel_report(
             &kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of },
-            &crate::base::settings::CHANNELS_AKS.value().rule(),
+            &crate::base::settings::CHANNELS_AKS.value_in(self).rule(),
         ));
         self.chk.chan = Some((self.gen, report.clone()));
         Ok(report)

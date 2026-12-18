@@ -515,3 +515,32 @@ impl Workspace {
         Ok((json!({"plant":plant,"proposal":true}), msg))
     }
 }
+
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ReadSettings {
+    /// Suchwort, leer für alle Projekteinstellungen
+    #[serde(default)]
+    pub query: String,
+}
+#[derive(Deserialize, JsonSchema)]
+pub(crate) struct ProposeSetting {
+    /// Schlüssel aus settings_read mit proposable=true
+    pub key: String,
+    /// Neuer Projektwert als JSON, z.B. "between" für numbering.terminal_insert
+    pub value: serde_json::Value,
+}
+impl Workspace {
+    pub(crate) fn ai_settings_read(&self, args: ReadSettings) -> ToolResult {
+        use kxsdk::api::settings::SettingsHost;
+        let rows = self.settings(&args.query)?;
+        let count = rows.len();
+        Ok((json!({"items":rows}), format!("{count} Projekteinstellungen")))
+    }
+    pub(crate) fn ai_settings_propose(&mut self, si: usize, args: ProposeSetting) -> ToolResult {
+        use kxsdk::api::settings::SettingsHost;
+        let proposal = self.propose_setting(&args.key, args.value)?;
+        let data = json!({"proposal":proposal});
+        let msg = self.ai_in_proposal(si, "Projekteinstellung", move |w| w.stage_setting(proposal))?;
+        Ok((data, msg))
+    }
+}

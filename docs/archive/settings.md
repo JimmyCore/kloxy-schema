@@ -1,8 +1,8 @@
 ---
 id: SET
 title: Settings of an engineering tool
-status: active
-branch: settings-registry
+status: archived
+summary: Typed settings, versioned company rules, scoped profiles and reviewed agent proposals.
 ---
 
 ## Goal
@@ -77,16 +77,34 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 | SET-4 | Settings window: generated from the registry; simple mode shows the Basis level only while the search finds all levels (the same level can later show or hide ribbon tools); scope switch, area tree, search with synonyms, origin markers, reset, "Abweichungen", deep links, keyboard; special editors plug in (forms, path grid, colours, patterns with sample) | every setting is found by search and reached in at most two clicks; passes the 13" test; no layout shift when switching areas or scopes | done |
 | SET-5 | Effect and apply: preview for drawing-related settings; settings that touch existing sheets show what they touch and apply as one proposal (regeneration where the plan GEN is in place) | changing the tag pattern shows the number of affected tags and applies as one undo step | done |
 | SET-6 | Company administration: company standard versioned with change log and author, locks, projects follow a version and are offered updates with a diff, export and import of a whole standard, setup assistant for a new company (few questions, sensible Swiss defaults) | a second company is set up from the assistant in under 15 minutes; a project shows a newer standard and its differences | done |
-| SET-7 | Settings for agents and the SDK: agents read settings and may propose changes as a proposal, never set company values silently; settings in the public interface; extensions register their own settings in their namespace | an agent proposes a changed numbering rule the planner accepts; a sample extension's setting appears in the window and search | open |
-| SET-8 | Standard and client profiles: profile format (values plus master data references, version, source); shipped standard profiles (IEC 81346-2:2009, :2020, IEC 81346-12, single letters after DIN 40719, IEC 60445 and EN 60204-1 colours, VDI 3814 / ISO 16484-3 codes); client profiles from public specifications (AKS Kanton Bern, UZH), each checked against its source; profile choice in the window with origin per value; a check run reports where a project breaks its client profile | a project switched from the company standard to "AKS Bern" shows every changed value and the affected objects, and applies as one proposal | open |
+| SET-7 | Settings for agents and the SDK: agents read settings and may propose changes as a proposal, never set company values silently; settings in the public interface; extensions register their own settings in their namespace | an agent proposes a changed numbering rule the planner accepts; a sample extension's setting appears in the window and search | done |
+| SET-8 | Standard and client profiles: profile format (values plus master data references, version, source); shipped standard profiles (IEC 81346-2:2009, :2020, IEC 81346-12, single letters after DIN 40719, IEC 60445 and EN 60204-1 colours, VDI 3814 / ISO 16484-3 codes); client profiles from public specifications (AKS Kanton Bern, UZH), each checked against its source; profile choice in the window with origin per value; a check run reports where a project breaks its client profile | a project switched from the company standard to "AKS Bern" shows every changed value and the affected objects, and applies as one proposal | done |
 
 ## Notes
 
 - The company scope goes behind the repositories of [DATA](../archive/master-data.md) like other company data (folder or SQL
   Server).
-- [GEN](generation.md) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
+- [GEN](../plans/generation.md) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
 - List definitions and the list grid are [LIST](../archive/lists.md), sheet layouts are [FORM](../archive/forms.md); both are master
   data the window links to (areas "Lists and output" and "Sheets and forms").
 - The background on standards is in [schema norms](../reference/schema-norms.md).
 - The registry follows the [command registry](../decisions/2026-11-25-one-command-registry.md): one definition, many
   clients (window, search, AI, SDK, reference).
+
+## Project profiles and proposals
+
+Open Projektprofile in Einstellungen with a schematic open. Review values, their origins and affected objects.
+A project selection is one undo step. A standard manager can also store a versioned default for the company.
+Project overrides survive profile changes. When a client AKS conflicts with a locked company rule the project
+requires explicit confirmation, specific to the client version and company value. The company file stays unchanged.
+
+The bundled profiles in kloxy/crates/kxcore/src/base/settings/profiles.json are scoped rule sets. Each carries
+its version, source, references and setting values. They implement letter tables, selected structure and colour
+checks or I/O mappings. They do not establish full standards compliance. The AKS checks cover address shape
+and components that exist in the project. Site-specific identifiers and reserved number ranges require review.
+The reference documents are [Bern AGG](https://www.bvd.be.ch/content/dam/bvd/dokumente/de/agg/5_downloads-links/nachhaltig-bauen-und-bewirtschaften/anlagen_und_adressierungskennzeichnungssystem_aw.pdf)
+and [UZH](https://ib.uzh.ch/dam/jcr%3A78bb1fdd-9c97-41c0-828f-a5471d45d51f/Richtlinie%20GA-Kennzeichnungskonzept%20UZH%20V%202024-1.pdf).
+
+Built-in agents read project settings through settings_read. A settings_propose call stages an eligible project
+value in the normal AI proposal. The planner accepts or discards it. The internal SDK host accepts project
+definitions under ext.<namespace>.<name>. GA uses ext.ga.include_sheets to include full principle sheets.

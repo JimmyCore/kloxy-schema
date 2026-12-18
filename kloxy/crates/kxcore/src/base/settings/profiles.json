@@ -1,0 +1,249 @@
+[
+  {
+    "id": "din",
+    "title": "DIN 40719 · Einzelbuchstaben",
+    "version": "1978-06",
+    "source": "https://www.dinmedia.de/de/norm/din-40719-2/673609",
+    "values": {
+      "standard.tag_profile": "din40719"
+    },
+    "refs": [
+      "designation/din40719"
+    ],
+    "client": false
+  },
+  {
+    "id": "iec09",
+    "title": "IEC 81346-2",
+    "version": "2009",
+    "source": "https://webstore.iec.ch/en/publication/29181",
+    "values": {
+      "standard.tag_profile": "81346-2009"
+    },
+    "refs": [
+      "designation/81346-2009"
+    ],
+    "client": false
+  },
+  {
+    "id": "iec20",
+    "title": "DIN EN IEC 81346-2",
+    "version": "2020-10",
+    "source": "https://www.dinmedia.de/en/standard/din-en-iec-81346-2/320735342",
+    "values": {
+      "standard.tag_profile": "81346-2020"
+    },
+    "refs": [
+      "designation/81346-2020"
+    ],
+    "client": false
+  },
+  {
+    "id": "building",
+    "title": "ISO 81346-12 · Gebäudetechnik",
+    "version": "2018",
+    "source": "https://www.iso.org/standard/63886.html",
+    "values": {
+      "checks.structure_classes": true
+    },
+    "refs": [
+      "designation/functional-technical"
+    ],
+    "client": false
+  },
+  {
+    "id": "iec60445",
+    "title": "IEC 60445 · Leiterfarben",
+    "version": "2017",
+    "source": "https://webstore.iec.ch/en/publication/27919",
+    "values": {
+      "norm.conductor_colours": null
+    },
+    "refs": [
+      "colours/iec60445"
+    ],
+    "client": false
+  },
+  {
+    "id": "en60204",
+    "title": "EN 60204-1 · Maschinenfarben",
+    "version": "2018",
+    "source": "https://webstore.iec.ch/en/publication/26037",
+    "values": {
+      "norm.conductor_colours": [
+        {
+          "potential": "L1",
+          "colour": "BK"
+        },
+        {
+          "potential": "L2",
+          "colour": "BK"
+        },
+        {
+          "potential": "L3",
+          "colour": "BK"
+        },
+        {
+          "potential": "PE",
+          "colour": "GNYE"
+        },
+        {
+          "potential": "N",
+          "colour": "BU"
+        },
+        {
+          "potential": "AC",
+          "colour": "RD"
+        },
+        {
+          "potential": "DC",
+          "colour": "BU"
+        },
+        {
+          "potential": "EXT",
+          "colour": "OG"
+        }
+      ]
+    },
+    "refs": [
+      "colours/machine"
+    ],
+    "client": false
+  },
+  {
+    "id": "vdi",
+    "title": "VDI 3814 · E/A-Kürzel",
+    "version": "4.3",
+    "source": "https://www.gaeb.de/wp-content/uploads/2022/11/GA-Beiblatt-070-10-GA-FL-VDI-3814-Beispiel.pdf",
+    "values": {
+      "channels.aks": {
+        "separator": ".",
+        "codes": [
+          {
+            "code": "AI",
+            "class": "AI"
+          },
+          {
+            "code": "BI",
+            "class": "DI"
+          },
+          {
+            "code": "AO",
+            "class": "AO"
+          },
+          {
+            "code": "BO",
+            "class": "DO"
+          }
+        ]
+      }
+    },
+    "refs": [
+      "functions/matrix"
+    ],
+    "client": false
+  },
+  {
+    "id": "bacs",
+    "title": "ISO 16484-3 · BACS-Punktliste",
+    "version": "2005",
+    "source": "https://www.iso.org/standard/37205.html",
+    "values": {
+      "channels.aks": {
+        "separator": ".",
+        "codes": [
+          {
+            "code": "AI",
+            "class": "AI"
+          },
+          {
+            "code": "AO",
+            "class": "AO"
+          },
+          {
+            "code": "BI",
+            "class": "DI"
+          },
+          {
+            "code": "BO",
+            "class": "DO"
+          }
+        ]
+      }
+    },
+    "refs": [
+      "functions/points"
+    ],
+    "client": false
+  },
+  {
+    "id": "bern",
+    "title": "AKS Kanton Bern",
+    "version": "2024-11-19",
+    "source": "https://www.bvd.be.ch/content/dam/bvd/dokumente/de/agg/5_downloads-links/nachhaltig-bauen-und-bewirtschaften/anlagen_und_adressierungskennzeichnungssystem_aw.pdf",
+    "values": {
+      "channels.aks": {
+        "separator": "-",
+        "codes": [
+          {
+            "code": "X",
+            "class": "AI"
+          },
+          {
+            "code": "B",
+            "class": "DI"
+          },
+          {
+            "code": "A",
+            "class": "DI"
+          },
+          {
+            "code": "Y",
+            "class": "AO"
+          },
+          {
+            "code": "Y",
+            "class": "DO"
+          }
+        ]
+      }
+    },
+    "refs": [
+      "aks/bern"
+    ],
+    "client": true
+  },
+  {
+    "id": "uzh",
+    "title": "GA-Kennzeichnung UZH",
+    "version": "2024-1",
+    "source": "https://ib.uzh.ch/dam/jcr%3A78bb1fdd-9c97-41c0-828f-a5471d45d51f/Richtlinie%20GA-Kennzeichnungskonzept%20UZH%20V%202024-1.pdf",
+    "values": {
+      "channels.aks": {
+        "separator": "_",
+        "codes": [
+          {
+            "code": "M",
+            "class": "AI"
+          },
+          {
+            "code": "D",
+            "class": "DI"
+          },
+          {
+            "code": "Y",
+            "class": "AO"
+          },
+          {
+            "code": "S",
+            "class": "DO"
+          }
+        ]
+      }
+    },
+    "refs": [
+      "aks/uzh"
+    ],
+    "client": true
+  }
+]

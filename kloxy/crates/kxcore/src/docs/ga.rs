@@ -34,6 +34,7 @@ impl Workspace {
             let find = |s: &str| crate::check::checks::find_symbol(self.doc.book.libraries(), s);
             let model = self.doc.plant_model();
             let pages = self.doc.principle_pages();
+            let separator = crate::settings::CHANNELS_AKS.value_in(&self.doc).rule().sep;
             for &page in &pages {
                 let Some(sheet) = self.doc.model(page) else { continue };
                 let graph = graph::build_from(page, &sheet, &devices, &self.doc.appearances(page), &media, &ports, &find);
@@ -49,8 +50,7 @@ impl Workspace {
                             .filter(|s| !s.is_empty())
                             .or_else(|| model.as_ref()?.dp_marks.iter().find(|m| m.page == page && m.sym == sym).map(|m| m.aks.as_str()))
                             .unwrap_or("");
-                        let prefix = format!("{}.", pl.code);
-                        let matches = aks.trim_start_matches('=').starts_with(&prefix);
+                        let matches = self.doc.matches_principle_plant(aks, &pl.code, separator);
                         if matches {
                             symbol = Some(sym);
                             aggregates.push(aks.to_string());
@@ -111,10 +111,12 @@ impl Workspace {
                     files.push(("anlage.json".into(), serde_json::to_vec_pretty(ch).map_err(|e| e.to_string())?));
                     files.push(("pruefprotokoll.json".into(), protocol));
                 }
-                for page in board.networks.iter().map(|n| n.page).collect::<std::collections::BTreeSet<_>>() {
-                    let paper = self.doc.header(page).ok_or("Blatt fehlt.")?.paper;
-                    let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(page).iter().cloned());
-                    files.push((format!("prinzip-{page}.svg"), svg.into_bytes()));
+                if crate::base::settings::INCLUDE_SHEETS.value_in(&self.doc) {
+                    for page in board.networks.iter().map(|n| n.page).collect::<std::collections::BTreeSet<_>>() {
+                        let paper = self.doc.header(page).ok_or("Blatt fehlt.")?.paper;
+                        let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(page).iter().cloned());
+                        files.push((format!("prinzip-{page}.svg"), svg.into_bytes()));
+                    }
                 }
                 kxcatalog::zip::write(&files)
             }

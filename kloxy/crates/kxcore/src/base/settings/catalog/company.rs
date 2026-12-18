@@ -452,12 +452,10 @@ pub static CHANNELS_AKS: Setting<AksSetting> = Setting {
         "Trennzeichen der Ebenen und die Codes der Datenpunkte mit der Kanalart, zu der sie gehören (MW, BM, SM, SB, SW)",
     )
     .section("Kanäle")
-    .scopes(COMPANY_ONLY)
-    .unlockable()
     .synonyms(&["AKS", "Datenpunkt", "Kanaltext", "Kennzeichen Kanton Bern", "MW", "Adresse"]),
     kind: Kind::Record { name: "aks" },
     default: AksSetting::default,
     user: None,
     company: Some(CompanyField::Own),
-    project: None,
+    project: Some(ProjectField::Own),
 };

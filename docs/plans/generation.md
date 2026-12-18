@@ -24,7 +24,7 @@ Principles:
   sheets. The AI fills and changes the model (from documents, lists, prompts); the generator draws.
 - **The company standard decides how it looks**, in three kinds of data: sheet structure (which sheets in which order,
   sheet templates with paths and bands), typicals (one circuit per aggregate type and variant) and rules. Every rule
-  the generator follows is a setting ([SET](settings.md)), never a constant in the code.
+  the generator follows is a setting ([SET](../archive/settings.md)), never a constant in the code.
 - **Generated objects know where they come from** (model object, typical, version). Regenerating draws only the
   difference, as a proposal; what the planner changed by hand stays and is reported where it conflicts.
 - **Missing data does not block.** A gap becomes a placeholder and a finding ("Was fehlt"), never a silent guess.

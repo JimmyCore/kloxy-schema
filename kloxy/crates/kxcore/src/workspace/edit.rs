@@ -316,6 +316,7 @@ impl Workspace {
         steps.dirty = true;
         // the changes of the project file go and come with the step
         self.doc.merge_project(&project, !back);
+        self.doc.refresh_numbering();
         if let Some(file) = made {
             self.doc.project_created_step(&file, back);
         }
