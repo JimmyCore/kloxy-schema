@@ -1,5 +1,11 @@
 # Architecture
 
+Our first priority is to [finish the schematic editor within the existing architecture](../decisions/2026-12-18-schematics-first.md).
+The [schematic work packages](schematic-integration.md) define ownership, parallel starting points and the shared acceptance scenario.
+
+See the [Kloxy Studio target architecture](studio.md) for the product direction, module contracts and
+integration criteria. The layers below describe the current implementation.
+
 Crates in `kloxy/` and how they depend on each other. Dependencies point down only; a crate never knows the
 layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri-ui.md),
 [core thread owns state](../decisions/2026-11-25-core-thread-owns-state.md),

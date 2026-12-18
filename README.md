@@ -1,14 +1,19 @@
 # KI-ePlanung
 
-Internes Projekt: Elektroschemata (Schaltschrank) und SPS-Software sollen agentisch erstellt werden, nicht mehr von Hand.
+[Kloxy Studio](docs/reference/studio.md) brings schematics, PLC software, web HMI and commissioning into one
+AI-assisted building automation project. See the [current architecture](docs/reference/architecture.md).
 
-## Ziel-Pipeline
+## Current priority
+
+Finish the schematic editor. Start with the [work packages and joint acceptance test](docs/reference/schematic-integration.md)
+and check [the current stages](docs/STATUS.md). Kloxy schematics (`.kxs`) work alone or as part of a Kloxy
+project (`.kxp`). EWF is the MacSchema compatibility format. Removing the remaining EWF prerequisites for
+native creation is part of the [native workflow](docs/plans/native-schematics.md).
 
 ```
-Lastenheft → Anforderungs-Agent → Anlagenmodell (eigene Wahrheit)
-           → Auslegung (feste Regeln) → Generator → EWF-Projekt (.ewf)
-           → SPS-Agent → SPS-Code
-           → Prüf-Agent (Schema ↔ Modell ↔ Code) → Freigabe durch Ingenieur
+Requirements and evidence → typed engineering operations → plant and schematic model
+                         → generated proposal → independent checks → engineer review
+                         → Kloxy schematic (.kxs) → optional EWF exchange
 ```
 
 ## Struktur
@@ -21,10 +26,7 @@ Lastenheft → Anforderungs-Agent → Anlagenmodell (eigene Wahrheit)
 | `vendor/ewf/referenz/MacSchema_Data/` | Symbolbibliotheken, Artikelstamm, Artikeldaten, Formulare |
 | `vendor/ewf/referenz/MacSchema_Package/` | Installationspaket mit Beispielschema (`…/01_Schemas/01_Elektrotechnik/Schema_A3.ewf`) und Makros |
 
-## Nächste Schritte
+## Compatibility follow-up
 
-1. Parser: bestehende `.ewf`-Projekte einlesen (Geräte, BMK, Klemmen, I/O)
-2. Echte, anonymisierte Projekte als Testdaten ergänzen
-3. Schreib-Test auf dem Mac (siehe offene Fragen in `docs/`)
-4. Straumann Software anfragen (Erlaubnis, Doku, Formatstabilität)
-5. SPS-Plattform festlegen (TIA / CODESYS / TwinCAT)
+- Extend coverage with anonymised real projects and check saved copies in MacSchema on a Mac.
+- Clarify permissions, documentation and format stability with Straumann Software.
