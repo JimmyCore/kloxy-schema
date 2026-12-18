@@ -6,6 +6,10 @@ import { desktopClient } from "../desktopClient";
 import type { FormInfo, Inspect, Workspace } from "../ipc";
 
 const invoke = desktopClient<{
+  "PlantNew": PlantNew;
+  "PlantLevel": PlantLevel;
+  "PlaceLevel": PlaceLevel;
+  "PagePatch": PagePatch;
   "StructureInfo": StructureInfo;
   "StructOut": StructOut;
   "LevelsInfo": LevelsInfo;

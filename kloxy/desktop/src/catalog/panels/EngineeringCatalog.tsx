@@ -4,7 +4,7 @@ import { Btn, Win } from "../../project/projectUi";
 import { WIN_H, WIN_W } from "./shared";
 
 const invoke = desktopClient<{
-
+  "catalog_edit :: engineering :: Entry": { kind: "profile" | "plant"; data: Plant | Profile };
 }, {
   "engineering_entries": Catalog;
   "engineering_check": Check;

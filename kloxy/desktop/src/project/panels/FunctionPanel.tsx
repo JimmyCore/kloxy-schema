@@ -7,9 +7,12 @@ import type { CommandOut } from "../../ipc";
 import { useUi } from "../../state";
 import { afterChange, Btn, useAction, Win } from "../projectUi";
 import { Blocks, Model, Texts } from "./FunctionEditors";
-import { readBook, type Book, type Description, type Library } from "./functions";
+import { readBook, type Book, type FunctionDraft, type Description, type Library } from "./functions";
 
 const invoke = desktopClient<{
+  "FunctionLibrary": Library;
+  "FunctionDraft": FunctionDraft;
+  "ObjectId": string;
   "CommandOut": CommandOut;
   "kxcore :: functions :: Marker": Marker;
 }>();

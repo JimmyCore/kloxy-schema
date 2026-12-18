@@ -5,6 +5,8 @@ import { desktopClient } from "../desktopClient";
 import type { ParamDef } from "../plant/ipc_plant";
 
 const invoke = desktopClient<{
+  "ProductInput": ProductInput;
+  "ImportRequest": ImportRequest;
   "CatalogList": CatList;
   "SaveOut": SaveOut;
   "ImportPreview": ImportPreview;

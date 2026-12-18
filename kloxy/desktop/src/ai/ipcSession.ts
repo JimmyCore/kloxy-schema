@@ -4,6 +4,9 @@ import { desktopClient } from "../desktopClient";
 import type { Flags } from "../ipc";
 
 const invoke = desktopClient<{
+  "kxagents :: access :: ProviderKind": AiProviderKind;
+  "kxagents :: access :: ProviderPatch": AiProviderPatch;
+  "kxagents :: flow :: Answer": AiAnswer;
   "kxagents :: access :: ProviderInfo": AiProvider;
   "kxagents :: access :: ProviderTest": { ok: boolean; message: string };
   "kxcore :: ai :: snapshot :: AiSnapshot": AiSnapshot;
