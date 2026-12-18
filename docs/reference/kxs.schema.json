@@ -8591,6 +8591,7 @@
           "doc_kind_missing",
           "doc_title_field",
           "form_title_missing",
+          "company_script",
           "std_text",
           "std_wire",
           "std_grid",
