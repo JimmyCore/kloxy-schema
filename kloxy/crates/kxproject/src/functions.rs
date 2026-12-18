@@ -96,6 +96,8 @@ pub struct Point {
     pub key: String,
     pub text: String,
     pub functions: Vec<String>,
+    pub io: String,
+    pub signal: String,
     pub alarm_class: String,
     pub bacnet_instance: u32,
 }
@@ -201,7 +203,16 @@ impl Project {
                 .map(|(pid, d)| {
                     let key = d.key(&plant.code);
                     fields.insert(format!("point.{key}.text"), d.text.clone());
-                    Point { id: pid, key, text: d.text.clone(), functions: vec![], alarm_class: d.alarm_class.clone(), bacnet_instance: d.bacnet_instance }
+                    Point {
+                        id: pid,
+                        io: d.io.code().into(),
+                        signal: d.signal.clone(),
+                        key,
+                        text: d.text.clone(),
+                        functions: vec![],
+                        alarm_class: d.alarm_class.clone(),
+                        bacnet_instance: d.bacnet_instance,
+                    }
                 })
                 .collect();
             let mut ch = Chapter { id: id.into(), code: plant.code.clone(), name: plant.name.clone(), description: plant.description.clone(), paragraphs: vec![], points, findings: vec![], fields };
@@ -237,6 +248,7 @@ impl Project {
                 }
             }
             let mut assigned = BTreeSet::new();
+            let mut manual = BTreeMap::new();
             for binding in &plant.description.devices {
                 let role = binding.role.trim();
                 let tag = binding.tag.trim().trim_start_matches('-');
@@ -244,11 +256,28 @@ impl Project {
                     ch.findings.push(format!("Geräterolle „{role}“ unvollständig oder doppelt."));
                     continue;
                 }
+                // An explicit device owns the complete role, including fields and links.
+                let prefix = format!("role.{role}.");
+                ch.fields.retain(|key, _| !key.starts_with(&prefix));
+                if let Some(entries) = roles.get_mut(role) {
+                    if entries.len() > 1 {
+                        entries.retain(|(_, a)| a.tag().eq_ignore_ascii_case(tag));
+                        if entries.len() != 1 {
+                            entries.clear();
+                            ch.findings.push(format!("Rolle {role} ist mehreren Aggregaten zugeordnet. Kennzeichen {tag} ist nicht eindeutig zuweisbar."));
+                        }
+                    }
+                }
+                manual.insert(role, format!("-{tag}"));
                 ch.fields.insert(format!("role.{role}.tag"), format!("-{tag}"));
             }
             for b in blocks.iter().filter(|b| b.plant_type.is_empty() || b.plant_type == plant.plant_type) {
-                if (b.role.is_empty() || assigned.contains(b.role.as_str()) && !roles.contains_key(&b.role)) && b.typical.is_empty() {
-                    let tags = roles.iter().filter(|(r, _)| b.text.contains(&format!("role.{r}."))).flat_map(|(_, v)| v.iter().map(|(_, a)| a.tag())).collect::<BTreeSet<_>>();
+                if (b.role.is_empty() || (manual.contains_key(b.role.as_str()) && !roles.contains_key(&b.role))) && b.typical.is_empty() {
+                    let tags = roles
+                        .iter()
+                        .filter(|(r, _)| !manual.contains_key(r.as_str()) && b.text.contains(&format!("role.{r}.")))
+                        .flat_map(|(_, v)| v.iter().map(|(_, a)| a.tag()))
+                        .collect::<BTreeSet<_>>();
                     let text = if b.role.is_empty() { b.text.clone() } else { b.text.replace("{{aggregate.tag}}", &format!("{{{{role.{}.tag}}}}", b.role)) };
                     ch.add(b.key.clone(), b.title.clone(), &text, b.version, tags.into_iter().collect());
                     continue;
@@ -260,10 +289,15 @@ impl Project {
                     if !b.typical.is_empty() && !coverage.iter().any(|c| c.aggregate == ObjectId::Aggregate(aid) && c.typical.as_ref() == Some(&b.typical)) {
                         continue;
                     }
+                    let explicit = manual.get(b.role.as_str());
                     let mut fields = ch.fields.clone();
                     fields.extend(self.typical_values(cat, aid.into()).unwrap_or_default());
+                    let tag = explicit.cloned().unwrap_or_else(|| a.tag());
+                    if explicit.is_some() {
+                        fields.insert("aggregate.tag".into(), tag.clone());
+                    }
                     std::mem::swap(&mut ch.fields, &mut fields);
-                    ch.add(format!("{}:{}", b.key, aid.as_u32()), b.title.clone(), &b.text, b.version, vec![a.tag()]);
+                    ch.add(format!("{}:{}", b.key, aid.as_u32()), b.title.clone(), &b.text, b.version, vec![tag]);
                     ch.fields = fields;
                 }
             }

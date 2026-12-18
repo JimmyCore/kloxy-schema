@@ -39,7 +39,7 @@ pub use formbuild::{build_preset as build_form, bytes as form_bytes, ensure_defa
 pub use kxewf::session::SymbolLookupFn;
 pub use library::{read_library_symbol, symbol_lookup, write_library};
 pub use list_templates::{template_page, templates};
-pub use lists::{table_pages, table_pdf, PdfSheets};
+pub use lists::{report_pdf, table_pages, table_pdf, PdfSheets};
 pub use loss::{Loss, LossKind, LossList};
 pub use project::{convert_project, devices_of, new_ewf_project, new_kxs_project, pages_of, set_sheet_paper};
 pub use reader::{EwfForms, EwfSymbols};

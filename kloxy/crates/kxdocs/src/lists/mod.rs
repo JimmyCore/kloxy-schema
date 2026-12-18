@@ -8,6 +8,7 @@ mod def;
 mod edit;
 pub(crate) mod engine;
 mod export;
+pub mod functions;
 mod kinds;
 mod library;
 mod overview;

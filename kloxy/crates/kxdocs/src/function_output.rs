@@ -1,11 +1,12 @@
 //! Render the same ordered content to a printable form and an editable Word document.
 use kxcatalog::zip::{write, Archive};
-use kxmodel::draw::{wrap_text, Color, Item, Prim};
+use kxmodel::draw::{wrap_text_set, Color, Item, Prim};
 use kxprint::pdf::{to_pdf, PdfPage};
 use kxproject::functions::Chapter;
 
 pub struct Report<'a> {
     pub company: &'a str,
+    pub tables: &'a [Vec<crate::lists::functions::Table>],
     pub chapters: &'a [Chapter],
     pub revision: &'a str,
     pub history: Vec<String>,
@@ -40,7 +41,8 @@ impl Report<'_> {
             out.push(Row(entry.split('\t').map(String::from).collect()));
         }
         out.push(Row(vec![self.revision.into(), "Aktueller Stand".into()]));
-        for c in self.chapters {
+        for (i, c) in self.chapters.iter().enumerate() {
+            let tables = self.tables.get(i).map(Vec::as_slice).unwrap_or_default();
             out.push(Title(format!("{}  {}", c.code, c.name)));
             for p in &c.paragraphs {
                 out.push(Heading(p.title.clone()));
@@ -56,6 +58,11 @@ impl Report<'_> {
                     out.push(Row(vec![f.kind.label().into(), f.key.clone(), point.into(), f.text.clone(), f.value.clone(), f.priority.clone()]));
                 }
             }
+            for table in tables.iter().filter(|t| !t.rows.is_empty()) {
+                out.push(Heading(table.title.clone()));
+                out.push(Row(table.headers.clone()));
+                out.extend(table.rows.iter().cloned().map(Row));
+            }
             for msg in &c.findings {
                 out.push(Text(format!("Prüfen – {msg}")));
             }
@@ -64,32 +71,61 @@ impl Report<'_> {
     }
 
     pub fn pdf(&self) -> Vec<u8> {
+        let pages: Vec<_> = self
+            .layout([40., 50., 555., 770.])
+            .into_iter()
+            .enumerate()
+            .map(|(n, items)| {
+                let mut page = paper(self.company, self.revision, n + 1);
+                page.items.extend(items);
+                page
+            })
+            .collect();
+        to_pdf(&pages)
+    }
+
+    pub fn layout(&self, [left, bottom, right, top]: kxmodel::Rect) -> Vec<Vec<Item>> {
         let mut pages = Vec::new();
-        let mut page = paper(self.company, self.revision, 1);
-        let mut y = 758.;
+        let mut page = Vec::new();
+        let mut y = top - 12.;
+        let width = right - left - 20.;
         for line in self.content() {
-            let size = match &line {
+            let size = match line {
                 Line::Title(_) => 17.,
                 Line::Heading(_) => 13.,
                 _ => 10.,
             };
-            if size > 10. {
+            let bold = size > 10.;
+            if bold {
                 y -= 10.;
             }
-            for raw in line.text().split('\n') {
-                for s in wrap_text(raw, size, 480.).split('\n') {
-                    if y < 60. + size {
-                        pages.push(page);
-                        page = paper(self.company, self.revision, pages.len() + 1);
-                        y = 758.;
+            for raw in wrap_text_set(&line.text(), size, width, bold, 0.).split('\n') {
+                let mut rest = raw;
+                loop {
+                    if y < bottom + 10. + size * 1.5 && !page.is_empty() {
+                        pages.push(std::mem::take(&mut page));
+                        y = top - 12.;
                     }
-                    page.items.push(text(s, y, size, size > 10.));
+                    let mut used = 0.;
+                    let end = rest
+                        .char_indices()
+                        .find_map(|(i, ch)| {
+                            let mut buf = [0; 4];
+                            used += kxmodel::draw::text_width_set(ch.encode_utf8(&mut buf), size, bold, 0.);
+                            (i > 0 && used > width).then_some(i)
+                        })
+                        .unwrap_or(rest.len());
                     y -= size * 1.5;
+                    page.push(text(&rest[..end], left + 10., y, width, size, bold));
+                    rest = &rest[end..];
+                    if rest.is_empty() {
+                        break;
+                    }
                 }
             }
         }
         pages.push(page);
-        to_pdf(&pages)
+        pages
     }
 
     pub fn word(&self, template: Option<&[u8]>) -> Result<Vec<u8>, String> {
@@ -116,13 +152,8 @@ impl Report<'_> {
         let doc = if let Some(bytes) = template {
             let archive = Archive::open(bytes, "Keine Word-Vorlage.")?;
             let xml = archive.text("word/document.xml")?.ok_or("Word-Dokument fehlt.")?;
-            let marker = xml.find("{{FUNCTIONS}}").ok_or("In der Word-Vorlage fehlt ein Absatz mit {{FUNCTIONS}}.")?;
-            let start = xml[..marker].rmatch_indices("<w:p").find(|(i, _)| xml[*i + 4..].starts_with([' ', '>'])).map(|(i, _)| i).ok_or("Absatz fehlt.")?;
-            let end = marker + xml[marker..].find("</w:p>").ok_or("Absatz unvollständig.")? + 6;
-            let visible = xml[start..end].split('<').filter_map(|part| part.split_once('>').map(|(_, text)| text)).collect::<String>();
-            if visible.trim() != "{{FUNCTIONS}}" || xml.matches("{{FUNCTIONS}}").count() != 1 {
-                return Err("{{FUNCTIONS}} muss genau einmal in einem eigenen Absatz stehen.".into());
-            }
+            let range = marker_paragraph(&xml)?;
+            let (start, end) = (range.start, range.end);
             for name in archive.names().filter(|n| *n != "word/document.xml") {
                 if let Some(data) = archive.bytes(name)? {
                     files.push((name.into(), data));
@@ -145,12 +176,12 @@ fn paragraph(s: &str, size: u32, bold: bool) -> String {
     format!(r#"<w:p><w:r><w:rPr>{weight}<w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r></w:p>"#)
 }
 
-fn text(s: &str, y: f64, size: f64, bold: bool) -> Item {
+fn text(s: &str, x: f64, y: f64, width: f64, size: f64, bold: bool) -> Item {
     Item {
         obj: None,
         prim: Prim::Text {
-            origin: [50., y],
-            w: 495.,
+            origin: [x, y],
+            w: width,
             h: size,
             text: s.into(),
             size,
@@ -167,5 +198,46 @@ fn text(s: &str, y: f64, size: f64, bold: bool) -> Item {
 }
 
 fn paper(company: &str, revision: &str, n: usize) -> PdfPage {
-    PdfPage { width: 595., height: 842., items: vec![text(company, 796., 11., true), text(&format!("Funktionsbeschreibung     ·     Rev. {revision}     ·     {n}"), 30., 9., false)] }
+    PdfPage {
+        width: 595.,
+        height: 842.,
+        items: vec![text(company, 50., 796., 495., 11., true), text(&format!("Funktionsbeschreibung     ·     Rev. {revision}     ·     {n}"), 50., 30., 495., 9., false)],
+    }
+}
+
+fn marker_paragraph(xml: &str) -> Result<std::ops::Range<usize>, String> {
+    const WORD: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const MARK: &str = "{{FUNCTIONS}}";
+    let doc = roxmltree::Document::parse(xml).map_err(|e| format!("Ungültige Word-Vorlage: {e}"))?;
+    let mut found = None;
+    for para in doc.descendants().filter(|n| n.has_tag_name((WORD, "p"))) {
+        let text: String = para.descendants().filter(|n| n.has_tag_name((WORD, "t"))).filter_map(|n| n.text()).collect();
+        if !text.contains(MARK) {
+            continue;
+        }
+        if text.trim() != MARK
+            || found.is_some()
+            || !para.parent().is_some_and(|n| n.has_tag_name((WORD, "body")))
+            || para.parent().and_then(|n| n.lookup_namespace_uri(Some("w"))) != Some(WORD)
+            || para.descendants().any(|n| n.is_element() && matches!(n.tag_name().name(), "drawing" | "object" | "pict" | "sectPr" | "fldChar" | "instrText" | "altChunk"))
+        {
+            return Err("{{FUNCTIONS}} muss genau einmal in einem eigenen, leeren Absatz im Haupttext stehen.".into());
+        }
+        found = Some(para.range());
+    }
+    found.ok_or_else(|| "In der Word-Vorlage fehlt ein Absatz mit {{FUNCTIONS}}.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn word_preserves_surroundings_and_accepts_split_runs() {
+        let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>{{FUN</w:t></w:r><w:r><w:t>CTIONS}}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"#;
+        let range = marker_paragraph(xml).unwrap();
+        assert!(xml[..range.start].ends_with("</w:p>") && xml[range.end..].starts_with("<w:sectPr"));
+        assert!(marker_paragraph(&xml.replace("{{FUN", "X {{FUN")).is_err());
+        assert!(marker_paragraph(&xml.replace(">A<", ">{{FUNCTIONS}}<")).is_err());
+        assert!(marker_paragraph(&xml.replace("{{FUN", "{{FUN</w:t><w:drawing/><w:t>")).is_err());
+    }
 }

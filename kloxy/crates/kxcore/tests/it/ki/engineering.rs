@@ -233,3 +233,29 @@ fn chapter_is_a_single_reversible_proposal() {
     let result = tool(&mut w, t, "function_book", json!({}));
     assert!(result["chapters"].as_array().unwrap().iter().any(|p| p["id"] == plant["id"] && p["description"]["chapter"] == "Frostschutz aktiv."));
 }
+
+#[test]
+fn list_profiles_share_points_and_preserve_their_own_columns() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("function-tables");
+    w.doc.engineering_plant_make(&made("wired", "H03")).unwrap();
+    let book = w.function_book(None, None).unwrap();
+    let i = book.chapters.iter().position(|c| c.code == "H03").unwrap();
+    let ch = &book.chapters[i];
+    let mut next = ch.description.clone();
+    next.functions.push(kxproject::functions::Function {
+        key: "frost".into(),
+        kind: kxproject::functions::Kind::Interlock,
+        point: Some(ch.points[0].id),
+        text: "Frostschutz".into(),
+        ..Default::default()
+    });
+    let preview = w.function_book(None, Some(kxcore::functions::Draft { plant: ch.id, previous: ch.description.clone(), next })).unwrap();
+    let tables = &preview.tables[i];
+    assert_ne!(tables[0].headers, tables[1].headers);
+    assert_eq!(tables[0].rows[0][0], tables[1].rows[0][0]);
+    assert!(tables[0].rows[0].iter().any(|v| v == "frost"));
+    assert!(tables[1].rows[0].iter().any(|v| v.contains("Frostschutz")));
+    assert_eq!(tables[2].rows.len(), 1);
+    assert!(w.function_target(ch.id, "-missing".into()).is_err());
+}

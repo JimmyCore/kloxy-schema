@@ -25,6 +25,11 @@ export function Blocks({ library, set, chapter }: { chapter?: Chapter; library: 
       {library.lists.map((list, i) => {
         const update = (next: typeof list) => set({ ...library, lists: library.lists.map((l, j) => j === i ? next : l) });
         return <section style={card} key={i}>
+          <label>Darstellung <select className="sg-input" value={list.layout} onChange={e => update({ ...list, layout: e.target.value as typeof list.layout })}>
+            <option value="matrix">Funktionsmatrix</option>
+            <option value="points">Datenpunktliste</option>
+            <option value="details">Funktionsdetails</option>
+          </select></label>
           {field("Listenname", list.title, title => update({ ...list, title }))}
           {(Object.keys(kinds) as (keyof typeof kinds)[]).map(k => <label key={k}><input type="checkbox" checked={list.kinds.includes(k)} onChange={e => update({ ...list, kinds: e.target.checked ? [...list.kinds, k] : list.kinds.filter(v => v !== k) })} /> {kinds[k]}</label>)}
         </section>;

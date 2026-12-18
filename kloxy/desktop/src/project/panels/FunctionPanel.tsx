@@ -3,17 +3,19 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { closePanel, openPanel } from "../../shell/panels/open";
 import { execKernel } from "../../commands/registry";
-import { edit } from "../../ipc_edit";
 import type { CommandOut } from "../../ipc";
 import { useUi } from "../../state";
 import { afterChange, Btn, useAction, Win } from "../projectUi";
 import { Blocks, Model, Texts } from "./FunctionEditors";
-import { kinds, readBook, type Book, type Description, type Library } from "./functions";
+import { readBook, type Book, type Description, type Library } from "./functions";
 
 let target = "";
+let paragraph = "";
+type Marker = { plant: string; key: string; label: string; text: string };
 const tabs = ["Absätze", "Firmenbausteine", "Funktionen", "Listen"] as const;
 
 export function FunctionPanel() {
+  const [focusKey, setFocusKey] = useState(paragraph);
   const [book, setBook] = useState<Book>();
   const [preview, setPreview] = useState<Book>();
   const [plant, setPlant] = useState(target);
@@ -28,7 +30,7 @@ export function FunctionPanel() {
     setBook(b); setPreview(b); setOwn(undefined); setLibrary(undefined);
     setPlant(id => b.chapters.some(c => c.id === id) ? id : b.chapters[0]?.id ?? "");
   };
-  useEffect(() => { target = ""; void run(load); }, []);
+  useEffect(() => { target = ""; paragraph = ""; void run(load); }, []);
   const base = book?.chapters.find(c => c.id === plant);
   const draft = base && own ? { plant, previous: base.description, next: own } : null;
   const dirty = !!(library || own);
@@ -57,10 +59,8 @@ export function FunctionPanel() {
     if (path) { await invoke("function_export", { path }); setNote("Gespeichert · " + path); }
   });
   const jump = (tag: string) => run(async () => {
-    const hits = await edit.search({ text: tag, case: false, whole: false });
-    const h = hits.hits.find(x => x.text.trim().replace(/^-/, "") === tag.replace(/^-/, ""));
-    if (!h) throw Error("Kein passendes Gerät im geöffneten Schema.");
-    const r = await execKernel("edit.find", "seite=" + h.page + "\nobjekt=" + h.obj);
+    const [page, obj] = await invoke<[number, number]>("function_target", { plant, tag });
+    const r = await execKernel("edit.find", "seite=" + page + "\nobjekt=" + obj);
     if (!r.ok) throw Error(r.message);
     closePanel();
   });
@@ -91,8 +91,11 @@ export function FunctionPanel() {
             {tab === "Listen" && <>
               <h3>Datenpunkte</h3>
               {c.points.map(p => <p key={p.id}><b>{p.key}</b> {p.text} · BACnet {p.bacnet_instance || "–"} · {p.functions.join(", ") || "–"}</p>)}
-              {book?.library.lists.map((list, i) => <section key={i}><h3>{list.title}</h3>
-                {list.kinds.flatMap(kind => d.functions.filter(f => f.kind === kind)).map((f, j) => <p key={j}><b>{kinds[f.kind]} {f.priority}</b> · {f.text} · {f.value} · {c.points.find(p => p.id === f.point)?.key ?? "Keine Bindung"}</p>)}
+              {preview?.tables[preview.chapters.indexOf(c)]?.map((table, i) => <section key={i}>
+                <h3>{table.title}</h3>
+                <table><thead><tr>{table.headers.map((v, j) => <th key={j}>{v}</th>)}</tr></thead>
+                  <tbody>{table.rows.map((row, r) => <tr key={r}>{row.map((v, j) => <td key={j} style={{ padding: 5 }}>{v}</td>)}</tr>)}</tbody>
+                </table>
               </section>)}
             </>}
           </> : <p>Im Projekt zuerst eine Anlage anlegen.</p>}
@@ -101,7 +104,7 @@ export function FunctionPanel() {
           {c && <>
             <h2>{c.code} · {c.name}</h2>
             <div role="status" style={{ color: "var(--danger)" }}>{c.findings.map((f, i) => <p key={i}>{f}</p>)}</div>
-            {c.paragraphs.map((p, i) => <section key={i}><h3>{p.title}{p.stale ? " · veraltet" : ""}</h3>
+            {c.paragraphs.map((p, i) => <section key={i} ref={node => { if (node && p.key === focusKey) { node.scrollIntoView({ block: "center" }); setFocusKey(""); } }}><h3>{p.title}{p.stale ? " · veraltet" : ""}</h3>
               <p style={{ whiteSpace: "pre-wrap" }}>{p.text}</p>
               {p.tags.map(t => <Btn key={t} disabled={locked} onClick={() => void jump(t)}>↗ {t}</Btn>)}
             </section>)}
@@ -119,19 +122,20 @@ export function FunctionPanel() {
 export function FunctionMarkers() {
   const page = useUi(s => s.page);
   const path = useUi(s => s.docPath);
-  const [items, setItems] = useState<[string, string, string][]>([]);
+  const [index, setIndex] = useState<Record<number, Marker[]>>({});
+  const items = index[page] ?? [];
   useEffect(() => {
     let seq = 0;
     const read = () => {
       const id = ++seq;
-      setItems([]);
-      if (path && page) void invoke<[string, string, string][]>("function_markers", { page }).then(rows => { if (seq === id) setItems(rows); }).catch(() => { });
+      setIndex({});
+      if (path) void invoke<Record<number, Marker[]>>("function_markers").then(rows => { if (seq === id) setIndex(rows); }).catch(() => { });
     };
     read();
     window.addEventListener("kloxy-project", read);
     return () => { ++seq; window.removeEventListener("kloxy-project", read); };
-  }, [page, path]);
+  }, [path]);
   return items.length ? <aside style={{ position: "fixed", bottom: 65, right: 18, maxWidth: 320, maxHeight: 150, overflow: "auto", zIndex: 4 }}>
-    {items.map(([id, label, text], i) => <div key={i}><Btn onClick={() => { target = id; openPanel("proj.functions"); }}>{label}</Btn>{text && <div className="sg-pop" style={{ padding: 8 }}>{text}</div>}</div>)}
+    {items.map(({plant: id, key, label, text}, i) => <div key={i}><Btn onClick={() => { target = id; paragraph = key; openPanel("proj.functions"); }}>{label}</Btn>{text && <div className="sg-pop" style={{ padding: 8 }}>{text}</div>}</div>)}
   </aside> : null;
 }

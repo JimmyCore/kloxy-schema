@@ -152,6 +152,9 @@ fn merge_project_points(recs: &mut Vec<Record>, p: &Project, schematic: Option<k
         };
         r.object = Some(id.into());
         r.text("key", &key).text("text", d.text.trim()).text("signal", d.signal.trim()).text("io", d.io.code()).text("alarm_class", d.alarm_class.trim());
+        let functions: Vec<_> = plant.description.functions.iter().filter(|f| f.point == Some(id)).collect();
+        let join = |field: fn(&kxproject::functions::Function) -> &str| functions.iter().map(|f| field(f)).filter(|v| !v.is_empty()).collect::<Vec<_>>().join(" · ");
+        r.text("function_keys", join(|f| &f.key)).text("function_text", join(|f| &f.text)).text("function_priority", join(|f| &f.priority)).text("function_value", join(|f| &f.value));
         if d.bacnet != kxproject::BacnetObject::None {
             r.text("bacnet", d.bacnet.code());
         }

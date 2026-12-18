@@ -51,7 +51,7 @@ PRJ-4), typicals bound to catalog fields
 
 Open Funktionsbeschreibung from Dokumente und Planversand. The company library lives in
 `Funktionsbeschreibungen/blocks.json` under the company directory. It starts with editable examples for
-heating, ventilation and lighting. The list presets group functions by kind and do not certify compliance
+heating, ventilation and lighting. The list presets include an I/O matrix, a points list and alarm details. They group functions by kind and do not certify compliance
 with VDI or ISO standards.
 
 Use `{{plant.name}}`, `{{aggregate.tag}}` or `{{function.supply.value}}` in a block. The last example
@@ -60,5 +60,5 @@ override keeps its text and flags changes to its source for review. AI proposals
 Copying the chapter into the library requires a separate company save.
 
 Register a revision before issuing the document. A changed description needs a new revision. PDF uses the
-company profile on an A4 form. For Word, put `Vorlage.docx` beside the library and insert `{{FUNCTIONS}}`
-once as an uninterrupted run in its own paragraph. Without a template the editor generates a standalone DOCX.
+company list form and its configured report area, with A4 as a fallback. For Word, put `Vorlage.docx` beside the library and insert `{{FUNCTIONS}}`
+once in a dedicated body paragraph. Word may split the marker across text runs. Without a template the editor generates a standalone DOCX.
