@@ -1,4 +1,19 @@
-# Documentation
+# Kloxy documentation
+
+**[Start with the schematic blueprint](reference/architecture.md)**. It maps the current editor from
+project data to a checked drawing. The [work package table](reference/architecture.md#work-packages)
+connects the existing feature plans and the architecture work.
+
+| Question | Source |
+|---|---|
+| What do I work on next? | [Current stages](STATUS.md) and the relevant plan under [plans](plans/) |
+| How do we know the editor works end to end? | [Shared H01 acceptance scenario](reference/schematic-integration.md) |
+| What do KXP, KXS and EWF own? | [Project membership](decisions/2026-12-10-project-like-a-solution.md), [KXS format](decisions/2026-12-10-kxs-schematic-format.md), [schema](reference/kxs.schema.json) and [EWF adapter](decisions/2026-12-11-ewf-is-an-adapter.md) |
+| How are changes checked? | [Agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
+| How do I reproduce a result? | [Test guide](guides/testing.md), [test data](guides/test-data.md) and [benchmark reports](benchmarks/) |
+| What comes after schematics? | [Studio vision](reference/studio.md) |
+
+## Maintaining documentation
 
 Four kinds of knowledge, each with one place and one lifetime. Write in English.
 

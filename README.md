@@ -1,30 +1,31 @@
-# KI-ePlanung
+# Kloxy schematic editor
 
-Internes Projekt: Elektroschemata (Schaltschrank) und SPS-Software sollen agentisch erstellt werden, nicht mehr von Hand.
+**[Start with the schematic blueprint](docs/reference/architecture.md)** for the component map,
+work packages, dependencies and integration order.
 
-## Ziel-Pipeline
+Kloxy combines manual electrical drawing and AI-assisted engineering for building automation. A Kloxy
+schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the supported MacSchema adapter.
+Finishing native creation without EWF templates is part of the current work.
 
-```
-Lastenheft → Anforderungs-Agent → Anlagenmodell (eigene Wahrheit)
-           → Auslegung (feste Regeln) → Generator → EWF-Projekt (.ewf)
-           → SPS-Agent → SPS-Code
-           → Prüf-Agent (Schema ↔ Modell ↔ Code) → Freigabe durch Ingenieur
-```
-
-## Struktur
-
-| Pfad | Inhalt |
+| Looking for | Read |
 |---|---|
-| `docs/` | Pläne, Entscheide, Anleitungen und Referenz (`docs/README.md`), u. a. `docs/reference/ewf-format.md` |
-| `kloxy/` | Rust-Crates (`crates/`), Desktop-App (`desktop/`), Werkzeuge (`xtask/`), siehe dortige README |
-| `vendor/ewf/downloads/` | Original-Downloads von macschema.ch (Version 7.1, Data, Package) |
-| `vendor/ewf/referenz/MacSchema_Data/` | Symbolbibliotheken, Artikelstamm, Artikeldaten, Formulare |
-| `vendor/ewf/referenz/MacSchema_Package/` | Installationspaket mit Beispielschema (`…/01_Schemas/01_Elektrotechnik/Schema_A3.ewf`) und Makros |
+| Open work and ownership | [Plan status](docs/STATUS.md) and [work packages](docs/reference/architecture.md#work-packages) |
+| How the parts work together | [H01 acceptance scenario](docs/reference/schematic-integration.md) |
+| Build and test | [Desktop instructions](kloxy/README.md) and [testing guide](docs/guides/testing.md) |
+| Decisions and reference material | [Documentation index](docs/README.md) |
+| Longer-term product direction | [Kloxy Studio](docs/reference/studio.md) |
 
-## Nächste Schritte
+## Repository
 
-1. Parser: bestehende `.ewf`-Projekte einlesen (Geräte, BMK, Klemmen, I/O)
-2. Echte, anonymisierte Projekte als Testdaten ergänzen
-3. Schreib-Test auf dem Mac (siehe offene Fragen in `docs/`)
-4. Straumann Software anfragen (Erlaubnis, Doku, Formatstabilität)
-5. SPS-Plattform festlegen (TIA / CODESYS / TwinCAT)
+| Path | Contents |
+|---|---|
+| `kloxy/` | Rust crates, desktop app and project tools |
+| `docs/` | Plans, decisions, technical reference, guides and measurements |
+| `vendor/ewf/downloads/` | Local MacSchema downloads |
+| `vendor/ewf/referenz/MacSchema_Data/` | Symbol libraries, article data and forms |
+| `vendor/ewf/referenz/MacSchema_Package/` | Installer, sample schematic and macros |
+
+## Compatibility follow-up
+
+- Extend coverage with anonymised real projects and check saved copies in MacSchema on a Mac.
+- Clarify permissions, documentation and format stability with Straumann Software.

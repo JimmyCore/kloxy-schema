@@ -1,20 +1,11 @@
 # kloxy.ai (Rust + Tauri)
 
-Lokaler Schema-Editor, der EWF-Dateien direkt liest und schreibt:
-`.ewf`-Projekte (EWF Pro), `.ewd`-Dokumente (Light/Plan) und `.ewp`-Formulare. Reines Desktop-Programm (Windows,
-offline lauffähig), die KI-Anbindung braucht Internet.
-
-```
-crates/kxewf    Bibliothek: Dateiformat, Zeichnen, Bearbeiten (ohne GUI, getestet)
-crates/kxsdk   Anwendungslogik ohne Oberfläche (Pläne, Anlagenmodell, Typicals, Prüfungen)
-crates/kxai        KI-Transport (mehrere Anbieter, Schlüsselbund, Streaming, Sprache)
-crates/kxcatalog   Firmenkatalog
-crates/kxcore      Kern: Dokument, Rückgängig, Werkzeuge als Automaten, Befehle, KI-Agenten (ohne Oberfläche)
-desktop/           Oberfläche: Tauri 2 (src-tauri = Hülle `kxdesk`) + Vite/React/TypeScript (src)
-```
-
-Das frühere egui-Programm (`msedit`) ist abgelöst und liegt unverändert in `../archiv/msedit-2026-11-26/`.
-Aufbau und Entscheide: `../docs/reference/architecture.md` und `../docs/decisions/`.
+Local Windows schematic editor with a native Kloxy model. A `.kxs` folder holds a schematic and a `.kxp` file
+groups schematics in a project. The compatibility adapter handles MacSchema files. Editing works offline.
+Cloud AI providers need an internet connection. See the [schematic blueprint](../docs/reference/architecture.md)
+for the [crate map](../docs/reference/architecture.md#crate-map) and the
+[work packages](../docs/reference/architecture.md#work-packages). The [integration scenario](../docs/reference/schematic-integration.md)
+covers native and MacSchema workflows.
 
 ## Bauen und starten
 
@@ -24,7 +15,7 @@ npm install
 npm run build                                   # Oberfläche
 cd ..
 cargo build --release -p kxdesk --features tauri/custom-protocol
-target\release\kloxy.exe "C:\…\Schema.ewf"     # Projekt direkt öffnen (ohne Argument: leer starten)
+target\release\kloxy.exe "C:\…\Schema.kxs"     # Open a native schematic or start without an argument
 
 cd desktop; npx tauri build --bundles msi       # Installer: target\release\bundle\msi\kloxy.ai_<Version>_x64_en-US.msi (unsigniert)
 cargo test --workspace                          # Kern- und Formattests
@@ -45,8 +36,9 @@ Ohne `--features tauri/custom-protocol` lädt die exe die Entwicklungsseite (loc
 | Sperren | `Strg+Umschalt+L` (gesperrte Objekte sind im Bild gekennzeichnet) |
 | KI-Spalte | immer rechts sichtbar; Agenten unter „KI“, Zugang und Schlüssel unter Datei > KI-Zugang |
 
-Arbeitsbereiche (links oben): Prinzip, Elektro, SPS-E/A. Die Daten der Anlage (Aggregate, Rohre, Datenpunkte) liegen
-neben dem Projekt in `<Name>.kx.json` und `<Name>.kx/`, nie in der `.ewf`.
+The workspace areas are Prinzip, Elektro and SPS-E/A. The project file owns project-wide plants and data
+points. A schematic can also work on its own. For linked EWF files, keep the accompanying Kloxy data with
+the drawing. EWF alone cannot preserve all engineering information.
 
 ### KI-Arbeitsplatz
 

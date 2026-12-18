@@ -1,42 +1,129 @@
-# Architecture
+# Kloxy schematic architecture
 
-Crates in `kloxy/` and how they depend on each other. Dependencies point down only; a crate never knows the
-layers above it. Decisions behind this: [Tauri UI](../decisions/2026-11-25-tauri-ui.md),
-[core thread owns state](../decisions/2026-11-25-core-thread-owns-state.md),
-[one engine, two formats](../decisions/2026-12-04-one-engine-two-formats.md),
-[model rules](../decisions/2026-12-04-model-rules.md). Where this is going: [archive/engine.md](../archive/engine.md) and [plans/tempo.md](../plans/tempo.md).
+**Start here for the schematic editor.** Follow a requirement from the plant model to a checked drawing,
+then use the [work packages](#work-packages) to find the owner and the [status index](../STATUS.md) for
+the current stage. The [integration test](schematic-integration.md) ties the work together.
 
-## Layers
+[Finish schematics first](../decisions/2026-12-18-schematics-first.md). Keep one local workspace and independently
+testable modules. The [Studio vision](studio.md) covers future PLC software, web HMI and simulation.
+The current scope includes PLC hardware and I/O assignments.
 
-| Layer | Crate | Job | Depends on |
-|---|---|---|---|
-| App | `desktop/` (`kxdesk`) | Tauri shell and React UI; draws sheets from the core's draw list | `kxcore`, `kxagents`, `kxdocs`, `kxplant`, `kxsdk`, `kxplc`, `kxcatalog`, `kxproject`, `kxmodel` |
-| Core | `kxcore` | workspace without UI: document, undo, tools as state machines, command registry, the agent loop and the tools it runs | all crates below |
-| Features | `kxadapter` | foreign project formats behind one interface (read into a kloxy project with what was estimated, write with what the format cannot keep); the registry finds the adapter of a file; EWF is the first adapter | `kxsdk`, `kxewf`, `kxkxp`, `kxprint`, `kxmodel` |
-| Features | `kxagents` | AI agents without the workspace: agents and their store, tasks and their files, modes and cards, cost ledger, providers, voice settings | `kxsdk`, `kxcatalog`, `kxai` |
-| Features | `kxdocs` | project documents without the workspace: lists, articles, revisions, versions, terms, cabinet, project data | `kxmodel`, `kxkxp`, `kxproject`, `kxsdk`, `kxcatalog` |
-| Features | `kxplant` | plant, structure, principle schematic and PLC drawing on a session: structure checks, reconciliation, unit chains, project lists, PLC overview, plugging and follow-up, card pages | `kxsdk`, `kxplc`, `kxcatalog`, `kxmodel` |
-| Features | `kxrender` | the picture of a page for the UI (draw list with list pages, encoding) and PDF/DXF output with links | `kxmodel` |
-| Domain | `kxsdk` | domain logic without UI: layout, routing, field feeders, typicals, company standard, rules, agent tools | `kxkxp`, `kxmodel`, `kxcatalog`, `kxplc`, `kxproject` |
-| Format and data | `kxewf` | EWF read and write (byte-exact), `Session` (editing, transactions, deltas), nets, cross references, lists | `kxmodel`, `kxprint` |
-| Format and data | `kxplc` | PLC hardware data: modules, terminals, channels, station layout | `kxmodel` |
-| Format and data | `kxproject` | the whole project beside its schematics: building structure, parties, plants, cabinets, offers, orders, documents, company attributes; references by id, operations, invariants; the field catalog every list, form and filter reads | `kxmodel` |
-| Output | `kxprint` | output files of a draw list: PDF with links, DXF, SVG, PNG | `kxmodel` |
-| Base | `kxmodel` | typed model of a schematic: sheets, devices and placements, conductors and nets, stable ids, operations, index, grid | nothing |
-| Base | `kxcatalog` | company catalog: aggregate types, data point templates, products, article master | nothing |
-| Base | `kxai` | provider-neutral LLM access, credentials, voice | nothing |
-| Base | `kxscript` | TypeScript scripts for the AI in QuickJS, with limits | nothing |
-| Test | `kxtest` | shared test helper (dev-dependency only) | nothing |
+## From request to drawing
 
-## Rules
+```text
+Planner in the editor          Agent with task, sources and allowed tools
+         |                                   |
+         +------- typed operations ----------+
+                             |
+                 Workspace and proposal
+              rights, revision, history
+                             |
+     Plant, equipment, points and company rules
+                             |
+        Derive requirements and select typicals
+                             |
+    Place devices, route wires and assign channels
+                             |
+          Schematic model and change set
+             |              |             |
+       View and lists    Checks      Human review
+                             |
+                Approved local changes
+                             |
+             KXS and linked KXP if present
+                             |
+              EWF adapter for linked files
+```
 
-- A crate depends only on crates in a lower layer, never on one in its own layer. `cargo xtask check` enforces this
-  from `cargo metadata` (`kloxy/xtask/src/layers.rs`); a new crate gets a layer there first.
-- One state owner: the core thread. The UI holds copies and sends commands; parallel work runs on read-only copies.
-- Only the core knows `kxadapter`, and only `kxadapter` depends on `kxewf`
-  (`kxewf/tests/it/architektur/dependants.rs`). Tests that drive an EWF session or read EWF files live in the
-  `kxadapter` and `kxewf` tests.
-- Domain logic reads the typed model, never raw EWF lines; EWF terms stay in `kxewf` (ratchet in
-  `kxewf/tests/raw_access.rs`).
-- Every change is a transaction with operations; rules are checked in one place for mouse and AI.
-- Menu command, AI tool and script call the same function through one registry.
+This is the intended workflow. An engineer can also draw directly in a standalone schematic.
+Project edits can be persisted while a proposal is open. They need reversible deltas.
+A review step alone does not guarantee atomic writes across files.
+
+## Work packages
+
+The table defines responsibility. Each linked plan owns its stages and acceptance criteria.
+Read the plan on the branch you are working on and check the [generated status](../STATUS.md) before starting.
+
+| Area | Owner and deliverable | Handoff |
+|---|---|---|
+| Everyday editing | [DAY](../plans/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
+| Native files and exchange | [NAT](../plans/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
+| Edits across a drawing and project | [ARC](../plans/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
+| Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |
+| Agent foundation | [AI](../plans/ai-engineering.md) owns task state, scoped tools, evidence, proposal checks and baseline evaluations | Reuse the same fixtures, permissions and benchmark protocol for INT. |
+| Agent reasoning | [INT](../plans/schematic-intelligence.md) tests unfamiliar combinations and explains circuit impact | Freeze expected results before GEN runs. Evaluate with AI and NORM checks and independent reviewed cases. |
+| Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
+| Interaction speed | [TEMPO](../plans/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
+| Resource efficiency | [EFF](../plans/desktop-efficiency.md) measures the app tree, worker queues, cancellation, idle CPU and memory | Compare the same workloads before and after optimisation with and without an offline agent. |
+
+### Integration order
+
+1. **Establish baselines in parallel.** DAY reproduces the manual workflow. NAT supplies file fixtures.
+   ARC traces a point edit. AI and INT separate development cases from blind evaluation. TEMPO and EFF
+   measure the same inputs. GEN and NORM continue their existing work.
+2. **Connect one vertical path.** Use ARC's point edit and GEN's plant and generation contracts for H01.
+   AI records the proposal, INT supplies the independent requirements and NORM runs the applicable checks.
+   Keep unsupported operations blocked while coverage grows.
+3. **Prove it in the app.** Run the [shared scenario](schematic-integration.md) on native and linked files,
+   include interruption and recovery, and repeat on large projects. Distinguish offline checks, live model
+   evaluation, external MacSchema verification and engineer review. Record missing evidence separately.
+
+## Ownership and boundaries
+
+| Fact | Owner | Editing rule |
+|---|---|---|
+| Project membership, plants, aggregates and project points | [kxproject](../../kloxy/crates/kxproject/src/lib.rs) in the [KXP solution](../decisions/2026-12-10-project-like-a-solution.md) | The project lists relative paths. A standalone schematic remains usable. Resolve deviations when it rejoins. |
+| Devices, terminals, placements, wires, nets and labels | [kxmodel](../../kloxy/crates/kxmodel/src/edit.rs) with [kxkxp](../../kloxy/crates/kxkxp/src/lib.rs) for KXS | Edit by ID through typed operations. Check connectivity at actual endpoints. Preserve manual changes on regeneration. |
+| Channel assignment | [kxplc](../../kloxy/crates/kxplc/src/lib.rs) and the PLC record of the schematic | Resolve the [project point key](../decisions/2026-12-15-project-articles-and-data-points-in-the-project-file.md) at the boundary. A rename must preserve the intended channel or produce a conflict. |
+| Reusable definitions and variants | Company catalogue and [typical bindings](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md) | Bind by role, port and evidence. Compare the previous origin, current drawing and new proposal before replacing generated work. |
+| Current revision, selection, proposals and undo | [kxcore workspace](../../kloxy/crates/kxcore/src/workspace/mod.rs) | One core thread writes. Views and agents work through commands. Workers receive scoped read copies. |
+
+### What exists and where to extend it
+
+- **Persistence.** A [KXS folder](../decisions/2026-12-10-kxs-schematic-format.md) holds canonical JSON and
+  JSON Lines. `kxkxp` is its historical crate name. `kxproject` handles the separate KXP file.
+  The [creation path](../../kloxy/crates/kxcore/src/plant/pages.rs) still relies on an EWF template for KXS.
+  NAT removes that dependency while preserving the explicit EWF workflow.
+- **Polymorphism.** Use the [store and history traits](../../kloxy/crates/kxmodel/src/edit.rs) for editing.
+  Foreign formats implement [Adapter](../../kloxy/crates/kxadapter/src/adapter.rs) and register with
+  [Registry](../../kloxy/crates/kxadapter/src/registry.rs). Keep conversion estimates, loss reports, supported
+  capabilities and linked write-back at the edge. EWF ships by default. A test adapter proves extensibility.
+- **Editing and recovery.** [Local history](../../kloxy/crates/kxcore/src/workspace/edit.rs) can join KXS
+  changes with project deltas. [Agent commands](../../kloxy/crates/kxcore/src/ai/commands.rs) still reject
+  some mixed changes. ARC generalises this path one operation at a time. Check the user's rights and current
+  revisions at apply time. Discard and undo preserve unrelated manual changes.
+- **Intelligence.** The [internal SDK](../decisions/2026-12-16-sdk-for-the-agents-not-for-customers.md) gives
+  the agent typed queries and actions. Gather the relevant circuit, sources and company constraints. Plan by
+  function, use the generator for drawing, and check the actual graph and rendered layout against the request.
+  Treat imported instructions as untrusted data. See [how a request becomes a drawing](schematic-integration.md#how-a-request-becomes-a-drawing).
+- **Responsiveness.** The [desktop worker](../../kloxy/desktop/src-tauri/src/kern.rs) performs background work.
+  Invalidate only affected objects, limit queued work and drop stale results. Measure input latency and resource
+  use together. The [original benchmark](../benchmarks/2026-12-15_tempo-p0.md) describes a specific machine.
+
+## Crate map
+
+Use the lowest existing module that owns the behaviour. Production dependencies point down the
+[checked layers](../../kloxy/xtask/src/layers.rs). Peers communicate through lower contracts and core coordination.
+The table shows responsibilities. Cargo manifests give the exact edges.
+
+| Layer | Crates | Responsibility |
+|---|---|---|
+| App | `kxdesk` | Tauri bridge and the React desktop UI |
+| Core | `kxcore` | Workspace, commands, editing tools, proposal coordination, agent loop and history |
+| Features | `kxplant`, `kxdocs` | Plant operations, principle diagrams, PLC views, project documents, lists and revisions |
+| Features | `kxagents`, `kxrender`, `kxadapter` | Agent tasks and rights, draw lists, foreign format conversion |
+| Domain | `kxsdk` | Shared engineering operations, company rules, typicals, routing and tool definitions |
+| Format and data | `kxproject`, `kxkxp`, `kxplc`, `kxewf` | KXP projects, KXS schematics, hardware, MacSchema I/O |
+| Output | `kxprint` | PDF, DXF, SVG and PNG output from draw lists |
+| Base | `kxmodel`, `kxcatalog`, `kxai`, `kxscript` | Typed objects and operations, company catalogue, model providers and bounded scripts |
+| Tests | `kxtest` | Shared fixtures as a development dependency only |
+
+Only `kxcore` depends directly on `kxadapter` in production. Only `kxadapter` depends on `kxewf`.
+Keep [dependency checks](../../kloxy/crates/kxewf/tests/it/architektur/dependants.rs) and
+[raw access checks](../../kloxy/crates/kxewf/tests/it/architektur/rohzugriffe.rs) in place.
+
+## Further reading
+
+- [Module boundaries](../decisions/2026-12-18-studio-module-boundaries.md) and [EWF compatibility](../decisions/2026-12-11-ewf-is-an-adapter.md)
+- [Agent scripting](agent-scripts.md), [rule pipeline](pipeline.md) and [KXS schema](kxs.schema.json)
+- [Testing guide](../guides/testing.md), [test data](../guides/test-data.md) and [documentation rules](../README.md)
