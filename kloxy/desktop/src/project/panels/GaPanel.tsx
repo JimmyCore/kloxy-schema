@@ -7,6 +7,7 @@ import type { CommandOut } from "../../ipc";
 import { afterChange, Btn, useAction, Win } from "../projectUi";
 
 const invoke = desktopClient<{
+  "kxproject :: Id < kxproject :: Plant >": number;
   "kxdocs :: ga :: Board": Board;
   "CommandOut": CommandOut;
   "Protocol": Protocol;

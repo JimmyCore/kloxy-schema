@@ -139,7 +139,8 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     let dir = a.work.join(if a.repeat > 1 { format!("{}-{round}", t.id) } else { t.id.to_string() });
     let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
     let attachment = if t.id == "anlagenliste" { include_bytes!("pumpe.pdf").as_slice() } else { &[] };
-    r.outcome.fixture = kxsdk::api::plant::regenerate::fnv_hex(&format!("stand-3:v2:{sample}:{}:{}:{}:{attachment:?}", t.id, t.page, t.prompt));
+    let protocol = if t.id == "anlagenliste" { "stand-3:v3" } else { "stand-3:v2" };
+    r.outcome.fixture = kxsdk::api::plant::regenerate::fnv_hex(&format!("{protocol}:{sample}:{}:{}:{}:{attachment:?}", t.id, t.page, t.prompt));
     let (mut w, before) = match aufgaben::prepare(t, &dir) {
         Ok(x) => x,
         Err(e) => {

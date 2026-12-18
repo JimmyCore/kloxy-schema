@@ -16,7 +16,36 @@ import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook"
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
 import type { CellIn, ImportRead, MissingOut, ModelTable, NewPlantIn, PlantTypeOut, SheetSpec, TableKind } from "./engineering";
 
+interface RevEdit { title?: string; date?: string; author?: string; entries?: ChangeRec[] }
+
 const invoke = desktopClient<{
+  "Attribute": Attribute;
+  "Fact": Fact;
+  "Choice": Choice;
+  "ObjectId": string;
+  "SpaceIn": SpaceIn;
+  "PlantIn": PlantOut;
+  "PartyRole": string;
+  "BookCompany": BookCompany;
+  "DocumentIn": DocumentIn;
+  "IssuePurpose": Purpose;
+  "OfferIn": OfferIn;
+  "OrderStatus": OrderStatus;
+  "AttributeDef": AttributeDef;
+  "AttributeOf": string;
+  "Holder": string;
+  "CompanyProfile": CompanyProfile;
+  "RevEdit": RevEdit;
+  "RevSettings": RevSettings;
+  "ListDef": ListDef;
+  "Origin": Origin;
+  "CellSet": CellSet;
+  "kxmodel :: ElementId": number;
+  "NewRow": NewRow;
+  "RowRef": RowRef;
+  "kxcore :: engineering_tables :: CellIn": CellIn;
+  "kxcore :: engineering_tables :: SheetSpec": SheetSpec;
+  "kxcore :: engineering_plants :: NewPlantIn": NewPlantIn;
   "ProjectData": ProjectData;
   "CommandOut": CommandOut;
   "ProjectState": ProjectState;
@@ -477,7 +506,7 @@ export const proj = {
   revWorkshop: (id: string, path: string) => invoke("rev_workshop", { id, path }),
   revWriteFields: (includeOpen: boolean) => invoke("rev_write_fields", { includeOpen }),
   revAddManual: (page: number, text: string) => invoke("rev_add_manual", { page, text }),
-  revEdit: (id: string, edit: { title?: string; date?: string; author?: string; entries?: ChangeRec[] }) => invoke("rev_edit", { id, edit }),
+  revEdit: (id: string, edit: RevEdit) => invoke("rev_edit", { id, edit }),
   revSettingsSet: (settings: RevSettings) => invoke("rev_settings_set", { settings }),
 
   listKinds: () => invoke("list_kinds"),

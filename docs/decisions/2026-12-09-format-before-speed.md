@@ -13,7 +13,7 @@ checks cannot be exact.
 ## Decision
 
 ENG-E5 (objects with attributes, model as source, kloxy format) comes before ENG-E6. Everyday fixes (plan
-[everyday](../plans/everyday.md)) continue alongside. The step that makes the model the source starts after the crate
+[everyday](../archive/everyday.md)) continue alongside. The step that makes the model the source starts after the crate
 cuts of plan ARCH are merged.
 
 ## Consequences

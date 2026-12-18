@@ -108,7 +108,7 @@ Levels of automation a company climbs, one per typical it adds:
 - Takeover matches wired signals by plant, aggregate, function and channel class. Unmatched signals and ambiguous
   stations remain visible. The sample tests exercise repeated takeover, generation and undo.
 - The offline `anlagenliste` benchmark attaches a pump PDF and uses four reference calls for three plants.
-  It checks the rated power on each generated device. A live model run is required to measure PDF interpretation.
+  It checks the rated power on each generated device on a sheet absent from the initial snapshot. A live model run is required to measure PDF interpretation.
 - Remaining sample acceptance for GEN-7, GEN-10 and GEN-12 needs a complete set of approved company typicals
   and equipment rows for the hand-drawn installation. Compare the full model, generated sheets and wiring against
   that installation and review deviations before claiming parity. The test catalog covers a subset.

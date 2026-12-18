@@ -7,6 +7,12 @@ import { symbolsIpc } from "./ipc";
 import type { SymField, SymKindOf, SymRole } from "./symbolKinds";
 
 const invoke = desktopClient<{
+  "SaveInput": SymSaveInput;
+  "EditInput": SymEditInput;
+  "ExportScope": SymExportScope;
+  "ImportSource": SymImportSource;
+  "ImportTarget": SymImportTarget;
+  "ImportChoice": SymImportChoice;
   "SymbolOverview": SymOverview;
   "SavedSymbol": SymSaved;
   "SymbolDraw": SymDraw;

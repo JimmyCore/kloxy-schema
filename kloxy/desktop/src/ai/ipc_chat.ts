@@ -5,6 +5,9 @@ import { desktopClient } from "../desktopClient";
 import type { AiMsg, AiSession } from "../ipc";
 
 const invoke = desktopClient<{
+  "ChatChoice": ChatChoice;
+  "VoiceConfig": VoiceConfig;
+  "serde_json :: Value": unknown;
   "AttachResult": AttachResult;
   "FileInfo": ChatFile;
   "ChatOptions": ChatOptions;

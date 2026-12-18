@@ -5,6 +5,10 @@ import type { CommandOut } from "../ipc";
 import { withViews } from "./settingsLogic";
 
 const invoke = desktopClient<{
+  "Scope": SettingScope;
+  "serde_json :: Value": unknown;
+  "Existing": Existing;
+  "NewCompany": NewCompany;
   "SettingView": SettingDef;
   "kxcore :: CommandOut": CommandOut;
   "EffectPreview": EffectPreview;

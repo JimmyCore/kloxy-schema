@@ -38,7 +38,9 @@ The folder reads sheets in bounded jobs. A normal desktop save writes a snapshot
 The disk baseline advances only for the originating folder. Edits during the write stay dirty and
 need another save before EWF write-back. Save As and standalone forms use the foreground path.
 The command map is generated with KX_WRITE_COMMANDS=1 cargo test -p kxdesk command_map_matches_the_desktop.
-General and specialist clients use the generated signatures. Domain DTO definitions remain handwritten.
+General and specialist clients use the generated signatures. The generator checks both directions
+against the command registry. Only outer Rust Option arguments may be omitted. Named inputs require
+a client mapping and unmapped results remain opaque. Domain DTO definitions remain handwritten.
 The index reuses sheet facts, offer inputs and PDF links use the document generation.
 Manual kits and generated groups share the placement transaction and defer net construction.
 Verify the reference targets in [release acceptance](performance-acceptance.md).

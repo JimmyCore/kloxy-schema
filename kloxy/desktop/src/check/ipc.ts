@@ -8,6 +8,7 @@ import { desktopClient } from "../desktopClient";
 import type { CommandOut } from "../ipc";
 
 const invoke = desktopClient<{
+  "kxmodel :: PlacementId": number;
   "Response": ArrayBuffer | Uint8Array | number[];
   "DesigOut": DesigOut;
   "Findings": Findings;
