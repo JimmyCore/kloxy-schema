@@ -48,7 +48,7 @@ describe completed work. Check the working branch for changes since the last mer
 | Area | Owner and deliverable | Handoff |
 |---|---|---|
 | Engineering delivery | [DELIVERY](../plans/engineering-delivery.md) coordinates client profiles, workshop issue, plant revisions, commissioning and as-built handover | Use the domain plans for implementation and the delivery plan for pilot acceptance and reviewer responsibilities. |
-| Everyday editing | [DAY](../plans/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
+| Everyday editing | [DAY](../archive/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
 | Native files and exchange | [NAT](../archive/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
 | Edits across a drawing and project | [ARC](../archive/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
 | Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |

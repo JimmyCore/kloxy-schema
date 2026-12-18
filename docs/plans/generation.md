@@ -1,8 +1,7 @@
 ---
 id: GEN
 title: Schematics generated from the engineering model
-status: active
-branch: gen-capture
+status: ready
 ---
 
 ## Goal

@@ -195,6 +195,34 @@ cargo test -p kxcore --test it zeichnen::zwischenablage
 
 A running app for testing gets its own `APPDATA` and `WEBVIEW2_USER_DATA_FOLDER`.
 
+### Everyday desktop replay
+
+Use Windows, Node 24.4 or newer and a separate worktree. From `kloxy`, run the following in
+a fresh PowerShell session. The development URL must point at the dedicated loopback server.
+Leave port 15384 free. The usual development server can stay on port 1420.
+
+```powershell
+$env:TAURI_CONFIG = '{"build":{"devUrl":"http://127.0.0.1:15384"}}'
+cargo build -p kxdesk --bin kloxy
+if ($LASTEXITCODE -eq 0) { node desktop/dev/everyday.mjs }
+```
+
+The [desktop replay](../../kloxy/desktop/dev/everyday.mjs) starts two successive instances of
+the debug application with a temporary copy of Mehrzweckhalle Nord, private settings,
+WebView storage and an in-memory keyring. The test window comes to the front. The runner
+uses the application's existing desktop commands and offline agent tools after the canvas loads.
+It does not contact an AI provider or require a browser debugging port.
+
+The first instance adds a principle sheet and typical, places a contactor and field feeder on
+an electrical sheet and wires both coil pins. It checks the proposal save guard, accepts the
+proposal without overriding findings, undoes and redoes it, resolves the renamed terminal by
+handle, numbers the strip and creates four lists. The second instance checks the saved sheet
+count, devices and both terminal destinations. A failed assertion exits with an error.
+
+For pointer input, terminal gap repair and independent reads of the saved EWF data, run
+`cargo xtask check --crate kxcore --filter alltag::`. These tests complement the desktop
+command replay. Neither test measures release performance.
+
 ## 5. Writing a test
 
 - **One claim per test.** The name states it as a sentence in `snake_case`: `pasting_twice_offsets_the_second_copy`,
