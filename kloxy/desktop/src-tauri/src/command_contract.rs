@@ -1,0 +1,127 @@
+//! Generate the desktop command map from the signatures registered with Tauri.
+//! Domain DTOs are resolved by the consumer's type map. Raw body commands use their own transport.
+use quote::ToTokens;
+use std::collections::BTreeMap;
+use std::path::Path;
+use syn::{FnArg, GenericArgument, Item, Pat, PathArguments, ReturnType, Type};
+
+fn camel(name: &str) -> String {
+    let mut upper = false;
+    let mut key = String::new();
+    for c in name.trim_start_matches('_').chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            key.push(c.to_ascii_uppercase());
+            upper = false;
+        } else {
+            key.push(c);
+        }
+    }
+    key
+}
+
+fn wire(ty: &Type) -> String {
+    match ty {
+        Type::Path(p) => {
+            let segment = p.path.segments.last().unwrap();
+            let name = segment.ident.to_string();
+            let args = match &segment.arguments {
+                PathArguments::AngleBracketed(args) => args
+                    .args
+                    .iter()
+                    .filter_map(|a| match a {
+                        GenericArgument::Type(t) => Some(wire(t)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                _ => vec![],
+            };
+            match name.as_str() {
+                "String" | "str" | "PathBuf" => "string".into(),
+                "bool" => "boolean".into(),
+                "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "usize" | "isize" => "number".into(),
+                "Option" => format!("{} | null", args[0]),
+                "Vec" => format!("Array<{}>", args[0]),
+                "Result" | "Box" | "Arc" => args[0].clone(),
+                "HashMap" | "BTreeMap" => format!("Record<string, {}>", args[1]),
+                _ => format!("Named<T, {:?}>", ty.to_token_stream().to_string()),
+            }
+        }
+        Type::Tuple(t) if t.elems.is_empty() => "void".into(),
+        Type::Tuple(t) => format!("[{}]", t.elems.iter().map(wire).collect::<Vec<_>>().join(", ")),
+        Type::Array(a) => {
+            let n = a.len.to_token_stream().to_string().parse::<usize>().unwrap();
+            format!("[{}]", vec![wire(&a.elem); n].join(", "))
+        }
+        Type::Reference(r) => wire(&r.elem),
+        _ => panic!("Unsupported command type {}", ty.to_token_stream()),
+    }
+}
+
+fn command(sig: &syn::Signature) -> String {
+    let mut args = Vec::new();
+    let mut raw = false;
+    for arg in &sig.inputs {
+        let FnArg::Typed(a) = arg else { panic!("command receiver") };
+        let Pat::Ident(p) = a.pat.as_ref() else { panic!("named argument required") };
+        if let Type::Path(t) = a.ty.as_ref() {
+            let last = &t.path.segments.last().unwrap().ident;
+            if last == "State" || last == "AppHandle" || last == "Window" || last == "WebviewWindow" {
+                continue;
+            }
+            if last == "Request" {
+                raw = true;
+                continue;
+            }
+        }
+        args.push(format!("{}: {}", camel(&p.ident.to_string()), wire(&a.ty)));
+    }
+    let params = if raw {
+        "Uint8Array | ArrayBuffer".into()
+    } else if args.is_empty() {
+        "undefined".into()
+    } else {
+        format!("{{ {} }}", args.join(", "))
+    };
+    let result = match &sig.output {
+        ReturnType::Default => "void".into(),
+        ReturnType::Type(_, ty) => wire(ty),
+    };
+    format!("  {}: [args: {params}, result: {result}];", sig.ident)
+}
+
+#[test]
+fn command_map_matches_the_desktop() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut rows = BTreeMap::new();
+    let main = std::fs::read_to_string(root.join("src/main.rs")).unwrap();
+    let handler = main.split_once("generate_handler![").unwrap().1.split_once(']').unwrap().0;
+    for file in std::fs::read_dir(root.join("src")).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|x| x != "rs") {
+            continue;
+        }
+        let code = std::fs::read_to_string(path).unwrap();
+        if !code.contains("#[tauri::command") {
+            continue;
+        }
+        for item in syn::parse_file(&code).unwrap().items {
+            let Item::Fn(f) = item else { continue };
+            if !f.attrs.iter().any(|a| a.path().segments.last().is_some_and(|s| s.ident == "command")) {
+                continue;
+            }
+            let name = f.sig.ident.to_string();
+            assert!(handler.split(',').any(|entry| entry.trim().rsplit("::").next() == Some(name.as_str())), "Unregistered command {name}");
+            assert!(rows.insert(name, command(&f.sig)).is_none());
+        }
+    }
+    assert!(!rows.is_empty());
+    let file = root.join("../src/commands.generated.ts");
+    let lines = rows.into_values().collect::<Vec<_>>().join("\n");
+    let output = format!("// Generated by command_map_matches_the_desktop.\ntype Named<T, K extends string> = K extends keyof T ? T[K] : unknown;\nexport interface Commands<T> {{\n{lines}\n}}\n");
+    if std::env::var_os("KX_WRITE_COMMANDS").is_some() {
+        std::fs::write(&file, &output).unwrap();
+    }
+    assert!(std::fs::read_to_string(file).unwrap_or_default().replace("\r\n", "\n") == output, "Regenerate with KX_WRITE_COMMANDS=1 cargo test -p kxdesk command_map_matches_the_desktop");
+}

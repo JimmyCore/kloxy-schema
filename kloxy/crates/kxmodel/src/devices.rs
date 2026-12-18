@@ -235,6 +235,41 @@ impl Devices {
         Devices { devices, cables, placements, device_index, cable_index, placement_index, parts }
     }
 
+    /// Append an ordered delta of new records. Existing owners receive the new placement ids.
+    /// Return false without modifying the index when ids require a rebuild.
+    pub fn append_new(&mut self, delta: Devices) -> bool {
+        if self.devices.last().zip(delta.devices.first()).is_some_and(|(a, b)| a.id >= b.id)
+            || self.cables.last().zip(delta.cables.first()).is_some_and(|(a, b)| a.id >= b.id)
+            || self.placements.last().zip(delta.placements.first()).is_some_and(|(a, b)| a.id >= b.id)
+        {
+            return false;
+        }
+        for mut device in delta.devices {
+            device.placements.clear();
+            self.device_index.insert(device.id, self.devices.len());
+            self.devices.push(device);
+        }
+        for mut cable in delta.cables {
+            cable.placements.clear();
+            self.cable_index.insert(cable.id, self.cables.len());
+            self.cables.push(cable);
+        }
+        for p in delta.placements {
+            self.placement_index.insert(p.id, self.placements.len());
+            if let Some(&i) = p.device.and_then(|id| self.device_index.get(&id)) {
+                self.devices[i].placements.push(p.id);
+            }
+            if let Some(&i) = p.cable.and_then(|id| self.cable_index.get(&id)) {
+                self.cables[i].placements.push(p.id);
+            }
+            if let Some(master) = p.master.filter(|id| *id != p.id) {
+                self.parts.entry(master).or_default().push(p.id);
+            }
+            self.placements.push(p);
+        }
+        true
+    }
+
     pub fn devices(&self) -> &[Device] {
         &self.devices
     }

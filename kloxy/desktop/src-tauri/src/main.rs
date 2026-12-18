@@ -21,6 +21,8 @@ mod cmds_settings;
 mod cmds_structure;
 mod cmds_symbols;
 mod cmds_users;
+#[cfg(test)]
+mod command_contract;
 mod kern;
 mod startup;
 mod voice_rec;

@@ -85,12 +85,12 @@ impl Document {
         let sources = lists::Sources { plant: kp.as_ref(), articles: paths, project: project.as_ref(), channels: Some(&channels), schematic };
         let recs = match def.subject().map_err(|e| e.to_string())? {
             Subject::Device => {
-                let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+                let index = self.project_index();
                 let places = self.page_nums().into_iter().map(|n| (n, self.plant_and_place(n).1)).collect();
                 lists::device_records(&self.devices(), &index, &places, sources)
             }
             Subject::Cable => {
-                let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+                let index = self.project_index();
                 lists::cable_records(&self.devices(), &index, sources)
             }
             Subject::Sheet => {

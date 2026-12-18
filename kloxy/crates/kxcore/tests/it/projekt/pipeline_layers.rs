@@ -277,3 +277,54 @@ fn the_pipeline_file_of_a_project_without_layers_still_runs_as_before() {
     assert!(dirs(&w).file(Layer::Project).unwrap().ends_with(FILE));
     assert_eq!(v.gate, Gate::default());
 }
+
+#[test]
+fn release_profiles_follow_the_company_and_preserve_custom_triggers() {
+    let _settings = SettingsHere::enter();
+    let (mut w, held) = open("release-profiles");
+    let _firm = CompanyDirHere::enter(&held.firma);
+    let _who = manager();
+    for id in ["release", "bern", "uzh"] {
+        let view = layers::set_profile(&dirs(&w), Layer::Company, id).unwrap();
+        assert!(view.triggers.contains(&Trigger::Release));
+        let (_, p) = w.doc.pipeline().unwrap().unwrap();
+        assert_eq!(p.profile, id);
+        assert_eq!(p.steps.len(), 8);
+        let report = w.doc.pipeline_trial(Layer::Project).unwrap();
+        assert!(report.steps.iter().all(|step| step.status == StepStatus::Ran));
+    }
+    let mut custom = edit(&w, Layer::Company, |_| {});
+    custom.triggers = vec![Trigger::Save];
+    layers::save(&dirs(&w), Layer::Company, custom).unwrap();
+    assert_eq!(layers::set_profile(&dirs(&w), Layer::Company, "bern").unwrap().triggers, [Trigger::Save]);
+}
+
+#[test]
+fn company_script_findings_and_execution_errors_are_gated() {
+    let _settings = SettingsHere::enter();
+    let (mut w, held) = open("pipeline-scripts");
+    let _firm = CompanyDirHere::enter(&held.firma);
+    let folder = held.firma.join("Automationen");
+    std::fs::create_dir_all(&folder).unwrap();
+    let script = folder.join("Blatt.ts");
+    let mut step = Step::new(Target::Rule(RuleId::CompanyScript));
+    step.name = "Blatt".into();
+    let mut p = Pipeline::new("Firma", vec![step]);
+    let trial = |w: &mut Workspace, p: &Pipeline| w.doc.run_pipeline(p, Layer::Company, Trigger::Manual);
+    std::fs::write(&script, "return [{page:kx.list_pages()[0].page,text:'Titel fehlt'}];").unwrap();
+    let r = trial(&mut w, &p);
+    assert!(r.red);
+    assert_eq!(r.steps[0].found[0].text, "Titel fehlt");
+    p.steps[0].severity = Some(Severity::Info);
+    assert!(!trial(&mut w, &p).red);
+    for invalid in ["return null;", "return kx.add_page({});", "return [{page:-9999,text:'Fehler'}];"] {
+        std::fs::write(&script, invalid).unwrap();
+        let r = trial(&mut w, &p);
+        assert!(r.red);
+        assert_eq!(r.steps[0].status, StepStatus::NotRun);
+    }
+    p.steps[0].name = "../Blatt".into();
+    assert!(trial(&mut w, &p).red);
+    p.steps[0].enabled = false;
+    assert!(!trial(&mut w, &p).red);
+}

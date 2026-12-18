@@ -102,7 +102,8 @@ Levels of automation a company climbs, one per typical it adds:
   explicit. The run and its assignments undo together.
 - The project command produces cabinet, station, network and segment overviews and plant sheets. The optional
   export includes the workbook, BACnet rows, unmatched EDE keys, bus, register and IP lists and `Vergleich.txt`.
-  The comparison counts symbols and articles by plant in both directions. It cannot certify wiring equivalence.
+  The comparison counts symbols, articles and groups of connected named pins by plant in both directions.
+  It flags unlabelled endpoints. Physical routes, inter-plant wiring and equipment suitability still need review.
   Release checks the current script, retained parts and assigned channels.
 - Takeover matches wired signals by plant, aggregate, function and channel class. Unmatched signals and ambiguous
   stations remain visible. The sample tests exercise repeated takeover, generation and undo.

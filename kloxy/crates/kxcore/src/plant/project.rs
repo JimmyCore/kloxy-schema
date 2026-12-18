@@ -7,9 +7,14 @@ use kxplant::lists::{self, FieldDevice, IoRow, NavInfo, Problem};
 use kxsdk::api::plant::aggregates::PlantModel;
 use std::path::Path;
 
+pub(crate) type PdfLink = ([f64; 4], i64, kxmodel::PlacementId);
+
 /// Navigator, findings and I/O list, each with the revision it was computed for.
 #[derive(Default)]
 pub(crate) struct ListsCache {
+    pub(crate) offer_devices: Option<(u64, std::sync::Arc<kxmodel::Devices>)>,
+    pub(crate) links: Option<(u64, std::collections::HashMap<i64, Vec<PdfLink>>)>,
+    index: std::sync::Arc<kxmodel::ProjectIndex>,
     pub(crate) nav: Option<(u64, Vec<NavInfo>)>,
     pub(crate) io: Option<(u64, Vec<IoRow>)>,
     pub(crate) problems: Option<(u64, Vec<Problem>)>,
@@ -20,6 +25,8 @@ pub(crate) struct ListsCache {
 impl ListsCache {
     /// Forgets the lists (the worker job sent stays).
     pub(crate) fn clear(&mut self) {
+        self.offer_devices = None;
+        self.links = None;
         self.nav = None;
         self.io = None;
         self.problems = None;
@@ -29,6 +36,7 @@ impl ListsCache {
 /// Job for the worker: navigator, findings and I/O list on a read copy of the project, once
 /// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
+    index: std::sync::Arc<kxmodel::ProjectIndex>,
     view: Box<crate::workspace::KloxyView>,
     plant: PlantModel,
     pats: Vec<String>,
@@ -37,6 +45,7 @@ pub struct ListsJob {
 
 /// The three lists with what they were computed from.
 pub struct Lists {
+    index: std::sync::Arc<kxmodel::ProjectIndex>,
     gen: u64,
     plant: PlantModel,
     pats: Vec<String>,
@@ -48,8 +57,9 @@ pub struct Lists {
 impl ListsJob {
     pub fn run(self) -> Lists {
         let mut d = self.view.document();
+        d.lists.index = self.index;
         let (nav, problems, io) = (lists::nav_info(&d.nav_full()), d.problem_list(&self.plant), d.io_rows_of(&self.pats));
-        Lists { gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats }
+        Lists { index: d.lists.index, gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats }
     }
 }
 
@@ -60,7 +70,7 @@ impl Workspace {
             return None;
         }
         let view = Box::new(self.doc.kloxy_view()?);
-        let job = ListsJob { view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
+        let job = ListsJob { index: self.doc.lists.index.clone(), view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
@@ -94,6 +104,7 @@ impl Document {
             return;
         }
         // what the core thread already computed for this state stays
+        self.lists.index = l.index;
         let now = |c: Option<u64>| c == Some(l.gen);
         if !now(self.lists.nav.as_ref().map(|c| c.0)) {
             self.lists.nav = Some((l.gen, l.nav));
@@ -154,6 +165,12 @@ impl Document {
         out
     }
 
+    pub(crate) fn project_index(&mut self) -> std::sync::Arc<kxmodel::ProjectIndex> {
+        let sheets = self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect();
+        std::sync::Arc::make_mut(&mut self.lists.index).refresh(sheets);
+        self.lists.index.clone()
+    }
+
     /// The navigator picture of the project with device numbers. Empty without a project.
     pub(crate) fn nav_full(&mut self) -> Vec<kxsdk::api::plant::navigator::NavRow> {
         if !self.has_project() {
@@ -161,7 +178,7 @@ impl Document {
         }
         let plant = self.plant();
         let Ok(chan) = self.chan_report() else { return vec![] };
-        let index = kxmodel::ProjectIndex::build(self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect());
+        let index = self.project_index();
         let devices = self.devices();
         // the views of the project: which cabinet list holds a placement (or its main symbol)
         let views = self.with_schematic(|s| s.cabinets());

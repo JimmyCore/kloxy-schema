@@ -1,6 +1,7 @@
 // Typed calls for the check pipeline editor. The types are the serde forms of `kxmodel::pipeline`, `kxcore::layers`,
 // `kxcore::step_kinds` and `kxcore::profiles`; the Tauri side is `src-tauri/src/cmds_pipeline.rs`.
 
+import type { Commands } from "../commands.generated";
 import { invoke } from "@tauri-apps/api/core";
 
 /** Where a pipeline or a step comes from: the shipped profile, the company folder, the project. */
@@ -130,11 +131,18 @@ export interface Report {
   overridden?: string;
 }
 
+type PipelineCommands = Commands<{ Layer: Layer; PipelineView: PipelineView; PipelineEdit: PipelineEdit; StepKind: StepKind; Report: Report }>;
+type PipelineName = Extract<keyof PipelineCommands, `pipeline_${string}`>;
+
+function call<K extends PipelineName>(name: K, args: PipelineCommands[K][0]): Promise<PipelineCommands[K][1]> {
+  return invoke<PipelineCommands[K][1]>(name, args);
+}
+
 export const pipelineIpc = {
-  view: (scope: Scope) => invoke<PipelineView>("pipeline_view", { scope }),
-  kinds: () => invoke<StepKind[]>("pipeline_kinds"),
-  save: (scope: Scope, edit: PipelineEdit) => invoke<PipelineView>("pipeline_save", { scope, edit }),
-  profile: (scope: Scope, profile: string) => invoke<PipelineView>("pipeline_profile", { scope, profile }),
-  clear: (scope: Scope) => invoke<PipelineView>("pipeline_clear", { scope }),
-  trial: (scope: Scope) => invoke<Report>("pipeline_trial", { scope }),
+  view: (scope: Scope) => call("pipeline_view", { scope }),
+  kinds: () => call("pipeline_kinds", undefined),
+  save: (scope: Scope, edit: PipelineEdit) => call("pipeline_save", { scope, edit }),
+  profile: (scope: Scope, profile: string) => call("pipeline_profile", { scope, profile }),
+  clear: (scope: Scope) => call("pipeline_clear", { scope }),
+  trial: (scope: Scope) => call("pipeline_trial", { scope }),
 };

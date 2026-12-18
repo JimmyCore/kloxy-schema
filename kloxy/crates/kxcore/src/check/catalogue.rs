@@ -40,7 +40,7 @@ impl Document {
             }
             Group::Designations => self.designations_run(),
             Group::Standard => self.standard_run(),
-            Group::Texts => self.texts_run(),
+            Group::Texts => self.texts_run(""),
             Group::Pipes => self.pipes_run(),
             Group::Attributes => self.attributes_run(),
             Group::Devices => self.devices_run(),
