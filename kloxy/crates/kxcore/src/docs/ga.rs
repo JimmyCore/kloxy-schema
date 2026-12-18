@@ -5,6 +5,44 @@ use kxproject::{commissioning::Protocol, Edit, Id, Object, ObjectId, Plant};
 use serde_json::json;
 use std::path::Path;
 
+/// A completed issue is published as a whole directory. Concurrent writers
+/// can only reuse an existing issue after comparing its complete contents.
+fn archive_issue(root: &Path, plant: u32, bytes: &[u8]) -> std::io::Result<()> {
+    use std::{fs, io};
+    let parent = root.join(plant.to_string());
+    fs::create_dir_all(&parent)?;
+    let digest = kxdocs::versions::digest(bytes);
+    let issued = parent.join(&digest);
+    let verify = || {
+        if fs::read(issued.join("As-built.zip"))? == bytes {
+            Ok(())
+        } else {
+            Err(io::Error::new(io::ErrorKind::InvalidData, "Archivinhalt weicht ab. Bestehende Ausgabe bleibt erhalten."))
+        }
+    };
+    if issued.try_exists()? {
+        return verify();
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let stage = loop {
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = parent.join(format!(".tmp-{}-{n}", std::process::id()));
+        match fs::create_dir(&dir) {
+            Ok(()) => break dir,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
+    let file = stage.join("As-built.zip");
+    let result = fs::write(&file, bytes).and_then(|_| fs::rename(&stage, &issued));
+    if let Err(e) = result {
+        let _ = fs::remove_file(file);
+        let _ = fs::remove_dir(stage);
+        return if issued.try_exists()? { verify() } else { Err(e) };
+    }
+    Ok(())
+}
+
 impl Workspace {
     fn ga_connections(&self, plant: Id<Plant>) -> std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>> {
         let mut paths = std::collections::BTreeMap::<String, Vec<kxproject::commissioning::Connection>>::new();
@@ -193,6 +231,10 @@ impl Workspace {
                         return Err("Befunde der Funktionsbeschreibung zuerst klären.".into());
                     }
                     files.push(("anlage.json".into(), serde_json::to_vec_pretty(ch).map_err(|e| e.to_string())?));
+                    let issue = json!({"format":1, "project":board.protocol.project, "plant":id, "code":board.protocol.code,
+                        "issued_by":crate::users::author(), "date":kxmodel::form::today(),
+                        "protocol_digest":kxdocs::versions::digest(&protocol)});
+                    files.push(("Ausgabe.json".into(), serde_json::to_vec_pretty(&issue).map_err(|e| e.to_string())?));
                     files.push(("pruefprotokoll.json".into(), protocol));
                 }
                 if crate::base::settings::INCLUDE_SHEETS.value_in(&self.doc) {
@@ -206,6 +248,17 @@ impl Workspace {
             }
             _ => return Err("JSON für Prüfprotokolle, ZIP für Anlagenpakete wählen.".into()),
         };
+        // A copy must never replace an issue, including one from another project.
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let target = parent.canonicalize().map_err(|e| format!("Zielordner nicht verfügbar: {e}"))?;
+        if target.ancestors().any(|p| p.extension().is_some_and(|s| s.eq_ignore_ascii_case("as-built"))) {
+            return Err("Für die Exportkopie einen Ort ausserhalb des As-built-Archivs wählen.".into());
+        }
+        if kind == "built" {
+            let link = self.doc.project.as_ref().ok_or("Für die As-built-Ausgabe zuerst eine Projektdatei anlegen.")?;
+            let archive = link.file.with_extension("as-built");
+            archive_issue(&archive, id.as_u32(), &bytes).map_err(|e| format!("As-built-Archiv konnte nicht gesichert werden: {e}"))?;
+        }
         kxmodel::files::write_atomic(path, &bytes).map_err(|e| e.to_string())
     }
 }

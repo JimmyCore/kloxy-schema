@@ -210,6 +210,63 @@ fn the_company_can_have_bacnet_objects_derived_from_a_first_instance() {
 }
 
 #[test]
+fn delivery_field_correction_requires_retest_and_preserves_both_issues() {
+    use kxcore::engineering_tables::CellIn;
+    use kxproject::commissioning::{Protocol, ResultRow, State};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_project, mut w, file, _firm) = open("ga-retest");
+    let (plant, _) = w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
+    let kxproject::ObjectId::Plant(id) = plant else { panic!("expected plant") };
+    let point = w.doc.project.as_ref().unwrap().project.objects().data_points.iter().find(|(_, p)| p.plant == id).unwrap().0;
+    let key = format!("dp-{}", point.as_u32());
+    let pass = |w: &mut Workspace, current: Protocol, actual: &str| {
+        let mut returned = current.clone();
+        for t in &mut returned.tests {
+            if t.result.state == State::Open {
+                t.result = ResultRow { state: State::Passed, actual: actual.into(), tester: "Review".into(), date: "2026-12-18".into(), note: String::new() };
+            }
+        }
+        let saved = w.ga_save(current, returned);
+        assert!(saved.ok, "{}", saved.message);
+    };
+    let initial = w.ga_board(id).unwrap().protocol;
+    pass(&mut w, initial, "Messung A");
+    let first = w.ga_board(id).unwrap().protocol;
+    let temp = kxtest::Temp::new("ga-retest");
+    let path = temp.path().join("issue.zip");
+    let root = file.with_extension("as-built").join(id.as_u32().to_string());
+    let archived = |bytes: &[u8]| root.join(kxdocs::versions::digest(bytes)).join("As-built.zip");
+    w.ga_export(id, "built", &path).unwrap();
+    let a = std::fs::read(&path).unwrap();
+    assert_eq!(std::fs::read(archived(&a)).unwrap(), a);
+    w.ga_export(id, "built", &path).unwrap();
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+    assert!(w.ga_export(id, "hmi", &archived(&a)).is_err());
+    w.doc.engineering_cells_set(vec![CellIn { object: point.into(), key: "text".into(), text: "Messstelle korrigiert".into() }]).unwrap();
+    let changed = w.ga_board(id).unwrap().protocol;
+    let pending = changed.tests.iter().find(|t| t.id == key).unwrap();
+    assert!(pending.outdated);
+    assert_eq!(pending.result, ResultRow::default());
+    assert!(!w.ga_save(changed.clone(), first).ok);
+    assert!(w.ga_export(id, "built", &path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), a);
+    pass(&mut w, changed, "Messung B");
+    w.ga_export(id, "built", &path).unwrap();
+    let b = std::fs::read(&path).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(std::fs::read(archived(&a)).unwrap(), a);
+    assert_eq!(std::fs::read(archived(&b)).unwrap(), b);
+    let zip = kxcatalog::zip::Archive::open(&b, "zip").unwrap();
+    let protocol = zip.text("pruefprotokoll.json").unwrap().unwrap();
+    assert!(protocol.contains("Messung B"));
+    let issue: serde_json::Value = serde_json::from_str(&zip.text("Ausgabe.json").unwrap().unwrap()).unwrap();
+    assert_eq!(issue["protocol_digest"], kxdocs::versions::digest(protocol.as_bytes()));
+    std::fs::write(archived(&b), b"damaged").unwrap();
+    assert!(w.ga_export(id, "built", &path).is_err());
+    assert_eq!(std::fs::read(archived(&b)).unwrap(), b"damaged");
+}
+
+#[test]
 fn commissioning_returns_by_id_rejects_stale_results_and_exports_the_accepted_model() {
     let (_project, mut w, _file, _firm) = open("ga-protocol");
     let (plant, _) = w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();

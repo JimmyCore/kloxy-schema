@@ -114,10 +114,9 @@ impl Project {
         let mut add = |key: String, subject: String, action: String, expected: String, definition: String| {
             let prior = plant.commissioning.get(&key);
             let outdated = prior.is_some_and(|old| old.definition != definition || old.outdated);
-            let mut result = prior.map(|old| old.result.clone()).unwrap_or_default();
-            if outdated {
-                result.state = State::Open;
-            }
+            // A field correction needs a fresh observation. Preserve an unfinished
+            // retest only while the definition still matches the saved draft.
+            let result = prior.filter(|old| old.definition == definition).map(|old| old.result.clone()).unwrap_or_default();
             tests.push(Test { id: key, subject, action, expected, definition, result, outdated });
         };
         for (pid, p) in self.objects().data_points.iter().filter(|(_, d)| d.plant == id) {

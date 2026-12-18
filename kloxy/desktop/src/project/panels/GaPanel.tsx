@@ -53,7 +53,7 @@ export function GaPanel() {
     const path = await save({ defaultPath: kind + "-" + current.plant + "." + ext, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     if (path) {
       await invoke("ga_export", { id: current.plant, kind, path });
-      setNote("Gespeichert · " + path);
+      setNote(kind === "built" ? "Kopie gespeichert · " + path + " · Archiv neben der Projektdatei im Ordner .as-built, Anlage " + current.plant : "Gespeichert · " + path);
     }
   });
   const read = (file: File) => run(async () => {
