@@ -8,9 +8,9 @@ supersedes: 2026-12-10-format-of-a-new-project.md
 
 A project (`.kxp`) holds several schematics, each EWF or kloxy (`.kxs`), and records the format of each
 ([project like a solution](2026-12-10-project-like-a-solution.md)). The question left open is which format a new
-schematic gets. Builders write through the model's operations ([builders in either format](../plans/builders.md)),
+schematic gets. Builders write through the model's operations ([builders in either format](../archive/builders.md)),
 so either store can be filled. A kloxy schematic opens in the app, but cannot yet be edited, undone and saved there
-([KXA](../plans/kloxy-app.md)).
+([KXA](../archive/kloxy-app.md)).
 
 ## Decision
 
@@ -22,7 +22,7 @@ so either store can be filled. A kloxy schematic opens in the app, but cannot ye
   (KXA-5 passed live). From then on it defaults to kloxy. A company that delivers EWF to its customers keeps EWF.
   Switching the setting is one click.
 - The company template (forms, first sheets) is kept as model objects and written into either store through `Book`
-  and `Store` ([BLD-7](../plans/builders.md)). A template form arrives in a kloxy schematic as a kept form, the way
+  and `Store` ([BLD-7](../archive/builders.md)). A template form arrives in a kloxy schematic as a kept form, the way
   forms are kept today.
 
 Agreed with the owners of the project model (PRJ) and of the kloxy schematic in the app (KXA).
@@ -32,4 +32,4 @@ Agreed with the owners of the project model (PRJ) and of the kloxy schematic in 
 - No new project starts as kloxy before the app handles kloxy schematics completely.
 - When KXA-5 is done, the default of the setting changes in one place, and existing company settings stay as they
   are.
-- Features EWF cannot keep are shown disabled in EWF schematics ([BLD-8](../plans/builders.md)).
+- Features EWF cannot keep are shown disabled in EWF schematics ([BLD-8](../archive/builders.md)).

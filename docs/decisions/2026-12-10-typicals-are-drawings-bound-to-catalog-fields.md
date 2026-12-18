@@ -10,7 +10,7 @@ A typical turns one aggregate, plant or cabinet part of the engineering model in
 four kinds, each in its own format: kits under the rails, field feeders, electrical typicals and principle typicals,
 and unit chains. Companies must be able to make their own without a developer, and the generator must stay
 deterministic. Lists and title blocks already read project data through the field catalog by path
-([LIST](../archive/lists.md), [PRJ](../plans/project.md)).
+([LIST](../archive/lists.md), [PRJ](../archive/project.md)).
 
 ## Decision
 
@@ -20,7 +20,7 @@ deterministic. Lists and title blocks already read project data through the fiel
 - The drawing is kept as kloxy model elements (devices, placements, wires, texts), not as the bytes of a format. A
   symbol is named by its library id with turn and mirror against its kept definition, as a kloxy schematic names it.
   The elements have their own ids. Placing a typical gives new ids through the operations of the store and records
-  the typical as their origin. So a typical is placed the same way on both stores ([BLD-5](../plans/builders.md)).
+  the typical as their origin. So a typical is placed the same way on both stores ([BLD-5](../archive/builders.md)).
 - Placeholders are bound to fields of the catalog by path: relative to the subject of the placeholder (device,
   plant, terminal), or absolute with the subject as first segment (`plant.code`, `device.plant.code`,
   `device.article`). They are resolved like a list column. An unknown path is shown with its reason and never

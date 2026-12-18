@@ -1,8 +1,7 @@
 ---
 id: NORM
 title: Schematics that follow the norms, checked by a pipeline in the app
-status: active
-branch: norm
+status: ready
 ---
 
 ## Goal
@@ -30,7 +29,6 @@ clients come from [settings](../archive/settings.md) (SET-8); the pipeline runs 
 
 ## Notes
 
-- Waits on [standard and client profiles](../decisions/2026-12-10-standard-and-client-profiles.md) (SET-8) for the
-  layers and on the SDK automations (SDK-4) for NORM-10.
+- Use the [settings profiles](../archive/settings.md) for client rules and the [automation engine](../archive/sdk.md) for script steps. Both dependencies are available.
 - NORM-1 needs the user to buy the norm texts; until then rules cite the secondary sources of
   [schema norms](../reference/schema-norms.md).

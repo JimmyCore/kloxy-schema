@@ -17,7 +17,7 @@ schematic for that plant. Existing drawings remain editable while generator cove
 ## Scope
 
 - **Agent team** owns task state, tool adapters in `kxcore/src/ai`, context selection, proposal completion,
-  recovery and evaluation. The [agent workspace](ai-schema-builder.md) supplies tasks, permissions and proposals.
+  recovery and evaluation. The [agent workspace](../archive/ai-schema-builder.md) supplies tasks, permissions and proposals.
   The task stores requested changes, evidence and unresolved obligations against stable project IDs.
   [GEN](generation.md) owns the engineering model, derivation, typicals, layout, generation and regeneration.
   Use its project objects as the only plant model, in line with [generation scope](../decisions/2026-12-09-generation-scope.md).
