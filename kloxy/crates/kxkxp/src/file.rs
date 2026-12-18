@@ -110,6 +110,12 @@ pub struct GeneratedRec {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GeneratedPart {
+    /// Retain ownership after the aggregate has been removed from the model.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plant: String,
+    /// Last generated choices, for merging changes to articles independently of layout.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub equipment: BTreeMap<String, String>,
     /// the aggregate as the project names it (`aggregate:12`)
     pub aggregate: String,
     pub typical: String,

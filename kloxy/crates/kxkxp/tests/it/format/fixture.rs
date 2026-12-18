@@ -146,6 +146,8 @@ pub fn project() -> ProjectData {
             }),
             generated: Some(kxkxp::file::GeneratedRec {
                 parts: vec![kxkxp::file::GeneratedPart {
+                    plant: String::new(),
+                    equipment: Default::default(),
                     aggregate: "aggregate:2".into(),
                     typical: "pump".into(),
                     version: 3,

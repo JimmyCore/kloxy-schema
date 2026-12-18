@@ -59,13 +59,17 @@ impl Document {
     pub fn engineering_plant_states(&self) -> Vec<PlantRow> {
         let Some(p) = self.objects_project() else { return Vec::new() };
         let cat = kxcatalog::store::company(&catalog_dir());
-        let recorded: Vec<String> = self.kloxy.as_ref().and_then(|k| k.generated()).map(|g| g.parts.iter().map(|p| p.aggregate.clone()).collect()).unwrap_or_default();
+        let recorded = self.kloxy.as_ref().and_then(|k| k.generated());
         let mut rows: Vec<PlantRow> = p
             .objects()
             .plants
             .iter()
             .map(|(id, plant)| {
-                let parts = p.aggregates_of_plant(&plant.code).iter().map(|a| recorded.iter().filter(|r| **r == a.code()).count()).sum::<usize>();
+                let aggregates = p.aggregates_of_plant(&plant.code);
+                let owner = ObjectId::from(id).code();
+                let parts = recorded
+                    .as_ref()
+                    .map_or(0, |r| r.parts.iter().filter(|part| ObjectId::from_code(&part.aggregate).is_some_and(|a| aggregates.contains(&a) || (part.plant == owner && p.get(a).is_none()))).count());
                 // only a missing type or parameter stops the drawing; the rest (article, station, protection) stays in the list of what is missing
                 let lacking = p.missing(&cat, id).iter().filter(|m| matches!(m.kind, MissingKind::Type | MissingKind::Parameter)).count();
                 let state = if parts > 0 {
@@ -95,7 +99,26 @@ impl Workspace {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
+        self.doc.proposal.project_guard()?;
+        let mark = self.doc.step_mark();
         let mut run = ProjectRun::default();
+        let segments: Vec<_> = self
+            .doc
+            .objects_project()
+            .map(|p| {
+                p.objects()
+                    .bus_segments
+                    .iter()
+                    .filter(|(_, s)| !matches!(s.kind, kxproject::BusKind::Knx | kxproject::BusKind::ModbusTcp | kxproject::BusKind::BacnetIp | kxproject::BusKind::Ethernet))
+                    .map(|(id, _)| ObjectId::BusSegment(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in segments {
+            if let Err(e) = self.doc.engineering_bus_assign(id) {
+                run.findings.push(e);
+            }
+        }
         for row in self.doc.engineering_plant_states() {
             let result = match row.state {
                 PlantState::Entered => Err(format!("{} Angaben fehlen noch", row.lacking)),
@@ -108,7 +131,95 @@ impl Workspace {
                 Err(e) => PlantRun { code: row.code, state: row.state, done: None, left: Some(e) },
             });
         }
-        self.generate_overviews(&mut run)?;
+        if let Err(e) = self.generate_overviews(&mut run) {
+            self.take_back_since(mark);
+            return Err(e);
+        }
+        self.doc.group_engineering_steps(mark);
         Ok(run)
+    }
+}
+
+impl Document {
+    /// Compare the original circuit sheets retained in a project with the generated equipment.
+    /// Exclude covers, list sheets and bus overviews. Keep both directions of each deviation.
+    pub fn engineering_comparison(&mut self) -> Result<Vec<String>, String> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut generated = BTreeSet::new();
+        let mut overview = BTreeSet::new();
+        let mut owners = BTreeMap::new();
+        if let Some(p) = self.objects_project() {
+            for (_, plant) in p.objects().plants.iter() {
+                for id in p.aggregates_of_plant(&plant.code) {
+                    owners.insert(id.code(), plant.code.clone());
+                }
+            }
+        }
+        let mut codes = BTreeMap::new();
+        if let Some(k) = self.kloxy.as_ref() {
+            if let Some(g) = k.generated() {
+                generated.extend(g.sheets.iter().copied());
+                overview.extend(g.views.iter().map(|p| p.sheet));
+                for part in &g.parts {
+                    if let Some(code) = owners.get(&part.aggregate) {
+                        codes.insert(part.sheet, code.clone());
+                    }
+                }
+            }
+        }
+        let mut counts = BTreeMap::<(String, String), [usize; 2]>::new();
+        let mut sources = BTreeSet::new();
+        let mut drawings = BTreeSet::new();
+        for page in self.page_nums() {
+            if !self.have_page(page) {
+                return Err(format!("Blatt {page} kann nicht gelesen werden."));
+            }
+            let Some(id) = self.kloxy.as_ref().and_then(|k| k.sheet_numbered(page)).map(|id| id.as_u32()) else { continue };
+            if overview.contains(&id) || self.is_principle_sheet(page) {
+                continue;
+            }
+            let new = generated.contains(&id);
+            let code = codes.get(&id).cloned().unwrap_or_else(|| kxmodel::plant::plant_key(&self.plant_and_place(page).0));
+            if code.is_empty() {
+                continue;
+            }
+            let m = self.model(page).ok_or_else(|| format!("Blatt {page} fehlt."))?;
+            for d in &m.devices {
+                if d.class.is_reference() {
+                    continue;
+                }
+                if new {
+                    drawings.insert(code.clone());
+                } else {
+                    sources.insert(code.clone());
+                }
+                let item = format!("{} · {}", d.symbol_name, if d.article.is_empty() { "ohne Artikel" } else { &d.article });
+                counts.entry((code.clone(), item)).or_default()[usize::from(new)] += 1;
+            }
+        }
+        let mut report = Vec::new();
+        for code in sources.union(&drawings) {
+            if !sources.contains(code) {
+                report.push(format!("{code} · kein manuell gezeichnetes Vergleichsblatt."));
+                continue;
+            }
+            if !drawings.contains(code) {
+                report.push(format!("{code} · keine generierten Geräte. Abdeckung und Modell prüfen."));
+                continue;
+            }
+            let start = report.len();
+            for ((owner, item), [old, new]) in counts.iter().filter(|((owner, _), _)| owner == code) {
+                if old != new {
+                    report.push(format!(
+                        "{owner} · {item} · manuell {old}, generiert {new} · {}",
+                        if old > new { "im Baustein fehlend oder abweichender Artikel" } else { "zusätzlich im Baustein oder abweichender Artikel" }
+                    ));
+                }
+            }
+            if report.len() == start {
+                report.push(format!("{code} · gleiche Symbol- und Artikelmengen."));
+            }
+        }
+        Ok(report)
     }
 }

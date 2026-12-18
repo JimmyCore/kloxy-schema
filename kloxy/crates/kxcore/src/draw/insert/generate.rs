@@ -102,7 +102,7 @@ fn device_field(name: &str) -> Option<Field> {
 fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
     s: &mut S,
     sheet: kxmodel::SheetId,
-    tag: &str,
+    selected: (&[ElementId], &str),
     texts: &BTreeMap<String, String>,
     article: &str,
     origin: &Origin,
@@ -111,7 +111,15 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
     if texts.is_empty() && article.is_empty() {
         return Ok(());
     }
-    let device = s.sheet(sheet).and_then(|m| m.devices.iter().find(|d| !tag.is_empty() && d.tag() == tag).map(|d| d.id));
+    let (scope, tag) = selected;
+    let device = s.sheet(sheet).and_then(|m| {
+        let mut own = m.devices.iter().filter(|d| scope.contains(&d.id));
+        let first = own.next()?;
+        if own.next().is_none() {
+            return Some(first.id);
+        }
+        m.devices.iter().find(|d| scope.contains(&d.id) && !tag.is_empty() && d.tag() == tag).map(|d| d.id)
+    });
     let Some(device) = device else {
         skipped.push(format!("{} {}: das Gerät für Texte und Artikel wurde nicht gefunden.", origin.aggregate.code(), origin.part));
         return Ok(());
@@ -119,6 +127,7 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
     let mut apply = |e: Edit| s.apply(&e).map(|_| ()).map_err(|e| EditError::Refused(e.to_string()));
     for (name, text) in texts {
         match device_field(name) {
+            Some(Field::Text(n)) => apply(Edit::SetNumberedText { sheet, device, number: n, text: text.clone() })?,
             Some(field) => apply(Edit::SetDeviceText { sheet, device, field, text: text.clone() })?,
             None => skipped.push(format!("{} {}: das Textfeld «{name}» gibt es am Gerät nicht.", origin.aggregate.code(), origin.part)),
         }
@@ -130,6 +139,42 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
 }
 
 type ChannelPlan = (kxplc::Catalog, kxplant::plc::native::Derived, kxplc::PlcProject, kxmodel::PlcRecord, Option<std::rc::Rc<kxmodel::symbol::SymbolDefinition>>);
+
+fn equipment_key(class: kxmodel::Class, role: kxmodel::Role) -> Option<&'static str> {
+    use kxmodel::Class;
+    match class {
+        Class::Protection => Some("protection"),
+        Class::Coil | Class::Switch => Some("switching"),
+        Class::Cable if role == kxmodel::Role::Main => Some("cable"),
+        _ => None,
+    }
+}
+
+// Merge only when every changed field still equals its generated value.
+fn merge_articles(part: &kxkxp::file::GeneratedPart, step: &Step, sheet: &kxmodel::Sheet) -> Option<Vec<Edit>> {
+    let mut old = step.clone();
+    let Step::Part { equipment, .. } = &mut old else { return None };
+    if !equipment.keys().eq(part.equipment.keys()) {
+        return None;
+    }
+    let wanted = std::mem::replace(equipment, part.equipment.clone());
+    if old.fingerprint() != part.script {
+        return None;
+    }
+    let mut edits = Vec::new();
+    for dev in sheet.devices.iter().filter(|d| part.elements.contains(&d.id.as_u32())) {
+        let Some(key) = equipment_key(dev.class, dev.role) else { continue };
+        let Some(article) = wanted.get(key) else { continue };
+        if article == &part.equipment[key] {
+            continue;
+        }
+        if dev.article != part.equipment[key] {
+            return None;
+        }
+        edits.push(Edit::SetArticle { sheet: kxmodel::SheetId::from_u32(part.sheet), device: dev.id, article: article.clone() });
+    }
+    (!edits.is_empty()).then_some(edits)
+}
 
 impl Workspace {
     fn prepare_symbols(&mut self, script: &kxsdk::api::plant::generate::Script) -> Result<Prepared, String> {
@@ -252,12 +297,20 @@ impl Workspace {
             .find_map(|s| if let Step::Sheet { number, .. } = s { Some(*number) } else { None })
             .or_else(|| self.doc.page_nums().first().copied())
             .ok_or("Die Anlage hat nichts zu zeichnen.")?;
-        let in_plant: Vec<String> = self.doc.objects_project().map(|p| p.aggregates_of_plant(plant).into_iter().map(|a| a.code()).collect()).unwrap_or_default();
+        let plant = plant.trim().trim_start_matches('=');
+        let project = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
+        let owner = project.objects().plants.iter().find(|(_, row)| row.code == plant).map(|(id, _)| ObjectId::from(id).code()).ok_or("Anlage fehlt.")?;
+        let mut in_plant: Vec<_> = project.aggregates_of_plant(plant).into_iter().map(|a| a.code()).collect();
+        if let Some(rec) = self.doc.kloxy.as_ref().and_then(|k| k.generated()) {
+            in_plant.extend(rec.parts.iter().filter(|part| part.plant == owner && ObjectId::from_code(&part.aggregate).is_some_and(|id| project.get(id).is_none())).map(|part| part.aggregate.clone()));
+        }
+        drop(project);
 
         if !again && self.doc.kloxy.as_ref().and_then(|k| k.generated()).is_some_and(|g| g.parts.iter().any(|p| in_plant.contains(&p.aggregate))) {
             return Err(format!("Die Anlage {plant} ist schon erzeugt. Neu erzeugen führt die Handänderungen mit."));
         }
         let mut out = Generated { gaps: script.gaps.clone(), ..Default::default() };
+
         let plc = self.channel_plan(plant, &mut out)?;
         let seats = self.doc.seats();
         let done = self.doc.edit_kloxy(first, false, |s| {
@@ -320,8 +373,31 @@ impl Workspace {
                     let now = s.sheet(kxmodel::SheetId::from_u32(p.sheet)).map(|m| look(&m, &elements)).unwrap_or(Now::Gone);
                     looks.insert((r.aggregate, r.typical.clone(), r.part.clone()), now);
                 }
-                let actions =
+                let mut actions =
                     decide(&recorded.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>(), &wanted, &|r| looks.get(&(r.aggregate, r.typical.clone(), r.part.clone())).cloned().unwrap_or(Now::Gone));
+                for action in actions.iter_mut().filter(|a| a.what == Do::Conflict) {
+                    let Some(part) = rec.parts.iter_mut().find(|p| p.aggregate == action.aggregate.code() && p.typical == action.typical && p.part == action.part) else { continue };
+                    let Some(step) = parts
+                        .iter()
+                        .copied()
+                        .find(|step| matches!(step, Step::Part {origin, ..} if origin.aggregate == action.aggregate && origin.typical == action.typical && origin.part == action.part))
+                    else {
+                        continue;
+                    };
+                    let sheet = kxmodel::SheetId::from_u32(part.sheet);
+                    let Some(m) = s.sheet(sheet) else { continue };
+                    if let Some(edits) = merge_articles(part, step, &m) {
+                        for edit in edits {
+                            s.apply(&edit)?;
+                        }
+                        part.script = step.fingerprint();
+                        if let Step::Part { equipment, .. } = step {
+                            part.equipment.clone_from(equipment);
+                        }
+                        // Keep the old drawing fingerprint so subsequent runs still protect the manual edit.
+                        action.what = Do::KeepHandChange;
+                    }
+                }
                 // removing and drawing again start by taking the old elements away
                 for a in &actions {
                     if matches!(a.what, Do::Remove | Do::Redraw) {
@@ -377,6 +453,14 @@ impl Workspace {
                 let sheet = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?.as_u32();
                 rec.parts.retain(|p| !(p.aggregate == origin.aggregate.code() && p.typical == origin.typical && p.part == origin.part));
                 rec.parts.push(kxkxp::file::GeneratedPart {
+                    plant: owner.clone(),
+                    equipment: parts
+                        .iter()
+                        .find_map(|step| match step {
+                            Step::Part { origin: o, equipment, .. } if o == origin => Some(equipment.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default(),
                     aggregate: origin.aggregate.code(),
                     typical: origin.typical.clone(),
                     version: origin.version,
@@ -387,6 +471,35 @@ impl Workspace {
                     drawn: look.clone(),
                 });
             }
+            // Only an unambiguous field placement of the same aggregate may become a master.
+            let mut model = s.plant().clone();
+            for step in &script.steps {
+                let Step::Part { what: PartKind::Symbol { .. }, origin, sheet, .. } = step else { continue };
+                if !drawn_now.iter().any(|p| p.origin.aggregate == origin.aggregate) {
+                    continue;
+                }
+                let Some(symbol) = rec.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical) else { continue };
+                let Some(view) = s.open_sheet(*sheet).and_then(|id| s.sheet(id)).and_then(|m| m.devices.iter().find(|d| symbol.elements.contains(&d.id.as_u32())).and_then(|d| d.placement)) else {
+                    continue;
+                };
+                if !drawn_now.iter().any(|p| p.origin == *origin) && s.devices().placement(view).is_some_and(|v| v.master.is_some()) {
+                    continue;
+                }
+                let mut masters = Vec::new();
+                for part in rec.parts.iter().filter(|p| p.aggregate == origin.aggregate.code() && p.part != origin.part) {
+                    if let Some(m) = s.sheet(kxmodel::SheetId::from_u32(part.sheet)) {
+                        masters.extend(m.devices.iter().filter(|d| d.class.is_field() && part.elements.contains(&d.id.as_u32())).filter_map(|d| d.placement));
+                    }
+                }
+                match masters.as_slice() {
+                    [master] => {
+                        crate::plant::principle_marks::link_native(s, &mut model, *sheet, view, *master).map_err(EditError::Refused)?;
+                    }
+                    [] => out.skipped.push(format!("{} · Querverweis ohne Feldgerät.", origin.aggregate.code())),
+                    _ => out.skipped.push(format!("{} · Feldgerät für Querverweis nicht eindeutig.", origin.aggregate.code())),
+                }
+            }
+            s.set_plant(model);
             out.drawn = drawn_now;
             s.set_generated(Some(rec).filter(|r| !r.parts.is_empty() || !r.sheets.is_empty() || !r.views.is_empty()));
             Ok(())
@@ -427,7 +540,7 @@ fn draw_part<S: kxmodel::edit::Schematic + ?Sized>(
     step: &Step,
     skipped: &mut Vec<String>,
 ) -> Result<Option<Drawn>, EditError> {
-    let Step::Part { sheet, x, what, texts, article, origin, .. } = step else { return Ok(None) };
+    let Step::Part { sheet, x, what, texts, article, origin, equipment, .. } = step else { return Ok(None) };
     let id = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?;
     let m = s.sheet(id).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?;
     let page = base.for_page(&m);
@@ -449,7 +562,7 @@ fn draw_part<S: kxmodel::edit::Schematic + ?Sized>(
                     let def = kxsdk::api::principle::typical::company_symbol(symbol).ok_or_else(|| EditError::Refused(format!("Symbol {symbol} fehlt.")))?;
                     let tag = (!aggregate_code.is_empty()).then_some(aggregate_code.as_str());
                     let ids = kxsdk::api::ops::place(s, *sheet, &def, [x + at[0], line + at[1]], tag)?;
-                    set_device_texts(s, id, aggregate_code, texts, article, origin, skipped)?;
+                    set_device_texts(s, id, (&ids, aggregate_code), texts, article, origin, skipped)?;
                     ids
                 }
                 _ => unreachable!(),
@@ -476,7 +589,16 @@ fn draw_part<S: kxmodel::edit::Schematic + ?Sized>(
     }
     let tag = placed.placed.iter().flat_map(|(_, p)| p).map(|p| p.device_tag.clone()).find(|t| !t.is_empty()).unwrap_or_default();
     let elements: Vec<ElementId> = placed.placed.into_iter().flat_map(|(_, p)| p).flat_map(|p| p.objects).collect();
-    set_device_texts(s, id, &tag, texts, article, origin, skipped)?;
+    set_device_texts(s, id, (&elements, &tag), texts, article, origin, skipped)?;
+    if !equipment.is_empty() {
+        let current = s.sheet(id).ok_or(EditError::NoSheet(id))?;
+        for dev in current.devices.iter().filter(|d| elements.contains(&d.id)) {
+            let Some(key) = equipment_key(dev.class, dev.role) else { continue };
+            if let Some(article) = equipment.get(key) {
+                s.apply(&Edit::SetArticle { sheet: id, device: dev.id, article: article.clone() })?;
+            }
+        }
+    }
     let look = s.sheet(id).map(|m| match look(&m, &elements) {
         Now::There(l) => l,
         Now::Gone => String::new(),

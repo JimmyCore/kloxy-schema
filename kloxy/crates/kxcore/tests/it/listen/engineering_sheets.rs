@@ -72,10 +72,18 @@ fn the_sheets_of_the_sample_project_follow_the_standard_order() {
 
 /// The sample project with a catalog whose pump typical is a kit and a field feeder, and the plant H30 made from it.
 fn generated_sample(tag: &str) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
+    pump_sample(tag, false)
+}
+
+fn pump_sample(tag: &str, rated: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let catalog = p.firma().join("Katalog");
-    write_catalog(&catalog);
+    if rated {
+        super::engineering_plants::write_pump_catalog(&catalog, true);
+    } else {
+        write_catalog(&catalog);
+    }
     let who = Author("Test".into());
     let mut t = typical("pump", "aggr.pu", PartKind::Kit { name: "Motorabgang 3~".into() });
     let feeder = TypicalPart {
@@ -170,6 +178,8 @@ fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() 
     assert!(w.doc.engineering_plant_states().iter().find(|r| r.code == "H30").is_some_and(|r| r.state == PlantState::Generated && r.parts == 2));
 
     // the second run compares and draws nothing
+    let differences = w.doc.engineering_comparison().unwrap();
+    assert!(differences.iter().any(|s| s.contains("H30")), "{differences:?}");
     let pages = w.doc.page_nums();
     let again = w.engineering_generate_project().unwrap();
     let calm = again.plants.iter().find(|p| p.code == "H30").unwrap().done.as_ref().unwrap();
@@ -212,5 +222,30 @@ fn engineering_takeover_keeps_known_aggregates_and_does_not_duplicate_stations()
     assert_eq!(first.stations, again.stations);
     assert_eq!(before, w.doc.engineering_table("station").unwrap().rows.len());
     assert_eq!(first.plants, again.plants);
+    assert!(first.plants > 0);
+    assert_eq!(again.wired, 0, "taking over the same inputs must not duplicate points");
+    assert_eq!(first.channels, again.channels);
     assert!(w.doc.engineering_plant_states().iter().any(|p| p.code == "H30"));
+}
+
+#[test]
+fn engineering_rating_changes_preserve_manual_positions() {
+    use kxcore::engineering_tables::CellIn;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = pump_sample("engineering-rated", true);
+    let run = w.engineering_generate("H30").unwrap();
+    let kit = run.drawn.iter().find(|p| p.origin.part != "field").unwrap();
+    let m = w.doc.model(kit.sheet).unwrap();
+    let dev = m.devices.iter().find(|d| d.article == "F1").expect("rated protection").id;
+    let device = m.devices.iter().find(|d| d.id == dev).unwrap();
+    let pos = device.at;
+    let ids = device.members.clone();
+    crate::projekt::apply_edit(&mut w, kit.sheet, |sheet| kxmodel::edit::Edit::Move { sheet, ids, by: [0., 10.], wires: kxmodel::edit::Wires::Follow });
+    let moved = w.doc.model(kit.sheet).unwrap().devices.iter().find(|d| d.id == dev).unwrap().at;
+    assert_ne!(pos, moved);
+    w.doc.engineering_cells_set(vec![CellIn { object: kit.origin.aggregate, key: "params".into(), text: "power_kw=2".into() }]).unwrap();
+    let changed = w.engineering_regenerate("H30").unwrap();
+    let after = w.doc.model(kit.sheet).unwrap();
+    assert_eq!(after.devices.iter().find(|d| d.id == dev).unwrap().at, moved);
+    assert!(after.devices.iter().any(|d| d.id == dev && d.article == "F2"), "{changed:?}");
 }

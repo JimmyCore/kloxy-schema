@@ -66,3 +66,63 @@ fn engineering_bus_order_is_explicit_and_overviews_are_reused() {
     assert!(dir.join("EDE.csv").exists() && dir.join("Anlagen.xlsx").exists());
     assert_ne!(dir, w.doc.engineering_bundle(&p.firma()).unwrap());
 }
+
+#[test]
+fn engineering_a_planned_cpu_is_visible_once_and_follows_undo() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("station-view");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+    let count = |w: &kxcore::Workspace| kxcore::plc::overview(w).stations.iter().filter(|s| s.tag == "-A779").count();
+    assert_eq!(count(&w), 0);
+    w.doc.engineering_rows_add("station", vec![row(&[("tag", "-A779"), ("name", "Heizgruppe")])]).unwrap();
+    assert_eq!(count(&w), 1);
+    assert_eq!(count(&w), 1);
+    assert!(w.undo());
+    assert_eq!(count(&w), 0);
+}
+
+#[test]
+fn engineering_ethernet_ports_have_independent_nets_with_terminals_and_cables() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("net-star");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+    w.doc.engineering_rows_add("bus_segment", vec![row(&[("name", "LAN"), ("kind", "ethernet")])]).unwrap();
+    w.doc
+        .engineering_rows_add("bus_device", vec![row(&[("name", "A"), ("segment", "LAN"), ("address", "192.168.1.10")]), row(&[("name", "B"), ("segment", "LAN"), ("address", "192.168.1.11")])])
+        .unwrap();
+    let pages = w.doc.page_nums();
+    let run = w.engineering_generate_project().unwrap();
+    let page = *run.overviews.last().unwrap();
+    let m = w.doc.model(page).unwrap();
+    let count = |class| m.devices.iter().filter(|d| d.class == class).count();
+    assert_eq!(count(kxmodel::Class::Terminal), 2);
+    assert_eq!(count(kxmodel::Class::Cable), 2);
+    let pots = w.doc.potentials().unwrap();
+    let graph = &pots.graphs[&page];
+    assert_eq!(graph.nets.iter().filter(|n| n.pins.len() >= 4).count(), 2, "{:?}", graph.nets);
+    assert!(w.undo());
+    assert_eq!(w.doc.page_nums(), pages);
+}
+
+#[test]
+fn engineering_bus_chain_continues_across_sheets_and_undo_reverts_assignment() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("chain-pages");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+    w.doc.engineering_rows_add("bus_segment", vec![row(&[("name", "RTU"), ("kind", "modbus-rtu"), ("terminated_first", "ja"), ("terminated_last", "ja")])]).unwrap();
+    let devices = (1..=17).map(|i| row(&[("name", &format!("FU {i}")), ("segment", "RTU")])).collect();
+    w.doc.engineering_rows_add("bus_device", devices).unwrap();
+    let before = w.doc.page_nums();
+    let report = w.engineering_generate_project().unwrap();
+    let pages = report.overviews;
+    assert!(pages.len() >= 2);
+    let breaks: Vec<_> = pages.iter().flat_map(|page| w.doc.model(*page).unwrap().devices.iter().filter(|d| d.class == kxmodel::Class::Break).map(|d| d.tag()).collect::<Vec<_>>()).collect();
+    assert_eq!(breaks.len(), 2, "{breaks:?}");
+    assert!(w.doc.engineering_address_list().unwrap().iter().all(|r| !r.address.is_empty()));
+    assert!(w.undo());
+    assert_eq!(w.doc.page_nums(), before);
+    assert!(w.doc.engineering_address_list().unwrap().iter().all(|r| r.address.is_empty()));
+}

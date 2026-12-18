@@ -119,7 +119,26 @@ pub fn demands(w: &Workspace) -> Vec<Demand> {
 /// Everything for the "Steuerung" tab of the open project.
 pub fn overview(w: &Workspace) -> PlcOverview {
     let cat = plc_catalog();
-    let d = derived(w, &cat).unwrap_or_default();
+    let mut d = derived(w, &cat).unwrap_or_default();
+    // Planned stations belong to the project. Expose them in the same view without putting
+    // an undrawn CPU in the native PLC record or offering it for channel assignment.
+    if let Some(project) = w.doc.objects_project() {
+        let schematic = w.doc.project.as_ref().map(|l| l.schematic);
+        let cabinet = schematic.and_then(|id| project.objects().schematics.get(id)).and_then(|s| s.cabinet);
+        for (id, st) in project.objects().stations.iter() {
+            if st.schematic.is_some() && st.schematic != schematic || st.cabinet.is_some() && cabinet.is_some() && st.cabinet != cabinet {
+                continue;
+            }
+            if d.proj.stations.iter().any(|s| st.cpu.is_some() && s.sym == st.cpu || !st.tag.is_empty() && s.tag == st.tag) {
+                continue;
+            }
+            let mut key = u32::MAX - id.as_u32();
+            while d.proj.station(key).is_some() {
+                key = key.saturating_sub(1);
+            }
+            d.proj.stations.push(kxplc::Station { id: key, tag: st.tag.clone(), name: st.name.clone(), family: st.family.clone(), head: st.head.clone(), ..Default::default() });
+        }
+    }
     // principle diagrams that carry PLC symbols (loaded sheets): there they are not devices
     let mut on_principle: Vec<i64> = w
         .doc

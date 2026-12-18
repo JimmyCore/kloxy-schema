@@ -10026,7 +10026,18 @@
             },
             "type": "array"
           },
+          "equipment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Last generated choices, for merging changes to articles independently of layout.",
+            "type": "object"
+          },
           "part": {
+            "type": "string"
+          },
+          "plant": {
+            "description": "Retain ownership after the aggregate has been removed from the model.",
             "type": "string"
           },
           "script": {

@@ -181,6 +181,14 @@ impl Document {
         }
         std::fs::create_dir_all(&folder).map_err(|e| format!("Der Ordner {} lässt sich nicht anlegen: {e}", folder.display()))?;
         let path = folder.join(format!("{file}.{}", kxkxp::drawing::EXTENSION));
+        let previous = match std::fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.to_string()),
+        };
+        if review.is_some() && previous.is_some() {
+            return Err("Der Baustein existiert bereits.".into());
+        }
         kxmodel::files::write_atomic(&path, drawing.to_text().as_bytes()).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
 
         let mut part =
@@ -201,7 +209,16 @@ impl Document {
             notes: Vec::new(),
             note: String::new(),
         };
-        cat.save_typical(typical, old.map(|o| o.meta.version), &crate::edit::catalog_edit::author(), "Baustein aus Zeichnung").map_err(|e| e.to_string())?;
+        if let Err(e) = cat.save_typical(typical, old.map(|o| o.meta.version), &crate::edit::catalog_edit::author(), "Baustein aus Zeichnung") {
+            let restored = match previous {
+                Some(bytes) => kxmodel::files::write_atomic(&path, &bytes),
+                None => std::fs::remove_file(&path),
+            };
+            if let Err(r) = restored {
+                return Err(format!("{e} · Wiederherstellen von {} fehlgeschlagen: {r}", path.display()));
+            }
+            return Err(e.to_string());
+        }
         Ok(SavedTypical { typical: id, file: path.display().to_string(), objects: drawing.items.len(), proposals })
     }
 

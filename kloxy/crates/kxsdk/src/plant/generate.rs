@@ -33,6 +33,7 @@ pub enum Step {
         /// text field → text, placeholders filled
         texts: BTreeMap<String, String>,
         article: String,
+        equipment: BTreeMap<String, String>,
         signal: String,
         channel: Option<Channel>,
         origin: Origin,
@@ -45,8 +46,12 @@ impl Step {
     pub fn fingerprint(&self) -> String {
         match self {
             Step::Sheet { number, title, role, template, .. } => super::regenerate::fnv_hex(&format!("sheet {number} {title} {role:?} {template}")),
-            Step::Part { x, what, texts, article, signal, channel, origin, .. } => {
-                super::regenerate::fnv_hex(&serde_json::json!({"x": x, "what": what, "texts": texts, "article": article, "signal": signal, "channel": channel, "version": origin.version}).to_string())
+            Step::Part { x, what, texts, article, signal, channel, origin, equipment, .. } => {
+                let mut spec = serde_json::json!({"x": x, "what": what, "texts": texts, "article": article, "signal": signal, "channel": channel, "version": origin.version});
+                if !equipment.is_empty() {
+                    spec["equipment"] = serde_json::json!(equipment);
+                }
+                super::regenerate::fnv_hex(&spec.to_string())
             }
         }
     }
@@ -96,7 +101,22 @@ pub fn script(project: &Project, cat: &dyn EngineeringCatalog, typicals: &[Typic
             let f = &filled[&key];
             let version = typicals.iter().find(|t| t.meta.id == slot.typical).map(|t| t.meta.version).unwrap_or(1);
             let part = f.parts.iter().find(|p| p.key == slot.part).ok_or_else(|| format!("Der Teil «{}» fehlt im Baustein «{}».", slot.part, slot.typical))?;
+            let mut equipment = BTreeMap::new();
+            if matches!(part.what, PartKind::Kit { .. } | PartKind::Feeder { .. }) {
+                match project.equipment(cat, slot.aggregate) {
+                    Ok(Some(c)) => {
+                        for (key, value) in [("protection", c.protection), ("switching", c.switching), ("cable", c.cable)] {
+                            if !value.is_empty() && (key == "cable" || matches!(part.what, PartKind::Kit { .. })) {
+                                equipment.insert(key.into(), value);
+                            }
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(why) => return Err(format!("{}: {why}", slot.aggregate.code())),
+                }
+            }
             out.steps.push(Step::Part {
+                equipment,
                 sheet: sheet.number,
                 x: slot.x,
                 what: part.what.clone(),

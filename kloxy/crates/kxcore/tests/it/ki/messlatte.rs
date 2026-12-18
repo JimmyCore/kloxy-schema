@@ -30,6 +30,7 @@ fn every_reference_solution_passes_its_checks_and_the_gate() {
         let dir = root.join(t.id);
         let (mut w, b) = aufgaben::prepare(&t, &dir).unwrap_or_else(|e| panic!("{}: Vorbereitung: {e}", t.id));
         // before it the task must not be solved already, else the check checks nothing
+        let _company = aufgaben::capture_catalog(&t, &dir);
         let pre: Vec<String> = (t.checks)(&mut w, &b).into_iter().filter(|c| !c.ok).map(|c| c.name).collect();
         if pre.is_empty() {
             failed.push(format!("{}: alle Prüfungen bestehen schon vor dem Auftrag", t.id));
