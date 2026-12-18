@@ -41,11 +41,13 @@ A review step alone does not guarantee atomic writes across files.
 
 ## Work packages
 
-The table defines responsibility. Each linked plan owns its stages and acceptance criteria.
-Read the plan on the branch you are working on and check the [generated status](../STATUS.md) before starting.
+The [status index](../STATUS.md) lists all current plans on main. Each plan owns its stages and
+acceptance criteria. DELIVERY tracks integrated releases across the domain plans. Links into the archive
+describe completed work. Check the working branch for changes since the last merge.
 
 | Area | Owner and deliverable | Handoff |
 |---|---|---|
+| Engineering delivery | [DELIVERY](../plans/engineering-delivery.md) coordinates client profiles, workshop issue, plant revisions, commissioning and as-built handover | Use the domain plans for implementation and the delivery plan for pilot acceptance and reviewer responsibilities. |
 | Everyday editing | [DAY](../plans/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
 | Native files and exchange | [NAT](../archive/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
 | Edits across a drawing and project | [ARC](../archive/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
@@ -55,6 +57,7 @@ Read the plan on the branch you are working on and check the [generated status](
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../plans/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
 | Resource efficiency | [EFF](../plans/desktop-efficiency.md) measures the app tree, worker queues, cancellation, idle CPU and memory | Compare the same workloads before and after optimisation with and without an offline agent. |
+| Final performance acceptance | [PERF](../plans/performance-acceptance.md) verifies the completed EFF and TEMPO changes | Run hardware and release measurements after development on the agreed fixtures. |
 
 ### Integration order
 

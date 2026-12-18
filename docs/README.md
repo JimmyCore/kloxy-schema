@@ -1,12 +1,14 @@
 # Kloxy documentation
 
-**[Start with the schematic blueprint](reference/architecture.md)**. It maps the current editor from
-project data to a checked drawing. The [work package table](reference/architecture.md#work-packages)
-connects the existing feature plans and the architecture work.
+**[All current work packages and stages](STATUS.md)** are indexed from [plans](plans/) on main.
+The [schematic blueprint](reference/architecture.md#work-packages) maps ownership and dependencies.
+Use [the archive](archive/) for completed plans.
 
 | Question | Source |
 |---|---|
 | What do I work on next? | [Current stages](STATUS.md) and the relevant plan under [plans](plans/) |
+| How do client requirements reach workshop issue and commissioning? | [Engineering delivery and pilot criteria](plans/engineering-delivery.md) |
+| When do we measure release performance? | [Final performance acceptance](plans/performance-acceptance.md) |
 | How do we know the editor works end to end? | [Shared H01 acceptance scenario](reference/schematic-integration.md) |
 | What do KXP, KXS and EWF own? | [Project membership](decisions/2026-12-10-project-like-a-solution.md), [KXS format](decisions/2026-12-10-kxs-schematic-format.md), [schema](reference/kxs.schema.json) and [EWF adapter](decisions/2026-12-11-ewf-is-an-adapter.md) |
 | How are changes checked? | [Agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
@@ -26,6 +28,10 @@ Four kinds of knowledge, each with one place and one lifetime. Write in English.
 
 [`STATUS.md`](STATUS.md) is generated from the front matter of plans and decisions (`node kloxy/tools/docs.mjs
 --write`). Never edit it by hand. `cargo xtask check` fails if it is out of date or if a rule below is broken.
+
+Publish a new plan and its work package link on main before implementation starts. Regenerate the
+status index in the same change. Keep local coordination notes free of requirements that exist nowhere
+in the shared plans.
 
 ## Rules
 

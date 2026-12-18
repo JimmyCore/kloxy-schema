@@ -5,11 +5,11 @@ work packages, dependencies and integration order.
 
 Kloxy combines manual electrical drawing and AI-assisted engineering for building automation. A Kloxy
 schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the supported MacSchema adapter.
-Finishing native creation without EWF templates is part of the current work.
+[Create a blank KXS schematic or start from a native template](docs/reference/architecture.md#creating-a-schematic).
 
 | Looking for | Read |
 |---|---|
-| Open work and ownership | [Plan status](docs/STATUS.md) and [work packages](docs/reference/architecture.md#work-packages) |
+| Open work and ownership | [All current plans and stages](docs/STATUS.md) and [work packages](docs/reference/architecture.md#work-packages) |
 | How the parts work together | [H01 acceptance scenario](docs/reference/schematic-integration.md) |
 | Build and test | [Desktop instructions](kloxy/README.md) and [testing guide](docs/guides/testing.md) |
 | Decisions and reference material | [Documentation index](docs/README.md) |
