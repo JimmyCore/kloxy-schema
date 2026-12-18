@@ -83,6 +83,8 @@ pub struct Proposal {
     pub base: Gate,
     pub required_parts: std::collections::BTreeMap<String, Vec<(crate::plant::generate::Origin, String)>>,
     pub expectations: Vec<ExpectedDevice>,
+    pub point_edits: Vec<kxproject::points::Change>,
+    pub point_authors: Vec<(u64, String)>,
     /// Project settings require a manual decision, including changes from delegated tasks and scripts.
     pub settings: std::collections::BTreeMap<String, crate::settings::Proposal>,
     /// pages copied in this proposal, old → new: what the original had is not new on the copy
@@ -105,6 +107,8 @@ impl Proposal {
             base,
             required_parts: Default::default(),
             expectations: Vec::new(),
+            point_edits: Vec::new(),
+            point_authors: Vec::new(),
             settings: Default::default(),
             copied: Vec::new(),
             rails: crate::wiring::kits::default_rail_sets(),

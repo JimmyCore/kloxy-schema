@@ -75,3 +75,131 @@ fn a_channel_bound_to_a_data_point_that_is_no_longer_there_is_a_finding() {
     let f = kxcore::plc::overview(&w).findings.into_iter().find(|f| f.code == "PLC027").expect("the channel names a data point nobody has");
     assert!(f.message.contains("ZZ.PU009.A01") && f.message.contains("E2"), "{}", f.message);
 }
+
+#[test]
+fn arc_h01_agent_and_editor_share_point_identity_and_history() {
+    use serde_json::json;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p, _firm, _, page, _) = built("arc-h01");
+    assert!(w.project_create().ok);
+    w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H01".into())]]).unwrap();
+    let rev = w.doc.project_revision();
+    let t = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
+    let args = json!({"kind":"data_point","rows":[{"plant":"H01","aggregate":"PU001","function":"A"}]});
+    w.ai_set_mode(t, "fragen").unwrap();
+    assert!(w.ai_tool(t, "engineering_rows_add", &args).is_err());
+    assert_eq!(w.doc.project_revision(), rev);
+    assert!(!w.proposal_open());
+    w.ai_set_mode(t, "freigabe").unwrap();
+    w.ai_tool(t, "engineering_rows_add", &args).unwrap();
+    let point = |w: &kxcore::Workspace| {
+        w.doc.project.as_ref().unwrap().project.objects().data_points.iter().find(|(_, d)| d.aggregate.starts_with("PU")).map(|(id, d)| (kxproject::ObjectId::from(id), d.aggregate.clone()))
+    };
+    let id = point(&w).unwrap().0;
+    assert_ne!(w.doc.project_revision(), rev);
+    w.accept_proposal().unwrap();
+    assert!(w.undo());
+    assert_eq!(point(&w), None);
+    assert!(w.redo());
+    assert_eq!(point(&w).unwrap().0, id);
+    let result = exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=H01.PU001.A01"));
+    assert!(result.ok, "{}", result.message);
+    let before = w.doc.plc_record();
+    let edit = json!({"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});
+    let t = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
+    let child = w.ai_new_task(1).unwrap();
+    let session = w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap();
+    session.parent = Some(t);
+    session.ctx_page = page;
+    session.area = Some([100., 100., 400., 600.]);
+    assert!(w.ai_tool(child, "engineering_cells_set", &edit).is_err());
+    assert_eq!(point(&w), Some((id, "PU001".into())));
+    w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap().area = None;
+    w.ai_tool(child, "run_script", &json!({"code":format!("kx.engineering_cells_set({edit});")})).unwrap();
+    assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, t);
+    assert_eq!(point(&w), Some((id, "PU002".into())));
+    assert!(format!("{:?}", kxcore::plc::overview(&w).stations).contains("H01.PU002.A01"));
+    assert!(w.ai_tool(t, "engineering_cells_set", &edit).is_err());
+    w.discard_proposal().unwrap();
+    assert_eq!(point(&w), Some((id, "PU001".into())));
+    assert_eq!(w.doc.plc_record(), before);
+    // A task losing permission cannot accept even via the forced finding override.
+    let result = w.ai_tool(t, "engineering_cells_set", &edit).unwrap().0;
+    assert_eq!(result["point_changes"][0]["channel"]["channel"], "E2");
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().mode = kxagents::flow::Mode::Ask;
+    assert!(w.accept_proposal_with(true).is_err());
+    w.discard_proposal().unwrap();
+    assert_eq!(point(&w), Some((id, "PU001".into())));
+    // Aggregate rename must update both owners, even after saving and opening a new workspace.
+    let aggregate = w.doc.engineering_rows_add("aggregate", vec![vec![("plant".into(), "H01".into()), ("code".into(), "PU".into()), ("number".into(), "001".into())]]).unwrap().0[0];
+    let rename = json!({"cells":[{"object":aggregate.code(),"key":"number","was":"001","text":"003"}]});
+    let task = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = page;
+    w.ai_tool(task, "engineering_cells_set", &rename).unwrap();
+    assert_eq!(point(&w), Some((id, "PU003".into())));
+    w.accept_proposal().unwrap();
+    let bound = |w: &kxcore::Workspace, tag: &str| w.doc.plc_record().uses.iter().any(|u| u.channel == "E2" && u.device == format!("H01.{tag}"));
+    assert!(bound(&w, "PU003"));
+    assert!(w.undo());
+    assert!(bound(&w, "PU001"));
+    assert_eq!(point(&w), Some((id, "PU001".into())));
+    assert!(w.redo());
+    assert!(bound(&w, "PU003"));
+    w.save().unwrap();
+    let path = w.doc.path.clone().unwrap();
+    drop(w);
+    let w = kxcore::Workspace::open(&path);
+    assert_eq!(point(&w), Some((id, "PU003".into())));
+    assert!(bound(&w, "PU003"));
+}
+
+#[test]
+fn arc_h01_save_failure_reverts_only_the_joined_channel_edit() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p, _firm, _, _, _) = built("arc-save-failure");
+    assert!(w.project_create().ok);
+    w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H01".into())]]).unwrap();
+    let row = NewRow { plant: "H01".into(), aggregate: "PU001".into(), function: Some(PointFunction::Alarm), ..Default::default() };
+    let id = w.doc.list_row_add("datenpunkte", &row).unwrap().object.unwrap();
+    assert!(exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=H01.PU001.A01")).ok);
+    let before = w.doc.plc_record();
+    let mark = w.doc.step_mark();
+    let path = w.doc.project.as_ref().unwrap().file.clone();
+    // A directory at the atomic writer's temporary file path forces failure after the PLC update.
+    let block = path.with_extension("kxp.tmp~");
+    std::fs::create_dir(&block).unwrap();
+    let message = w.doc.project_objects_remove(&[id]).unwrap_err();
+    assert!(message.contains("gespeichert"), "{message}");
+    assert_eq!(w.doc.plc_record(), before);
+    assert_eq!(w.doc.step_mark(), mark);
+    assert!(w.doc.project.as_ref().unwrap().project.get(id).is_some());
+    assert!(Project::read(&path).unwrap().get(id).is_some());
+}
+
+#[test]
+fn arc_h01_concurrent_point_change_survives_discard() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p, _firm, _, page, _) = built("arc-concurrent");
+    assert!(w.project_create().ok);
+    w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H01".into())]]).unwrap();
+    let row = NewRow { plant: "H01".into(), aggregate: "PU001".into(), function: Some(PointFunction::Alarm), ..Default::default() };
+    let id = w.doc.list_row_add("datenpunkte", &row).unwrap().object.unwrap();
+    let t = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
+    w.ai_set_mode(t, "freigabe").unwrap();
+    let edit = serde_json::json!({"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});
+    w.ai_tool(t, "engineering_cells_set", &edit).unwrap();
+    let file = w.doc.project.as_ref().unwrap().file.clone();
+    let mut other = Project::read(&file).unwrap();
+    let kxproject::ObjectId::DataPoint(pt) = id else { panic!() };
+    let mut point = other.objects().data_points.get(pt).unwrap().clone();
+    point.aggregate = "PU009".into();
+    other.apply(&kxproject::Edit::Set(id, kxproject::Object::DataPoint(point))).unwrap();
+    other.save(&file).unwrap();
+    assert!(w.accept_proposal_with(true).is_err());
+    w.discard_proposal().unwrap();
+    assert_eq!(Project::read(&file).unwrap().point_state(pt), other.point_state(pt));
+    assert_eq!(w.doc.project.as_ref().unwrap().project.point_state(pt), other.point_state(pt));
+}

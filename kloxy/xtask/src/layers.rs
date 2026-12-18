@@ -113,6 +113,9 @@ pub fn violations(crates: &[String], edges: &[Edge]) -> Vec<String> {
             continue;
         }
         let (Some(from), Some(to)) = (layer_of(&e.from), layer_of(&e.to)) else { continue };
+        if e.from == "kxproject" && matches!(e.to.as_str(), "kxai" | "kxscript" | "kxprint") {
+            out.push(format!("{} -> {}: project planning must stay independent of agent, script and rendering runtimes", e.from, e.to));
+        }
         if to <= from {
             let how = if to == from { "same layer" } else { "upward" };
             out.push(format!("{} ({}) -> {} ({}): {how} ({} dependency)", e.from, LAYERS[from].0, e.to, LAYERS[to].0, e.kind));
@@ -131,6 +134,15 @@ mod tests {
 
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn point_planning_has_no_runtime_or_plc_dependency() {
+        let crates = names(&["kxproject", "kxmodel", "kxcatalog", "kxplc", "kxcore", "kxscript", "kxai", "kxprint"]);
+        for target in ["kxplc", "kxcore", "kxscript", "kxai", "kxprint"] {
+            assert!(!violations(&crates, &[edge("kxproject", target, "normal")]).is_empty());
+        }
+        assert!(violations(&crates, &[edge("kxproject", "kxmodel", "normal"), edge("kxproject", "kxcatalog", "normal")]).is_empty());
     }
 
     #[test]
