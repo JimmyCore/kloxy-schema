@@ -44,6 +44,9 @@ impl Workspace {
     /// placed.
     fn gate_findings(&mut self, p: &Proposal) -> Vec<String> {
         let mut new = self.doc.proposal_findings(p);
+        if let Err(e) = self.verify_point_edits(p) {
+            new.push(e);
+        }
         new.extend(self.engineering_findings(p));
         if let Some(i) = self.session_index(p.session_id) {
             self.refresh_requests(i);
@@ -97,7 +100,7 @@ impl Workspace {
 
     pub(super) fn accept_checked(&mut self, force: bool, version: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        if let Err(reason) = self.review_settings(&p) {
+        if let Err(reason) = self.review_settings(&p).and_then(|()| self.verify_point_edits(&p)) {
             self.doc.proposal.current = Some(p);
             return Err(reason);
         }
@@ -193,6 +196,42 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn verify_point_edits(&self, p: &Proposal) -> Result<(), String> {
+        if p.point_edits.is_empty() {
+            return Ok(());
+        }
+        for (task, name) in &p.point_authors {
+            let i = self.session_index(*task).ok_or("Auftrag für Datenpunktänderung fehlt.")?;
+            if self.owner_of(i) != p.session_id {
+                return Err("Zuständigkeit für Datenpunkt geändert.".into());
+            }
+            self.may_call(i, name, &serde_json::Value::Null)?;
+        }
+        let project = self.doc.objects_project().ok_or("Projekt nicht mehr geöffnet.")?;
+        let disk = self.doc.project.as_ref().map(|link| kxproject::Project::read(&link.file)).transpose().map_err(|e| e.to_string())?;
+        let bindings = self.doc.point_bindings();
+        let mut seen = std::collections::BTreeSet::new();
+        for change in p.point_edits.iter().rev() {
+            if !seen.insert(change.id) {
+                continue;
+            }
+            let kxproject::ObjectId::DataPoint(id) = change.id else { return Err("Ungültige Datenpunkt-ID.".into()) };
+            if project.point_state(id) != change.next || disk.as_ref().is_some_and(|d| d.point_state(id) != change.next) {
+                return Err(format!("{} wurde inzwischen geändert. Vorschlag neu prüfen.", change.id.code()));
+            }
+            if let Some(channel) = &change.channel {
+                let matches = match &change.next {
+                    Some(next) => bindings.get(&next.key).is_some_and(|b| b.as_slice() == std::slice::from_ref(channel)),
+                    None => !bindings.values().flatten().any(|c| c == channel),
+                };
+                if !matches {
+                    return Err(format!("{} · Kanal inzwischen geändert.", change.id.code()));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn engineering_findings(&mut self, p: &Proposal) -> Vec<String> {
         use kxmodel::edit::Store;
         use kxsdk::api::{

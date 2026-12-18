@@ -156,7 +156,7 @@ impl Document {
                     Object::DataPoint(d) => {
                         d.plant = plant.or_else(|| p.objects().plants.contains(d.plant).then_some(d.plant)).ok_or("Ein Datenpunkt braucht seine Anlage (z. B. H12).")?;
                         if d.number == 0 {
-                            d.number = next_number(p, d, None);
+                            d.number = p.next_point_number_except(d, None);
                         }
                     }
                     _ => {}
@@ -245,24 +245,54 @@ impl Document {
     /// to a data point that goes is set free. `f` gets the schematic in the project file, none for the own objects.
     pub(crate) fn objects_commit(&mut self, f: impl FnOnce(&mut Project, Option<Id<Schematic>>) -> Result<(Vec<Delta>, String), String>) -> Result<String, String> {
         let schematic = self.project.as_ref().map(|l| l.schematic);
-        let mut p = match &self.project {
-            Some(l) => {
-                self.proposal.project_guard()?;
-                l.project.clone()
-            }
-            None => self.own_objects()?,
+        if schematic.is_some() {
+            self.proposal.project_guard()?;
+        }
+        let original = match &self.project {
+            Some(link) => Cow::Borrowed(&link.project),
+            None => Cow::Owned(self.own_objects()?),
         };
-        let before = point_keys(&p);
-        let (deltas, message) = f(&mut p, schematic)?;
+        let mut p = original.as_ref().clone();
+        let (mut deltas, message) = f(&mut p, schematic)?;
         if deltas.is_empty() {
             return Ok(message);
         }
-        let bound = self.point_channels();
-        let moved: Vec<MovedKey> = moved_keys(&before, &point_keys(&p)).into_iter().filter(|m| bound.contains_key(&m.old)).collect();
+        let points_affected = deltas.iter().flat_map(Delta::touched).any(|id| matches!(id, ObjectId::Plant(_) | ObjectId::Aggregate(_) | ObjectId::DataPoint(_)));
+        let bindings = if points_affected { self.point_bindings() } else { Default::default() };
+        let changes = if points_affected { kxproject::points::Request { schematic, before: &original, candidate: &p, bindings: &bindings }.plan().map_err(|e| e.to_string())? } else { Vec::new() };
+        if !changes.is_empty() {
+            if let Some(link) = &self.project {
+                let disk = Project::read(&link.file).map_err(|e| e.to_string())?;
+                if disk != link.project {
+                    return Err("Projektdatei inzwischen geändert. Vor der Datenpunktänderung neu öffnen.".into());
+                }
+            }
+        }
+        let mut moved = Vec::new();
+        for change in &changes {
+            let ObjectId::DataPoint(id) = change.id else { unreachable!() };
+            if let Some(next) = &change.next {
+                if p.objects().data_points.get(id) != Some(&next.point) {
+                    deltas.push(p.apply(&Edit::Set(change.id, Object::DataPoint(next.point.clone()))).map_err(|e| e.to_string())?.delta);
+                }
+            }
+            if let (Some(old), Some(_)) = (&change.old, &change.channel) {
+                let new = change.next.as_ref().map(|s| s.key.clone());
+                if new.as_ref() != Some(old) {
+                    moved.push(MovedKey { old: old.clone(), new });
+                }
+            }
+        }
+        drop(original);
+        let bound = if moved.is_empty() { BTreeMap::new() } else { self.point_channels() };
         let page = self.page_nums().first().copied().unwrap_or(1);
         let joined = !moved.is_empty();
         if joined {
+            let mark = self.step_mark();
             self.rebind_points(page, &moved)?;
+            if self.step_mark() == mark {
+                return Err("Kanalzuordnung konnte nicht aktualisiert werden.".into());
+            }
         }
         match schematic {
             None => {
@@ -275,6 +305,11 @@ impl Document {
                 }
             }
             Some(_) => self.install_project(p, deltas, joined)?,
+        }
+        if self.proposal.ai_command {
+            if let Some(proposal) = self.proposal.current.as_mut() {
+                proposal.point_edits.extend(changes);
+            }
         }
         let said: Vec<String> = moved
             .iter()
@@ -301,7 +336,7 @@ fn plant_code(code: &str) -> &str {
 /// The plant `code` as the schematic sees it; one the project lacks but the schematic uses is added (its delta goes to
 /// `deltas`).
 fn plant_for(p: &mut Project, schematic: Option<Id<Schematic>>, code: &str, known: &BTreeSet<String>, deltas: &mut Vec<Delta>) -> Result<Id<Plant>, String> {
-    if let Some(id) = p.plant_of(code, schematic) {
+    if let Some(id) = p.point_plant(code, schematic).map_err(|e| e.to_string())? {
         return Ok(id);
     }
     if !known.contains(code) {
@@ -360,7 +395,7 @@ fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<
                 d.set(k, value)?;
                 // a new key without a number takes the next free one
                 if d.number == 0 {
-                    d.number = next_number(p, d, Some(*id));
+                    d.number = p.next_point_number_except(d, Some(*id));
                 }
             }
             _ => return Err(format!("{label}: diese Zeile ist kein Projektartikel und kein Datenpunkt.")),
@@ -368,23 +403,6 @@ fn set_cell(p: &mut Project, schematic: Option<Id<Schematic>>, known: &BTreeSet<
         deltas.push(p.apply(&Edit::Set(*id, o)).map_err(|e| format!("{label}: {e}"))?.delta);
     }
     Ok(deltas)
-}
-
-/// The key of every data point (`H12.PU001.S01`).
-fn point_keys(p: &Project) -> BTreeMap<Id<DataPoint>, String> {
-    let t = p.objects();
-    t.data_points.iter().map(|(id, d)| (id, d.key(&t.plants.get(d.plant).map(|x| x.code.clone()).unwrap_or_default()))).collect()
-}
-
-/// The keys that changed or went between `before` and `after`.
-fn moved_keys(before: &BTreeMap<Id<DataPoint>, String>, after: &BTreeMap<Id<DataPoint>, String>) -> Vec<MovedKey> {
-    before
-        .iter()
-        .filter_map(|(id, old)| match after.get(id) {
-            Some(new) if new == old => None,
-            new => Some(MovedKey { old: old.clone(), new: new.cloned() }),
-        })
-        .collect()
 }
 
 /// The text the store keeps of the own objects: none once no article, data point, aggregate or automation object (station,
@@ -402,12 +420,6 @@ pub(crate) fn own_text(p: &Project) -> String {
     } else {
         p.to_text()
     }
-}
-
-/// The next free number of the aggregate and function of `d` in its plant; `except` does not count.
-fn next_number(p: &Project, d: &DataPoint, except: Option<ObjectId>) -> u32 {
-    let taken = p.objects().data_points.iter().filter(|(i, x)| Some(ObjectId::from(*i)) != except && x.plant == d.plant && x.aggregate.trim() == d.aggregate.trim() && x.function == d.function);
-    taken.map(|(_, x)| x.number).max().unwrap_or(0) + 1
 }
 
 /// `proj.aggregates.take`: the aggregates of the schematic go into the project.

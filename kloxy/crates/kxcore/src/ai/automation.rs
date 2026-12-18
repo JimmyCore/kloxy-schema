@@ -192,11 +192,11 @@ impl Workspace {
     pub fn studio_run(&mut self, agent: u64, code: &str, page: i64, proposal: bool) -> Result<Value, String> {
         let id = self.studio_task(agent, page)?;
         let result = self.ai_tool(id, "run_script", &json!({"code":code}));
-        let review = self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && !p.settings.is_empty());
+        let review = self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && (!p.settings.is_empty() || !p.point_edits.is_empty()));
         if review {
             // The proposal card belongs to its chat. Keep the temporary task reachable until review.
             if let Some(i) = self.session_index(id) {
-                self.ai.sessions[i].title = "Projekteinstellungen aus Automation".into();
+                self.ai.sessions[i].title = "Projektänderungen aus Automation".into();
                 self.finish_task(i);
                 self.ai.bump();
             }

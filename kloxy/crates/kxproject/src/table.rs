@@ -354,8 +354,7 @@ impl Project {
 
     /// The next free number of the aggregate and function of `d` in its plant.
     pub fn next_point_number(&self, d: &DataPoint) -> u32 {
-        let taken = self.objects().data_points.iter().map(|(_, x)| x).filter(|x| x.plant == d.plant && x.aggregate.trim() == d.aggregate.trim() && x.function == d.function);
-        taken.map(|x| x.number).max().unwrap_or(0) + 1
+        self.next_point_number_except(d, None)
     }
 
     /// The object named `text` among the objects of `kind`, as a cell writes it; none for an empty text.
@@ -367,7 +366,7 @@ impl Project {
         let same = |a: &str| a.trim().trim_start_matches('=').eq_ignore_ascii_case(text);
         let found: Vec<ObjectId> = match kind {
             // a plant the schematic sees
-            ObjectKind::Plant => self.plant_of(text, schematic).map(ObjectId::from).into_iter().collect(),
+            ObjectKind::Plant => self.point_plant(text, schematic).map_err(|e| e.to_string())?.map(ObjectId::from).into_iter().collect(),
             _ => self.objects().all().into_iter().filter(|(id, _)| id.kind() == kind).filter(|(id, _)| same(&self.cell_name(*id))).map(|(id, _)| id).collect(),
         };
         match found.as_slice() {

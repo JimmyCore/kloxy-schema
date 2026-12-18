@@ -207,6 +207,17 @@ impl Document {
             self.project = self.project_left.take();
         }
         let Some(link) = self.project.as_mut() else { return };
+        // Apply point deltas to the current file. A proposal may have been open while another
+        // schematic saved a different field. Delta merging preserves that edit.
+        if deltas.iter().flat_map(kxproject::Delta::touched).any(|id| matches!(id, kxproject::ObjectId::DataPoint(_))) {
+            match kxproject::Project::read(&link.file) {
+                Ok(current) => link.project = current,
+                Err(e) => {
+                    self.notes.push(format!("Projektdatei nicht lesbar: {e}"));
+                    return;
+                }
+            }
+        }
         let mut failed = false;
         if again {
             for d in deltas {

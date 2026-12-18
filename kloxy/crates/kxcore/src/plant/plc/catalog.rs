@@ -59,6 +59,21 @@ impl Document {
         d.proj.stations.iter().flat_map(|st| st.uses.iter().map(move |u| (u.dp.clone(), format!("{} {}", st.module_tag(u.slot), u.channel)))).collect()
     }
 
+    pub(crate) fn point_bindings(&self) -> kxproject::points::Bindings {
+        use kxproject::points::{Bindings, Channel};
+        let mut bindings = Bindings::new();
+        if let Some(d) = derived_of(self, &plc_catalog()) {
+            for station in &d.proj.stations {
+                for u in &station.uses {
+                    if !u.dp.is_empty() {
+                        bindings.entry(u.dp.clone()).or_default().push(Channel { station: station.id, slot: u.slot, channel: u.channel.clone() });
+                    }
+                }
+            }
+        }
+        bindings
+    }
+
     /// The data points a channel of this schematic may carry: its own without a project; in a project those of its
     /// plants, and of the plants of the whole project in its cabinet (every one when the schematic has no cabinet).
     pub(crate) fn project_demands(&self) -> Vec<Demand> {

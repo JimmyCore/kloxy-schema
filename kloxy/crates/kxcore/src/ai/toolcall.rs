@@ -76,6 +76,17 @@ impl Workspace {
         if !had_proposal && self.doc.proposal.current.is_some() {
             self.doc.proposal_began(unsaved);
         }
+        if let (Ok((result, _)), Some(mark)) = (&mut r, &mark) {
+            if let Some(p) = self.doc.proposal.current.as_mut().filter(|p| p.point_edits.len() > mark.points) {
+                let author = (self.ai.sessions[si].id, name.to_owned());
+                if !p.point_authors.contains(&author) {
+                    p.point_authors.push(author);
+                }
+                if let Some(o) = result.as_object_mut() {
+                    o.insert("point_changes".into(), serde_json::json!(&p.point_edits[mark.points..]));
+                }
+            }
+        }
         if let (Ok((serde_json::Value::Object(o), _)), Some(mark)) = (&mut r, &mark) {
             let changes = self.doc.tool_changes(mark);
             if !changes.is_empty() {

@@ -116,6 +116,15 @@ fn without_a_project_the_schematic_keeps_its_own_articles_and_data_points_and_ha
     w.doc.list_row_add("projektartikel", &NewRow { article: "PG16".into(), plant: plant.clone(), ..NewRow::default() }).expect("an article without a project");
     let out = w.doc.list_row_add("datenpunkte", &NewRow { plant: plant.clone(), aggregate: "PU001".into(), function: Some(PointFunction::Measure), ..NewRow::default() }).expect("a data point");
     assert!(out.message.contains("PU001.X01"), "{}", out.message);
+    let id = out.object.unwrap();
+    let t = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    w.ai_set_mode(t, "freigabe").unwrap();
+    let edit = serde_json::json!({"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU010"}]});
+    let result = w.ai_tool(t, "engineering_cells_set", &edit).unwrap().0;
+    assert_eq!(result["point_changes"].as_array().unwrap().len(), 1);
+    w.discard_proposal().unwrap();
+    assert!(w.doc.project.is_none());
     let none = w.doc.list_row_add("datenpunkte", &NewRow { plant: "ZZ99".into(), aggregate: "PU001".into(), ..NewRow::default() });
     assert!(none.unwrap_err().contains("weder im Projekt noch im Schema"), "a plant the schematic does not draw");
 

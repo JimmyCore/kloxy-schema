@@ -64,6 +64,7 @@ mod kinds;
 mod parties;
 mod plant_copy;
 mod plants;
+pub mod points;
 mod project;
 mod structure;
 pub mod table;
