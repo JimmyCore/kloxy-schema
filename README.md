@@ -1,30 +1,29 @@
-# KI-ePlanung
+# Kloxy schematic editor
 
-[Kloxy Studio](docs/reference/studio.md) brings schematics, PLC software, web HMI and commissioning into one
-AI-assisted building automation project. See the [current architecture](docs/reference/architecture.md).
+**[Start with the schematic blueprint](docs/reference/architecture.md)** for the component map,
+work packages, dependencies and integration order.
 
-## Current priority
+Kloxy combines manual electrical drawing and AI-assisted engineering for building automation. A Kloxy
+schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the supported MacSchema adapter.
+Finishing native creation without EWF templates is part of the current work.
 
-Finish the schematic editor. Start with the [work packages and joint acceptance test](docs/reference/schematic-integration.md)
-and check [the current stages](docs/STATUS.md). Kloxy schematics (`.kxs`) work alone or as part of a Kloxy
-project (`.kxp`). EWF is the MacSchema compatibility format. Removing the remaining EWF prerequisites for
-native creation is part of the [native workflow](docs/plans/native-schematics.md).
-
-```
-Requirements and evidence → typed engineering operations → plant and schematic model
-                         → generated proposal → independent checks → engineer review
-                         → Kloxy schematic (.kxs) → optional EWF exchange
-```
-
-## Struktur
-
-| Pfad | Inhalt |
+| Looking for | Read |
 |---|---|
-| `docs/` | Pläne, Entscheide, Anleitungen und Referenz (`docs/README.md`), u. a. `docs/reference/ewf-format.md` |
-| `kloxy/` | Rust-Crates (`crates/`), Desktop-App (`desktop/`), Werkzeuge (`xtask/`), siehe dortige README |
-| `vendor/ewf/downloads/` | Original-Downloads von macschema.ch (Version 7.1, Data, Package) |
-| `vendor/ewf/referenz/MacSchema_Data/` | Symbolbibliotheken, Artikelstamm, Artikeldaten, Formulare |
-| `vendor/ewf/referenz/MacSchema_Package/` | Installationspaket mit Beispielschema (`…/01_Schemas/01_Elektrotechnik/Schema_A3.ewf`) und Makros |
+| Open work and ownership | [Plan status](docs/STATUS.md) and [work packages](docs/reference/architecture.md#work-packages) |
+| How the parts work together | [H01 acceptance scenario](docs/reference/schematic-integration.md) |
+| Build and test | [Desktop instructions](kloxy/README.md) and [testing guide](docs/guides/testing.md) |
+| Decisions and reference material | [Documentation index](docs/README.md) |
+| Longer-term product direction | [Kloxy Studio](docs/reference/studio.md) |
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `kloxy/` | Rust crates, desktop app and project tools |
+| `docs/` | Plans, decisions, technical reference, guides and measurements |
+| `vendor/ewf/downloads/` | Local MacSchema downloads |
+| `vendor/ewf/referenz/MacSchema_Data/` | Symbol libraries, article data and forms |
+| `vendor/ewf/referenz/MacSchema_Package/` | Installer, sample schematic and macros |
 
 ## Compatibility follow-up
 

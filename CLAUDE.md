@@ -1,7 +1,9 @@
 # kloxy.ai: rules for every session
 
-Electrical schematic editor with AI agents (building automation). Code in `kloxy/`. Layers in [`docs/reference/architecture.md`](docs/reference/architecture.md). What is being built and what is
-decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](docs/README.md).
+Start with the [schematic blueprint](docs/reference/architecture.md) and its
+[work package map](docs/reference/architecture.md#work-packages). Check [current stages](docs/STATUS.md)
+and [documentation rules](docs/README.md). The [shared scenario](docs/reference/schematic-integration.md)
+covers integration across all schematic plans. Code lives in `kloxy/`.
 
 ## Language
 
@@ -80,41 +82,23 @@ decided: [`docs/STATUS.md`](docs/STATUS.md), rules for docs: [`docs/README.md`](
 ## Code
 
 - Dependencies point down only ([`docs/reference/architecture.md`](docs/reference/architecture.md)). `kxewf` stays byte-exact compatible with EWF.
-- **Domain logic reads the model, not raw lines.** `session.model(page)` (cached) or `kxewf::model::sheet(doc)`
-  gives a `kxmodel::Sheet` with devices (class, pins, texts), wires, junctions, free texts, lists, form and `what(obj)`
-  per object. Raw access to an EWF object (`raw_get`, `raw_nums`, `raw_int`, `raw_kind`, `raw_set_nums`) belongs in
-  `kxewf`; elsewhere it is forbidden (`kxewf/tests/it/architektur/rohzugriffe.rs`). If the model lacks something, extend it
-  (`kxmodel`, `kxewf/src/model.rs`). Two counts there may only fall: conversions list position/id (`eid(m)`,
-  `slot_in(m)`, `sym()`, `dev()`, `slot_of_handle`, `handle_at`) and EWF terms outside `kxewf` (`KindCode`,
-  `kind_name`, `field_kind` …).
-- **Ids are stable, positions are not.** An `ElementId` stays with its element while the sheet is open, even when
-  things before it are deleted or inserted. New tools carry ids; AI handles are ids (`kxewf::model::handle`,
-  `from_handle`). Drawing order through `Sheet::pos_of`, never through the order of ids. The selection
-  (`Workspace::selection`) holds ids: set with `select_ids`, read with `sel_ids()` (`select`/`sel()` with positions only
-  in tests). `Session` write paths take `ElementId`; `place_symbol`, `paste`, `swap_symbol` and all `add_…` return the
-  ids of what is new; `next_id` and `added_since` tell what a sequence added. The `…_slots` variants exist only for
-  tests and count in the ratchet; nets, findings and wire plans (`WireEdit`) carry ids too. What goes to the UI
-  (drawing, selection, findings, hits) are ids; the UI sends them back unchanged (`obj=`, `ids=`, `objekt=`, read with
-  `obj_of`).
-- **Operations say what a change did.** `kxmodel::op` (`Op`, `Change`, `diff`, `count`, `lines`) and
-  `kxewf::session::Tx` (`Session::begin`, `changes`, `new_from`, `rollback`). Nothing counts new, deleted or changed
-  things by itself, and nothing detects new things by position; the AI proposal is an open `Tx`. Undo steps hold a
-  `kxewf::session::Delta` (only what changed, by id); a new way to change session state must appear in `Snapshot`
-  and `Delta`, or undo misses it.
-- **Rules in one place.** `kxsdk::rules::check` compares the state before a step (`kxewf::session::Before`)
-  with the current one and rejects with a domain message. Mouse input is checked through `exec_arg`/`input`
-  (`Workspace::rule_guard`, `enforce`, only when a new step was created), the AI per tool in `run_logged`; the whole
-  step is rolled back. A new rule goes there, not into single tools.
-- **AI proposal next to the user's work.** The proposal holds one `Delta` per AI tool (`Proposal::ai`, recorded in
-  `run_logged`; the user's step pauses around it, `pause_step`/`resume_step`). `Delta::revert`/`apply` merge
-  (`kxewf::session::merge`): only the own change; what someone else did since stays; what both changed stays as it
-  is now and is counted. Discard and undo work this way. While a proposal is open only saving and project-wide commands
-  wait (`PROJECT_WIDE` in `commands.rs`).
-- **Conductors are elements.** `Sheet::conductors` (pieces, route, ends `kxmodel::End`: pin, junction, pass-through,
-  butt joint, on a wire without junction, free) and `Sheet::nets` (`net_of`, `conductor_of`, `conductors_at`). For EWF,
-  `kxewf::session::nets::conductors` reads them from the geometry with the same rules as the nets;
-  `kxewf/tests/it/netze/leiter.rs` compares both. Read what a wire connects from its ends, not from distances.
-- Change a sheet only through `doc_mut` or `kxewf::doc::edit_doc` (bumps the revision for the cache).
+- **Domain logic uses the typed model.** Read sheets through model and store contracts. Use
+  `kxmodel::edit` operations for changes. Keep KXS persistence in `kxkxp` and KXP facts in `kxproject`.
+  Keep raw EWF reads and `doc_mut` or `kxewf::doc::edit_doc` writes inside the format implementation.
+  Preserve the raw-access and dependency checks under `kxewf/tests/it/architektur/`. Counts of position
+  conversions and foreign format details outside their owner may only fall.
+- **Use stable IDs.** Keep `ElementId` across selection, operations, findings and agent calls. Use
+  `Sheet::pos_of` for drawing order. Do not infer new objects from insertion positions.
+- **History follows operations.** Preserve `kxmodel::edit::History` and `Undo` semantics. A new mutable
+  field must be covered by change tracking and undo. In EWF this includes `Snapshot` and `Delta`.
+  In the native workspace preserve the schematic chain and any associated project deltas.
+- **Check changes in one place.** Apply the same rules to manual edits, agent tools and scripts.
+  Roll back a refused operation. Preserve existing guards on mixed edits until their replacement handles
+  both project and schematic changes together.
+- **Preserve concurrent manual work.** An agent proposal owns its changes only. Discard and undo preserve
+  unrelated edits and report conflicts. Keep the existing save and project guards during proposals.
+- **Conductors are elements.** Use `Sheet::conductors`, `Sheet::nets` and actual endpoints to resolve
+  connectivity. The EWF reader derives conductors from geometry inside the format boundary.
 - Types, not text: no new arguments as `key=value`, no object kind as a string.
 - One logic per function: menu command, agent tool and typical call the same code.
 - Every new function has a test; AI tools also one on the sample project

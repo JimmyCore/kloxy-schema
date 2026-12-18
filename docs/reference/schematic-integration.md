@@ -1,27 +1,23 @@
-# Finishing the Kloxy schematic editor
+# Schematic integration and acceptance
 
-The immediate goal is a complete native workflow for electrical drawings. The
-[Studio architecture](studio.md) guides the boundaries. The current workspace, crate layers and internal SDK
-stay in place. PLC software, web HMI, a public SDK and a multi-document workspace remain outside this work.
+The [schematic blueprint](architecture.md#work-packages) maps all work packages and their handoffs.
+Use [STATUS](../STATUS.md) to find the current stages. This page describes the shared test.
 
-## Work that can start together
+## Who provides the evidence
 
-Pick one plan per owner. Check [the current stages](../STATUS.md) before claiming work. Each first stage can
-start independently. Keep shared fixtures read-only and run mutations on private copies. Record any already
-implemented behaviour with a regression case before changing it.
+| Test input or result | Responsible plans |
+|---|---|
+| Clean KXP and KXS, standalone file, linked EWF and adapter scenarios | NAT |
+| Shared point edit, command history and recovery after conflict | ARC |
+| Plant capture, fixture bindings, generated drawing and regeneration | GEN |
+| Task scope, proposal checks and benchmark protocol | AI |
+| Independent circuit expectations and blind cases outside H01 | INT |
+| Applicable rule profile and findings tied to specific objects | NORM |
+| Interactive latency, resource baseline and repeatable workload | TEMPO and EFF |
+| Final manual workflow in a separate app instance | DAY |
 
-| Plan | First deliverable | Owns | Coordinate with |
-|---|---|---|---|
-| [NAT](../plans/native-schematics.md) | Native and linked EWF fixtures | Native creation, permanent EWF compatibility and format adapter contracts | TEMPO-P6 for loading and saving |
-| [ARC](../plans/schematic-boundaries.md) | One traced point edit with success and failure tests | Shared operation, revision checks, local history and proposal integration | GEN for the existing model, INT for typed results |
-| [INT](../plans/schematic-intelligence.md) | Unseen cases and an independent answer key | Agent context, reasoning, evidence and new evaluations | AI-10 for scoring, GEN for generation, NORM for rule checks |
-| [EFF](../plans/desktop-efficiency.md) | Office laptop resource baseline with offline replay | Measurement, queue limits, cancellation and cache budgets | TEMPO-P6 to P8 for specific performance fixes |
-
-NAT supplies the native fixture for integration. ARC defines the typed request and result for the shared edit.
-INT can exercise those inputs with fixtures until the operation is available. EFF captures a baseline before
-optimisations and repeats the same workload after integration. Preserve the old fixture for paired comparisons.
-For the shared run, ARC owns the integration test, NAT the clean-profile setup, INT the independent checks
-and EFF the measurements. Keep individual branch changes focused on the owning plan.
+ARC coordinates the shared point-edit test. Each owner keeps implementation tests in the owning module.
+Use private working copies of a shared fixture and preserve the original for repeatable comparisons.
 
 ## How a request becomes a drawing
 

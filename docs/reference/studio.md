@@ -1,12 +1,14 @@
-# Kloxy Studio
+# Kloxy Studio product vision
+
+For current schematic work, use the [schematic blueprint](architecture.md) and the
+[H01 acceptance scenario](schematic-integration.md). This page describes future capabilities.
 
 An engineer should be able to take a plant from requirements to commissioning in one project. Select a pump
 in the project explorer, follow its feedback signal from a terminal to a control function and an operator screen,
 then run the test that proves what happens when feedback is lost.
 
 This is the target described by the [product decision](../decisions/2026-12-18-kloxy-studio.md) and the
-[module decision](../decisions/2026-12-18-studio-module-boundaries.md). The [crate map](architecture.md)
-describes what exists today. [Finishing the schematic editor](../decisions/2026-12-18-schematics-first.md)
+[module decision](../decisions/2026-12-18-studio-module-boundaries.md). [Finishing the schematic editor](../decisions/2026-12-18-schematics-first.md)
 takes priority over expanding Studio.
 
 ## One plant, several ways to work
@@ -72,7 +74,7 @@ Generating an artifact confers no permission to deploy it.
 
 ## First end-to-end example
 
-Start with the [H01 heating group](../plans/ai-engineering.md). Ask the agent to add pump run feedback and
+Extend the [H01 schematic scenario](schematic-integration.md) once the editor is complete. Ask the agent to add pump run feedback and
 report a fault if it remains absent after the configured delay. Use an agreed test case as the acceptance criterion.
 
 1. Resolve the pump, feedback point and channel. If the delay or signal is unknown, show the unresolved input.

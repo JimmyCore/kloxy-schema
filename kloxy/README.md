@@ -2,23 +2,10 @@
 
 Local Windows schematic editor with a native Kloxy model. A `.kxs` folder holds a schematic and a `.kxp` file
 groups schematics in a project. The compatibility adapter handles MacSchema files. Editing works offline.
-Cloud AI providers need an internet connection. See the [schematic work packages](../docs/reference/schematic-integration.md)
-for the remaining dependencies on EWF templates and forms.
-
-```
-crates/kxproject   Project model and solution file (.kxp)
-crates/kxkxp       Native schematic store (.kxs)
-crates/kxadapter   Foreign format conversion and synchronisation
-crates/kxewf       MacSchema file support
-crates/kxsdk   Anwendungslogik ohne Oberfläche (Pläne, Anlagenmodell, Typicals, Prüfungen)
-crates/kxai        KI-Transport (mehrere Anbieter, Schlüsselbund, Streaming, Sprache)
-crates/kxcatalog   Firmenkatalog
-crates/kxcore      Kern: Dokument, Rückgängig, Werkzeuge als Automaten, Befehle, KI-Agenten (ohne Oberfläche)
-desktop/           Oberfläche: Tauri 2 (src-tauri = Hülle `kxdesk`) + Vite/React/TypeScript (src)
-```
-
-Das frühere egui-Programm (`msedit`) ist abgelöst und liegt unverändert in `../archiv/msedit-2026-11-26/`.
-Aufbau und Entscheide: `../docs/reference/architecture.md` und `../docs/decisions/`.
+Cloud AI providers need an internet connection. See the [schematic blueprint](../docs/reference/architecture.md)
+for the [crate map](../docs/reference/architecture.md#crate-map) and the
+[work packages](../docs/reference/architecture.md#work-packages). The [integration scenario](../docs/reference/schematic-integration.md)
+covers native and MacSchema workflows.
 
 ## Bauen und starten
 
