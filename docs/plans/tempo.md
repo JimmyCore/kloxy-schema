@@ -44,6 +44,5 @@ Verify the reference targets in [release acceptance](performance-acceptance.md).
 
 ## Notes
 
-The budget test fails the check ([decision](../decisions/2026-12-05-hard-performance-budget.md), how it runs:
-[decision](../decisions/2026-12-15-performance-budget-runs-alone-after-the-tests.md)). Baseline and the slowest paths:
+Run the performance budget at [final verification](../decisions/2026-12-18-performance-checks-at-final-verification.md). Baseline and the slowest paths:
 [benchmark](../benchmarks/2026-12-15_tempo-p0.md).

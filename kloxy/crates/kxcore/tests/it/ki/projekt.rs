@@ -38,6 +38,7 @@ fn the_agent_changes_the_project_file_in_its_proposal() {
 
     // reading changes nothing and opens no proposal
     let (ov, _) = w.ai_tool(z, "read_project", &json!({})).unwrap();
+    assert_eq!(ov["new_schematic_format"], "kloxy");
     assert!(ov["plants"].as_u64().unwrap() >= 1, "{ov}");
     assert!(!w.proposal_open());
     let (plants, _) = w.ai_tool(z, "read_project", &json!({ "what": "plants" })).unwrap();

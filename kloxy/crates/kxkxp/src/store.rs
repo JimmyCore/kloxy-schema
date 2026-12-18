@@ -1059,3 +1059,5 @@ mod tests {
         assert_eq!(label.map(|l| (l.at, l.area)), Some((Some([15.0, 9.0]), Some([18.0, 5.0, 25.0, 17.0]))));
     }
 }
+
+mod create;

@@ -98,7 +98,7 @@ function focusSheetOnly() {
 
 export const COMMANDS: Command[] = [
   // File
-  { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Schema aus einer Schemavorlage", own: true, run: () => store.set({ dialog: "project-new" }) },
+  { id: "file.new", label: "Neu", cmd: "NEU", keys: "Strg+N", desc: "Neues Schema oder Projekt erstellen", own: true, run: () => store.set({ dialog: "project-new" }) },
   { id: "file.open", label: "Öffnen", cmd: "ÖFFNEN", keys: "Strg+O", desc: "Schema öffnen (Ordner .ewf oder .kxs)", own: true, run: () => void openDocument() },
   { id: "file.save", label: "Speichern", cmd: "SPEICHERN", keys: "Strg+S", stage: T4 },
   { id: "file.saveas", label: "Speichern unter", cmd: "SPEICHERNUNTER", keys: "Strg+Umschalt+S", desc: "Kopie des Schemas unter neuem Namen speichern; die Kopie wird das offene Schema", own: true, run: () => void saveAs() },

@@ -49,7 +49,7 @@ impl Document {
     pub fn rev_old_page_bytes(&mut self, id: &str, page: i64) -> Result<Vec<u8>, String> {
         let folder = self.rev_required()?;
         let (h, items) = match &self.kloxy {
-            Some(_) => self.chk.rev.old_page_kloxy(&folder, id, page, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())))?,
+            Some(_) => self.chk.rev.old_page_kloxy(&folder, id, page, &|dir| kxadapter::native::open_kxs(dir, Some(self.book.lookup())))?,
             None => return Err("Kein Schema geöffnet.".into()),
         };
         Ok(kxrender::picture::encode_page(&h, &items))
@@ -59,7 +59,7 @@ impl Document {
     pub fn rev_compare(&mut self, id: &str, page: i64) -> Result<RevCompare, String> {
         let folder = self.rev_required()?;
         match self.kloxy.as_ref() {
-            Some(k) => self.chk.rev.compare_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder, id, page),
+            Some(k) => self.chk.rev.compare_kloxy(k, &|dir| kxadapter::native::open_kxs(dir, Some(self.book.lookup())), &folder, id, page),
             None => Err("Kein Schema geöffnet.".into()),
         }
     }
@@ -69,7 +69,7 @@ impl Document {
         let folder = self.rev_folder();
         let gen = self.gen;
         match self.kloxy.as_ref() {
-            Some(k) => self.chk.rev.marks_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), folder.as_ref(), id, gen),
+            Some(k) => self.chk.rev.marks_kloxy(k, &|dir| kxadapter::native::open_kxs(dir, Some(self.book.lookup())), folder.as_ref(), id, gen),
             None => RevMarks::none(gen, "Kein Schema geöffnet."),
         }
     }
@@ -78,7 +78,7 @@ impl Document {
     pub fn rev_open_ask(&mut self) -> RevOpenAsk {
         let Some(folder) = self.rev_folder() else { return RevOpenAsk::default() };
         match self.kloxy.as_ref() {
-            Some(k) => rv::open_ask_kloxy(k, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup())), &folder),
+            Some(k) => rv::open_ask_kloxy(k, &|dir| kxadapter::native::open_kxs(dir, Some(self.book.lookup())), &folder),
             None => RevOpenAsk::default(),
         }
     }

@@ -42,7 +42,7 @@ impl Document {
     pub(crate) fn rev_refresh_in(&mut self, st: &mut Store) -> Result<usize, String> {
         let f = self.rev_required()?;
         match self.kloxy.as_ref() {
-            Some(k) => f.refresh_in_kloxy(k, st, &|dir| kxadapter::ewf::open_kxs(dir, Some(self.book.lookup()))),
+            Some(k) => f.refresh_in_kloxy(k, st, &|dir| kxadapter::native::open_kxs(dir, Some(self.book.lookup()))),
             None => Err("Kein Schema geöffnet.".into()),
         }
     }

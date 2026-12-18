@@ -206,7 +206,7 @@ export interface Commands<T> {
   macro_delete: [args: { kind: string, name: string }, result: string];
   macro_list: [args: undefined, result: Array<Named<T, "MacroInfo">>];
   nav_rows: [args: undefined, result: Array<Named<T, "kxplant :: lists :: NavInfo">>];
-  new_project: [args: { name: string, folder: string, template: string, form: string, title: string, discard: boolean | null, format: string | null }, result: Named<T, "WorkspaceInfo">];
+  new_project: [args: { name: string, folder: string, template: string, form: string, title: string, discard: boolean | null, format: string | null, project: boolean | null }, result: Named<T, "WorkspaceInfo">];
   object_links: [args: { id: Named<T, "ObjectId"> }, result: Named<T, "ObjectLinks">];
   offer: [args: { id: Named<T, "ObjectId"> }, result: Named<T, "OfferView">];
   offer_decide: [args: { id: Named<T, "ObjectId">, accepted: boolean }, result: Named<T, "CommandOut">];
@@ -224,7 +224,7 @@ export interface Commands<T> {
   order_status: [args: { id: Named<T, "ObjectId">, status: Named<T, "OrderStatus"> }, result: Named<T, "CommandOut">];
   output_name: [args: { page: number, ext: string }, result: string];
   page: [args: { num: number }, result: Named<T, "Response">];
-  page_defaults: [args: undefined, result: [Array<Named<T, "kxplant :: structure :: FormInfo">>, number]];
+  page_defaults: [args: undefined, result: [Array<Named<T, "kxplant :: structure :: FormInfo">>, number, string]];
   page_form_preview: [args: { pages: Array<number>, form: string }, result: Named<T, "kxcore :: pages :: FormPreview">];
   page_from_template: [args: { num: number, path: string, title: string }, result: Named<T, "kxcore :: pages :: PageOut">];
   page_insert: [args: { num: number, src: string, srcNum: number, title: string }, result: Named<T, "kxcore :: pages :: PageOut">];

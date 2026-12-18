@@ -133,7 +133,7 @@ impl Project {
     }
 
     /// Puts the new sheet `f` into the book at its number and fills the fields of every sheet.
-    fn insert_sheet(&mut self, f: SheetFile) -> Result<SheetId, EditError> {
+    pub(super) fn insert_sheet(&mut self, f: SheetFile) -> Result<SheetId, EditError> {
         let (id, number) = (f.head.id, f.head.number);
         let p = &mut self.folder.data.project;
         p.next_sheet = p.next_sheet.max(id + 1);
