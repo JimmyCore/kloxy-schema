@@ -97,9 +97,12 @@ fn compat_without_key_and_models() {
 
 #[test]
 fn unreachable_is_network_error() {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}/v1", l.local_addr().unwrap());
-    drop(l);
+    // Reserve a TCP port without listening. Dropping a listener here lets a concurrent
+    // mock server claim the same port before the request reaches it.
+    let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, Some(socket2::Protocol::TCP)).unwrap();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+    socket.bind(&addr.into()).unwrap();
+    let base = format!("http://{}/v1", socket.local_addr().unwrap().as_socket().unwrap());
     let e = connect(&provider(ProviderKind::OpenAiCompatible, &base), None).complete(&req()).unwrap_err();
     assert_eq!(e.kind, ErrorKind::Network);
 }
