@@ -1,6 +1,7 @@
 // Calls into the core (Tauri), written by hand; the names match the `#[tauri::command]` in `src-tauri/src`.
 
 import { invoke } from "@tauri-apps/api/core";
+import type { Commands } from "./commands.generated";
 import { coreAi } from "./ai/ipcSession";
 import { coreBench } from "./benchIpc";
 import { input, pageBytes, quick } from "./transport";
@@ -333,60 +334,85 @@ export interface InputOut {
   flags: Flags | null;
 }
 
+// Map Rust result and argument names once. The generated command map owns the signatures.
+type DesktopCommands = Commands<{
+  WorkspaceInfo: Workspace;
+  CommandOut: CommandOut;
+  Choice: { arg: string; label: string; hint: string };
+  SymHit: SymHit;
+  Response: ArrayBuffer | Uint8Array | number[];
+  Inspect: Inspect;
+  "kxplant :: lists :: NavInfo": NavInfo;
+  "kxplant :: lists :: Problem": Problem;
+  "kxplant :: lists :: IoRow": IoRow;
+  "kxplant :: lists :: FieldDevice": FieldDevice;
+  "kxplant :: structure :: FormInfo": FormInfo;
+  "kxcore :: pages :: PageOut": PageOut;
+  "kxcore :: pages :: FormPreview": FormPreview;
+  "kxcore :: formedit :: FormState": FormState;
+  "kxcore :: formedit :: FieldChoice": FieldChoice;
+  "kxsdk :: api :: standard :: forms :: Preset": FormPreset;
+  "kxsdk :: api :: standard :: forms :: AreaFor": AreaFor;
+}>;
+
+function call<K extends keyof DesktopCommands>(name: K, args: DesktopCommands[K][0]): Promise<DesktopCommands[K][1]> {
+  return invoke(name, args);
+}
+
 export const core = {
-  workspace: () => invoke<Workspace>("workspace"),
+  workspace: () => call("workspace", undefined),
   /** Result of the follow-up after the "follow" event (linked texts, references on other sheets). */
   takeFollow: () => quick<{ message: string; changed: number[]; gen: number; flags: Flags } | null>("take_follow", {}),
   /** What the write-back into the EWF project had to say, after the "written" event; empty when nothing. */
   takeWritten: () => quick<string>("take_written", {}),
   page: pageBytes,
   input,
-  exec: (id: string) => invoke<CommandOut>("exec", { id }),
-  choices: (kind: string, query?: string) => invoke<{ arg: string; label: string; hint: string }[]>("choices", { kind, query }),
-  setPage: (num: number) => invoke<void>("set_page", { num }),
+  exec: (id: string) => call("exec", { id }),
+  choices: (kind: string, query?: string) => call("choices", { kind, query: query ?? null }),
+  setPage: (num: number) => call("set_page", { num }),
   pinOverlay: (page: number) => quick<{ pt: [number, number]; connected: boolean }[]>("pin_overlay", { page }),
   lockedFrames: (num: number) => quick<[number, number, number, number][]>("locked_frames", { num }),
   /** frames of the symbols on a page that belong to no device */
   looseMarks: (num: number) => quick<[number, number, number, number][]>("loose_marks", { num }),
-  execArg: (id: string, arg: string) => invoke<CommandOut>("exec_arg", { id, arg }),
-  symbols: (query: string, page: number) => invoke<SymHit[]>("symbols", { query, page }),
+  execArg: (id: string, arg: string) => call("exec_arg", { id, arg }),
+  symbols: (query: string, page: number) => call("symbols", { query, page }),
   symbol: async (id: string): Promise<ArrayBuffer> => {
-    const r = await invoke<ArrayBuffer | Uint8Array | number[]>("symbol", { id });
+    const r = await call("symbol", { id, rot: null, mirror: null });
     if (r instanceof ArrayBuffer) return r;
     if (r instanceof Uint8Array) return r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength) as ArrayBuffer;
     return new Uint8Array(r as number[]).buffer;
   },
-  inspect: () => invoke<Inspect>("inspect"),
-  navRows: () => invoke<NavInfo[]>("nav_rows"),
-  problems: () => invoke<Problem[]>("problems"),
-  pageDefaults: () => invoke<[FormInfo[], number]>("page_defaults"),
-  pageNew: (num: number, title: string, form: string) => invoke<PageOut>("page_new", { num, title, form }),
-  pageMove: (from: number, to: number) => invoke<PageOut>("page_move", { from, to }),
-  pageRemove: (num: number) => invoke<PageOut>("page_remove", { num }),
-  pagesRemove: (nums: number[]) => invoke<PageOut>("pages_remove", { nums }),
-  formState: () => invoke<FormState>("form_state"),
-  formFields: () => invoke<FieldChoice[]>("form_fields"),
-  formNew: (preset: FormPreset) => invoke<string>("form_new", { preset }),
-  formAddField: (code: string, size: number) => invoke<PageOut>("form_add_field", { code, size }),
-  formSetPaths: (first: number, count: number) => invoke<PageOut>("form_set_paths", { first, count }),
-  formImportFrame: (file: string) => invoke<PageOut>("form_import_frame", { file }),
-  formSetListAreas: (areas: AreaFor[]) => invoke<string>("form_set_list_areas", { areas }),
-  pageFormPreview: (pages: number[], form: string) => invoke<FormPreview>("page_form_preview", { pages, form }),
-  pageSetForm: (pages: number[], form: string) => invoke<PageOut>("page_set_form", { pages, form }),
-  pageInsert: (num: number, src: string, srcNum: number, title: string) => invoke<PageOut>("page_insert", { num, src, srcNum, title }),
-  pageFromTemplate: (num: number, path: string, title: string) => invoke<PageOut>("page_from_template", { num, path, title }),
-  pagesOf: (path: string) => invoke<[number, string][]>("pages_of", { path }),
-  newProject: (name: string, folder: string, template: string, form: string, title: string, discard?: boolean, format?: string) => invoke<Workspace>("new_project", { name, folder, template, form, title, discard, format }),
-  outputName: (page: number, ext: string) => invoke<string>("output_name", { page, ext }),
-  exportPdf: (path: string, page: number, reason?: string) => invoke<number>("export_pdf", { path, page, reason }),
-  exportDxf: (path: string, page: number) => invoke<void>("export_dxf", { path, page }),
-  printPdf: (page: number, reason?: string) => invoke<string>("print_pdf", { page, reason }),
-  ioRows: () => invoke<IoRow[]>("io_rows"),
-  ioExport: (path: string) => invoke<number>("io_export", { path }),
-  fieldDevices: () => invoke<FieldDevice[]>("field_devices"),
-  openProject: (path: string, discard?: boolean) => invoke<Workspace>("open_project", { path, discard }),
-  implemented: () => invoke<string[]>("implemented"),
-  startPage: () => invoke<number | null>("start_page"),
+  inspect: () => call("inspect", undefined),
+  navRows: () => call("nav_rows", undefined),
+  problems: () => call("problems", undefined),
+  pageDefaults: () => call("page_defaults", undefined),
+  pageNew: (num: number, title: string, form: string) => call("page_new", { num, title, form }),
+  pageMove: (from: number, to: number) => call("page_move", { from, to }),
+  pageRemove: (num: number) => call("page_remove", { num }),
+  pagesRemove: (nums: number[]) => call("pages_remove", { nums }),
+  formState: () => call("form_state", undefined),
+  formFields: () => call("form_fields", undefined),
+  formNew: (preset: FormPreset) => call("form_new", { preset }),
+  formAddField: (code: string, size: number) => call("form_add_field", { code, size }),
+  formSetPaths: (first: number, count: number) => call("form_set_paths", { first, count }),
+  formImportFrame: (file: string) => call("form_import_frame", { file }),
+  formSetListAreas: (areas: AreaFor[]) => call("form_set_list_areas", { areas }),
+  pageFormPreview: (pages: number[], form: string) => call("page_form_preview", { pages, form }),
+  pageSetForm: (pages: number[], form: string) => call("page_set_form", { pages, form }),
+  pageInsert: (num: number, src: string, srcNum: number, title: string) => call("page_insert", { num, src, srcNum, title }),
+  pageFromTemplate: (num: number, path: string, title: string) => call("page_from_template", { num, path, title }),
+  pagesOf: (path: string) => call("pages_of", { path }),
+  newProject: (name: string, folder: string, template: string, form: string, title: string, discard?: boolean, format?: string) => call("new_project", { name, folder, template, form, title, discard: discard ?? null, format: format ?? null }),
+  outputName: (page: number, ext: string) => call("output_name", { page, ext }),
+  exportPdf: (path: string, page: number, reason?: string) => call("export_pdf", { path, page, reason: reason ?? null }),
+  exportDxf: (path: string, page: number) => call("export_dxf", { path, page }),
+  printPdf: (page: number, reason?: string) => call("print_pdf", { page, reason: reason ?? null }),
+  ioRows: () => call("io_rows", undefined),
+  ioExport: (path: string) => call("io_export", { path }),
+  fieldDevices: () => call("field_devices", undefined),
+  openProject: (path: string, discard?: boolean) => call("open_project", { path, discard: discard ?? null }),
+  implemented: () => call("implemented", undefined),
+  startPage: () => call("start_page", undefined),
   ...coreAi,
   ...coreBench,
 };

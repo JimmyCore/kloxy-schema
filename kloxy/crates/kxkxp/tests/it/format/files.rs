@@ -74,6 +74,34 @@ fn saving_writes_only_what_changed_and_renames_sheets_that_got_another_number() 
     assert!(!d.path().join("sheets/101.tmp").exists());
 }
 
+#[test]
+fn save_preparation_cannot_replace_a_later_edit_or_cross_a_reopen() {
+    let d = Dir::new("prepared");
+    let mut book = Folder::create(d.path(), project());
+    book.put_sheet(sheet(1, 101));
+    book.put_sheet(sheet(2, 102));
+    book.save().unwrap();
+    let edit = |book: &mut Folder, y| {
+        let item = book.sheet(1).unwrap().items.iter_mut().find(|i| i.id() == 1).unwrap();
+        let Item::Wire { b, .. } = item else { panic!("wire expected") };
+        b[1] = y;
+    };
+    edit(&mut book, 710.0);
+    let prepare = book.prepare_save();
+    let later = book.prepare_save();
+    edit(&mut book, 720.0);
+    assert!(book.accept_prepared(std::thread::spawn(prepare).join().unwrap()));
+    assert_eq!(book.save().unwrap().written, vec!["sheets/101.jsonl"]);
+    let mut reopened = Folder::open(d.path()).unwrap();
+    assert!(!reopened.accept_prepared(later()));
+    assert!(matches!(&reopened.read(1).unwrap().items[0], Item::Wire { b, .. } if b[1] == 720.0));
+    edit(&mut book, 730.0);
+    let prepared = book.prepare_save()();
+    assert!(book.accept_prepared(prepared));
+    assert_eq!(book.save().unwrap().written, vec!["sheets/101.jsonl"]);
+    assert_eq!(text_of(d.path(), "sheets/101.jsonl"), io::sheet_text(book.read(1).unwrap()));
+}
+
 /// A save serializes only the sheets changed since the last save: a sheet it wrote and that was only read since (or shared
 /// with a read copy) is not even compared with its file again.
 #[test]

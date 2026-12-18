@@ -102,6 +102,8 @@ fn rails_and_a_kit_are_set_on_a_kloxy_schematic_each_as_one_undo_step() {
     assert!(!w.view.selection().is_empty());
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(size(&w), n0, "one step takes the kit and its rails back");
+    assert!(exec(&mut w, "edit.redo").ok);
+    assert_eq!(w.doc.model(page).unwrap().order, m.order, "redo keeps the original element IDs");
 }
 
 /// An electrical sheet without rails.

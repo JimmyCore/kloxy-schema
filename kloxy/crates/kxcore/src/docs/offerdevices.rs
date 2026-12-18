@@ -57,20 +57,23 @@ impl Document {
             devices.push((open, current));
         }
         let mut notes = Vec::new();
-        let Some(link) = &self.project else { return (devices, notes) };
+        let Some(link) = &self.project else {
+            self.side_devices.clear();
+            return (devices, notes);
+        };
         let dir = link.file.parent().unwrap_or(Path::new(".")).to_path_buf();
         let others: Vec<_> = link.project.objects().schematics.iter().filter(|(id, _)| *id != link.schematic).map(|(id, s)| (id, s.name.clone(), dir.join(s.file()), s.format)).collect();
+        // Rebuild the cache membership as we visit the book. Removed and missing drawings
+        // must not retain their device registers or reappear after a failed reload.
+        let mut previous = std::mem::take(&mut self.side_devices);
         for (id, name, path, format) in others {
             let sig = signature(&path);
             if sig == 0 {
                 notes.push(format!("Das Schema «{name}» fehlt ({}): seine Geräte sind nicht gezählt.", path.display()));
                 continue;
             }
-            if let Some((_, d)) = self.side_devices.get(&path).filter(|(s, _)| *s == sig) {
-                devices.push((Some(id), d.clone()));
-                continue;
-            }
-            match load(&path, format) {
+            let cached = previous.remove(&path).filter(|(s, _)| *s == sig);
+            match cached.map_or_else(|| load(&path, format), |(_, devices)| Ok(devices)) {
                 Ok(d) => {
                     self.side_devices.insert(path, (sig, d.clone()));
                     devices.push((Some(id), d));

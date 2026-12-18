@@ -12,6 +12,8 @@ pub(crate) type PdfLink = ([f64; 4], i64, kxmodel::PlacementId);
 /// Navigator, findings and I/O list, each with the revision it was computed for.
 #[derive(Default)]
 pub(crate) struct ListsCache {
+    /// Generations can repeat when the core opens another document, even at the same path.
+    pub(crate) owner: std::sync::Arc<()>,
     pub(crate) offer_devices: Option<(u64, std::sync::Arc<kxmodel::Devices>)>,
     pub(crate) links: Option<(u64, std::collections::HashMap<i64, Vec<PdfLink>>)>,
     index: std::sync::Arc<kxmodel::ProjectIndex>,
@@ -36,6 +38,7 @@ impl ListsCache {
 /// Job for the worker: navigator, findings and I/O list on a read copy of the project, once
 /// the follow-up is done. So the UI takes them from the cache after a change.
 pub struct ListsJob {
+    owner: std::sync::Weak<()>,
     index: std::sync::Arc<kxmodel::ProjectIndex>,
     view: Box<crate::workspace::KloxyView>,
     plant: PlantModel,
@@ -45,6 +48,7 @@ pub struct ListsJob {
 
 /// The three lists with what they were computed from.
 pub struct Lists {
+    owner: std::sync::Weak<()>,
     index: std::sync::Arc<kxmodel::ProjectIndex>,
     gen: u64,
     plant: PlantModel,
@@ -56,10 +60,26 @@ pub struct Lists {
 
 impl ListsJob {
     pub fn run(self) -> Lists {
+        self.run_while(|| true).expect("unconditional list job")
+    }
+
+    /// Stop between independent reads when a newer revision has superseded this snapshot.
+    pub fn run_while(self, current: impl Fn() -> bool) -> Option<Lists> {
+        if !current() {
+            return None;
+        }
         let mut d = self.view.document();
         d.lists.index = self.index;
-        let (nav, problems, io) = (lists::nav_info(&d.nav_full()), d.problem_list(&self.plant), d.io_rows_of(&self.pats));
-        Lists { index: d.lists.index, gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats }
+        let nav = lists::nav_info(&d.nav_full());
+        if !current() {
+            return None;
+        }
+        let problems = d.problem_list(&self.plant);
+        if !current() {
+            return None;
+        }
+        let io = d.io_rows_of(&self.pats);
+        current().then_some(Lists { owner: self.owner, index: d.lists.index, gen: self.gen, nav, problems, io, plant: self.plant, pats: self.pats })
     }
 }
 
@@ -70,7 +90,8 @@ impl Workspace {
             return None;
         }
         let view = Box::new(self.doc.kloxy_view()?);
-        let job = ListsJob { index: self.doc.lists.index.clone(), view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
+        let job =
+            ListsJob { owner: std::sync::Arc::downgrade(&self.doc.lists.owner), index: self.doc.lists.index.clone(), view, plant: self.doc.plant(), pats: self.doc.patterns(), gen: self.doc.gen };
         self.doc.lists.sent = Some(self.doc.gen);
         Some(job)
     }
@@ -100,7 +121,7 @@ impl Document {
 
     /// Take the worker's lists when state, plant model and patterns are still the same.
     pub fn take_lists(&mut self, l: Lists) {
-        if l.gen != self.gen || l.plant != self.plant() || l.pats != self.patterns() {
+        if !l.owner.ptr_eq(&std::sync::Arc::downgrade(&self.lists.owner)) || l.gen != self.gen || l.plant != self.plant() || l.pats != self.patterns() {
             return;
         }
         // what the core thread already computed for this state stays
@@ -167,7 +188,7 @@ impl Document {
 
     pub(crate) fn project_index(&mut self) -> std::sync::Arc<kxmodel::ProjectIndex> {
         let sheets = self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect();
-        std::sync::Arc::make_mut(&mut self.lists.index).refresh(sheets);
+        self.lists.index = self.lists.index.snapshot(sheets);
         self.lists.index.clone()
     }
 

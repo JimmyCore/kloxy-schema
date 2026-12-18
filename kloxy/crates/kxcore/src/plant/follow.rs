@@ -72,6 +72,7 @@ impl FollowInputs {
 
 /// Job for the worker: compute the reports for the follow-up ahead on a read copy of the project.
 pub struct AheadJob {
+    owner: std::sync::Weak<()>,
     view: Box<crate::workspace::KloxyView>,
     need_cat: bool,
     princ_labels: Vec<label::PrincipleLabel>,
@@ -81,6 +82,7 @@ pub struct AheadJob {
 
 /// Reports computed ahead with what they are computed from.
 pub struct Ahead {
+    owner: std::sync::Weak<()>,
     gen: u64,
     navs: u64,
     pot: Arc<kxmodel::Potentials>,
@@ -94,11 +96,25 @@ pub struct Ahead {
 impl AheadJob {
     /// Computes in the worker thread.
     pub fn run(self) -> Option<Ahead> {
+        self.run_while(|| true)
+    }
+
+    /// A replaced job does not start another expensive phase.
+    pub fn run_while(self, current: impl Fn() -> bool) -> Option<Ahead> {
+        if !current() {
+            return None;
+        }
         let inputs = FollowInputs::load(self.need_cat);
+        if !current() {
+            return None;
+        }
         let mut d = self.view.document();
         let (chan, labels) = d.text_reports(&inputs.articles, &inputs.templates)?;
+        if !current() {
+            return None;
+        }
         let pot = d.potentials().ok()?;
-        Some(Ahead { gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
+        Some(Ahead { owner: self.owner, gen: self.gen, navs: self.navs, pot, need_cat: self.need_cat, princ_labels: self.princ_labels, inputs, chan, labels })
     }
 }
 
@@ -216,7 +232,7 @@ impl Workspace {
         }
         let view = Box::new(self.doc.kloxy_view()?);
         self.doc.follow.ahead_sent = Some(now);
-        Some(AheadJob { view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
+        Some(AheadJob { owner: Arc::downgrade(&self.doc.lists.owner), view, need_cat: self.doc.need_cat(), princ_labels: self.doc.princ_labels(), gen: now.0, navs: now.1 })
     }
 }
 
@@ -275,7 +291,7 @@ impl Document {
 
     /// Stores the worker's result (outdated ones drop at once).
     pub fn take_ahead(&mut self, a: Ahead) {
-        if (a.gen, a.navs) == (self.gen, self.navs) {
+        if a.owner.ptr_eq(&Arc::downgrade(&self.lists.owner)) && (a.gen, a.navs) == (self.gen, self.navs) {
             self.follow.ahead = Some(a);
         }
     }

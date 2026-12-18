@@ -15,13 +15,38 @@ pub async fn workspace(core: State<'_, CoreHandle>) -> Result<WorkspaceInfo, Str
 /// Runs a command from the registry (ribbon, command line, keys).
 #[tauri::command]
 pub async fn exec(core: State<'_, CoreHandle>, id: String) -> Result<CommandOut, String> {
-    core.call(move |c| c.studio_command(&id, None)).await
+    command(&core, id, None).await
 }
 
 /// Command with an argument (`tool.place` with a symbol id, `dev.tag` with a tag).
 #[tauri::command]
 pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> Result<CommandOut, String> {
-    core.call(move |c| c.studio_command(&id, Some(&arg))).await
+    command(&core, id, Some(arg)).await
+}
+
+async fn command(core: &CoreHandle, id: String, arg: Option<String>) -> Result<CommandOut, String> {
+    if id == "file.saveas" {
+        let _guard = core.save_lock().await;
+        return core.call(move |c| c.studio_command(&id, arg.as_deref())).await;
+    }
+    if id != "file.save" {
+        return core.call(move |c| c.studio_command(&id, arg.as_deref())).await;
+    }
+    let _guard = core.save_lock().await;
+    let prepare = core.call(|c| c.doc.kloxy.as_ref().map(|k| k.folder.prepare_save())).await?;
+    let Some(prepare) = prepare else { return Err("Kein Schema geöffnet".into()) };
+    let prepared = tauri::async_runtime::spawn_blocking(prepare).await.map_err(|e| e.to_string())?;
+    core.call_r(move |c| {
+        if !c.doc.kloxy.as_mut().is_some_and(|k| k.folder.accept_prepared(prepared)) {
+            return Err("Das geöffnete Schema hat gewechselt. Bitte erneut speichern.".into());
+        }
+        let result = c.studio_command(&id, arg.as_deref());
+        if let Some(k) = &mut c.doc.kloxy {
+            k.folder.clear_prepared();
+        }
+        Ok(result)
+    })
+    .await
 }
 
 /// Frames of the objects the user locked on a page (for marking them in the picture).

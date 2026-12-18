@@ -138,6 +138,23 @@ fn kit_plan_then_apply_sets_wires_devices_terminals_as_one_step() {
 /// Ein Motor oder eine Heizung steht im Feld: das Paket setzt wie der Feldabgang ein Kabel zwischen Klemmen und
 /// Verbraucher, eine Ader je Leiter (U V W PE), nummeriert 1–4, von der Klemme zum Motor. Ein Abgang hat keines.
 #[test]
+fn adding_a_kit_to_existing_rails_syncs_only_its_sheet() {
+    let proj = work_copy("kit-scope");
+    let mut w = Workspace::open(proj.path());
+    let page = page_for_rails(&mut w);
+    let rails = kxcore::exec_arg(&mut w, "insert.net", Some(""));
+    assert!(rails.ok, "{}", rails.message);
+    w.save().unwrap();
+    let changed = |w: &Workspace| kxadapter::ewf::changed_sheets(w.doc.kloxy.as_ref().unwrap(), &w.doc.twin.as_ref().unwrap().link);
+    assert_eq!(changed(&w), Some(vec![]));
+    let placed = insert::apply_kit_at(&mut w, page, [305.0, 0.0], 0);
+    assert!(placed.ok, "{}", placed.message);
+    assert_eq!(changed(&w), Some(vec![w.doc.sheet_id(page).unwrap()]));
+    w.save().unwrap();
+    assert_eq!(changed(&w), Some(vec![]));
+}
+
+#[test]
 fn a_motor_kit_runs_a_cable_from_the_terminals_to_the_motor() {
     let proj = work_copy("kitkabel");
     let mut w = Workspace::open(proj.path());

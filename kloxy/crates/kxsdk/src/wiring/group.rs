@@ -99,6 +99,17 @@ pub fn build_group<S: Schematic + ?Sized>(s: &mut S, page: i64, layout: &Layout,
         }
     }
     let rails = s.sheet(sheet).map(|m| kits::rails_of(&m)).unwrap_or_default();
+    let mut result = None;
+    if let Some(batch) = s.batch_placements(sheet, &mut |batch| {
+        result = Some(draw_row(batch, sheet, &rails, layout, typicals, y));
+    }) {
+        batch.map_err(|e| e.to_string())?;
+        return result.ok_or_else(|| "Die Platzierung wurde nicht ausgeführt.".into());
+    }
+    Ok(draw_row(s, sheet, &rails, layout, typicals, y))
+}
+
+fn draw_row<S: Store + ?Sized>(s: &mut S, sheet: kxmodel::SheetId, rails: &[kits::Rail], layout: &Layout, typicals: &[Typical], y: &mut dyn Symbols) -> GroupPlaced {
     let mut out = GroupPlaced { next_x: layout.x, ..Default::default() };
     let mut x = layout.x;
     for t in typicals {
@@ -110,7 +121,7 @@ pub fn build_group<S: Schematic + ?Sized>(s: &mut S, page: i64, layout: &Layout,
         let mut done = Vec::new();
         for part in &t.parts {
             match part {
-                Part::Kit(k) => match kit(s, sheet, &rails, layout, *k, x, y) {
+                Part::Kit(k) => match kit(s, sheet, rails, layout, *k, x, y) {
                     Ok(p) => done.push(p),
                     Err(e) => out.errors.push(format!("{}: {e}", t.name)),
                 },
@@ -124,7 +135,7 @@ pub fn build_group<S: Schematic + ?Sized>(s: &mut S, page: i64, layout: &Layout,
         out.placed.push((t.name.clone(), done));
     }
     out.next_x = x;
-    Ok(out)
+    out
 }
 
 fn kit<S: Store + ?Sized>(s: &mut S, sheet: kxmodel::SheetId, rails: &[kits::Rail], l: &Layout, k: usize, x: f64, y: &mut dyn Symbols) -> Result<Placed, String> {

@@ -55,6 +55,10 @@ fn the_follow_takes_the_reports_from_the_worker_on_a_kloxy_project_too() {
     drag(&mut w, AT[0], 200.0);
     drag(&mut plain, AT[0], 200.0);
 
+    let other = plain.follow_ahead_job().expect("another document at the same generation");
+    assert_eq!(plain.doc.gen, w.doc.gen);
+    w.doc.take_ahead(other.run().unwrap());
+    assert!(!w.doc.ahead_ready(), "a matching generation does not identify a document");
     let job = w.follow_ahead_job().expect("a job for the worker");
     assert!(w.follow_ahead_job().is_none(), "only once for the same state");
     assert!(w.doc.ahead_pending());
@@ -94,6 +98,10 @@ fn the_lists_come_from_the_worker_on_a_kloxy_project_and_are_the_ones_the_core_c
     w.follow_pending();
     plain.follow_pending();
 
+    let other = plain.lists_job().expect("another document at the same generation");
+    assert_eq!(plain.doc.gen, w.doc.gen);
+    w.doc.take_lists(other.run());
+    assert!(!w.doc.lists_ready(), "reject another document's lists");
     let job = w.lists_job().expect("a job for the lists");
     assert!(w.lists_job().is_none(), "only once for the same state");
     let l = std::thread::spawn(move || job.run()).join().unwrap();
@@ -114,5 +122,13 @@ fn lists_of_an_old_state_are_not_taken_on_a_kloxy_project() {
     let l = std::thread::spawn(move || job.run()).join().unwrap();
     w.doc.take_lists(l);
     assert!(!w.doc.lists_ready(), "the old lists do not count");
-    assert!(w.lists_job().is_some(), "the new ones are missing");
+    let job = w.lists_job().expect("the new ones are missing");
+    let checks = std::cell::Cell::new(0);
+    let stopped = job.run_while(|| {
+        checks.set(checks.get() + 1);
+        checks.get() == 1
+    });
+    assert!(stopped.is_none());
+    assert_eq!(checks.get(), 2, "stop before computing findings and I/O");
+    assert!(!w.doc.lists_ready());
 }

@@ -63,8 +63,20 @@ impl ProjectIndex {
     /// Reuse the page facts of unchanged models. Merge in book order so moving a sheet,
     /// removing it or exposing the second occurrence of a placement preserves first-wins lookup.
     pub fn refresh(&mut self, sheets: Vec<(i64, Arc<Sheet>)>) {
+        if let Some(next) = self.updated(sheets) {
+            *self = next;
+        }
+    }
+
+    /// Keep the existing shared index on a cache hit. On a miss, borrow its facts without
+    /// cloning all placement and view maps while another reader still holds the old revision.
+    pub fn snapshot(self: &Arc<Self>, sheets: Vec<(i64, Arc<Sheet>)>) -> Arc<Self> {
+        self.updated(sheets).map(Arc::new).unwrap_or_else(|| self.clone())
+    }
+
+    fn updated(&self, sheets: Vec<(i64, Arc<Sheet>)>) -> Option<Self> {
         if self.sheets.len() == sheets.len() && self.sheets.iter().zip(&sheets).all(|((a, x), (b, y))| a == b && Arc::ptr_eq(x, y)) {
-            return;
+            return None;
         }
         let mut ix = Self::default();
         for (k, (page, sheet)) in sheets.iter().enumerate() {
@@ -80,7 +92,7 @@ impl ProjectIndex {
             ix.entries.push(entries);
         }
         ix.sheets = sheets;
-        *self = ix;
+        Some(ix)
     }
 
     /// Das Blatt mit der Nummer `page`.
@@ -151,6 +163,18 @@ mod tests {
             pins: vec![],
             texts,
         }
+    }
+
+    #[test]
+    fn concurrent_index_readers_keep_their_snapshot() {
+        let stable = Arc::new(Sheet::default());
+        let initial = vec![(1, stable.clone()), (2, Arc::new(Sheet::default()))];
+        let index = Arc::new(ProjectIndex::build(initial.clone()));
+        assert!(Arc::ptr_eq(&index, &index.snapshot(initial)));
+        let next = index.snapshot(vec![(1, stable), (2, Arc::new(Sheet::default()))]);
+        assert!(Arc::ptr_eq(&index.entries[0], &next.entries[0]));
+        assert!(!Arc::ptr_eq(&index.entries[1], &next.entries[1]));
+        assert!(!Arc::ptr_eq(&index.sheets[1].1, &next.sheets[1].1));
     }
 
     #[test]

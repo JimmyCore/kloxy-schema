@@ -498,6 +498,12 @@ pub trait Router: Send + Sync {
 
 /// A place the schematic lives in, changed only through operations.
 pub trait Store {
+    /// Stores with a placement transaction run the callback once on that transaction.
+    /// None means no transaction support and leaves the caller to use ordinary edits.
+    fn batch_placements(&mut self, _sheet: SheetId, _draw: &mut dyn FnMut(&mut dyn Store)) -> Option<Result<(), EditError>> {
+        None
+    }
+
     /// Applies `edit` and keeps up what follows from it.
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError>;
     /// The model of a sheet as it is now.

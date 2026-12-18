@@ -24,7 +24,8 @@ use kxcore::Workspace;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, sync_channel, RecvTimeoutError, Sender, SyncSender};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 /// follow-up as soon as no job came for this long (the UI fetches the sheet right after the release)
@@ -39,7 +40,7 @@ static WRITING: AtomicUsize = AtomicUsize::new(0);
 
 type Job = Box<dyn FnOnce(&mut Option<Workspace>) + Send>;
 /// Work for the worker: computes without the workspace and gives the job that puts the result into the core thread.
-type Work = Box<dyn FnOnce() -> Option<Job> + Send>;
+type Work = Box<dyn FnOnce(&Weak<()>) -> Option<Job> + Send>;
 
 /// Waits until no write-back into an EWF project is under way, at most `limit`: the program ends only after it.
 pub fn wait_for_writes(limit: Duration) {
@@ -53,9 +54,14 @@ pub fn wait_for_writes(limit: Duration) {
 #[derive(Clone)]
 pub struct CoreHandle {
     tx: Sender<Job>,
+    saves: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl CoreHandle {
+    pub async fn save_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.saves.lock().await
+    }
+
     /// Runs `f` in the core thread. Errors (not the `Result` of the job, but a panic in the job or the core thread gone)
     /// come back as text, never as a crash.
     pub async fn call<R: Send + 'static>(&self, f: impl FnOnce(&mut Workspace) -> R + Send + 'static) -> Result<R, String> {
@@ -95,7 +101,7 @@ impl CoreHandle {
 /// when a write-back into an EWF project is done.
 pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'static) -> CoreHandle {
     let (tx, rx) = channel::<Job>();
-    let worker = spawn_worker(tx.clone());
+    let mut worker = spawn_worker(tx.clone());
     let core = tx.clone();
     std::thread::Builder::new()
         .name("kern".into())
@@ -109,14 +115,14 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
             let mut written = 0u64;
             loop {
                 let busy = ws.as_ref().and_then(|w| catch_unwind(AssertUnwindSafe(|| w.ai_busy())).ok()).unwrap_or(false);
-                let wait = if due.is_some() {
-                    FOLLOW_IDLE
+                let received = if due.is_some() {
+                    rx.recv_timeout(FOLLOW_IDLE)
                 } else if busy {
-                    Duration::from_millis(40)
+                    rx.recv_timeout(Duration::from_millis(40))
                 } else {
-                    Duration::from_secs(3600)
+                    rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
                 };
-                let idle = match rx.recv_timeout(wait) {
+                let idle = match received {
                     Ok(job) => {
                         job(&mut ws);
                         false
@@ -125,12 +131,15 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                     Err(RecvTimeoutError::Disconnected) => break,
                 };
                 if let Some(w) = ws.as_mut() {
+                    if !w.doc.is_open() {
+                        worker.cancel();
+                    }
                     let pending = catch_unwind(AssertUnwindSafe(|| w.follow_due())).unwrap_or(false);
                     due = if pending { due.or_else(|| Some(Instant::now())) } else { None };
                     // the worker computes the reports ahead
                     if pending {
                         if let Ok(Some(job)) = catch_unwind(AssertUnwindSafe(|| w.follow_ahead_job())) {
-                            let _ = worker.send(Box::new(move || job.run().map(|a| back(move |w| w.doc.take_ahead(a)))));
+                            worker.submit(Box::new(move |ticket| job.run_while(|| ticket.strong_count() != 0).map(|a| back(move |w| w.doc.take_ahead(a)))));
                         }
                     }
                     let (ready, waiting) = catch_unwind(AssertUnwindSafe(|| (w.doc.ahead_ready(), w.doc.ahead_pending()))).unwrap_or((false, false));
@@ -151,8 +160,8 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
                     // after the follow-up: the lists in the worker
                     if due.is_none() {
                         if let Ok(Some(job)) = catch_unwind(AssertUnwindSafe(|| w.lists_job())) {
-                            let _ = worker.send(Box::new(move || {
-                                let l = job.run();
+                            worker.submit(Box::new(move |ticket| {
+                                let l = job.run_while(|| ticket.strong_count() != 0)?;
                                 Some(back(move |w| w.doc.take_lists(l)))
                             }));
                         }
@@ -199,7 +208,7 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
             }
         })
         .expect("Kern-Thread");
-    CoreHandle { tx }
+    CoreHandle { tx, saves: Arc::default() }
 }
 
 /// Runs a write-back on a thread of its own and gives its result to the core thread; the event "written" follows there.
@@ -232,24 +241,106 @@ fn back(f: impl FnOnce(&mut Workspace) + Send + 'static) -> Job {
     })
 }
 
-/// The worker thread: computes per job (only the newest, older ones are out of date) and gives the result back to the core
-/// thread as a job.
-fn spawn_worker(core: Sender<Job>) -> Sender<Work> {
-    let (tx, rx) = channel::<Work>();
+/// Only derived data uses this slot. Input, saves and history always go through CoreHandle.
+/// A replacement invalidates both running work and results already on the way back to the core.
+type Pending = Arc<Mutex<Option<(Weak<()>, Work)>>>;
+
+struct Worker {
+    pending: Pending,
+    current: Option<Arc<()>>,
+    wake: SyncSender<()>,
+}
+
+impl Worker {
+    fn cancel(&mut self) {
+        if self.current.take().is_some() {
+            let old = self.pending.lock().unwrap().take();
+            drop(old);
+        }
+    }
+
+    fn submit(&mut self, work: Work) {
+        let ticket = self.current.insert(Arc::new(()));
+        let old = self.pending.lock().unwrap().replace((Arc::downgrade(ticket), work));
+        drop(old);
+        // A full channel already has the only wake-up the worker needs.
+        let _ = self.wake.try_send(());
+    }
+}
+
+fn compute(ticket: Weak<()>, work: Work) -> Option<Job> {
+    if ticket.strong_count() == 0 {
+        return None;
+    }
+    let result = work(&ticket)?;
+    if ticket.strong_count() == 0 {
+        return None;
+    }
+    Some(Box::new(move |ws| {
+        if ticket.strong_count() != 0 {
+            result(ws);
+        }
+    }))
+}
+
+fn spawn_worker(core: Sender<Job>) -> Worker {
+    let (wake, rx) = sync_channel(1);
+    let pending: Pending = Arc::default();
+    let tasks = pending.clone();
     std::thread::Builder::new()
         .name("arbeiter".into())
         .spawn(move || {
-            while let Ok(mut job) = rx.recv() {
-                while let Ok(newer) = rx.try_recv() {
-                    job = newer;
-                }
-                // a panic in the worker: no result, the core thread then computes itself
-                let Ok(Some(back)) = catch_unwind(AssertUnwindSafe(job)) else { continue };
-                if core.send(back).is_err() {
+            while rx.recv().is_ok() {
+                let next = tasks.lock().unwrap().take();
+                let Some((ticket, work)) = next else { continue };
+                let Ok(Some(result)) = catch_unwind(AssertUnwindSafe(|| compute(ticket, work))) else { continue };
+                if core.send(result).is_err() {
                     break;
                 }
             }
         })
         .expect("Arbeiter-Thread");
-    tx
+    Worker { pending, current: None, wake }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derived_burst_keeps_one_snapshot_and_cancellation_reaches_the_core() {
+        let (wake, rx) = sync_channel(1);
+        let mut worker = Worker { pending: Arc::default(), current: None, wake };
+        let (tx, results) = channel();
+        let snapshots = Arc::new(());
+        let submit = |worker: &mut Worker, value| {
+            let sender = tx.clone();
+            let snapshot = snapshots.clone();
+            worker.submit(Box::new(move |_| {
+                drop(snapshot);
+                Some(Box::new(move |_| sender.send(value).unwrap()))
+            }));
+        };
+        for i in 0..100 {
+            submit(&mut worker, i);
+        }
+        assert_eq!(rx.try_iter().count(), 1);
+        assert_eq!(Arc::strong_count(&snapshots), 2, "only the latest queued read copy survives");
+        let (ticket, work) = worker.pending.lock().unwrap().take().unwrap();
+        compute(ticket, work).unwrap()(&mut None);
+        assert_eq!(results.try_recv(), Ok(99));
+        submit(&mut worker, 100);
+        let (ticket, work) = worker.pending.lock().unwrap().take().unwrap();
+        let late = compute(ticket, work).unwrap();
+        submit(&mut worker, 101);
+        late(&mut None);
+        assert!(results.try_recv().is_err());
+        let (ticket, work) = worker.pending.lock().unwrap().take().unwrap();
+        worker.cancel();
+        assert!(compute(ticket, work).is_none());
+        submit(&mut worker, 102);
+        let (ticket, work) = worker.pending.lock().unwrap().take().unwrap();
+        compute(ticket, work).unwrap()(&mut None);
+        assert_eq!(results.try_recv(), Ok(102));
+    }
 }

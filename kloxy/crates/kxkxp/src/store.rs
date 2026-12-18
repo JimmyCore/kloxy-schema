@@ -936,6 +936,10 @@ impl Project {
 }
 
 impl Store for Project {
+    fn batch_placements(&mut self, sheet: SheetId, draw: &mut dyn FnMut(&mut dyn Store)) -> Option<Result<(), EditError>> {
+        Some(self.placement_batch(sheet, draw))
+    }
+
     fn apply(&mut self, edit: &Edit) -> Result<Applied, EditError> {
         let sheet = edit.sheet();
         let id = sheet.as_u32();

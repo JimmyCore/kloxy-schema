@@ -173,10 +173,22 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     activate(c);
     // Some WebView2 versions change only devicePixelRatio while idle, without a resize or media event.
     // Check just the active pane, with no layout reads or drawing at a stable scale.
-    const idleCheck = window.setInterval(() => {
-      if (!document.hidden && c.dpr !== pixelRatio()) c.kick();
-    }, 1000);
-    return () => window.clearInterval(idleCheck);
+    let timer: number | undefined;
+    const checkScale = () => {
+      if (c.dpr !== pixelRatio()) c.kick();
+    };
+    const visibility = () => {
+      window.clearInterval(timer);
+      if (document.hidden) return;
+      checkScale();
+      timer = window.setInterval(checkScale, 1000);
+    };
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.clearInterval(timer);
+    };
   }, [active]);
   return (
     <div ref={host} className="sheet-host" role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>

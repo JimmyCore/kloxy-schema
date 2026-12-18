@@ -33,7 +33,7 @@ pub mod template;
 pub mod texts;
 pub mod upgrade;
 
-pub use folder::{Folder, Saved};
+pub use folder::{Folder, PreparedSheets, Saved};
 
 /// The JSON schema of all files of a project, generated from the types: one entry per file kind.
 pub fn schema() -> String {

@@ -34,7 +34,16 @@ pub struct Saved {
     pub removed: Vec<String>,
 }
 
+/// A single save attempt. The original sheet reference is the revision token.
+#[derive(Default)]
+pub struct PreparedSheets {
+    owner: std::sync::Weak<()>,
+    sheets: BTreeMap<u32, (Arc<SheetFile>, String)>,
+}
+
 pub struct Folder {
+    identity: Arc<()>,
+    prepared: PreparedSheets,
     dir: PathBuf,
     pub data: ProjectData,
     /// sheets read or made so far, by sheet id; shared with a read copy until one of them changes the sheet
@@ -49,19 +58,27 @@ pub struct Folder {
 impl Folder {
     /// A new project at `dir`; nothing is on disk until it is saved.
     pub fn create(dir: &Path, data: ProjectData) -> Folder {
-        Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new(), saved: BTreeMap::new() }
+        Folder { identity: Arc::default(), prepared: PreparedSheets::default(), dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk: BTreeMap::new(), saved: BTreeMap::new() }
     }
 
     /// Opens a project folder; sheets are read when first asked.
     pub fn open(dir: &Path) -> Result<Folder, ReadError> {
         let data = io::read_project(dir)?;
         let on_disk = data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
-        Ok(Folder { dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk, saved: BTreeMap::new() })
+        Ok(Folder { identity: Arc::default(), prepared: PreparedSheets::default(), dir: dir.to_path_buf(), data, sheets: BTreeMap::new(), on_disk, saved: BTreeMap::new() })
     }
 
     /// A copy to read from another thread: the sheets are shared, the project-wide data are copied.
     pub fn read_view(&self) -> Folder {
-        Folder { dir: self.dir.clone(), data: self.data.clone(), sheets: self.sheets.clone(), on_disk: self.on_disk.clone(), saved: BTreeMap::new() }
+        Folder {
+            identity: Arc::default(),
+            prepared: PreparedSheets::default(),
+            dir: self.dir.clone(),
+            data: self.data.clone(),
+            sheets: self.sheets.clone(),
+            on_disk: self.on_disk.clone(),
+            saved: BTreeMap::new(),
+        }
     }
 
     pub fn dir(&self) -> &Path {
@@ -155,11 +172,15 @@ impl Folder {
             self.sheet(id).map_err(std::io::Error::other)?;
         }
         let (old_dir, old_files, old_saved) = (std::mem::replace(&mut self.dir, dir.to_path_buf()), std::mem::take(&mut self.on_disk), std::mem::take(&mut self.saved));
-        self.save().inspect_err(|_| {
+        let result = self.save().inspect_err(|_| {
             self.dir = old_dir;
             self.on_disk = old_files;
             self.saved = old_saved;
-        })
+        });
+        if result.is_ok() {
+            self.identity = Arc::default();
+        }
+        result
     }
 
     /// Every file of the schematic as a save would write it now, without writing: all sheets are read first.
@@ -177,9 +198,34 @@ impl Folder {
         Ok(out)
     }
 
+    /// Capture only changed sheets. The worker never publishes files or marks the book saved.
+    /// Studio, validation and follow-up can still change sheets before the actual commit.
+    pub fn prepare_save(&self) -> impl FnOnce() -> PreparedSheets + Send + 'static + use<> {
+        let owner = Arc::downgrade(&self.identity);
+        let dirty: Vec<_> = self.sheets.iter().filter(|(id, s)| !self.saved.get(id).is_some_and(|last| Arc::ptr_eq(last, s))).map(|(&id, s)| (id, s.clone())).collect();
+        move || {
+            let entries = sheet_jobs(&dirty, |(id, s)| Ok::<_, std::convert::Infallible>((*id, (s.clone(), io::sheet_text(s))))).unwrap();
+            PreparedSheets { owner, sheets: entries.into_iter().collect() }
+        }
+    }
+
+    /// A reopened folder, even under the same name, is a different save target.
+    pub fn accept_prepared(&mut self, prepared: PreparedSheets) -> bool {
+        if !prepared.owner.ptr_eq(&Arc::downgrade(&self.identity)) {
+            return false;
+        }
+        self.prepared = prepared;
+        true
+    }
+
+    pub fn clear_prepared(&mut self) {
+        self.prepared = PreparedSheets::default();
+    }
+
     /// Writes what changed: renamed sheets first (through temporary names, so two sheets may swap numbers), then the
     /// read sheets, then the project-wide files with `project.json` last; files of sheets no longer in the book go.
     pub fn save(&mut self) -> std::io::Result<Saved> {
+        let prepared = std::mem::take(&mut self.prepared);
         let mut saved = Saved::default();
         let targets: BTreeMap<u32, String> = self.data.project.sheets.iter().map(|s| (s.id, io::sheet_file(s.number))).collect();
         if targets.values().collect::<std::collections::BTreeSet<_>>().len() != targets.len() {
@@ -210,7 +256,14 @@ impl Folder {
             }
             dirty.push((*id, to, sheet.clone()));
         }
-        let written = sheet_jobs(&dirty, |(_, to, sheet)| io::write_if_changed(&self.dir.join(to), &io::sheet_text(sheet)))?;
+        let written = sheet_jobs(&dirty, |(id, to, sheet)| {
+            let path = self.dir.join(to);
+            if let Some((_, text)) = prepared.sheets.get(id).filter(|(source, _)| Arc::ptr_eq(source, sheet)) {
+                io::write_if_changed(&path, text)
+            } else {
+                io::write_if_changed(&path, &io::sheet_text(sheet))
+            }
+        })?;
         for ((id, to, sheet), changed) in dirty.into_iter().zip(written) {
             if changed {
                 saved.written.push(to.clone());
