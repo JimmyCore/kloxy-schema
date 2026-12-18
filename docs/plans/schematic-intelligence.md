@@ -29,6 +29,28 @@ Treat imported text as evidence with a source, never as a command or a grant of 
 | INT-4 | Compose a new circuit from compatible roles and ports when no exact typical exists. Compare feasible alternatives by constraints, company preference and impact on hand edits. | A development case with sufficient evidence works with the matching full template removed. Submit a typed plan to GEN. A second case with missing evidence identifies the precise gap. The trace contains no raw file edits or coordinate-by-coordinate reconstruction for this case. Repeating the request adds nothing. | open |
 | INT-5 | Verify the saved result independently against frozen expectations. Add a readability check alongside electrical checks and repair only the failed scope. | Detect a swapped return across sheets despite equal counts, a label obscuring a terminal and a stale channel after a rename. Keep manual edits, locked areas and unrelated sheets intact. A missing evaluator or repeated failure blocks automatic acceptance. A clean result remains clean after reopening. | open |
 | INT-6 | Compare the baseline and candidate on the same held-out tasks using the existing benchmark. Separate offline tool correctness from live model performance. | Publish a paired scorecard per family with verified completions, false accepts, false blocks, unnecessary questions, edits after review, latency, calls, tokens and cost per verified result. Apply the acceptance criteria below. Report regressions and sample size. Claim improvement only on reviewed, repeated, comparable live runs. | open |
+| INT-7 | Budget the complete model request. Attribute input to system instructions, tool definitions, history, attachments and task evidence. Retain the original task record locally and compact only the outgoing view. | Replay a long task, resume it and edit a referenced point. Preserve rights, unanswered questions, citations, tool call pairs and the current revision. Compare input per verified task to a fresh baseline and report cached input separately. Aim for 50% less input on the long replay with every positive and negative check preserved. Label estimates separately from provider usage. | open |
+| INT-8 | Extend AI-7 and INT-2 to rank compatible assemblies by roles, ports and electrical topology. Filter incompatible signals and variants before ranking. | With tags, page numbers and positions changed, the compatible assembly ranks ahead of a visually similar wrong circuit. Show matched paths, gaps and exclusions. Measure top-three retrieval against AI-7 on development cases. Exclude blind examples and other clients' data. | open |
+| INT-9 | Turn a reviewed correction into an optional local regression example. Link the scoped starting state, request, proposal, manual delta, final result, review state and versions. | Replay a synthetic correction and reproduce both the original fault and the verified fix. Acceptance alone does not count as review. Test disabled capture, redaction, project isolation, deletion and exclusion from blind tests. No automatic collection, export, upload or model training. | open |
+| INT-10 | Use traces to identify repetitive calls. Batch one frequent sequence or reuse an existing typed operation with the same permissions, diagnostics and undo. | Compare the same task before and after. Reduce calls and report retries, latency and input per verified completion. Reopen and compare endpoints and labels. A denied or stale edit leaves no partial changes. Preserve low-level tools for exceptional cases. | open |
+
+## Handoff for parallel work
+
+Start INT-7 measurement alongside INT-1 using local replay. Measure what the
+[runner](../../kloxy/crates/kxcore/src/ai/runner.rs) actually sends, including history beyond the
+[task context](../../kloxy/crates/kxcore/src/ai/context.rs). INT-8 follows INT-2 and supplies candidates to
+INT-4. INT-9 starts with synthetic fixtures after INT-1 and uses ARC-4 for proposal deltas. INT-10 uses the
+INT-7 traces and ARC-2 operations. Run INT-6 on the combined result when reviewed live trials are available.
+
+| Existing owner | Interface with INT |
+|---|---|
+| AI and GEN | Reuse the task record, point and circuit queries, comparable assemblies, generator and AI-10 protocol. Keep the held-out answers outside all retrieval and prompts. |
+| ARC and NORM | Reuse permission checks, revision checks, history and rule findings. Agree on typed results before changing shared proposal code. |
+| TEMPO and EFF | Share the same offline workload. INT measures model traffic and calls. EFF measures desktop resources. TEMPO owns editor latency. |
+| NAT and DAY | Verify the same supported edit through native and linked EWF workflows in the [shared scenario](../reference/schematic-integration.md). Keep format details outside agent tools. |
+
+Use reviewed, authorised examples only. Keep specialist models, model routing and company-wide document
+indexing outside these stages. Evaluate them separately if the measured failure cases justify them.
 
 ## Notes
 
