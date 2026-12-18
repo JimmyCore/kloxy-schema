@@ -263,6 +263,7 @@ A new file contains none of these patterns. Whoever lowers a limit writes the ne
 - The runner starts test binaries in parallel, slowest first. Times per binary are in `target/check-times.json`.
 - Before every test run it checks that the test data exists (`vendor/` with content, `Schema_A3`, Mehrzweckhalle).
   If it is missing: `cargo xtask testdata` ([test-data.md](test-data.md)), never adapt the tests.
-- In a worktree, `vendor/` and `Schema_A3` link to the main folder. Remove a worktree only with
-  `cargo xtask worktree remove <name>` (CLAUDE.md, "Git").
+- In a worktree, `vendor/` and `Schema_A3` link to the main folder. From the main checkout, remove a worktree only with
+  `cargo xtask worktree remove <name>` (CLAUDE.md, "Git"). Close shells and tools using that folder first.
+  If Git has already unregistered the worktree, inspect any remaining files before cleaning them up.
 - The AI benchmark (`cargo xtask benchmark`) is no test. It costs money and runs only on request.
