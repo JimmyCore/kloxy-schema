@@ -118,6 +118,15 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     let edit = json!({"read_back":true,"cells":[{"object":id.code(),"key":"aggregate","was":"PU001","text":"PU002"}]});
     let t = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
+    // A writer may not use inline verification to bypass a restricted tool list.
+    let agent = w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap();
+    let tools = agent.tools.replace(vec!["engineering_cells_set".into()]);
+    let denied = w.ai_tool(t, "engineering_cells_set", &edit).unwrap_err();
+    assert!(denied.contains("engineering_table"), "{denied}");
+    w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap().tools = tools;
+    assert_eq!(point(&w), Some((id, "PU001".into())));
+    assert_eq!(w.doc.plc_record(), before);
+    assert!(!w.proposal_open());
     let child = w.ai_new_task(1).unwrap();
     let session = w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap();
     session.parent = Some(t);
@@ -130,7 +139,9 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     assert_eq!(w.doc.proposal.current.as_ref().unwrap().session_id, t);
     assert_eq!(point(&w), Some((id, "PU002".into())));
     assert!(format!("{:?}", kxcore::plc::overview(&w).stations).contains("H01.PU002.A01"));
-    assert!(w.ai_tool(t, "engineering_cells_set", &edit).is_err());
+    let stale = w.ai_tool(t, "engineering_cells_set", &edit).unwrap_err();
+    assert!(stale.contains("aggregate") && stale.contains("stale"), "{stale}");
+    assert_eq!(point(&w), Some((id, "PU002".into())));
     w.discard_proposal().unwrap();
     assert_eq!(point(&w), Some((id, "PU001".into())));
     assert_eq!(w.doc.plc_record(), before);
@@ -223,4 +234,79 @@ fn arc_h01_concurrent_point_change_survives_discard() {
     w.discard_proposal().unwrap();
     assert_eq!(Project::read(&file).unwrap().point_state(pt), other.point_state(pt));
     assert_eq!(w.doc.project.as_ref().unwrap().project.point_state(pt), other.point_state(pt));
+}
+
+/// Verify the old table round trip and inline verification against separate copies of the same drawing.
+#[test]
+fn h01_read_back_matches_a_full_table_after_reopening() {
+    use serde_json::{json, Value};
+    let _s = kxcore::settings::SettingsHere::enter();
+    let replay = |inline: bool| {
+        let (mut w, _p, _firm, _, page, _) = built(if inline { "h01-inline" } else { "h01-full" });
+        assert!(w.project_create().ok);
+        w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H01".into())]]).unwrap();
+        let point = NewRow { plant: "H01".into(), aggregate: "PU001".into(), function: Some(PointFunction::Alarm), ..Default::default() };
+        let id = w.doc.list_row_add("datenpunkte", &point).unwrap().object.unwrap();
+        let result = exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=H01.PU001.A01"));
+        assert!(result.ok, "{}", result.message);
+        let t = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = page;
+        let read = json!({"kind":"data_point"});
+        let field = |v: &Value| v["items"].as_array().unwrap().iter().find(|r| r["id"] == id.code()).unwrap()["cells"]["aggregate"].clone();
+        let mut calls = 0;
+        let mut history = 0;
+        let mut bytes = 0;
+        let mut elapsed = std::time::Duration::ZERO;
+        let mut call = |w: &mut kxcore::Workspace, name: &str, input: &Value| {
+            let start = std::time::Instant::now();
+            let answer = w.ai_tool(t, name, input).unwrap().0;
+            elapsed += start.elapsed();
+            calls += 1;
+            // Count the growing tool transcript on each following model turn.
+            history += json!({"name":name,"input":input}).to_string().len() + answer.to_string().len();
+            bytes += history;
+            answer
+        };
+        let initial = call(&mut w, "engineering_table", &read);
+        let was = field(&initial);
+        assert_eq!(was, "PU001");
+        let mut edit = json!({"cells":[{"object":id.code(),"key":"aggregate","was":was,"text":"PU002"}]});
+        if inline {
+            edit["read_back"] = json!(true);
+        }
+        let changed = call(&mut w, "engineering_cells_set", &edit);
+        let confirmed = if inline {
+            assert_eq!(changed["read_back"][0]["object"], id.code());
+            changed["read_back"][0]["text"].clone()
+        } else {
+            assert!(changed.get("read_back").is_none());
+            field(&call(&mut w, "engineering_table", &read))
+        };
+        assert_eq!(confirmed, "PU002");
+        w.accept_proposal().unwrap();
+        assert!(w.undo());
+        assert_eq!(super::commands::used(&w, 0, "E2").unwrap().0, "H01.PU001.A01");
+        assert!(w.redo());
+        w.save().unwrap();
+        let path = w.doc.path.clone().unwrap();
+        drop(w);
+        let mut reopened = kxcore::Workspace::open(&path);
+        let endpoint = super::commands::used(&reopened, 0, "E2").unwrap();
+        assert_eq!(endpoint.0, "H01.PU002.A01");
+        assert_eq!(endpoint.2, "H01.PU002");
+        let labels = reopened.doc.table_data("datenpunkte").unwrap();
+        let column = |key: &str| labels.headers.iter().position(|h| h == key).unwrap();
+        let row = labels.rows.iter().find(|r| r[column("Aggregat")] == "PU002" && r[column("Datenpunkt")] == "A01").unwrap();
+        assert!(row[column("Steuergerät:Anschluss")].ends_with("E2"));
+        ((endpoint, row.clone()), calls, bytes, elapsed.as_micros())
+    };
+    let (full, n, b, us) = replay(false);
+    let (inline, m, c, vs) = replay(true);
+    assert_eq!(full, inline);
+    assert_eq!((n, m), (3, 2));
+    assert!(c < b, "{c} vs {b}");
+    if let Some(path) = std::env::var_os("KLOXY_H01_TRACE") {
+        let report = json!({"full":{"calls":n,"bytes":b,"tool_us":us},"inline":{"calls":m,"bytes":c,"tool_us":vs}});
+        serde_json::to_writer(std::fs::File::create_new(path).unwrap(), &report).unwrap();
+    }
 }

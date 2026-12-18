@@ -56,7 +56,7 @@ pub(super) fn built(tag: &str) -> (Workspace, kxtest::Projekt, kxcore::projdata:
 }
 
 /// What a channel of the card in `slot` of the first station holds: data point, text and field device.
-fn used(w: &Workspace, slot: u16, channel: &str) -> Option<(String, String, String)> {
+pub(super) fn used(w: &Workspace, slot: u16, channel: &str) -> Option<(String, String, String)> {
     let o = kxcore::plc::overview(w);
     let m = o.stations[0].slots.iter().find(|s| s.slot == slot)?.module.as_ref()?;
     m.channels.iter().find(|c| c.name == channel)?.uses.first().map(|u| (u.dp.clone(), u.text.clone(), u.device.clone()))

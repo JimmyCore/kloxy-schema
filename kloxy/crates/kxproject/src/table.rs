@@ -158,17 +158,41 @@ impl Project {
         let seen: Vec<Id<Plant>> = self.plants_of(schematic).map(|(i, _)| i).collect();
         let mut rows = Vec::new();
         for (id, object) in self.objects().all().into_iter().filter(|(id, _)| id.kind() == kind) {
-            let own = match object {
-                ObjectRef::Plant(_) => seen.iter().any(|p| ObjectId::from(*p) == id),
-                ObjectRef::Aggregate(a) => seen.contains(&a.plant),
-                ObjectRef::DataPoint(d) => seen.contains(&d.plant),
-                _ => true,
-            };
-            if own {
+            if Self::visible_row(&seen, id, object) {
                 rows.push(Row { id, cells: self.cells_of(object, &cols) });
             }
         }
         rows
+    }
+
+    fn visible_row(seen: &[Id<Plant>], id: ObjectId, object: ObjectRef<'_>) -> bool {
+        match object {
+            ObjectRef::Plant(_) => seen.iter().any(|p| ObjectId::from(*p) == id),
+            ObjectRef::Aggregate(a) => seen.contains(&a.plant),
+            ObjectRef::DataPoint(d) => seen.contains(&d.plant),
+            _ => true,
+        }
+    }
+
+    /// Read requested grid values in order, including repeated fields. A missing field or
+    /// a row outside this schematic has no value. Never construct unrelated rows or link choices.
+    pub fn table_cells(&self, schematic: Option<Id<Schematic>>, fields: &[(ObjectId, &str)]) -> Vec<Option<String>> {
+        let seen: Vec<_> = self.plants_of(schematic).map(|(id, _)| id).collect();
+        let mut schemas = BTreeMap::new();
+        let mut rows = BTreeMap::new();
+        fields
+            .iter()
+            .map(|&(id, key)| {
+                let kind = id.kind();
+                if !TABLE_KINDS.contains(&kind) {
+                    return None;
+                }
+                let cols = schemas.entry(kind).or_insert_with(|| columns(kind));
+                let col = cols.iter().position(|c| c.key == key)?;
+                let cells = rows.entry(id).or_insert_with(|| self.objects().get(id).filter(|o| Self::visible_row(&seen, id, *o)).map(|o| self.cells_of(o, cols)));
+                cells.as_ref()?.get(col).cloned()
+            })
+            .collect()
     }
 
     pub(crate) fn cells_of(&self, object: ObjectRef<'_>, cols: &[Column]) -> Vec<String> {

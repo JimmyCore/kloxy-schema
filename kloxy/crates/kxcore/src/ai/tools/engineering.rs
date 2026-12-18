@@ -358,30 +358,31 @@ impl Workspace {
         Ok((v, line))
     }
 
-    /// The text of a cell now; `None` when the object or the column is not there.
-    fn cell_now(&self, id: ObjectId, key: &str) -> Option<String> {
-        let t = self.doc.engineering_table(id.kind().code()).ok()?;
-        let col = t.columns.iter().position(|c| c.key == key)?;
-        t.rows.into_iter().find(|r| r.id == id).and_then(|r| r.cells.into_iter().nth(col))
+    fn cell_values(&self, fields: &[(ObjectId, &str)]) -> Vec<Option<String>> {
+        let Some(p) = self.doc.objects_project() else { return vec![None; fields.len()] };
+        p.table_cells(self.doc.project.as_ref().map(|l| l.schematic), fields)
     }
 
     /// Sets cells as the table does; when `base` is missing or no longer the project's revision, every cell whose text
     /// differs from what was read refuses the whole set with the fields that changed, and so does a cell without `was`.
-    pub(crate) fn engineering_cells_checked(&mut self, si: usize, a: CellsSet) -> Result<String, CellsRefused> {
+    fn engineering_cells_checked(&mut self, si: usize, a: &CellsSet, fields: &[(ObjectId, &str)]) -> Result<String, CellsRefused> {
         let mut cells = Vec::new();
         let mut changed: BTreeMap<ObjectId, Vec<String>> = BTreeMap::new();
         let mut blind = Vec::new();
         let fresh = a.base == Some(self.doc.project_revision());
-        for c in a.cells {
-            let id = object(&c.object).map_err(CellsRefused::Refused)?;
+        let values = self.cell_values(fields);
+        for ((c, &(id, _)), value) in a.cells.iter().zip(fields).zip(values) {
+            if fresh && value.is_none() {
+                return Err(CellsRefused::Refused(format!("{} · Feld {} ist in diesem Schema nicht verfügbar.", id.code(), c.key)));
+            }
             match (fresh, &c.was) {
                 (true, _) => {}
-                (false, Some(was)) if self.cell_now(id, &c.key).as_deref() != Some(was.as_str()) => changed.entry(id).or_default().push(c.key.clone()),
+                (false, Some(was)) if value.as_deref() != Some(was.as_str()) => changed.entry(id).or_default().push(c.key.clone()),
                 (false, Some(_)) => {}
                 // nothing to compare with: only on the revision it was read at
                 (false, None) => blind.push(format!("{} ({})", Ref::Object(id), c.key)),
             }
-            cells.push(CellIn { object: id, key: c.key, text: c.text });
+            cells.push(CellIn { object: id, key: c.key.clone(), text: c.text.clone() });
         }
         if !blind.is_empty() {
             let why = if a.base.is_some() { "Seit deinem Lesen hat sich das Projekt geändert" } else { "Ohne 'base' ist unklar, was du gelesen hast" };
@@ -398,31 +399,20 @@ impl Workspace {
 
     /// `engineering_cells_set`.
     pub(crate) fn ai_engineering_cells_set(&mut self, si: usize, a: CellsSet) -> ToolResult {
-        let mut fields = Vec::new();
+        let fields = a.cells.iter().map(|c| Ok((object(&c.object)?, c.key.as_str()))).collect::<Result<Vec<_>, String>>()?;
         if a.read_back {
-            self.may_call(si, "engineering_table", &json!({}))?;
-            for c in &a.cells {
-                fields.push((object(&c.object)?, c.key.clone()));
+            for kind in fields.iter().map(|(id, _)| id.kind()).collect::<std::collections::BTreeSet<_>>() {
+                self.may_call(si, "engineering_table", &json!({"kind":kind.code()}))?;
             }
         }
-        match self.engineering_cells_checked(si, a) {
+        match self.engineering_cells_checked(si, &a, &fields) {
             Ok(message) => {
                 let ans: Answer<Ref> = self.model_answer();
                 let mut v = serde_json::to_value(&ans).map_err(|e| e.to_string())?;
                 v["message"] = json!(message);
-                if !fields.is_empty() {
-                    let mut tables = BTreeMap::new();
-                    let mut results = Vec::with_capacity(fields.len());
-                    for (id, key) in fields {
-                        let kind = id.kind().code();
-                        let table = tables.entry(kind).or_insert_with(|| self.doc.engineering_table(kind).ok());
-                        let text = table.as_ref().and_then(|t| {
-                            let col = t.columns.iter().position(|c| c.key == key)?;
-                            t.rows.iter().find(|r| r.id == id)?.cells.get(col)
-                        });
-                        results.push(json!({"object":Ref::Object(id),"key":key,"text":text}));
-                    }
-                    v["read_back"] = Value::Array(results);
+                if a.read_back {
+                    let values = self.cell_values(&fields);
+                    v["read_back"] = Value::Array(fields.into_iter().zip(values).map(|((id, key), text)| json!({"object":Ref::Object(id),"key":key,"text":text})).collect());
                 }
                 Ok((v, message))
             }
