@@ -5,8 +5,8 @@
 //!   --fast        formatting, Clippy, docs, layers and TypeScript, without tests; never queued
 //!   (none)        what the branch changed since main: its crates and every crate that uses them, the frontend and
 //!                 xtask when touched; what `merge` runs, records the pass for the gate
-//!   --all         all crates and all parts, without the deep probes
-//!   --deep        all of it plus the deep probes (`tief_…`); what `verify` runs
+//!   --all         all development checks, without timing or deep probes
+//!   --deep        all of it plus timing and the deep probes (`tief_…`); what `verify` runs
 //!
 //! The changed-only level is enough for the gate: every crate it leaves out is byte for byte the same as on main, which
 //! passed. Flaky tests and slow drift are what `verify` is for. Full levels wait their turn in the machine-wide queue
@@ -83,11 +83,6 @@ pub fn run(args: &mut Args) -> Result<(), String> {
             None => vec!["-q"],
         };
         steps.run("tests", || run_tests(&root, &scope, jobs, &test_args, filter.is_some()));
-        // the budgets of the core commands run alone, after the tests: timings taken beside a test pool mean nothing
-        let core_selected = everything || sel.crates.as_ref().is_some_and(|c| c.contains("kxcore"));
-        if core_selected && filter.is_none() {
-            steps.run("tempo budget", || run_budget(&root));
-        }
         // ratchets read the sources of every crate; run them when their crate is not selected anyway
         if !everything && crates.is_empty() {
             for (krate, test, only) in affected::SCANS_ALL {
@@ -99,6 +94,7 @@ pub fn run(args: &mut Args) -> Result<(), String> {
             }
         }
         if deep {
+            steps.run("tempo budget", || run_budget(&root));
             steps.run("deep probes (tief_)", || run_tests(&root, &scope, jobs, &["-q", "--ignored", "tief_"], true));
         }
     }
