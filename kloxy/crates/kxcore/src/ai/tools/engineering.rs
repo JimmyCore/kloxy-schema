@@ -574,6 +574,9 @@ pub(crate) struct ReadSettings {
 pub(crate) struct ProposeSetting {
     /// Schlüssel aus settings_read mit proposable=true
     pub key: String,
+    /// Bisheriger Wert aus settings_read. Bei Abweichung neu lesen.
+    #[serde(default)]
+    pub previous: Option<serde_json::Value>,
     /// Neuer Projektwert als JSON, z.B. "between" für numbering.terminal_insert
     pub value: serde_json::Value,
 }
@@ -587,8 +590,13 @@ impl Workspace {
     pub(crate) fn ai_settings_propose(&mut self, si: usize, args: ProposeSetting) -> ToolResult {
         use kxsdk::api::settings::SettingsHost;
         let proposal = self.propose_setting(&args.key, args.value)?;
+        if args.previous.is_some_and(|v| v != proposal.previous) {
+            return Err("Einstellung inzwischen geändert. Mit settings_read neu lesen.".into());
+        }
         let data = json!({"proposal":proposal});
-        let msg = self.ai_in_proposal(si, "Projekteinstellung", move |w| w.stage_setting(proposal))?;
+        let msg = self.ai_in_proposal(si, "Projekteinstellung", |w| w.stage_setting(proposal.clone()))?;
+        let pending = &mut self.doc.proposal.current.as_mut().ok_or("Kein Vorschlag offen.")?.settings;
+        pending.entry(proposal.key.clone()).and_modify(|change| change.value = proposal.value.clone()).or_insert(proposal);
         Ok((data, msg))
     }
 }

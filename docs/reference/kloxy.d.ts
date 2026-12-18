@@ -446,6 +446,10 @@ declare const kx: {
      */
     key: string;
     /**
+     * Bisheriger Wert aus settings_read. Bei Abweichung neu lesen.
+     */
+    previous?: unknown;
+    /**
      * Neuer Projektwert als JSON, z.B. "between" für numbering.terminal_insert
      */
     value: unknown;

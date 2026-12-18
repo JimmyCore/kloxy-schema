@@ -106,5 +106,8 @@ The reference documents are [Bern AGG](https://www.bvd.be.ch/content/dam/bvd/dok
 and [UZH](https://ib.uzh.ch/dam/jcr%3A78bb1fdd-9c97-41c0-828f-a5471d45d51f/Richtlinie%20GA-Kennzeichnungskonzept%20UZH%20V%202024-1.pdf).
 
 Built-in agents read project settings through settings_read. A settings_propose call stages an eligible project
-value in the normal AI proposal. The planner accepts or discards it. The internal SDK host accepts project
+value in the normal AI proposal. The planner accepts or discards it. Automatic tasks and script triggers leave project setting changes
+for explicit review. The proposal card shows the original and proposed values. Pass the value from
+settings_read as previous to detect changes before staging. Acceptance checks the current project
+value and policy locks again. Removing a profile previews the effective fallback values and findings. The internal SDK host accepts project
 definitions under ext.<namespace>.<name>. GA uses ext.ga.include_sheets to include full principle sheets.

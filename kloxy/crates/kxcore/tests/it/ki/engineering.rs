@@ -289,8 +289,17 @@ fn numbering_is_a_project_proposal_only_and_discard_restores_the_setting() {
     assert!(w.ai_tool(t, "settings_propose", &json!({"key":"company.logo_lines","value":["x"]})).is_err());
     assert!(w.ai_tool(t, "settings_propose", &json!({"key":key,"value":"bad"})).is_err());
     assert!(!w.proposal_open());
-    let proposal = json!({"key":key,"value":value});
+    assert!(w.ai_tool(t, "settings_propose", &json!({"key":key,"previous":"outdated","value":value})).is_err());
+    assert!(!w.proposal_open());
+    let proposal = json!({"key":key,"previous":before[0]["value"],"value":value});
     tool(&mut w, t, "settings_propose", proposal.clone());
+    let pending = w.ai_snapshot().proposal.unwrap().settings;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].previous, before[0]["value"]);
+    assert_eq!(pending[0].value, value);
+    let code = format!("kx.settings_propose({}); throw new Error('stop');", json!({"key":key,"value":before[0]["value"]}));
+    assert!(w.ai_tool(t, "run_script", &json!({"code":code})).is_err());
+    assert_eq!(w.ai_snapshot().proposal.unwrap().settings[0].value, value);
     assert!(w.proposal_open());
     assert_eq!(w.settings(key).unwrap()[0]["value"], value);
     w.discard_proposal().unwrap();
@@ -317,6 +326,15 @@ fn project_profiles_show_objects_and_change_the_rule_in_one_step() {
     assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
     assert_eq!(CHANNELS_AKS.resolve(&w.settings_cx()).origin, Origin::ClientProfile);
     assert!(!w.profile_apply(preview, false, false).ok);
+    let removal = w.profile_preview("bern").unwrap();
+    assert!(removal.active);
+    let change = serde_json::to_value(&removal.changes[0]).unwrap();
+    assert_eq!(change["to"], serde_json::to_value(&prior).unwrap());
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
+    assert!(w.profile_apply(removal, true, false).ok);
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc), prior);
+    assert!(w.undo());
+    assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
     let other = w.profile_preview("uzh").unwrap();
     assert!(w.profile_apply(other, false, false).ok);
     assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "_");
@@ -324,4 +342,24 @@ fn project_profiles_show_objects_and_change_the_rule_in_one_step() {
     assert_eq!(CHANNELS_AKS.value_in(&w.doc).separator, "-");
     assert!(w.undo());
     assert_eq!(CHANNELS_AKS.value_in(&w.doc), prior);
+}
+
+#[test]
+fn settings_from_a_script_remain_reviewable_and_cannot_override_a_later_change() {
+    use kxsdk::api::settings::SettingsHost;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("settings-script");
+    let key = "numbering.terminal_insert";
+    let before = w.settings(key).unwrap()[0]["value"].clone();
+    let value = if before == "next" { "between" } else { "next" };
+    let code = format!("kx.settings_propose({});", json!({"key":key,"previous":before,"value":value}));
+    w.studio_run(1, &code, 102, false).unwrap();
+    let pending = w.ai_snapshot().proposal.unwrap();
+    assert!(w.ai.sessions.iter().any(|s| s.id == pending.session && s.status == kxagents::agents::Status::Waiting));
+    assert_eq!(pending.settings[0].value, value);
+    w.doc.put_project_setting(key, Some(before.clone())).unwrap();
+    assert!(w.accept_proposal_with(true).is_err());
+    assert!(w.proposal_open());
+    w.discard_proposal().unwrap();
+    assert_eq!(w.settings(key).unwrap()[0]["value"], before);
 }

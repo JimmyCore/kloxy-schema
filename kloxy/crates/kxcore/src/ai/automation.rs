@@ -175,9 +175,20 @@ impl Workspace {
     pub fn studio_run(&mut self, agent: u64, code: &str, page: i64, proposal: bool) -> Result<Value, String> {
         let id = self.studio_task(agent, page)?;
         let result = self.ai_tool(id, "run_script", &json!({"code":code}));
-        self.ai.sessions.retain(|s| s.id != id);
+        let review = self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == id && !p.settings.is_empty());
+        if review {
+            // The proposal card belongs to its chat. Keep the temporary task reachable until review.
+            if let Some(i) = self.session_index(id) {
+                self.ai.sessions[i].title = "Projekteinstellungen aus Automation".into();
+                self.finish_task(i);
+                self.ai.bump();
+            }
+        } else {
+            self.ai.sessions.retain(|s| s.id != id);
+        }
         let (v, _) = result?;
-        if !proposal && self.doc.proposal.current.is_some() {
+        // A trigger must see the pending proposal so it can resume once the planner accepts it.
+        if !proposal && self.doc.proposal.current.as_ref().is_some_and(|p| p.settings.is_empty()) {
             self.accept_checked(false, false)?;
         }
         Ok(v)

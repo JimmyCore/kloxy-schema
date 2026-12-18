@@ -562,7 +562,9 @@ impl Workspace {
             self.ai.sessions[i].push(Who::System, note, vec![]);
             // automatic mode: accept at once when the gate passes (one undo step as by hand)
             let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::TASKS_ALLOW_AUTO.value();
-            if allow_auto && auto && self.gate_state().is_ok() {
+            if self.doc.proposal.current.as_ref().is_some_and(|p| !p.settings.is_empty()) {
+                self.ai.sessions[i].push(Who::System, "Projekteinstellungen bitte prüfen und ausdrücklich übernehmen oder verwerfen.", vec![]);
+            } else if allow_auto && auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
                     Ok(m) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernommen: {m}"), vec![]),
                     Err(e) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernehmen ging nicht: {e}"), vec![]),

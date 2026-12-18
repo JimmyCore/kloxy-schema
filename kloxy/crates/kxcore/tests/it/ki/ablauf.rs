@@ -253,6 +253,31 @@ fn open_copy(tag: &str) -> (Workspace, kxtest::Projekt) {
 }
 
 #[test]
+fn settings_proposal_waits_for_the_planner_even_in_automatic_mode() {
+    use kxsdk::api::settings::SettingsHost;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open_copy("auto-settings");
+    let key = "numbering.terminal_insert";
+    let before = w.settings(key).unwrap()[0]["value"].clone();
+    let value = if before == "next" { "between" } else { "next" };
+    let (base, h) =
+        serve(vec![call("read", "settings_read", json!({"query":key})), call("change", "settings_propose", json!({"key":key,"previous":before,"value":value})), text("Nummerierung vorgeschlagen.")]);
+    setup(&mut w, &base);
+    let sid = w.ai_new_task(1).unwrap();
+    w.ai_set_mode(sid, "automatisch").unwrap();
+    w.ai_send(sid, "Schlage die Projekteinstellung für die Klemmennummerierung vor.", 12).unwrap();
+    wait_idle(&mut w);
+    h.join().unwrap();
+    assert_eq!(sess(&w, sid).status, Status::Waiting);
+    assert_eq!(w.ai_snapshot().proposal.unwrap().settings[0].value, value);
+    assert!(w.gate_state().is_ok());
+    w.accept_proposal().unwrap();
+    assert_eq!(w.settings(key).unwrap()[0]["value"], value);
+    assert!(w.undo());
+    assert_eq!(w.settings(key).unwrap()[0]["value"], before);
+}
+
+#[test]
 fn automatic_mode_accepts_a_clean_proposal() {
     let (base, h) = serve(vec![call("t1", "add_text", json!({"x": 300, "y": 300, "text": "Hinweis"})), text("Text gesetzt.")]);
     let (mut w, _p) = open_copy("auto");
