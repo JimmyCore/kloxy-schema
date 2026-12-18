@@ -1,6 +1,6 @@
 ---
 status: archived
-summary: Concept for the agent workspace and drawing to the company standard; continued in plans/ai-schema-builder.md.
+summary: Concept for the agent workspace and drawing to the company standard; continued in archive/ai-schema-builder.md.
 ---
 
 # KI-Spalte als Agenten-Arbeitsplatz und Zeichnen nach Firmenstandard: Konzept

@@ -1,7 +1,8 @@
 ---
 id: KXA
 title: kloxy projects in the app
-status: ready
+status: archived
+summary: Native project editing and parity work. Remaining format operations continued in the adapter and builders.
 ---
 
 ## Goal

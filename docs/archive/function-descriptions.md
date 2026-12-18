@@ -21,17 +21,17 @@ Two levels ([decision](../decisions/2026-12-11-function-descriptions-without-fun
   alarm list, BACnet and the checks.
 
 Where the text is written: [decision](../decisions/2026-12-11-function-description-editor.md) (recommended:
-editor in the app, Word and PDF as output). Builds on the field catalog ([LIST](../archive/lists.md) LIST-1, [PRJ](../plans/project.md)
+editor in the app, Word and PDF as output). Builds on the field catalog ([LIST](../archive/lists.md) LIST-1, [PRJ](../archive/project.md)
 PRJ-4), typicals bound to catalog fields
 ([decision](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md)), documents and issue
-([PRJ](../plans/project.md) PRJ-9) and the plants of the project (PRJ-5).
+([PRJ](../archive/project.md) PRJ-9) and the plants of the project (PRJ-5).
 
 ## Stages
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
 | FUNC-1 | Text block library in the company folder: blocks per function type with placeholders on catalog paths (`plant.name`, the tag of the device with role `pump`, the setpoint of a data point), conditions (only when the plant has a role), versions; editor with a live preview on the open project | a block "Heizgruppe Pumpe" fills tag and setpoint of the sample project's heating group; a placeholder to an unknown field is flagged | done |
-| FUNC-2 | Function description as a project document: chapters per plant, revision, release and issue like a sheet ([PRJ](../plans/project.md) PRJ-9, PRJ-17) | a description is issued with its revision to a party and shows up in the issue list | done |
+| FUNC-2 | Function description as a project document: chapters per plant, revision, release and issue like a sheet ([PRJ](../archive/project.md) PRJ-9, PRJ-17) | a description is issued with its revision to a party and shows up in the issue list | done |
 | FUNC-3 | Assembly: chapters from the typicals and aggregates the plant contains, bound by role, in the company's order; a new plant gets its chapter, a removed one loses it | the sample project gets one chapter per plant without typing | done |
 | FUNC-4 | Own text and stale marks: a paragraph can be written over per plant; when its block or the plant data change it is marked "veraltet" with a comparison of old and new; generated paragraphs follow, written ones are never overwritten | changing a setpoint updates the generated paragraph and marks the written one | done |
 | FUNC-5 | Links to the schematic: from a paragraph to the devices and sheets it names and back (as in the project tree); an optional read-only text area on a sheet shows an excerpt and follows it | a click on `-M1` in the text opens its sheet; the excerpt on the sheet changes with the paragraph | done |
