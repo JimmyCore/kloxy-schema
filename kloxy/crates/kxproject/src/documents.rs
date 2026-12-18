@@ -29,6 +29,8 @@ choice! {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Document {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub function_snapshot: Option<String>,
     /// document number, unique when set
     pub number: String,
     pub title: String,

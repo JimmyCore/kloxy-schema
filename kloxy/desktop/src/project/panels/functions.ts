@@ -1,0 +1,18 @@
+import { invoke } from "@tauri-apps/api/core";
+export const kinds = { mode: "Betriebsart", interlock: "Verriegelung", alarm: "Alarm", setpoint: "Sollwert", loop: "Regelkreis", schedule: "Zeitprogramm" };
+export interface FunctionRow {
+  key: string; kind: keyof typeof kinds; text: string; point: number | null; priority: string; value: string; min: number | null; max: number | null;
+}
+export interface Block { key: string; title: string; plant_type: string; role: string; typical: string; text: string; version: number }
+export interface Library { lists: { title: string; kinds: (keyof typeof kinds)[] }[]; version: number; blocks: Block[] }
+export interface Description {
+  devices: { role: string; tag: string }[]; chapter: string; excerpt: boolean; functions: FunctionRow[];
+  edits: Record<string, { text: string; original: string; version: number }>;
+}
+export interface Paragraph { key: string; title: string; text: string; generated: string; version: number; stale: boolean; tags: string[] }
+export interface Chapter {
+  id: string; name: string; code: string; fields: Record<string, string>; findings: string[]; description: Description; paragraphs: Paragraph[];
+  points: { id: number; key: string; text: string; functions: string[]; alarm_class: string; bacnet_instance: number }[];
+}
+export interface Book { library: Library; chapters: Chapter[]; revision: string; registered: boolean; changed: boolean }
+export const readBook = (library: Library | null = null, draft: unknown = null) => invoke<Book>("function_book", { library, draft });

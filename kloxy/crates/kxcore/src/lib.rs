@@ -18,8 +18,8 @@ pub mod workspace;
 pub use base::{geometry, num, settings, symbols, symlibs, symtree, users};
 pub use check::{catalogue, checks, fixes, layers, pipeline, profiles, sim, standard, step_kinds};
 pub use docs::{
-    articles, attributes, buildings, cabinet, documents, engineering, engineering_bus, engineering_plants, engineering_sheets, engineering_tables, engineering_typicals, evaluations, formedit, kloxy,
-    listdefs, listrows, lists, listtable, macros, offers, orders, output, own_objects, parties, projdata, projecttree, projtrans, revisions, revview, solution, terms, versions,
+    articles, attributes, buildings, cabinet, documents, engineering, engineering_bus, engineering_plants, engineering_sheets, engineering_tables, engineering_typicals, evaluations, formedit,
+    functions, kloxy, listdefs, listrows, lists, listtable, macros, offers, orders, output, own_objects, parties, projdata, projecttree, projtrans, revisions, revview, solution, terms, versions,
 };
 pub use draw::pagejob::{PageJob, PageOut};
 pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, search, shapes, snap, terminals, tools, wire, wires, xlink};

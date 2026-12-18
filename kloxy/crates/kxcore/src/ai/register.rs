@@ -17,7 +17,7 @@ use super::project::{AddParty, CreateOffer, ReadProject, SetAttributeValue, SetP
 use super::query::{FindPlant, FindPoint, TraceConnection};
 use super::script::RunScript;
 use super::symbols::{ExportSymbols, ImportSymbols};
-use super::tools::engineering::{CellsSet, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
+use super::tools::engineering::{CellsSet, DraftChapter, OnPlant, PlantCopy, PlantMake, ReadTable, RowsAdd, RowsRemove};
 use super::typicals::{BuildTypicals, DropRequests};
 use crate::workspace::Workspace;
 use kxagents::flow::AskUser;
@@ -93,6 +93,8 @@ pub(crate) fn tools<'w>() -> Vec<Spec<'w, Call<'w>>> {
             .word("Verbindung verfolgen")
             .team(Team::Read),
         // symbol libraries; the search is here because it knows the company folder, the sidecar file and the task's page kind
+        Spec::new("function_book","Liest Anlagen, Funktionsmodell, Bausteine, Felder und Befunde vor einem Entwurf.",Need::Read,|c: &mut Call, _:NoArgs|c.w.ai_function_book()).word("Funktionsbeschreibungen").team(Team::Read),
+        Spec::new("function_draft","Entwirft aus Freitext oder eingelesenen Kunden- und Lieferantenunterlagen einen Textbaustein als Ergänzung der Anlage, auch ohne Typ. Nur als Vorschlag. Zuerst function_book lesen. Keine unbekannten Werte erfinden.",Need::Draw,|c: &mut Call,a:DraftChapter|c.w.ai_function_draft(c.si,a)).word("Funktionsbeschreibung entwerfen"),
         // the engineering model: plants from plant types and the tables of the project's objects
         Spec::new(
             "engineering_plant_types",
@@ -503,13 +505,15 @@ mod tests {
             "engineering_plant_types",
             "engineering_missing",
             "engineering_table",
+            "function_book",
         ]
         .into();
         assert_eq!(read, old_read);
         let add: BTreeSet<&str> = infos().iter().filter(|i| i.team == Team::Add).map(|i| i.name).collect();
         assert_eq!(add, ["place_symbol", "draw_wire", "connect", "add_junction", "add_text", "add_link", "set_device_tag", "place_field_feeder"].into());
         let helpers: BTreeSet<&str> = infos().iter().filter(|i| for_helpers(i.name)).map(|i| i.name).collect();
-        assert_eq!(helpers.len(), 19);
+        assert_eq!(helpers.len(), 20);
+        assert!(helpers.contains("function_book") && !helpers.contains("function_draft"));
         assert!(helpers.contains("check_standard") && !helpers.contains("delete_objects") && !helpers.contains("make_plan"));
         assert!(in_area("get_page") && in_area("connect") && !in_area("move_objects") && !in_area("run_command"));
     }

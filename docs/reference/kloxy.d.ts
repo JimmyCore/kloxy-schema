@@ -429,6 +429,23 @@ declare const kx: {
     tag: string;
   }): any;
   /**
+   * Liest Anlagen, Funktionsmodell, Bausteine, Felder und Befunde vor einem Entwurf.
+   */
+  function_book(args?: Record<string, unknown>): any;
+  /**
+   * Entwirft aus Freitext oder eingelesenen Kunden- und Lieferantenunterlagen einen Textbaustein als Ergänzung der Anlage, auch ohne Typ. Nur als Vorschlag. Zuerst function_book lesen. Keine unbekannten Werte erfinden.
+   */
+  function_draft(args: {
+    /**
+     * Anlage aus function_book, z. B. plant:3
+     */
+    plant: string;
+    /**
+     * Ergänzung aus Kundenauftrag oder Anlage mit {{plant.name}} und {{function.key.value}}. Vorhandenen Text beibehalten.
+     */
+    text: string;
+  }): any;
+  /**
    * Listet die Anlagentypen des Firmenkatalogs: 'id', Name, Optionen (Schlüssel, Wahl, Vorgabe) und woraus eine Anlage des Typs besteht. Vor engineering_plant_make.
    */
   engineering_plant_types(args?: Record<string, unknown>): any;

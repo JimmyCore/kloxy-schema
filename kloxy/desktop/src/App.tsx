@@ -1,3 +1,4 @@
+import { FunctionMarkers } from "./project/panels/FunctionPanel";
 // kloxy.ai Desktop: Gerüst aus UX-Schritt 3–6 (Variante B „Ablauf“ mit Kopf K1, Look Leitwarte).
 // Titelleiste · Reiterzeile mit Arbeitsbereich · Menüband · Mitte Blatt · links, rechts und unten frei steckbare Reiter (dock/) ·
 // unten Befehlszeile · Statusleiste. Reiter lassen sich auch als eigene Fenster lösen (dock/PanelWindow.tsx).
@@ -121,6 +122,7 @@ export function App() {
       <SymbolPicker />
       <AccessDialog />
       <PageDialogs />
+      <FunctionMarkers />
       <PanelHost />
       <SignInDialog />
       <ContextMenuHost />

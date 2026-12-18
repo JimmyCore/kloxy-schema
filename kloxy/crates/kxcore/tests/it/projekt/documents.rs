@@ -131,3 +131,32 @@ fn a_document_without_a_sheet_is_held_and_issued_like_a_sheet() {
     let sheet = w.documents().documents.into_iter().find(|x| x.kind == DocumentKind::Sheet).unwrap();
     assert!(!w.document_remove(sheet.id).ok, "a sheet's document goes with its sheet");
 }
+
+#[test]
+fn function_book_is_issued_by_revision_and_exports_the_authored_chapter() {
+    let (_project, mut w) = open();
+    let (ids, _) = w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H99".into()), ("name".into(), "Heizgruppe".into())]]).unwrap();
+    let chapter = w.function_book(None, None).unwrap().chapters.into_iter().find(|c| c.id == ids[0]).unwrap();
+    let mut next = chapter.description.clone();
+    next.chapter = "Pumpe aus bei Frostgefahr & Störung".into();
+    w.save_description(kxcore::functions::Draft { plant: chapter.id, previous: chapter.description, next: next.clone() }).unwrap();
+    assert!(w.register_description("A".into()).ok);
+    let docs = w.documents();
+    let id = docs.documents.iter().find(|d| d.number == "FB").unwrap().id;
+    let party = docs.parties[0].0;
+    assert!(w.issue_new(party, IssuePurpose::Approval, &[id]).ok);
+    let temp = kxtest::Temp::new("function-exports");
+    let word = temp.path().join("book.docx");
+    let pdf = temp.path().join("book.pdf");
+    w.export_description(&word).unwrap();
+    w.export_description(&pdf).unwrap();
+    let data = std::fs::read(word).unwrap();
+    let xml = kxcatalog::zip::Archive::open(&data, "Word").unwrap().text("word/document.xml").unwrap().unwrap();
+    assert!(xml.contains("Pumpe aus bei Frostgefahr &amp; Störung"));
+    assert!(std::fs::read(pdf).unwrap().starts_with(b"%PDF"));
+    let mut changed = next.clone();
+    changed.chapter = "Geändert".into();
+    w.save_description(kxcore::functions::Draft { plant: chapter.id, previous: next, next: changed }).unwrap();
+    assert!(!w.issue_new(party, IssuePurpose::Approval, &[id]).ok);
+    assert!(w.register_description("B".into()).ok);
+}

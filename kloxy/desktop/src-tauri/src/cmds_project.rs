@@ -842,3 +842,34 @@ pub async fn engineering_plant_derive(core: State<'_, CoreHandle>, plant: Object
 pub async fn engineering_missing(core: State<'_, CoreHandle>, plant: ObjectId) -> Result<Vec<kxcore::engineering_plants::MissingOut>, String> {
     core.call_r(move |c| c.doc.engineering_missing(plant)).await
 }
+use kxcore::functions::{Book as FunctionBook, Draft as FunctionDraft, Library as FunctionLibrary};
+
+#[tauri::command]
+pub async fn function_book(core: State<'_, CoreHandle>, library: Option<FunctionLibrary>, draft: Option<FunctionDraft>) -> Result<FunctionBook, String> {
+    core.call_r(move |c| c.function_book(library, draft)).await
+}
+
+#[tauri::command]
+pub async fn function_library(library: FunctionLibrary) -> Result<FunctionLibrary, String> {
+    kxcore::functions::save_library(library)
+}
+
+#[tauri::command]
+pub async fn function_save(core: State<'_, CoreHandle>, draft: FunctionDraft) -> Result<CommandOut, String> {
+    core.call(move |c| c.function_save(draft)).await
+}
+
+#[tauri::command]
+pub async fn function_register(core: State<'_, CoreHandle>, revision: String) -> Result<CommandOut, String> {
+    core.call(move |c| c.register_description(revision)).await
+}
+
+#[tauri::command]
+pub async fn function_export(core: State<'_, CoreHandle>, path: PathBuf) -> Result<(), String> {
+    core.call_r(move |c| c.export_description(&path)).await
+}
+
+#[tauri::command]
+pub async fn function_markers(core: State<'_, CoreHandle>, page: i64) -> Result<Vec<(ObjectId, String, String)>, String> {
+    core.call_r(move |c| c.function_markers(page)).await
+}

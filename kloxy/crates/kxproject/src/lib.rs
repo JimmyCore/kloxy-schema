@@ -54,6 +54,7 @@ mod engineering;
 pub mod erp;
 pub mod fields;
 pub mod file;
+pub mod functions;
 mod head;
 mod id;
 pub mod ifc;

@@ -51,6 +51,8 @@ pub struct Assignment {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Plant {
+    #[serde(skip_serializing_if = "crate::functions::Description::is_empty")]
+    pub description: crate::functions::Description,
     /// AKS code without prefix (`H12`), unique in its schematic or, by the project's rule, in the project
     pub code: String,
     /// the schematic that draws it; none: a plant of the whole project, seen by every schematic
