@@ -511,9 +511,30 @@ declare const kx: {
     variant?: "modulating" | "on_off";
   }): any;
   /**
-   * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Datenblätter als Quelle angeben. Unbekannte Werte mit dem Nutzer klären.
+   * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Weitere Dokumente mit evidence je Option belegen. preview prüft Quellen und Katalogwerte ohne Übernahme. Unbekannte Werte mit dem Nutzer klären.
    */
   engineering_capture(args: {
+    /**
+     * Weitere Belege je Anlage und Option. Widersprüche vor der Übernahme klären.
+     */
+    evidence?: {
+      /**
+       * Kennzeichen der Anlage aus plants.
+       */
+      code: string;
+      /**
+       * Optionsschlüssel des Anlagentyps.
+       */
+      key: string;
+      /**
+       * Dokument und Fundstelle.
+       */
+      source: string;
+      /**
+       * Belegter Wert in der Einheit des Katalogs.
+       */
+      value: string;
+    }[];
     /**
      * Anlagen mit den Optionen des Firmenkatalogs. Keine fehlenden Angaben erfinden.
      */
@@ -535,6 +556,10 @@ declare const kx: {
        */
       plant_type: string;
     }[];
+    /**
+     * Nur Quellen, Optionen und Katalogvorgaben prüfen, ohne eine Anlage anzulegen.
+     */
+    preview?: boolean;
     /**
      * Herkunft, zum Beispiel Dateiname und Seite der Anlageliste.
      */
