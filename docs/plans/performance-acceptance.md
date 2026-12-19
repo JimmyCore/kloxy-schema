@@ -14,8 +14,9 @@ measurements separate from development and retain the existing automated regress
 Use [EFF](desktop-efficiency.md) and [TEMPO](tempo.md) as the source of the implementation requirements.
 Keep the baseline commit available for comparison. Record the exact build, settings and fixture for each run.
 The Windows [desktop sampler](../../kloxy/tools/desktop-profile.ps1) collects sampled process counters
-during a desktop replay. It cannot establish idle usage, capture short-lived processes reliably or replace
-the separate agent, save and cancellation scenarios.
+during a desktop replay or a stationary session with `-IdleSeconds 60`. It can miss short-lived processes.
+The [office proxy measurements](../benchmarks/2026-12-19_tempo-office.md) cover drawing, list generation,
+desktop input and idle CPU. The reference laptop, agent, save and cancellation scenarios remain open.
 
 ## Stages
 

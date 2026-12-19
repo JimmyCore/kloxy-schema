@@ -554,6 +554,11 @@ impl Project {
         Some(crate::draw::sheet_items(f, &symbol, &form))
     }
 
+    /// Read the classifications of one sheet without copying the project device register.
+    pub fn placement_roles(&self, id: SheetId) -> impl Iterator<Item = (kxmodel::PlacementId, kxmodel::Role, kxmodel::Class)> + '_ {
+        self.folder.data.placements.iter().filter(move |p| p.sheet == id.as_u32()).map(|p| (kxmodel::PlacementId::from_i64(p.id), crate::map::role(p.role), crate::map::class(p.class)))
+    }
+
     /// The screen hints of sheet `id` for the empty texts in `labels` (see [`crate::draw::hint_items`]).
     pub fn hints(&self, id: SheetId, labels: &HashMap<kxmodel::ElementId, &str>) -> Vec<kxmodel::draw::Item> {
         self.folder.loaded(id.as_u32()).map(|f| crate::draw::hint_items(f, labels)).unwrap_or_default()

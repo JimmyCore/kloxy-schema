@@ -152,6 +152,7 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     });
     const stop = boot?.(c);
     return () => {
+      c.setSuspended(true);
       stop?.();
       unsub();
       ro.disconnect();
@@ -169,7 +170,10 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
   }, [tab.page]);
   useEffect(() => {
     const c = ctl.current;
+    c?.setSuspended(!active);
     if (!active || !c) return;
+    const rect = host.current?.getBoundingClientRect();
+    if (rect) c.resize(rect.width, rect.height);
     activate(c);
     // Some WebView2 versions change only devicePixelRatio while idle, without a resize or media event.
     // Check just the active pane, with no layout reads or drawing at a stable scale.

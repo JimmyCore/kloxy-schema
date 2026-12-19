@@ -3,7 +3,7 @@
 
 import type { PageInfo } from "../ipc";
 import type { SheetController } from "./controller";
-import { LABEL_H, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "./pageLayout";
+import { pageAtMiddle, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "./pageLayout";
 import type { Anchor, Slot } from "./types";
 
 /** The pages as the layout needs them. */
@@ -22,9 +22,9 @@ export function paperHeightOf(c: SheetController, num: number): number {
 export function layoutOf(c: SheetController, z: number, sx: number): Slot[] {
   const live = z === c.zoom && sx === c.scrollX;
   const lay = c.lay;
-  if (live && lay && lay.z === z && lay.sx === sx && lay.vw === c.vw && lay.infos.length === c.pages.length && lay.infos.every((i, k) => i === c.pages[k].info)) return lay.slots;
+  if (live && lay && lay.z === z && lay.sx === sx && lay.vw === c.vw && lay.pages === c.pages) return lay.slots;
   const out = slots(sheetsOf(c), z, sx, c.vw);
-  if (live) c.lay = { z, sx, vw: c.vw, infos: c.pages.map((p) => p.info), slots: out };
+  if (live) c.lay = { z, sx, vw: c.vw, pages: c.pages, slots: out };
   return out;
 }
 
@@ -65,10 +65,5 @@ export function anchorAtOf(c: SheetController, ax: number, ay: number): Anchor |
 
 /** Page in the middle of the view */
 export function currentPageOf(c: SheetController): number {
-  const mid = c.scrollY + c.vh / 2;
-  let best = c.pages[0]?.info.num ?? 0;
-  for (const s of c.layout()) {
-    if (s.top - LABEL_H <= mid) best = s.num;
-  }
-  return best;
+  return pageAtMiddle(c.layout(), c.scrollY + c.vh / 2);
 }

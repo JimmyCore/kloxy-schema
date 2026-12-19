@@ -1,7 +1,7 @@
 // Grid steps, visibility and mark sizes of the sheet-bound overlay layers (src/sheet/layerLogic.ts).
 // Run: `node --test "tests/*.test.ts"` in the desktop folder.
 
-import { PageCache, fitsPageBitmap, SIM_CACHE_PX } from "../src/sheet/pageCache.ts";
+import { ResidentPages, PageCache, fitsPageBitmap, SIM_CACHE_PX } from "../src/sheet/pageCache.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -141,4 +141,30 @@ test("simulation pages stay within the texture budget and evict the least recent
   assert.equal(cache.lookup(1, 8, ""), undefined);
   cache.clear();
   assert.equal(cache.px, 0);
+});
+
+test("a scan retains only the recent drawing pages and protects the viewport", () => {
+  const pages = new ResidentPages();
+  const retained = new Set<number>();
+  for (let num = 1; num <= 500; num++) {
+    retained.add(num);
+    for (const evicted of pages.add(num, 65536, () => new Set([1]))) retained.delete(evicted);
+    assert.ok(retained.size <= 12);
+  }
+  assert.ok(retained.has(1));
+  assert.ok(retained.has(500));
+  assert.equal(retained.size, 12);
+});
+
+test("decoded page budget accounts for replacement, recency and oversized navigation targets", () => {
+  const pages = new ResidentPages(3, 10);
+  const none = () => new Set<number>();
+  pages.add(1, 6, none);
+  pages.add(1, 4, none);
+  pages.add(2, 6, none);
+  pages.touch(1);
+  assert.deepEqual(pages.add(3, 5, none), [2]);
+  assert.deepEqual(pages.add(4, 20, () => new Set([1])), [3]);
+  pages.drop(1);
+  assert.deepEqual(pages.add(5, 2, none), [4]);
 });

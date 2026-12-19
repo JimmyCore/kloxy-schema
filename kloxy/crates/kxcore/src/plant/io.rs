@@ -66,7 +66,8 @@ pub fn patterns(w: &Workspace) -> Vec<String> {
 pub fn controllers(w: &mut Workspace) -> Vec<ControllerInfo> {
     let pats = patterns(w);
     let Ok(pot) = w.doc.potentials() else { return vec![] };
-    let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+    let devs = w.doc.devices();
+    let tag_of = |s: kxmodel::PlacementId, page: i64| w.doc.tag_in(&devs, s, page);
     pio::controllers(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats)
 }
 
@@ -192,7 +193,8 @@ pub fn io_assign(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Err(e) => return out(w, false, e, vec![]),
     };
     let plan = {
-        let (devs, tag_of) = (w.doc.devices(), |s: kxmodel::PlacementId, page: i64| w.doc.tag_of(s, page));
+        let devs = w.doc.devices();
+        let tag_of = |s: kxmodel::PlacementId, page: i64| w.doc.tag_in(&devs, s, page);
         match pio::plan_assign(&pio::Wiring { pot: &pot, devs: &devs, tag_of: &tag_of }, &pats, &ctrl, &chan, &dev, &dpin) {
             Ok(p) => p,
             Err(e) => return out(w, false, e, vec![]),

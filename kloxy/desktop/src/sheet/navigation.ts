@@ -2,6 +2,7 @@
 
 import type { PageInfo } from "../ipc";
 import type { SheetController } from "./controller";
+import { releasePages } from "./pageLoader";
 import { LABEL_H } from "./pageLayout";
 
 /** Jumps to the page: as a short camera move, with `smooth = false` at once. A page tab switches its page for it. */
@@ -43,6 +44,7 @@ export function stepPageView(c: SheetController, delta: number) {
 /** All pages of the project; a page tab takes only its page of them. */
 export function setPagesView(c: SheetController, pages: PageInfo[]) {
   c.cam.cancel();
+  releasePages(c);
   c.catalog = pages;
   const shown = c.only === null ? pages : pages.filter((p) => p.num === c.only);
   c.pages = shown.map((info) => ({ info, data: null, locks: [], loose: [], pins: [], tok: 0, loading: false, fetchMs: 0, decodeMs: 0 }));

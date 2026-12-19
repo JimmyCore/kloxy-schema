@@ -251,13 +251,13 @@ pub struct LooseBox {
 
 /// Is the placement a PLC box (a linked view of a channel row)?
 pub fn is_box(p: &kxmodel::PlacementInfo) -> bool {
-    p.role == Role::Linked && p.class == Class::PlcChannel
+    matches!(role(p.role, p.class), Some(PlcRole::Channel))
 }
 
 /// What a PLC symbol is, for the hints in its empty fields: a box or a card.
-fn role(p: &kxmodel::PlacementInfo) -> Option<PlcRole> {
-    match (p.role, p.class) {
-        _ if is_box(p) => Some(PlcRole::Channel),
+fn role(role: Role, class: Class) -> Option<PlcRole> {
+    match (role, class) {
+        (Role::Linked, Class::PlcChannel) => Some(PlcRole::Channel),
         (Role::Main, Class::PlcModule) => Some(PlcRole::Card),
         _ => None,
     }
@@ -474,9 +474,18 @@ pub struct ChannelChoice {
 
 /// The grey hint for each empty field of a PLC symbol on a sheet (what belongs there), by the element of the field.
 pub fn hint_labels(m: &kxmodel::Sheet, devs: &kxmodel::Devices, page: i64) -> HashMap<kxmodel::ElementId, &'static str> {
-    let roles: HashMap<PlacementId, PlcRole> = devs.on_page(page).filter_map(|p| Some((p.id, role(p)?))).collect();
+    sheet_hints(devs.on_page(page).map(|p| (p.id, p.role, p.class)), || Some(m))
+}
+
+/// Fetch sheet text only when a PLC placement needs hints.
+pub fn sheet_hints<M: std::ops::Deref<Target = kxmodel::Sheet>>(
+    placements: impl Iterator<Item = (PlacementId, Role, Class)>,
+    sheet: impl FnOnce() -> Option<M>,
+) -> HashMap<kxmodel::ElementId, &'static str> {
+    let roles: HashMap<PlacementId, PlcRole> = placements.filter_map(|(id, r, c)| Some((id, role(r, c)?))).collect();
     if roles.is_empty() {
         return HashMap::new();
     }
+    let Some(m) = sheet() else { return HashMap::new() };
     m.dev_texts().filter(|t| t.text.trim().is_empty()).filter_map(|t| Some((t.id, ps::hint(*t.placement.and_then(|x| roles.get(&x))?, &t.field)?))).collect()
 }

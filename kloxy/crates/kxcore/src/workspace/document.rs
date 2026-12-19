@@ -3,11 +3,8 @@
 
 use super::LockCache;
 use crate::base::symbols::SymbolBook;
-use crate::draw::pagejob::ItemsGen;
-use kxmodel::draw::Item;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 /// A sheet as the project-wide checks read it: id, number and model.
@@ -47,9 +44,7 @@ pub struct Document {
     pub gen: u64,
     pub(crate) uid: DocUid,
     pub(crate) page_gen: HashMap<i64, u64>,
-    pub(super) items: HashMap<i64, (ItemsGen, Arc<Vec<Item>>)>,
-    /// hit grid per page for the draw list it is built from (see `page_hits`)
-    pub(super) hit_grids: HashMap<i64, (Arc<Vec<Item>>, Rc<kxmodel::Grid>)>,
+    pub(super) drawings: super::pages::Drawings,
     /// undo and redo on a kloxy project
     pub(super) kloxy_steps: super::edit::KloxySteps,
     /// tags (numbers of devices and cables) the next edit of the kloxy project marks as fixed before it runs, so the path

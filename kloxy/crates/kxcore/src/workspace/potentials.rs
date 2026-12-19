@@ -61,7 +61,7 @@ impl Document {
         let pot = self.potentials()?;
         let texts = self.sym_texts();
         let devices = self.devices();
-        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let tag_of = |s: PlacementId, page: i64| self.tag_in(&devices, s, page);
         let place_of = |s: PlacementId| devices.placement(s).map(|p| p.location.clone()).filter(|l| !l.is_empty());
         let report = Arc::new(kxmodel::chantext::channel_report(
             &kxmodel::chantext::ChanSources { pot: &pot, syms: &texts, tag_of: &tag_of, place_of: &place_of },
@@ -77,7 +77,7 @@ impl Document {
         use kxmodel::datapoints::{column_titles, data_points, DataSources, PageData};
         let pot = self.potentials()?;
         let devices = self.devices();
-        let tag_of = |s: PlacementId, page: i64| self.tag_of(s, page);
+        let tag_of = |s: PlacementId, page: i64| self.tag_in(&devices, s, page);
         let page = |num: i64| {
             let head = self.page_head(num);
             let columns = match (self.model(num), self.header(num)) {
@@ -116,7 +116,7 @@ impl Document {
             let p = devices.placement(id)?;
             Some(Unpaired { page: p.page, name: p.pins.first().cloned().unwrap_or_default(), objs: self.locate_symbol(p.page, id) })
         };
-        let tag_of = |p: PlacementId, page: i64| self.tag_of(p, page);
+        let tag_of = |p: PlacementId, page: i64| self.tag_in(&devices, p, page);
         Ok(connections::check(&pot, &Sources { pages, tag_of: &tag_of, place_of: &place_of }))
     }
 
@@ -127,7 +127,8 @@ impl Document {
             return vec![];
         }
         let Ok(pot) = self.potentials() else { return vec![] };
-        kxmodel::wirelist::cable_cores(&pot, &self.devices(), &|p, page| self.tag_of(p, page), overrides)
+        let devices = self.devices();
+        kxmodel::wirelist::cable_cores(&pot, &devices, &|p, page| self.tag_in(&devices, p, page), overrides)
     }
 
     /// The core colours a person chose, by "cable:core", kept in the cores of the cables.
@@ -207,7 +208,11 @@ impl Document {
 
     /// The tag of placement `sym` as page `page` shows it, one line ("-K1"), or "Sym 12" when it has none.
     pub fn tag_of(&self, sym: PlacementId, page: i64) -> String {
-        let devs = self.devices();
+        self.tag_in(&self.devices(), sym, page)
+    }
+
+    /// Reuse the caller's register throughout a read-only report.
+    pub(crate) fn tag_in(&self, devs: &kxmodel::Devices, sym: PlacementId, page: i64) -> String {
         let shown = devs.tagged_of(sym).filter(|_| devs.placement(sym).is_some_and(|p| p.device.is_some() || p.cable.is_some())).map(|d| {
             let head = |n: i64| self.plant_and_place(n);
             let tag_text = |t: &str| self.tag_text(t);

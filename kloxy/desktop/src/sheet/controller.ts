@@ -23,8 +23,8 @@ import { focusOnView, focusProposalView, proposalBoxOf, scrollToPageView, setPag
 import { PerfMeter } from "./perf";
 import type { SnapKind } from "./snapKind";
 import { drawOverlay as paintOverlay } from "./overlay";
-import { PageCache } from "./pageCache";
-import { clearCacheView, loadPage, noteGenView, refreshView } from "./pageLoader";
+import { PageCache, ResidentPages } from "./pageCache";
+import { releasePages, clearCacheView, loadPage, noteGenView, refreshView } from "./pageLoader";
 import { applyInput, attachPointer, clickAt, repeatPointer } from "./pointer";
 import type { Look } from "./render";
 import { LEITWARTE, lookOf, resolveSheetTheme, type SheetPalette, type SheetTheme } from "./sheetTheme";
@@ -51,6 +51,8 @@ export class SheetController {
   dpr = pixelRatio();
   /** image cache per page */
   cache = new PageCache();
+  resident = new ResidentPages();
+  suspended = false;
   get cachePx() {
     return this.cache.px;
   }
@@ -278,7 +280,7 @@ export class SheetController {
   /** time stamp of the pointer event whose answer appears next in the overlay */
   pendingStamp = 0;
   /** cached slots of the drawn state (viewLayout.ts) */
-  lay: { z: number; sx: number; vw: number; infos: PageInfo[]; slots: Slot[] } | null = null;
+  lay: { z: number; sx: number; vw: number; pages: Loaded[]; slots: Slot[] } | null = null;
   /** a page tab waits for a size to fit its page (viewport.ts) */
   fitPending = false;
   /** hatching of the ground beside the pages */
@@ -477,7 +479,25 @@ export class SheetController {
 
   // ---------- Drawing ----------
 
+  setSuspended(value: boolean) {
+    if (value === this.suspended) return;
+    this.suspended = value;
+    if (value) {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = this.lastFrame = 0;
+      window.clearTimeout(this.sharpTimer);
+      window.clearTimeout(this.settleTimer);
+      releasePages(this);
+      this.base.width = this.over.width = 0;
+    } else {
+      this.resize(this.vw, this.vh);
+      this.dirty = this.overDirty = true;
+      this.kick();
+    }
+  }
+
   kick() {
+    if (this.suspended) return;
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
 

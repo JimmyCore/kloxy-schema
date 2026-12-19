@@ -44,6 +44,12 @@ export class SimLayer {
     if (v?.on) for (const p of v.pages) this.pages.set(p.page, { page: p, data: null, shortPaths: [], groups: [], devices: [] });
   }
 
+  drop(num: number) {
+    this.cache.drop(num);
+    const entry = this.pages.get(num);
+    if (entry) this.pages.set(num, { page: entry.page, data: null, shortPaths: [], groups: [], devices: [] });
+  }
+
   /** Gruppen eines Blatts für die Färbung: je Potential und je Gerätezustand die Zeichenelemente, einmal gebaut je Stand. */
   entry(num: number, data: PageData) {
     const e = this.pages.get(num);

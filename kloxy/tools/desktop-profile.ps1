@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Fixture,
+    [ValidateRange(0,3600)][int]$IdleSeconds = 0,
     [ValidateRange(1,30)][int]$Runs = 3,
     [string]$OutputDirectory = (Join-Path $env:TEMP ("kloxy-profile-" + [guid]::NewGuid()))
 )
@@ -15,6 +16,7 @@ Write-Output $root
 $machine = Get-CimInstance Win32_ComputerSystem
 $cpu = Get-CimInstance Win32_Processor
 $meta = [ordered]@{
+    idleSeconds = $IdleSeconds
     build = (Get-FileHash -LiteralPath $Exe).Hash
     fixture = $item.Name
     cpu = $cpu.Name
@@ -27,11 +29,12 @@ $meta = [ordered]@{
     energy = $null
 }
 $meta | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $root 'machine.json')
-$previous = @($env:APPDATA,$env:WEBVIEW2_USER_DATA_FOLDER,$env:KLOXY_KEYRING)
+$previous = @($env:APPDATA,$env:LOCALAPPDATA,$env:WEBVIEW2_USER_DATA_FOLDER,$env:KLOXY_KEYRING)
 try {
     $results = foreach ($n in 1..$Runs) {
         $dir = (New-Item -ItemType Directory -Path (Join-Path $root "$n")).FullName
         $env:APPDATA = (New-Item -ItemType Directory -Path (Join-Path $dir 'settings')).FullName
+        $env:LOCALAPPDATA = (New-Item -ItemType Directory -Path (Join-Path $dir 'local')).FullName
         $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $dir 'webview'
         $env:KLOXY_KEYRING = 'off'
         $copy = Join-Path $dir $item.Name
@@ -41,9 +44,16 @@ try {
         $peak = 0L
         $samples = 0
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        $app = Start-Process -FilePath $Exe -ArgumentList ('"{0}" --bench "{1}"' -f $copy,$report) -PassThru -WindowStyle Hidden
+        $arguments = if ($IdleSeconds) { '"{0}"' -f $copy } else { '"{0}" --bench "{1}"' -f $copy,$report }
+        $app = Start-Process -FilePath $Exe -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        $baseline = @{}
+        $elapsed = 0
+        if ($IdleSeconds) {
+            # Exclude startup and the initial list jobs. Use an isolated normal window without replay input.
+            if ($app.WaitForExit(20000)) { throw "App closed during startup in $dir" }
+        }
         while (!$app.HasExited) {
-            if ($clock.Elapsed.TotalMinutes -gt 15) { throw "Replay timed out. Inspect $dir and process $($app.Id)." }
+            if (!$IdleSeconds -and $clock.Elapsed.TotalMinutes -gt 15) { throw "Replay timed out. Inspect $dir and process $($app.Id)." }
             $all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,KernelModeTime,UserModeTime,PrivatePageCount,ReadTransferCount,WriteTransferCount
             $tree = @{}
             $tree[[int]$app.Id] = $true
@@ -56,24 +66,46 @@ try {
             $privateBytes = 0L
             foreach ($proc in $all) {
                 if (!$tree.ContainsKey([int]$proc.ProcessId)) { continue }
-                $last["$($proc.ProcessId)-$($proc.CreationDate.Ticks)"] = $proc
+                $key = "$($proc.ProcessId)-$($proc.CreationDate.Ticks)"
+                if ($IdleSeconds -and !$samples) { $baseline[$key] = $proc }
+                $last[$key] = $proc
                 $privateBytes += $proc.PrivatePageCount
             }
+            if ($IdleSeconds -and !$samples) { $clock.Restart() }
             $peak = [Math]::Max([long]$peak,[long]$privateBytes)
             $samples++
+            if ($IdleSeconds -and $clock.Elapsed.TotalSeconds -ge $IdleSeconds) {
+                $elapsed = $clock.Elapsed.TotalSeconds
+                $app.Refresh()
+                if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000)) { throw "Close isolated process $($app.Id) in $dir" }
+                break
+            }
             Start-Sleep -Milliseconds 300
         }
-        if ($app.ExitCode -ne 0 -or !(Test-Path -LiteralPath $report)) { throw "Replay failed in $dir" }
-        $data = Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json
-        if ($data.env.error -or !$data.env.pages -or $last.Count -lt 2) { throw "Incomplete replay or missing WebView samples in $dir" }
+        if ($last.Count -lt 2) { throw "Missing WebView samples in $dir" }
+        $data = $null
+        if ($IdleSeconds) {
+            if (!$elapsed -or $baseline.Count -lt 2) { throw "Incomplete idle sample in $dir" }
+        } else {
+            if ($app.ExitCode -or !(Test-Path -LiteralPath $report)) { throw "Replay failed in $dir" }
+            $data = Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json
+            if ($data.error -or $data.env.error -or !$data.env.pages) { throw "Incomplete replay in $dir" }
+        }
         $totals = $last.Values | Measure-Object -Property KernelModeTime,UserModeTime,ReadTransferCount,WriteTransferCount -Sum
+        if ($IdleSeconds) {
+            $initial = $baseline.Values | Measure-Object -Property KernelModeTime,UserModeTime,ReadTransferCount,WriteTransferCount -Sum
+            for ($i = 0; $i -lt $totals.Count; $i++) { $totals[$i].Sum -= $initial[$i].Sum }
+        }
+        $cpuSeconds = ($totals[0].Sum + $totals[1].Sum) / 1e7
         [pscustomobject]@{
             Run = $n
             Pages = $data.env.pages
             OpenMs = $data.env.openMs
             Samples = $samples
             Processes = $last.Count
-            CpuSeconds = ($totals[0].Sum + $totals[1].Sum) / 1e7
+            CpuSeconds = $cpuSeconds
+            IdleSeconds = $elapsed
+            IdleMachinePercent = $(if ($elapsed) { 100 * $cpuSeconds / $elapsed / $meta.threads })
             PeakPrivateBytes = $peak
             ReadBytes = $totals[2].Sum
             WriteBytes = $totals[3].Sum
@@ -82,5 +114,5 @@ try {
     $results | Export-Csv -NoTypeInformation -LiteralPath (Join-Path $root 'runs.csv')
     $results | Format-Table -AutoSize
 } finally {
-    $env:APPDATA,$env:WEBVIEW2_USER_DATA_FOLDER,$env:KLOXY_KEYRING = $previous
+    $env:APPDATA,$env:LOCALAPPDATA,$env:WEBVIEW2_USER_DATA_FOLDER,$env:KLOXY_KEYRING = $previous
 }

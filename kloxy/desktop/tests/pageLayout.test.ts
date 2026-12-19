@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GAP, LABEL_H, MARGIN, anchorScroll, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "../src/sheet/pageLayout.ts";
+import { visibleSlots, pageAtMiddle, GAP, LABEL_H, MARGIN, anchorScroll, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "../src/sheet/pageLayout.ts";
 import { enqueue } from "../src/sheet/inputQueue.ts";
 
 const a3 = { num: 101, paper: [0, 0, 1680, 1188] };
@@ -53,4 +53,17 @@ test("a waiting move is replaced, clicks keep their order", () => {
   enqueue(q, { kind: "move", x: 4 });
   enqueue(q, { kind: "move", x: 5 });
   assert.deepEqual(q.map((e) => e.x), [2, 3, 5]);
+});
+
+test("visible range and current sheet match a full scan at edges and in gaps", () => {
+  const pages = Array.from({ length: 500 }, (_, num) => ({ num: num + 1, paper: [0, 0, 100, 70 + num % 9] }));
+  const layout = slots(pages, 0.75, 0, 800);
+  for (const s of [layout[0], layout[253], layout[499]]) {
+    for (const y of [s.top - LABEL_H - 1, s.top - LABEL_H, s.top, s.top + s.h, s.top + s.h + GAP, s.top + s.h + LABEL_H]) {
+      assert.deepEqual(visibleSlots(layout, y, 420), layout.filter(p => p.top + p.h >= y - LABEL_H && p.top <= y + 420 + LABEL_H));
+      assert.equal(pageAtMiddle(layout, y), layout.filter(p => p.top - LABEL_H <= y).at(-1)?.num ?? 1);
+    }
+  }
+  assert.deepEqual(visibleSlots([], 0, 500), []);
+  assert.equal(pageAtMiddle([], 0), 0);
 });

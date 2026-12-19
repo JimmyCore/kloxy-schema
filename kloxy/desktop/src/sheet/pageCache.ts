@@ -1,8 +1,8 @@
 // Bild-Zwischenspeicher je Blatt und Stand mit Pixelbudget (das am längsten ungenutzte Bild fliegt zuerst raus).
 
 /** Pixelbudget aller zwischengespeicherten Blattbilder */
-const CACHE_PX = 48_000_000;
-export const SIM_CACHE_PX = CACHE_PX / 4;
+export const CACHE_PX = 24_000_000;
+export const SIM_CACHE_PX = CACHE_PX / 2;
 
 /** Oversized sheets bypass the full-page bitmap. Keep the canvas within the texture and cache budgets. */
 export const fitsPageBitmap = (width: number, height: number, budget = CACHE_PX) =>
@@ -68,5 +68,47 @@ export class PageCache {
   clear() {
     this.map.clear();
     this.px = 0;
+  }
+}
+
+// The wire size bounds retained payload, not the JS heap. An item limit also covers tiny sheets.
+// Never evict a visible sheet or a pending navigation target just loaded outside the viewport.
+export class ResidentPages {
+  private readonly sizes = new Map<number, number>();
+  private bytes = 0;
+  private readonly maxPages: number;
+  private readonly maxBytes: number;
+
+  constructor(maxPages = 12, maxBytes = 12 * 1024 * 1024) {
+    this.maxPages = maxPages;
+    this.maxBytes = maxBytes;
+  }
+
+  touch(num: number) {
+    const size = this.sizes.get(num);
+    if (size === undefined) return;
+    this.sizes.delete(num);
+    this.sizes.set(num, size);
+  }
+
+  drop(num: number) {
+    this.bytes -= this.sizes.get(num) ?? 0;
+    this.sizes.delete(num);
+  }
+
+  add(num: number, size: number, visible: () => Set<number>): number[] {
+    this.drop(num);
+    this.sizes.set(num, size);
+    this.bytes += size;
+    if (this.sizes.size <= this.maxPages && this.bytes <= this.maxBytes) return [];
+    const pinned = visible();
+    const evicted: number[] = [];
+    for (const key of this.sizes.keys()) {
+      if (key === num || pinned.has(key)) continue;
+      this.drop(key);
+      evicted.push(key);
+      if (this.sizes.size <= this.maxPages && this.bytes <= this.maxBytes) break;
+    }
+    return evicted;
   }
 }

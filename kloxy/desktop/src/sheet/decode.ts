@@ -154,9 +154,9 @@ export function decodePage(buf: ArrayBuffer): PageData {
 
 /** Bilder (Logos) einmal in GPU-taugliche Bitmaps umwandeln. */
 export async function prepareImages(p: PageData): Promise<void> {
-  await Promise.all(
-    p.items.map(async (it) => {
-      if (it.k === 3 && !it.bitmap) it.bitmap = await createImageBitmap(it.data);
-    }),
-  );
+  const images: Promise<void>[] = [];
+  for (const it of p.items) {
+    if (it.k === 3 && !it.bitmap) images.push(createImageBitmap(it.data).then(bitmap => { it.bitmap = bitmap; }));
+  }
+  if (images.length) await Promise.all(images);
 }

@@ -44,9 +44,36 @@ export function slots(sheets: readonly Sheet[], z: number, sx: number, vw: numbe
   return out;
 }
 
+/** First page whose bottom reaches y. Slots are ordered and never overlap. */
+function firstAt(sl: readonly Slot[], y: number) {
+  let lo = 0, hi = sl.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sl[mid].top + sl[mid].h < y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Include the label margin at either edge for both rendering and eviction. */
+export function visibleSlots(sl: readonly Slot[], scrollY: number, height: number): Slot[] {
+  const start = firstAt(sl, scrollY - LABEL_H);
+  let end = start;
+  while (end < sl.length && sl[end].top <= scrollY + height + LABEL_H) end++;
+  return sl.slice(start, end);
+}
+
+/** A gap still belongs to the previous page until the next label starts. */
+export function pageAtMiddle(sl: readonly Slot[], y: number): number {
+  const i = firstAt(sl, y);
+  if (i < sl.length && sl[i].top - LABEL_H <= y) return sl[i].num;
+  return sl[Math.max(0, i - 1)]?.num ?? 0;
+}
+
 /** Page and page point (pt, y up) under a screen point, with 4 px of slack around each page. */
 export function sheetAt(sl: readonly Slot[], paperH: (num: number) => number, scrollY: number, z: number, x: number, y: number): { num: number; x: number; y: number; paperH: number } | null {
-  for (const s of sl) {
+  const s = sl[firstAt(sl, scrollY + y - 4)];
+  if (s) {
     const top = s.top - scrollY;
     if (y >= top - 4 && y <= top + s.h + 4 && x >= s.left - 4 && x <= s.left + s.w + 4) {
       const ph = paperH(s.num);

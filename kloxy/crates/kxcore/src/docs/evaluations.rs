@@ -127,7 +127,8 @@ impl Document {
     /// The connections of the project, each with the cores it runs in, drawn or assigned.
     fn connections(&mut self) -> Result<Vec<kxmodel::wirelist::Connection>, String> {
         let pot = self.potentials()?;
-        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_of(p, page), &lists::numbering(None));
+        let devices = self.devices();
+        let mut cons = kxmodel::wirelist::connections(&pot, &|p, page| self.tag_in(&devices, p, page), &lists::numbering(None));
         self.add_assigned_cores(&mut cons);
         Ok(cons)
     }

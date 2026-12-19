@@ -17,10 +17,10 @@ export function pixelRatio() {
 
 export function resizeView(c: SheetController, w: number, h: number) {
   // hidden tab: do not take size 0, otherwise zoom and images are wrong afterwards
-  if (w <= 0 || h <= 0) return;
+  if (c.suspended || w <= 0 || h <= 0) return;
   const dpr = pixelRatio();
   if (c.dpr !== dpr) c.clearCache();
-  else if (c.vw === w && c.vh === h && !c.fitPending) return;
+  else if (c.vw === w && c.vh === h && !c.fitPending && c.base.width > 0) return;
   c.dpr = dpr;
   c.vw = w;
   c.vh = h;

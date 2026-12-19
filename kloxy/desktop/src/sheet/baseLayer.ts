@@ -3,9 +3,9 @@
 import type { SheetController } from "./controller";
 import { SHARP_MS } from "./motion";
 import { drawColumns, drawGrid, drawLocks, drawLoose, drawPins, drawSim, makePaint } from "./overlayLayers";
-import { LABEL_H } from "./pageLayout";
+import { visibleSlots } from "./pageLayout";
 import { renderPage, drawItems } from "./render";
-import { fitsPageBitmap } from "./pageCache";
+import { CACHE_PX, fitsPageBitmap } from "./pageCache";
 import { pushCapped } from "./types";
 
 /** Hatching of the ground beside the page: a fine slant every 8 px, in the template's colour; once per template and pixel density. */
@@ -60,9 +60,11 @@ export function drawBaseLayer(c: SheetController): boolean {
   let budget = c.rendersPerFrame;
   let missing = false;
   const slots = c.layout();
-  for (const s of slots) {
+  const visible = visibleSlots(slots, c.scrollY, c.vh);
+  // An oversized visible set must not evict itself and trigger endless rerasterisation.
+  const pageBudget = CACHE_PX / Math.max(1, visible.length);
+  for (const s of visible) {
     const top = s.top - c.scrollY;
-    if (top + s.h < -LABEL_H || top - LABEL_H > c.vh) continue;
     const p = c.pages.find((q) => q.info.num === s.num)!;
     // label
     ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
@@ -77,15 +79,16 @@ export function drawBaseLayer(c: SheetController): boolean {
     if (!p.data) {
       ctx.fillStyle = c.look.paper;
       ctx.fillRect(s.left, top, s.w, s.h);
-      missing = true;
+      // The loader schedules a frame on completion.
       c.perf.blank++;
       // during a camera move do not load pages it only passes
       if (c.autoLoad && !c.cam.flying) void c.load(s.num);
       continue;
     }
+    c.resident.touch(s.num);
     const hidden = c.dragPage === s.num ? c.hiddenKey : "";
     // At high magnification, paint vectors into the viewport instead of allocating a huge page texture.
-    if (!fitsPageBitmap(s.w * c.dpr, s.h * c.dpr)) {
+    if (!fitsPageBitmap(s.w * c.dpr, s.h * c.dpr, pageBudget)) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(s.left, top, s.w, s.h);
@@ -134,13 +137,13 @@ export function drawBaseLayer(c: SheetController): boolean {
   // Sheet decorations stay on the viewport canvas until the camera, data or appearance changes.
   // Keep the original stacking order and leave the per-page bitmap cache untouched.
   ctx.save();
-  const paint = makePaint(c, slots);
-  drawGrid(c, slots);
-  drawColumns(c, slots);
-  drawLocks(c, slots, paint);
-  drawLoose(c, slots, paint);
-  drawPins(c, slots, paint);
-  drawSim(c, slots, paint, hold);
+  const paint = makePaint(c, visible);
+  drawGrid(c, visible);
+  drawColumns(c, visible);
+  drawLocks(c, visible, paint);
+  drawLoose(c, visible, paint);
+  drawPins(c, visible, paint);
+  drawSim(c, visible, paint, hold);
   ctx.restore();
   return missing;
 }

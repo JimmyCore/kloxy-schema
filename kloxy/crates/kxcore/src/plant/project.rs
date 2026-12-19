@@ -217,7 +217,7 @@ impl Document {
         let src = kxsdk::api::plant::navigator::NavSource {
             index: &index,
             devices: &devices,
-            tag_of: Box::new(|sym, page| this.tag_of(sym, page)),
+            tag_of: Box::new(|sym, page| this.tag_in(&devices, sym, page)),
             cabinet_listing: Box::new(listing),
             page_place: Box::new(|page| places.get(&page).cloned()),
         };
