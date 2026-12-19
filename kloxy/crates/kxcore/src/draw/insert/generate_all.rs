@@ -130,32 +130,39 @@ impl Document {
         let Some(p) = self.objects_project() else { return Vec::new() };
         let cat = kxcatalog::store::company(&catalog_dir());
         let recorded = self.kloxy.as_ref().and_then(|k| k.generated());
+        let mut counts = std::collections::BTreeMap::new();
+        if let Some(rec) = recorded {
+            for part in &rec.parts {
+                if let Some(ObjectId::Aggregate(id)) = ObjectId::from_code(&part.aggregate) {
+                    let owner = p.objects().aggregates.get(id).map(|a| ObjectId::Plant(a.plant).code());
+                    *counts.entry(owner.as_deref().unwrap_or(&part.plant).to_owned()).or_insert(0usize) += 1;
+                }
+            }
+        }
         let mut rows: Vec<PlantRow> = p
             .objects()
             .plants
             .iter()
-            .filter(|(_, plant)| plant.belongs_to(self.project.as_ref().map(|link| link.schematic)))
+            .filter(|(_, plant)| self.generation_scope(&p, plant))
             .map(|(id, plant)| {
-                let aggregates = p.aggregates_of_plant(&plant.code);
                 let owner = ObjectId::from(id).code();
-                let parts = recorded
-                    .as_ref()
-                    .map_or(0, |r| r.parts.iter().filter(|part| ObjectId::from_code(&part.aggregate).is_some_and(|a| aggregates.contains(&a) || (part.plant == owner && p.get(a).is_none()))).count());
+                let parts = counts.get(&owner).copied().unwrap_or_default();
                 // only a missing type or parameter stops the drawing; the rest (article, station, protection) stays in the list of what is missing
                 let lacking = p.missing(&cat, id).iter().filter(|m| matches!(m.kind, MissingKind::Type | MissingKind::Parameter)).count();
                 let state = if parts > 0 {
-                    let release = self.kloxy.as_ref().and_then(|k| k.generated()).and_then(|g| g.released.get(&ObjectId::from(id).code()));
-                    if release.is_some_and(|r| self.release_key(&plant.code, !r.starts_with("plant-v1-")).as_ref() == Some(r)) {
-                        PlantState::Released
-                    } else {
-                        PlantState::Generated
-                    }
+                    PlantState::Generated
                 } else if lacking > 0 {
                     PlantState::Entered
                 } else {
                     PlantState::Complete
                 };
-                PlantRow { plant: ObjectId::from(id), code: plant.code.clone(), name: plant.name.clone(), state, lacking, parts }
+                let mut row = PlantRow { plant: ObjectId::from(id), code: plant.code.clone(), name: plant.name.clone(), state, lacking, parts };
+                if let Some(saved) = recorded.and_then(|g| g.released.get(&owner)) {
+                    if self.checked_release_key(&row, !saved.starts_with("plant-v1-")).as_ref().ok() == Some(saved) {
+                        row.state = PlantState::Released;
+                    }
+                }
+                row
             })
             .collect();
         rows.sort_by_key(|r| natural_key(&r.code));
@@ -216,6 +223,13 @@ impl Workspace {
         match self.doc.engineering_bus_check() {
             Ok(rows) => run.bus = rows,
             Err(e) => run.findings.push(e),
+        }
+        // Record the final state after drawing, assignment and overview changes.
+        let states: std::collections::BTreeMap<_, _> = self.doc.engineering_plant_states().into_iter().map(|r| (r.code, r.state)).collect();
+        for plant in &mut run.plants {
+            if let Some(state) = states.get(&plant.code) {
+                plant.state = *state;
+            }
         }
         self.doc.group_engineering_steps(mark);
         Ok(run)

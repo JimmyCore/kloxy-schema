@@ -22,7 +22,7 @@ pub(crate) use args::{slot_arg, station_id};
 pub(crate) use assign::assign_free;
 pub use assign::{assign, auto};
 pub use catalog::{catalog_search, company_plc_dir, demands, module_detail, overview, plc_catalog};
-pub(crate) use catalog::{derived, derived_of, in_plc_scope, native, point_requirements};
+pub(crate) use catalog::{derived, derived_of, in_plc_scope, native, point_requirements, unique_station};
 pub use module::module;
 pub use settings::{config, setting};
 pub use station::station;

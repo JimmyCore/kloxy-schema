@@ -198,6 +198,10 @@ impl crate::Project {
         result
     }
 
+    pub fn aggregate_ids(&self, plant: Id<Plant>) -> Vec<ObjectId> {
+        self.objects().aggregates.iter().filter(|(_, a)| a.plant == plant).map(|(id, _)| ObjectId::from(id)).collect()
+    }
+
     /// The aggregates of the plants with code `code` (any schematic), by id.
     pub fn aggregates_of_plant(&self, code: &str) -> Vec<ObjectId> {
         let code = code.trim().trim_start_matches('=');

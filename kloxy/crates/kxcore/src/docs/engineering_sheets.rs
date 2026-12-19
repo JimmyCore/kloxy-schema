@@ -8,7 +8,7 @@ use kxadapter::ewf::macro_drawing;
 use kxcatalog::{PartKind, Typical};
 use kxkxp::drawing::Drawing;
 use kxsdk::api::plant::generate::{script, Script};
-use kxsdk::api::plant::sheet_plan::{default_width, plan_sheets, Plan};
+use kxsdk::api::plant::sheet_plan::{default_width, plan_selected, Plan};
 
 /// Width of a drawn part: the box of its drawing, or the default when the drawing cannot be read.
 fn drawn_width(part: &PartKind) -> f64 {
@@ -25,13 +25,33 @@ fn drawn_width(part: &PartKind) -> f64 {
 }
 
 impl Document {
+    pub(crate) fn generation_scope(&self, project: &kxproject::Project, plant: &kxproject::Plant) -> bool {
+        let schematic = self.project.as_ref().map(|l| l.schematic);
+        let cabinet = schematic.and_then(|id| project.objects().schematics.get(id)).and_then(|s| s.cabinet);
+        crate::plant::plc::in_plc_scope(plant, schematic, cabinet)
+    }
+
+    pub(crate) fn generation_owner(&self, project: &kxproject::Project, code: &str) -> Result<kxproject::Id<kxproject::Plant>, String> {
+        let id = project.point_plant(code, self.project.as_ref().map(|l| l.schematic)).map_err(|e| e.to_string())?.ok_or("Anlage fehlt.")?;
+        project
+            .objects()
+            .plants
+            .get(id)
+            .filter(|p| p.code == code && self.generation_scope(project, p))
+            .map(|_| id)
+            .ok_or_else(|| format!("Anlage {code} gehört nicht zu diesem Schema oder Schaltschrank."))
+    }
+
     /// The sheets to make for the open project and where every part of every aggregate stands on them. Changes nothing.
     pub fn engineering_sheet_plan(&self) -> Result<Plan, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         let cat = kxcatalog::store::company(&catalog_dir());
         let typicals: Vec<Typical> = typicals_in(&cat, &company_files_dir()).into_iter().map(|(t, _)| t).collect();
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
-        plan_sheets(&project, &typicals, &structure, &self.page_nums(), &drawn_width)
+        plan_selected(&project, &typicals, &structure, &self.page_nums(), &drawn_width, |id| {
+            let kxproject::ObjectId::Plant(p) = id else { return false };
+            project.objects().plants.get(p).is_some_and(|x| self.generation_scope(&project, x))
+        })
     }
 
     /// What generating plant `plant` (its code) draws: the sheets that do not exist yet and the parts of its typicals,
@@ -45,6 +65,8 @@ impl Document {
     pub fn engineering_script_with(&self, plant: &str, keep: &[i64]) -> Result<Script, String> {
         let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
         let cat = kxcatalog::store::company(&catalog_dir());
+        let plant = plant.trim().trim_start_matches('=');
+        let owner = self.generation_owner(&project, plant)?;
         let mut gaps = std::collections::BTreeMap::new();
         let typicals: Vec<Typical> = super::engineering_typicals::with_recipes(&cat, &company_files_dir(), |kind, connection, msg| {
             gaps.insert((kind.to_owned(), connection.to_owned()), msg);
@@ -53,7 +75,7 @@ impl Document {
         .map(|(t, _)| t)
         .collect();
         if !gaps.is_empty() {
-            let scope = project.aggregates_of_plant(plant);
+            let scope = project.aggregate_ids(owner);
             for c in project.typical_coverage(&typicals) {
                 if c.typical.is_none() && scope.contains(&c.aggregate) {
                     if let Some(e) = gaps.get(&(c.aggregate_type, c.connection)) {
@@ -65,7 +87,7 @@ impl Document {
         let structure = GENERATION_SHEET_STRUCTURE.value_in(self);
         let taken = self.page_nums();
         let free: Vec<i64> = taken.iter().copied().filter(|n| !keep.contains(n)).collect();
-        let plan = plan_sheets(&project, &typicals, &structure, &free, &drawn_width)?;
+        let plan = plan_selected(&project, &typicals, &structure, &free, &drawn_width, |id| id == kxproject::ObjectId::Plant(owner))?;
         if !plan.sheets.iter().any(|s| s.plant == plant) {
             return Err(format!("Die Anlage «{plant}» gibt es im Projekt nicht."));
         }

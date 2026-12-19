@@ -77,12 +77,19 @@ impl Document {
     /// The data points a channel of this schematic may carry: its own without a project; in a project those of its
     /// plants, and of the plants of the whole project in its cabinet (every one when the schematic has no cabinet).
     pub(crate) fn project_demands(&self) -> Vec<Demand> {
+        self.plant_demands(None)
+    }
+
+    pub(crate) fn plant_demands(&self, owner: Option<kxproject::Id<kxproject::Plant>>) -> Vec<Demand> {
         let Some(project) = self.objects_project() else { return Vec::new() };
         let schematic = self.project.as_ref().map(|l| l.schematic);
         let t = project.objects();
         let cabinet = schematic.and_then(|s| t.schematics.get(s)).and_then(|s| s.cabinet);
         let mut out = Vec::new();
         for (_, d) in t.data_points.iter() {
+            if owner.is_some_and(|id| id != d.plant) {
+                continue;
+            }
             let Some(plant) = t.plants.get(d.plant).filter(|p| in_plc_scope(p, schematic, cabinet)) else { continue };
             let Some((class, signal)) = point_requirements(d) else { continue };
             out.push(Demand { dp: d.key(&plant.code), device: format!("{}.{}", plant.code, d.aggregate.trim()), class, signal, text: d.text.trim().to_string() });
@@ -174,6 +181,12 @@ fn unique_channels(rows: impl Iterator<Item = (String, String)>) -> std::collect
     points.into_iter().filter_map(|(p, c)| c.map(|c| (p, c))).collect()
 }
 
+pub(crate) fn unique_station<'a>(project: &'a kxplc::PlcProject, expected: &kxproject::Station) -> Option<&'a kxplc::Station> {
+    let mut matching = project.stations.iter().filter(|s| expected.cpu.map_or_else(|| !expected.tag.is_empty() && s.tag == expected.tag, |cpu| s.sym == Some(cpu)));
+    let station = matching.next()?;
+    matching.next().is_none().then_some(station)
+}
+
 pub(crate) fn in_plc_scope(p: &kxproject::Plant, schematic: Option<kxproject::Id<kxproject::Schematic>>, cabinet: Option<kxproject::Id<kxproject::Cabinet>>) -> bool {
     p.belongs_to(schematic) && (p.schematic.is_some() || cabinet.is_none() || p.cabinet.is_none() || p.cabinet == cabinet)
 }
@@ -187,6 +200,17 @@ pub(crate) fn point_requirements(d: &kxproject::DataPoint) -> Option<(kxplc::IoC
 
 #[cfg(test)]
 mod channel_tests {
+    #[test]
+    fn generation_never_picks_the_first_of_two_matching_stations() {
+        let expected = kxproject::Station { tag: "A1".into(), ..Default::default() };
+        let station = kxplc::Station { tag: "A1".into(), ..Default::default() };
+        let mut project = kxplc::PlcProject::default();
+        project.stations.push(station.clone());
+        assert!(super::unique_station(&project, &expected).is_some());
+        project.stations.push(station);
+        assert!(super::unique_station(&project, &expected).is_none());
+    }
+
     #[test]
     fn duplicate_bindings_never_satisfy_an_assignment() {
         let rows = [("A", "AI1"), ("B", "AI2"), ("A", "AI3"), ("A", "AI4")];

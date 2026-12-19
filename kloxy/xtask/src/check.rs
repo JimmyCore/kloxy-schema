@@ -350,7 +350,8 @@ const BUDGET_TESTS: &str = "budget_";
 /// Runs the budget tests of the core (`kxcore/tests/it/tempo/`) on their own with an empty profile: the commands of the
 /// core on a generated project must stay within their budgets.
 fn run_budget(root: &Path) -> Result<(), String> {
-    let tmp = std::env::temp_dir().join(format!("kloxy-budget-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("kloxy-budget-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()));
+    std::fs::create_dir(&tmp).map_err(|e| e.to_string())?;
     let (profile, temp) = (tmp.join("profile"), tmp.join("temp"));
     for d in [&profile, &temp] {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -366,7 +367,7 @@ fn run_budget(root: &Path) -> Result<(), String> {
             .env("TEMP", &temp)
             .env("TMP", &temp),
     );
-    let _ = std::fs::remove_dir_all(&tmp);
+    crate::clean::retire(&tmp);
     result
 }
 
@@ -377,8 +378,8 @@ fn list_tests(exe: &Path, dir: &Path) -> Vec<String> {
 
 /// Runs the work items, at most `max` at a time, each with its own empty profile.
 fn run_pool(work: Vec<Work>, max: usize) -> Result<Vec<Done>, String> {
-    let tmp = std::env::temp_dir().join(format!("kloxy-tests-{}", std::process::id()));
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let tmp = std::env::temp_dir().join(format!("kloxy-tests-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()));
+    std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
     let mut queue: VecDeque<Work> = work.into();
     let mut running: Vec<(Work, Child, PathBuf, Instant)> = Vec::new();
     let mut done = Vec::new();
@@ -423,7 +424,7 @@ fn run_pool(work: Vec<Work>, max: usize) -> Result<Vec<Done>, String> {
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&tmp);
+    crate::clean::retire(&tmp);
     Ok(done)
 }
 

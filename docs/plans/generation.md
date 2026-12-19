@@ -105,6 +105,9 @@ Levels of automation a company climbs, one per typical it adds:
   The comparison counts symbols, articles and groups of connected named pins by plant in both directions.
   It flags unlabelled endpoints. Physical routes, inter-plant wiring and equipment suitability still need review.
   Release checks the current script, retained parts and assigned channels.
+- Generation resolves the plant in the current schematic and cabinet before selecting sheets, recorded parts
+  and PLC demands. A saved approval must still pass the same checks as a new approval. The exported run
+  records plant states after generation. Ambiguous stations cannot establish plant ownership.
 - Takeover matches wired signals by plant, aggregate, function and channel class. Unmatched signals and ambiguous
   stations remain visible. Station inference checks each unique binding against the current point class, signal,
   module and channel settings. Missing modules and shared channels stay open. Offline tests cover an alarm on an

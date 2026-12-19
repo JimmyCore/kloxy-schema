@@ -103,11 +103,11 @@ pub fn run(args: &mut Args) -> Result<(), String> {
         }
     }
 
-    // files our tests left in %TEMP% (before the check gave them their own temp folder) and interrupted check runs
+    // Only retry deletion of test trees explicitly retired by the runner.
     let (mut n, mut temp_bytes) = (0, 0);
     for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !TEST_TEMP_PREFIXES.iter().any(|p| name.starts_with(p)) || !util::older_than(e.metadata().ok().and_then(|m| m.modified().ok()), idle) {
+        if !retired(&e.path(), &name) || !util::older_than(e.metadata().ok().and_then(|m| m.modified().ok()), idle) {
             continue;
         }
         let path = e.path();
@@ -128,35 +128,26 @@ pub fn run(args: &mut Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Name prefixes of what our tests and checks create in the temp folder.
 /// Code folder of a worktree; the old name stays for worktrees made before the rename.
 const CODE_DIRS: [&str; 2] = ["kloxy", "macschema-rs"];
 
-const TEST_TEMP_PREFIXES: [&str; 22] = [
-    "kloxy-",
-    "kx-",
-    "kxtest",
-    "kxmodel-",
-    "kxscript-",
-    "kxcore-",
-    "kxewf-",
-    "kxsdk-",
-    "kxcatalog-",
-    "kxplc-",
-    "kxkxp-",
-    "kxai-",
-    "kxdesk-",
-    "sg-",
-    "mat-",
-    // left by test runs before the crates were renamed
-    "mscore-",
-    "msformat-",
-    "msproject-",
-    "mscatalog-",
-    "msplc-",
-    "msai-",
-    "msdesk-",
-];
+fn retired(path: &Path, name: &str) -> bool {
+    let Some(suffix) = name.strip_prefix("kloxy-retired-") else { return false };
+    !suffix.is_empty()
+        && suffix.bytes().all(|b| b.is_ascii_digit())
+        && path.symlink_metadata().is_ok_and(|m| m.is_dir() && !m.is_symlink())
+        && std::fs::read(path.join(".xtask-owner")).is_ok_and(|bytes| bytes == b"kloxy-check-v1")
+}
+
+/// Retire only a directory this invocation created, never a matching global prefix.
+pub(crate) fn retire(path: &Path) {
+    if std::fs::remove_dir_all(path).is_err() && path.is_dir() {
+        let dest = path.with_file_name(format!("kloxy-retired-{}", std::process::id()));
+        if std::fs::rename(path, &dest).is_ok() {
+            let _ = std::fs::write(dest.join(".xtask-owner"), b"kloxy-check-v1");
+        }
+    }
+}
 
 /// Lines to the console, or appended to the log file in `--auto` mode.
 #[derive(Default)]
@@ -224,4 +215,21 @@ fn cargo_locked(lock: &Path) -> bool {
 #[cfg(not(windows))]
 fn cargo_locked(_: &Path) -> bool {
     false
+}
+
+#[cfg(test)]
+mod cleanup_tests {
+    use super::*;
+    #[test]
+    fn only_retired_owned_profiles_are_eligible() {
+        let dir = std::env::temp_dir().join(format!("kloxy-clean-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        assert!(!retired(&dir, "kloxy-retired-1"));
+        std::fs::write(dir.join(".xtask-owner"), b"kloxy-check-v1").unwrap();
+        assert!(retired(&dir, "kloxy-retired-1"));
+        for name in ["mat-debug-1.log", "sg-test", "kloxy-tests-1", "kloxy-retired-x"] {
+            assert!(!retired(&dir, name));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

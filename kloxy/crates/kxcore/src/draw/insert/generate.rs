@@ -246,17 +246,18 @@ impl Workspace {
     fn channel_plan(&mut self, plant: &str, out: &mut Generated) -> Result<Option<ChannelPlan>, String> {
         use crate::base::settings::{PLC_SET_CONFIG, PLC_SPARE_CHANNELS};
         use crate::plant::plc;
-        let demands: Vec<_> = self.doc.project_demands().into_iter().filter(|d| d.dp.split_once('.').is_some_and(|(code, _)| code == plant)).collect();
+        let project = self.doc.objects_project().ok_or("Kein Projekt.")?;
+        let owner = self.doc.generation_owner(&project, plant)?;
+        let demands = self.doc.plant_demands(Some(owner));
         if demands.is_empty() {
             return Ok(None);
         }
         let cat = plc::plc_catalog();
         let Some(before) = plc::derived(self, &cat) else { return Ok(None) };
         let mut after = before.proj.clone();
-        let project = self.doc.objects_project().ok_or("Kein Projekt.")?;
-        let requested = project.objects().plants.iter().find(|(_, p)| p.code == plant).and_then(|(_, p)| p.station).and_then(|id| project.objects().stations.get(id));
+        let requested = project.objects().plants.get(owner).and_then(|p| p.station).and_then(|id| project.objects().stations.get(id));
         let station = match requested {
-            Some(st) => after.stations.iter().find(|a| st.cpu.map_or_else(|| a.tag == st.tag, |cpu| a.sym == Some(cpu))),
+            Some(st) => plc::unique_station(&after, st),
             None if after.stations.len() == 1 => after.stations.first(),
             _ => None,
         };
@@ -299,8 +300,9 @@ impl Workspace {
             .ok_or("Die Anlage hat nichts zu zeichnen.")?;
         let plant = plant.trim().trim_start_matches('=');
         let project = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
-        let owner = project.objects().plants.iter().find(|(_, row)| row.code == plant).map(|(id, _)| ObjectId::from(id).code()).ok_or("Anlage fehlt.")?;
-        let mut in_plant: Vec<_> = project.aggregates_of_plant(plant).into_iter().map(|a| a.code()).collect();
+        let id = self.doc.generation_owner(&project, plant)?;
+        let owner = ObjectId::Plant(id).code();
+        let mut in_plant: Vec<_> = project.aggregate_ids(id).into_iter().map(|a| a.code()).collect();
         if let Some(rec) = self.doc.kloxy.as_ref().and_then(|k| k.generated()) {
             in_plant.extend(rec.parts.iter().filter(|part| part.plant == owner && ObjectId::from_code(&part.aggregate).is_some_and(|id| project.get(id).is_none())).map(|part| part.aggregate.clone()));
         }

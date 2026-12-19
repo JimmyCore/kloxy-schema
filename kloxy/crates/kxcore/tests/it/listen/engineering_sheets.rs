@@ -193,6 +193,15 @@ fn delivery_ventilation_preserves_the_terminal_and_reports_a_changed_typical() {
     w.doc.engineering_release("L30").unwrap();
     w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "L31".into())]]).unwrap();
     assert_eq!(row(&w).state, kxcore::insert::PlantState::Released);
+    // An unrelated invalid bus blocks both a new approval and an existing one.
+    w.doc.engineering_rows_add("bus_segment", vec![vec![("name".into(), "Review bus".into()), ("kind".into(), "Modbus RTU".into())]]).unwrap();
+    w.doc.engineering_rows_add("bus_device", vec![vec![("name".into(), "Review device".into()), ("segment".into(), "Review bus".into())]]).unwrap();
+    assert!(!w.doc.engineering_bus_check().unwrap().is_empty());
+    assert_eq!(row(&w).state, kxcore::insert::PlantState::Generated);
+    assert!(w.doc.engineering_release("L30").unwrap_err().contains("Projektbus"));
+    assert!(w.undo());
+    assert!(w.undo());
+    assert_eq!(row(&w).state, kxcore::insert::PlantState::Released);
     let station_id = w.doc.project.as_ref().unwrap().project.objects().stations.iter().find(|(_, s)| s.tag == station.tag).unwrap().0;
     w.doc.engineering_cells_set(vec![kxcore::engineering_tables::CellIn { object: station_id.into(), key: "name".into(), text: "L30 neu".into() }]).unwrap();
     assert_eq!(row(&w).state, kxcore::insert::PlantState::Generated);
@@ -300,6 +309,7 @@ fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() 
 
     let run = w.engineering_generate_project().unwrap();
     let got = run.plants.iter().find(|p| p.code == "H30").unwrap();
+    assert_eq!(got.state, PlantState::Generated);
     assert!(got.left.is_none(), "{got:?}");
     assert_eq!(got.done.as_ref().unwrap().drawn.len(), 2);
     let unplaced = got.review.iter().find(|i| i.kind == "unplaced").expect("the test catalog has no sensor typical");

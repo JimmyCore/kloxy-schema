@@ -130,6 +130,11 @@ impl Numbers<'_> {
 /// `width` says how wide a part is. An aggregate with no typical, or with a part no sheet is named for, is listed in
 /// `unplaced` and does not stop the plan.
 pub fn plan_sheets(project: &Project, typicals: &[Typical], st: &SheetStructure, taken: &[i64], width: &dyn Fn(&PartKind) -> f64) -> Result<Plan, String> {
+    plan_selected(project, typicals, st, taken, width, |_| true)
+}
+
+/// Keep project-wide numbering stable while drawing only the selected owners.
+pub fn plan_selected(project: &Project, typicals: &[Typical], st: &SheetStructure, taken: &[i64], width: &dyn Fn(&PartKind) -> f64, include: impl Fn(ObjectId) -> bool) -> Result<Plan, String> {
     let mut plan = Plan::default();
     let mut project_numbers = Numbers { next: st.first_sheet, taken, end: st.first_plant_sheet };
     for role in &st.project_roles {
@@ -149,6 +154,9 @@ pub fn plan_sheets(project: &Project, typicals: &[Typical], st: &SheetStructure,
     let mut plants: Vec<(ObjectId, &kxproject::Plant)> = project.objects().plants.iter().map(|(id, p)| (ObjectId::Plant(id), p)).collect();
     plants.sort_by_key(|(_, p)| natural_key(&p.code));
     for (k, (plant_id, plant)) in plants.iter().enumerate() {
+        if !include(*plant_id) {
+            continue;
+        }
         let base = st.first_plant_sheet + k as i64 * st.plant_block;
         let mut numbers = Numbers { next: base, taken, end: base + st.plant_block };
         let place = plant.cabinet.and_then(|c| project.objects().cabinets.get(c)).and_then(|c| project.objects().locations.get(c.location)).map(|l| l.code.clone()).unwrap_or_default();
@@ -228,3 +236,28 @@ pub fn plan_sheets(project: &Project, typicals: &[Typical], st: &SheetStructure,
 #[cfg(test)]
 #[path = "sheet_plan_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+    use kxproject::{Edit, Object, Plant, Schematic};
+
+    #[test]
+    fn selected_owner_keeps_its_block_when_two_schematics_share_a_code() {
+        let mut p = Project::new();
+        let mut ids = Vec::new();
+        for name in ["Alpha", "Beta"] {
+            let Some(ObjectId::Schematic(id)) = p.apply(&Edit::Add(Object::Schematic(Schematic { name: name.into(), path: format!("{name}.ewf"), ..Default::default() }))).unwrap().new else {
+                panic!()
+            };
+            let plant = Plant { name: name.into(), code: "H01".into(), schematic: Some(id), ..Default::default() };
+            ids.push(p.apply(&Edit::Add(Object::Plant(plant))).unwrap().new.unwrap());
+        }
+        let st = SheetStructure::default();
+        let all = plan_sheets(&p, &[], &st, &[], &default_width).unwrap();
+        let selected = plan_selected(&p, &[], &st, &[], &default_width, |id| id == ids[1]).unwrap();
+        let sheets: Vec<_> = selected.sheets.iter().filter(|s| s.plant == "H01").collect();
+        assert!(!sheets.is_empty());
+        assert!(sheets.iter().all(|s| s.title.contains("Beta") && all.sheets.contains(s)));
+    }
+}

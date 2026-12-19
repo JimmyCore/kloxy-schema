@@ -29,15 +29,16 @@ impl Document {
     /// assignments imported from drawings or explicitly forced by the planner.
     pub(super) fn release_channels(&self, code: &str) -> Result<Vec<(String, String)>, String> {
         use crate::plant::plc;
-        let demands: Vec<_> = self.project_demands().into_iter().filter(|d| d.dp.split_once('.').is_some_and(|(owner, _)| owner == code)).collect();
+        let project = self.objects_project().ok_or("Projekt fehlt.")?;
+        let plant = self.generation_owner(&project, code)?;
+        let demands = self.plant_demands(Some(plant));
         if demands.is_empty() {
             return Ok(vec![]);
         }
-        let project = self.objects_project().ok_or("Projekt fehlt.")?;
-        let plant = project.plant_of(code, self.project.as_ref().map(|l| l.schematic)).ok_or("Anlage fehlt.")?;
-        let expected = project.objects().plants.get(plant).and_then(|p| p.station).and_then(|s| project.objects().stations.get(s));
+        let expected = project.objects().plants.get(plant).and_then(|p| p.station).and_then(|id| project.objects().stations.get(id)).ok_or("Station fehlt.")?;
         let catalog = plc::plc_catalog();
         let view = plc::derived_of(self, &catalog).ok_or("Keine SPS im Schema.")?;
+        let expected = plc::unique_station(&view.proj, expected).ok_or("Station fehlt oder ist nicht eindeutig.")?;
         let mut bindings = std::collections::BTreeMap::new();
         let checks: Vec<_> = view.proj.stations.iter().map(|st| kxplc::assign::StationChecks::new(&catalog, st)).collect();
         for (st, check) in view.proj.stations.iter().zip(&checks) {
@@ -57,7 +58,7 @@ impl Document {
             if let Some(error) = check.errors(usage.slot, &usage.channel, demand.class, demand.signal.or(usage.signal)).next() {
                 return Err(format!("{dp} · {}", error.message));
             }
-            if expected.is_some_and(|st| st.cpu.map_or_else(|| st.tag.is_empty() || st.tag != station.tag, |cpu| station.sym != Some(cpu))) {
+            if !std::ptr::eq(expected, *station) {
                 return Err(format!("{dp} · Kanal gehört zu einer anderen Station."));
             }
             channels.push((dp, format!("{} {}", station.module_tag(usage.slot), usage.channel)));
@@ -65,12 +66,9 @@ impl Document {
         Ok(channels)
     }
 
-    pub(super) fn release_key(&self, code: &str, legacy: bool) -> Option<String> {
+    fn release_key(&self, code: &str, legacy: bool, channels: Vec<(String, String)>) -> Option<String> {
         let project = self.objects_project()?;
-        let plant = project.plant_of(code, self.project.as_ref().map(|l| l.schematic))?;
-        if !project.missing(&kxcatalog::store::company(&crate::plant::principle::catalog_dir()), plant).is_empty() {
-            return None;
-        }
+        let plant = self.generation_owner(&project, code).ok()?;
         let inputs = project.plant_release_inputs(plant);
         let owner = ObjectId::Plant(plant).code();
         let ids: Vec<_> = inputs.keys().filter(|id| matches!(id, ObjectId::Aggregate(_))).map(|id| id.code()).collect();
@@ -105,7 +103,7 @@ impl Document {
         if required == 0 || required != g.parts.iter().filter(|p| p.plant == owner || ids.contains(&p.aggregate)).count() {
             return None;
         }
-        for (dp, channel) in self.release_channels(code).ok()? {
+        for (dp, channel) in channels {
             state.push_str(&format!("{dp}={channel}"));
         }
         for p in g.parts.iter().filter(|p| ids.contains(&p.aggregate)) {
@@ -124,7 +122,7 @@ impl Document {
     pub fn engineering_release(&mut self, code: &str) -> Result<(), String> {
         self.proposal.guard()?;
         let row = self.engineering_plant_states().into_iter().find(|r| r.code == code).ok_or("Anlage fehlt.")?;
-        let key = self.checked_release_key(&row)?;
+        let key = self.checked_release_key(&row, false)?;
         let page = self.page_nums().first().copied().ok_or("Kein Blatt.")?;
         self.edit_kloxy(page, false, |k| {
             let mut rec = k.generated().cloned().ok_or_else(|| EditError::Refused("Keine Herkunftsdaten.".into()))?;
@@ -139,10 +137,10 @@ impl Document {
     /// The desktop shows the same refusal the writer would return. The writer
     /// always looks up the row again under the current project revision.
     pub fn engineering_release_blocker(&self, row: &super::PlantRow) -> Option<String> {
-        self.checked_release_key(row).err()
+        self.checked_release_key(row, false).err()
     }
 
-    fn checked_release_key(&self, row: &super::PlantRow) -> Result<String, String> {
+    pub(super) fn checked_release_key(&self, row: &super::PlantRow, legacy: bool) -> Result<String, String> {
         let code = row.code.as_str();
         if row.parts == 0 {
             return Err("Zuerst die Anlage erzeugen.".into());
@@ -156,10 +154,10 @@ impl Document {
         if let Some(item) = self.engineering_sheet_plan()?.unplaced.iter().find(|u| u.tag.starts_with(&format!("{code}."))) {
             return Err(format!("{} · {}", item.tag, item.why));
         }
-        if let Some(key) = self.release_key(code, false) {
+        let channels = self.release_channels(code)?;
+        if let Some(key) = self.release_key(code, legacy, channels) {
             return Ok(key);
         }
-        self.release_channels(code)?;
         Err("Teile fehlen oder Bausteine sind veraltet. Anlage neu abgleichen.".into())
     }
 }

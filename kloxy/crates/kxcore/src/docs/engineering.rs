@@ -491,6 +491,7 @@ impl crate::Workspace {
             let mut changes = Vec::new();
             let cabinet = schematic.and_then(|id| p.objects().schematics.get(id)).and_then(|s| s.cabinet);
             let mut bindings = BTreeMap::new();
+            let mut unresolved = BTreeSet::new();
             let checks: Vec<_> = view.proj.stations.iter().map(|st| kxplc::assign::StationChecks::new(&hardware, st)).collect();
             for (plc, check) in view.proj.stations.iter().zip(&checks) {
                 let cpu = plc.sym;
@@ -503,7 +504,10 @@ impl crate::Workspace {
                     })
                     .map(|(id, s)| (id, s.clone()))
                     .collect();
-                if candidates.len() > 1 {
+                let duplicate =
+                    view.proj.stations.iter().any(|other| !std::ptr::eq(other, plc) && (cpu.is_some() && cpu == other.sym || (cpu.is_none() || other.sym.is_none()) && other.tag == plc.tag));
+                if duplicate || candidates.len() > 1 {
+                    unresolved.extend(plc.uses.iter().map(|u| u.dp.as_str()));
                     report.open.push(format!("{}: Station nicht eindeutig.", plc.tag));
                     continue;
                 }
@@ -604,13 +608,20 @@ impl crate::Workspace {
                     continue;
                 }
                 let mut stations = BTreeSet::new();
+                let mut ambiguous = false;
                 let mut points = BTreeMap::new();
                 for (_, point) in p.objects().data_points.iter().filter(|(_, d)| d.plant == id) {
                     points.entry(point.key(&plant.code)).and_modify(|v| *v = None).or_insert(Some(point));
                 }
                 for (key, point) in points {
                     let channels = bindings.remove(key.as_str());
+                    if unresolved.contains(key.as_str()) {
+                        ambiguous = true;
+                        report.open.push(format!("{key}: Station nicht eindeutig."));
+                        continue;
+                    }
                     let Some(point) = point else {
+                        ambiguous = true;
                         report.open.push(format!("{key}: Datenpunkt nicht eindeutig."));
                         continue;
                     };
@@ -628,12 +639,15 @@ impl crate::Workspace {
                             stations.insert(*station);
                             report.channels += 1;
                         }
-                        Some(_) => report.open.push(format!("{key}: Mehrere Kanäle.")),
+                        Some(_) => {
+                            ambiguous = true;
+                            report.open.push(format!("{key}: Mehrere Kanäle."));
+                        }
                         None if point.io.class().is_some() => report.open.push(format!("{key}: Kanal fehlt.")),
                         None => {}
                     }
                 }
-                if stations.len() == 1 && plant.station.is_none() {
+                if !ambiguous && stations.len() == 1 && plant.station.is_none() {
                     plant.station = stations.first().copied();
                     changes.push(p.apply(&Edit::Set(ObjectId::Plant(id), Object::Plant(plant))).map_err(|e| e.to_string())?.delta);
                 } else if plant.station.is_some_and(|id| !stations.is_empty() && !stations.contains(&id)) {
