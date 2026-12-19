@@ -275,17 +275,14 @@ pub fn check(cat: &Catalog, proj: &PlcProject, ctx: &CheckContext) -> Vec<Findin
         }
 
         // channel uses
-        let mut per_channel: BTreeMap<(u16, String), Vec<&str>> = BTreeMap::new();
+        let per_channel = channel_uses(st);
         for u in &st.uses {
-            per_channel.entry((u.slot, u.channel.to_ascii_uppercase())).or_default().push(&u.dp);
             for f in check_use_in(cat, st, &l, u.slot, &u.channel, u.class, u.signal) {
                 out.push(f.dp(&u.dp));
             }
         }
         for ((slot, ch), dps) in &per_channel {
-            if dps.len() > 1 {
-                out.push(Finding::new("PLC011", Severity::Error, format!("{} {ch}: doppelt belegt mit {}.", st.module_tag(*slot), dps.join(", "))).at(st.id, Some(*slot), Some(ch)));
-            }
+            out.extend(shared_channel(st, *slot, ch, dps));
         }
 
         // manufacturer rules on unused channels: a hard rule per channel, the "set unused to …" rule once per module
@@ -460,6 +457,18 @@ fn seating(cat: &Catalog, st: &Station, l: &Layout) -> Seats {
         }
     }
     out
+}
+
+pub(crate) fn channel_uses(st: &Station) -> BTreeMap<(u16, String), Vec<&str>> {
+    let mut uses = BTreeMap::new();
+    for u in &st.uses {
+        uses.entry((u.slot, u.channel.to_ascii_uppercase())).or_insert_with(Vec::new).push(u.dp.as_str());
+    }
+    uses
+}
+
+pub(crate) fn shared_channel(st: &Station, slot: u16, ch: &str, dps: &[&str]) -> Option<Finding> {
+    (dps.len() > 1).then(|| Finding::new("PLC011", Severity::Error, format!("{} {ch}: doppelt belegt mit {}.", st.module_tag(slot), dps.join(", "))).at(st.id, Some(slot), Some(ch)))
 }
 
 fn note_type(m: &ModuleType, station: u32, slot: Option<u16>, out: &mut Vec<Finding>, drafts: &mut BTreeSet<String>) {

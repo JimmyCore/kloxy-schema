@@ -106,7 +106,9 @@ Levels of automation a company climbs, one per typical it adds:
   It flags unlabelled endpoints. Physical routes, inter-plant wiring and equipment suitability still need review.
   Release checks the current script, retained parts and assigned channels.
 - Takeover matches wired signals by plant, aggregate, function and channel class. Unmatched signals and ambiguous
-  stations remain visible. The sample tests exercise repeated takeover, generation and undo.
+  stations remain visible. Station inference checks each unique binding against the current point class, signal,
+  module and channel settings. Missing modules and shared channels stay open. Offline tests cover an alarm on an
+  analogue input, correction, repeated takeover and preservation of the original assignment on refusal.
 - The offline `anlagenliste` benchmark attaches a pump PDF and uses four reference calls for three plants.
   It checks the rated power on each generated device on a sheet absent from the initial snapshot. A live model run is required to measure PDF interpretation.
 - Remaining sample acceptance for GEN-7, GEN-10 and GEN-12 needs a complete set of approved company typicals

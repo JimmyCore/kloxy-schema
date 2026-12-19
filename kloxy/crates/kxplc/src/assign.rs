@@ -48,6 +48,31 @@ fn offers(ch: &Channel, class: Option<IoClass>, need: Signal) -> bool {
     ch.offers(need)
 }
 
+/// Reuse the layout and occupancy of one immutable station when reconciling existing assignments.
+pub struct StationChecks<'a> {
+    cat: &'a Catalog,
+    station: &'a Station,
+    layout: Layout,
+    conflicts: std::collections::BTreeMap<(u16, String), Finding>,
+}
+
+impl<'a> StationChecks<'a> {
+    pub fn new(cat: &'a Catalog, station: &'a Station) -> Self {
+        let conflicts =
+            crate::check::channel_uses(station).into_iter().filter_map(|((slot, ch), dps)| crate::check::shared_channel(station, slot, &ch, &dps).map(|finding| ((slot, ch), finding))).collect();
+        Self { cat, station, layout: layout(cat, station), conflicts }
+    }
+
+    /// Check the physical endpoint against the current demand, even if the saved class is stale.
+    pub fn errors(&self, slot: u16, channel: &str, class: IoClass, signal: Option<Signal>) -> impl Iterator<Item = Finding> {
+        let mut findings = check_use_in(self.cat, self.station, &self.layout, slot, channel, Some(class), signal);
+        if !self.conflicts.is_empty() {
+            findings.extend(self.conflicts.get(&(slot, channel.to_ascii_uppercase())).cloned());
+        }
+        findings.into_iter().filter(|f| f.severity == Severity::Error)
+    }
+}
+
 /// Checks one prospective (or existing) use of a channel. Errors mean: refuse the assignment.
 pub fn check_use(cat: &Catalog, st: &Station, slot: u16, channel: &str, class: Option<IoClass>, signal: Option<Signal>) -> Vec<Finding> {
     let l = layout(cat, st);
@@ -232,4 +257,21 @@ pub fn auto_assign(cat: &Catalog, proj: &PlcProject, station: u32, demands: &[De
         }
     }
     (out, missing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ChannelUse;
+
+    #[test]
+    fn takeover_reports_missing_modules_and_shared_channels_per_slot() {
+        let usage = |slot, name: &str| ChannelUse { slot, channel: name.into(), ..Default::default() };
+        let station = Station { uses: vec![usage(0, "E1"), usage(0, "e1"), usage(1, "E1")], ..Default::default() };
+        let cat = Catalog::default();
+        let checks = StationChecks::new(&cat, &station);
+        let codes = |slot| checks.errors(slot, "E1", IoClass::Di, None).map(|f| f.code).collect::<Vec<_>>();
+        assert_eq!(codes(0), ["PLC010", "PLC011"]);
+        assert_eq!(codes(1), ["PLC010"]);
+    }
 }

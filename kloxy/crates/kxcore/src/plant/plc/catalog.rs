@@ -83,11 +83,8 @@ impl Document {
         let cabinet = schematic.and_then(|s| t.schematics.get(s)).and_then(|s| s.cabinet);
         let mut out = Vec::new();
         for (_, d) in t.data_points.iter() {
-            let ours = |p: &&kxproject::Plant| p.belongs_to(schematic) && (p.schematic.is_some() || cabinet.is_none() || p.cabinet.is_none() || p.cabinet == cabinet);
-            let Some(plant) = t.plants.get(d.plant).filter(ours) else { continue };
-            let Some(class) = d.io.class() else { continue };
-            let signal = Some(d.signal.trim()).filter(|s| !s.is_empty()).and_then(|s| kxplc::Signal::from_code(s).or_else(|| kxplc::Signal::parse_loose(s)));
-            let class = kxplc::IoClass::parse(class.code()).expect("the four channel classes");
+            let Some(plant) = t.plants.get(d.plant).filter(|p| in_plc_scope(p, schematic, cabinet)) else { continue };
+            let Some((class, signal)) = point_requirements(d) else { continue };
             out.push(Demand { dp: d.key(&plant.code), device: format!("{}.{}", plant.code, d.aggregate.trim()), class, signal, text: d.text.trim().to_string() });
         }
         out
@@ -175,6 +172,17 @@ fn unique_channels(rows: impl Iterator<Item = (String, String)>) -> std::collect
         points.entry(point).and_modify(|v| *v = None).or_insert(Some(channel));
     }
     points.into_iter().filter_map(|(p, c)| c.map(|c| (p, c))).collect()
+}
+
+pub(crate) fn in_plc_scope(p: &kxproject::Plant, schematic: Option<kxproject::Id<kxproject::Schematic>>, cabinet: Option<kxproject::Id<kxproject::Cabinet>>) -> bool {
+    p.belongs_to(schematic) && (p.schematic.is_some() || cabinet.is_none() || p.cabinet.is_none() || p.cabinet == cabinet)
+}
+
+pub(crate) fn point_requirements(d: &kxproject::DataPoint) -> Option<(kxplc::IoClass, Option<kxplc::Signal>)> {
+    let class = d.io.class()?;
+    let signal = Some(d.signal.trim()).filter(|s| !s.is_empty()).and_then(|s| kxplc::Signal::from_code(s).or_else(|| kxplc::Signal::parse_loose(s)));
+    let class = kxplc::IoClass::parse(class.code()).expect("the four channel classes");
+    Some((class, signal))
 }
 
 #[cfg(test)]

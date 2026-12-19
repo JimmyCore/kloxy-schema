@@ -468,7 +468,8 @@ impl crate::Workspace {
         use kxsdk::api::plant::aggregates::{adopt, parse_title, plant_key, scan};
         let wired = self.doc.data_points(&crate::plant::io::patterns(self))?;
         let mut report = Takeover::default();
-        let view = crate::plant::plc::derived(self, &crate::plant::plc::plc_catalog()).ok_or("Kein Schema geöffnet.")?;
+        let hardware = crate::plant::plc::plc_catalog();
+        let view = crate::plant::plc::derived(self, &hardware).ok_or("Kein Schema geöffnet.")?;
         let rules = self.doc.derive_rules();
         let cat = kxcatalog::store::company(&crate::plant::principle::catalog_dir());
         let first = self.doc.page_nums().first().copied().ok_or("Kein Blatt geöffnet.")?;
@@ -490,7 +491,8 @@ impl crate::Workspace {
             let mut changes = Vec::new();
             let cabinet = schematic.and_then(|id| p.objects().schematics.get(id)).and_then(|s| s.cabinet);
             let mut bindings = BTreeMap::new();
-            for plc in &view.proj.stations {
+            let checks: Vec<_> = view.proj.stations.iter().map(|st| kxplc::assign::StationChecks::new(&hardware, st)).collect();
+            for (plc, check) in view.proj.stations.iter().zip(&checks) {
                 let cpu = plc.sym;
                 let candidates: Vec<_> = p
                     .objects()
@@ -532,10 +534,11 @@ impl crate::Workspace {
                 report.stations += 1;
                 for usage in &plc.uses {
                     if !usage.dp.is_empty() {
-                        bindings.entry(usage.dp.clone()).or_insert_with(Vec::new).push(id);
+                        bindings.entry(usage.dp.as_str()).or_insert_with(Vec::new).push((id, check, usage));
                     }
                 }
             }
+            let in_scope = |plant: &Plant| crate::plant::plc::in_plc_scope(plant, schematic, cabinet);
             for wire in &wired {
                 let code = plant_key(&wire.anl);
                 let unmatched = || format!("Blatt {} · {} {} {} · kein eindeutiges Aggregat oder Signal.", wire.page, wire.device, wire.aggregate, wire.code);
@@ -543,10 +546,14 @@ impl crate::Workspace {
                     report.open.push(unmatched());
                     continue;
                 };
-                let Some(plant) = p.plant_of(&code, schematic) else {
+                let Ok(Some(plant)) = p.point_plant(&code, schematic) else {
                     report.open.push(unmatched());
                     continue;
                 };
+                if !p.objects().plants.get(plant).is_some_and(in_scope) {
+                    report.open.push(unmatched());
+                    continue;
+                }
                 let tag = format!("{letter}{num}");
                 if p.objects().aggregates.iter().filter(|(_, a)| a.plant == plant && a.tag() == tag).take(2).count() != 1 {
                     report.open.push(unmatched());
@@ -584,18 +591,40 @@ impl crate::Workspace {
                     Err(e) => report.open.push(format!("{} · {e}", wire.device)),
                 }
             }
-            let plants: Vec<_> = p.objects().plants.iter().filter(|(_, x)| x.belongs_to(schematic)).map(|(id, x)| (id, x.clone())).collect();
+            let plants: Vec<_> = p.objects().plants.iter().filter(|(_, x)| in_scope(x)).map(|(id, x)| (id, x.clone())).collect();
             for (id, mut plant) in plants {
                 report.plants += 1;
                 match p.derive_plant(&cat, id, &rules) {
                     Ok(derived) => changes.extend(derived.deltas),
                     Err(e) => report.open.push(format!("{}: {e}", plant.code)),
                 }
+                if p.point_plant(&plant.code, schematic).ok().flatten() != Some(id) {
+                    report.open.push(format!("{}: Anlage nicht eindeutig.", plant.code));
+                    report.open.extend(p.missing(&cat, id).into_iter().map(|m| m.text));
+                    continue;
+                }
                 let mut stations = BTreeSet::new();
+                let mut points = BTreeMap::new();
                 for (_, point) in p.objects().data_points.iter().filter(|(_, d)| d.plant == id) {
-                    let key = point.key(&plant.code);
-                    match bindings.remove(&key).as_deref() {
-                        Some([station]) => {
+                    points.entry(point.key(&plant.code)).and_modify(|v| *v = None).or_insert(Some(point));
+                }
+                for (key, point) in points {
+                    let channels = bindings.remove(key.as_str());
+                    let Some(point) = point else {
+                        report.open.push(format!("{key}: Datenpunkt nicht eindeutig."));
+                        continue;
+                    };
+                    match channels.as_deref() {
+                        Some([(station, check, usage)]) => {
+                            let Some((class, signal)) = crate::plant::plc::point_requirements(point) else {
+                                report.open.push(format!("{key}: Datenpunkt ohne Hardwareanschluss."));
+                                continue;
+                            };
+                            let mut errors = check.errors(usage.slot, &usage.channel, class, signal.or(usage.signal)).peekable();
+                            if errors.peek().is_some() {
+                                report.open.extend(errors.map(|f| format!("{key}: {}", f.message)));
+                                continue;
+                            }
                             stations.insert(*station);
                             report.channels += 1;
                         }

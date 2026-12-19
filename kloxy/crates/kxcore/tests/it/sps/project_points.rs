@@ -310,3 +310,30 @@ fn h01_read_back_matches_a_full_table_after_reopening() {
         serde_json::to_writer(std::fs::File::create_new(path).unwrap(), &report).unwrap();
     }
 }
+
+#[test]
+fn takeover_checks_the_actual_channel_before_inferring_a_station() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p, _firm, _form, _page, _) = built("takeover-channel");
+    assert!(w.project_create().ok);
+    w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "H01".into())]]).unwrap();
+    let row = NewRow { plant: "H01".into(), aggregate: "PU001".into(), function: Some(PointFunction::Alarm), ..NewRow::default() };
+    w.doc.list_row_add("datenpunkte", &row).unwrap();
+    let key = "H01.PU001.A01";
+    let station = |w: &kxcore::Workspace| w.doc.project.as_ref().unwrap().project.objects().plants.iter().find(|(_, p)| p.code == "H01").unwrap().1.station;
+    let assign = |w: &mut kxcore::Workspace, slot, channel: &str, class: &str| {
+        let r = exec_arg(w, "plc.assign", Some(&format!("aktion=zuweisen;station=1;steckplatz={slot};kanal={channel};dp={key};klasse={class};verschieben=ja;trotzdem=ja")));
+        assert!(r.ok, "{}", r.message);
+    };
+    // A legacy record describes a valid analogue input, but the project alarm needs DI.
+    assign(&mut w, 1, "E0", "AI");
+    let bad = w.engineering_takeover().unwrap();
+    assert!(bad.open.iter().any(|m| m.contains(key) && m.contains("DI")), "{:?}", bad.open);
+    assert_eq!(station(&w), None);
+    assert_eq!(super::commands::used(&w, 1, "E0").unwrap().0, key);
+    assign(&mut w, 0, "E2", "DI");
+    let good = w.engineering_takeover().unwrap();
+    assert_eq!(good.channels, bad.channels + 1);
+    assert!(station(&w).is_some());
+    assert_eq!(w.engineering_takeover().unwrap().channels, good.channels);
+}
