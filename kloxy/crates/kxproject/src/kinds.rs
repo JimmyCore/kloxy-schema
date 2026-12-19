@@ -119,7 +119,7 @@ macro_rules! kinds {
         }
 
         /// An object of any kind, borrowed from its table.
-        #[derive(Clone, Copy, Debug, PartialEq)]
+        #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
         pub enum ObjectRef<'a> { $($kind(&'a $kind),)* }
 
         impl ObjectRef<'_> {

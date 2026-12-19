@@ -62,6 +62,10 @@ impl Document {
 impl Document {
     /// Reserve a fresh directory before writing any files. Keep unfinished output visibly separate.
     pub fn engineering_bundle(&mut self, parent: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        self.engineering_run_bundle(parent, None)
+    }
+
+    pub fn engineering_run_bundle(&mut self, parent: &std::path::Path, run: Option<&crate::insert::ProjectRun>) -> Result<std::path::PathBuf, String> {
         use std::fs;
         let mut number = 1;
         let dir = loop {
@@ -112,6 +116,9 @@ impl Document {
         let (ede, gaps) = ede_tables(&project, None)?;
         for (name, text) in [("IP", ip), ("Adressen", addresses), ("Buswerte", bus), ("EDE", ede), ("EDE-offen", gaps)] {
             fs::write(dir.join(format!("{name}.csv")), text).map_err(|e| e.to_string())?;
+        }
+        if let Some(run) = run {
+            fs::write(dir.join("Generierung.json"), serde_json::to_vec_pretty(run).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         }
         fs::remove_file(marker).map_err(|e| e.to_string())?;
         Ok(dir)

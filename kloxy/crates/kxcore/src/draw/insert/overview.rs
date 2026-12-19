@@ -25,12 +25,68 @@ struct Link {
 }
 
 impl Document {
-    pub(super) fn release_key(&self, code: &str) -> Option<String> {
+    /// Validate physical endpoints against today's point requirements, including
+    /// assignments imported from drawings or explicitly forced by the planner.
+    pub(super) fn release_channels(&self, code: &str) -> Result<Vec<(String, String)>, String> {
+        use crate::plant::plc;
+        let demands: Vec<_> = self.project_demands().into_iter().filter(|d| d.dp.split_once('.').is_some_and(|(owner, _)| owner == code)).collect();
+        if demands.is_empty() {
+            return Ok(vec![]);
+        }
+        let project = self.objects_project().ok_or("Projekt fehlt.")?;
+        let plant = project.plant_of(code, self.project.as_ref().map(|l| l.schematic)).ok_or("Anlage fehlt.")?;
+        let expected = project.objects().plants.get(plant).and_then(|p| p.station).and_then(|s| project.objects().stations.get(s));
+        let catalog = plc::plc_catalog();
+        let view = plc::derived_of(self, &catalog).ok_or("Keine SPS im Schema.")?;
+        let mut bindings = std::collections::BTreeMap::new();
+        let checks: Vec<_> = view.proj.stations.iter().map(|st| kxplc::assign::StationChecks::new(&catalog, st)).collect();
+        for (st, check) in view.proj.stations.iter().zip(&checks) {
+            for u in &st.uses {
+                bindings.entry(u.dp.as_str()).or_insert_with(Vec::new).push((st, check, u));
+            }
+        }
+        let mut channels = Vec::new();
+        for demand in demands {
+            let dp = demand.dp;
+            let Some(rows) = bindings.remove(dp.as_str()) else {
+                return Err(format!("Kanal für {dp} fehlt."));
+            };
+            let [(station, check, usage)] = rows.as_slice() else {
+                return Err(format!("{dp} · Mehrere Kanalzuordnungen prüfen."));
+            };
+            if let Some(error) = check.errors(usage.slot, &usage.channel, demand.class, demand.signal.or(usage.signal)).next() {
+                return Err(format!("{dp} · {}", error.message));
+            }
+            if expected.is_some_and(|st| st.cpu.map_or_else(|| st.tag.is_empty() || st.tag != station.tag, |cpu| station.sym != Some(cpu))) {
+                return Err(format!("{dp} · Kanal gehört zu einer anderen Station."));
+            }
+            channels.push((dp, format!("{} {}", station.module_tag(usage.slot), usage.channel)));
+        }
+        Ok(channels)
+    }
+
+    pub(super) fn release_key(&self, code: &str, legacy: bool) -> Option<String> {
         let project = self.objects_project()?;
-        let ids: Vec<_> = project.aggregates_of_plant(code).iter().map(|a| a.code()).collect();
+        let plant = project.plant_of(code, self.project.as_ref().map(|l| l.schematic))?;
+        if !project.missing(&kxcatalog::store::company(&crate::plant::principle::catalog_dir()), plant).is_empty() {
+            return None;
+        }
+        let inputs = project.plant_release_inputs(plant);
+        let owner = ObjectId::Plant(plant).code();
+        let ids: Vec<_> = inputs.keys().filter(|id| matches!(id, ObjectId::Aggregate(_))).map(|id| id.code()).collect();
         let k = self.kloxy.as_ref()?;
         let g = k.generated()?;
-        let mut state = project.to_text();
+        // Old approvals remain valid only against their original whole-project key.
+        let mut state = if legacy {
+            project.to_text()
+        } else {
+            let attributes = project
+                .values()
+                .filter(|(holder, _, _)| holder.object().is_none_or(|id| inputs.contains_key(&id)))
+                .map(|(holder, id, value)| (holder.object(), id, project.objects().attributes.get(id), value))
+                .collect::<Vec<_>>();
+            serde_json::to_string(&(project.head(), &inputs, attributes)).ok()?
+        };
         let keep: Vec<_> = self.page_nums().into_iter().filter(|page| k.sheet_numbered(*page).is_some_and(|id| g.sheets.contains(&id.as_u32()))).collect();
         let script = self.engineering_script_with(code, &keep).ok()?;
         if !script.gaps.is_empty() {
@@ -46,39 +102,29 @@ impl Document {
                 }
             }
         }
-        if required == 0 || required != g.parts.iter().filter(|p| ids.contains(&p.aggregate)).count() {
+        if required == 0 || required != g.parts.iter().filter(|p| p.plant == owner || ids.contains(&p.aggregate)).count() {
             return None;
         }
-        let channels = self.point_channels();
-        for d in self.project_demands().iter().filter(|d| d.dp.split_once('.').is_some_and(|(owner, _)| owner == code)) {
-            state.push_str(&format!("{}={}", d.dp, channels.get(&d.dp)?));
+        for (dp, channel) in self.release_channels(code).ok()? {
+            state.push_str(&format!("{dp}={channel}"));
         }
         for p in g.parts.iter().filter(|p| ids.contains(&p.aggregate)) {
             let m = k.sheet(SheetId::from_u32(p.sheet))?;
             let elements: Vec<_> = p.elements.iter().copied().map(ElementId::from_u32).collect();
+            if elements.iter().any(|id| m.pos_of(*id).is_none()) {
+                return None;
+            }
             let Now::There(now) = look(&m, &elements) else { return None };
             state.push_str(&format!("{}:{}:{now}", p.sheet, p.script));
         }
-        Some(fnv_hex(&state))
+        let key = fnv_hex(&state);
+        Some(if legacy { key } else { format!("plant-v1-{key}") })
     }
 
     pub fn engineering_release(&mut self, code: &str) -> Result<(), String> {
         self.proposal.guard()?;
         let row = self.engineering_plant_states().into_iter().find(|r| r.code == code).ok_or("Anlage fehlt.")?;
-        let missing_channels = self.project_demands().into_iter().filter(|d| d.dp.split_once('.').is_some_and(|(plant, _)| plant == code)).map(|d| d.dp).collect::<Vec<_>>();
-        if !missing_channels.is_empty() {
-            let channels = self.point_channels();
-            if let Some(dp) = missing_channels.iter().find(|dp| !channels.contains_key(*dp)) {
-                return Err(format!("Kanal für {dp} fehlt."));
-            }
-        }
-        if row.parts == 0 || !self.engineering_missing(row.plant)?.is_empty() || !self.engineering_bus_check()?.is_empty() {
-            return Err("Zuerst Anlage erzeugen und offene Angaben sowie Busbefunde klären.".into());
-        }
-        if self.engineering_sheet_plan()?.unplaced.iter().any(|u| u.tag.starts_with(&format!("{code}."))) {
-            return Err("Die Anlage hat noch nicht platzierte Aggregate.".into());
-        }
-        let key = self.release_key(code).ok_or("Teile fehlen oder Bausteine sind veraltet. Anlage neu abgleichen.")?;
+        let key = self.checked_release_key(&row)?;
         let page = self.page_nums().first().copied().ok_or("Kein Blatt.")?;
         self.edit_kloxy(page, false, |k| {
             let mut rec = k.generated().cloned().ok_or_else(|| EditError::Refused("Keine Herkunftsdaten.".into()))?;
@@ -88,6 +134,33 @@ impl Document {
         })
         .map_err(|e| e.to_string())?;
         Ok(())
+    }
+
+    /// The desktop shows the same refusal the writer would return. The writer
+    /// always looks up the row again under the current project revision.
+    pub fn engineering_release_blocker(&self, row: &super::PlantRow) -> Option<String> {
+        self.checked_release_key(row).err()
+    }
+
+    fn checked_release_key(&self, row: &super::PlantRow) -> Result<String, String> {
+        let code = row.code.as_str();
+        if row.parts == 0 {
+            return Err("Zuerst die Anlage erzeugen.".into());
+        }
+        if let Some(item) = self.engineering_missing(row.plant)?.first() {
+            return Err(format!("{} · {}", item.object.code(), item.text));
+        }
+        if let Some(item) = self.engineering_bus_check()?.first() {
+            return Err(format!("Projektbus · {} · {}", item.object.code(), item.text));
+        }
+        if let Some(item) = self.engineering_sheet_plan()?.unplaced.iter().find(|u| u.tag.starts_with(&format!("{code}."))) {
+            return Err(format!("{} · {}", item.tag, item.why));
+        }
+        if let Some(key) = self.release_key(code, false) {
+            return Ok(key);
+        }
+        self.release_channels(code)?;
+        Err("Teile fehlen oder Bausteine sind veraltet. Anlage neu abgleichen.".into())
     }
 }
 

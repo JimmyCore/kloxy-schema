@@ -159,6 +159,45 @@ impl crate::Project {
         }
     }
 
+    /// The engineering records a plant release depends on. Follow direct references
+    /// and owned records, including peers on a shared segment or network. Do not
+    /// walk back from shared infrastructure into other plants.
+    pub fn plant_release_inputs(&self, plant: Id<Plant>) -> std::collections::BTreeMap<ObjectId, crate::ObjectRef<'_>> {
+        use ObjectId::*;
+        let all = self.objects().all();
+        let mut children = std::collections::BTreeMap::<ObjectId, Vec<ObjectId>>::new();
+        for &(id, obj) in &all {
+            for parent in obj.refs() {
+                if matches!(
+                    (parent, id),
+                    (Plant(_), Aggregate(_) | DataPoint(_))
+                        | (Aggregate(_), Consumer(_) | BusDevice(_))
+                        | (BusSegment(_) | Network(_), BusDevice(_))
+                        | (BusDevice(_), BusSegment(_))
+                        | (_, FieldCable(_))
+                ) {
+                    children.entry(parent).or_default().push(id);
+                }
+            }
+        }
+        let mut result = std::collections::BTreeMap::new();
+        let mut pending = vec![Plant(plant)];
+        while let Some(id) = pending.pop() {
+            if result.contains_key(&id) {
+                continue;
+            }
+            let Some(obj) = self.get(id) else { continue };
+            result.insert(id, obj);
+            pending.extend(children.get(&id).into_iter().flatten().copied());
+            pending.extend(obj.refs().into_iter().filter(|r| match *r {
+                Plant(other) => other == plant,
+                Aggregate(a) => self.objects().aggregates.get(a).is_some_and(|x| x.plant == plant),
+                _ => true,
+            }));
+        }
+        result
+    }
+
     /// The aggregates of the plants with code `code` (any schematic), by id.
     pub fn aggregates_of_plant(&self, code: &str) -> Vec<ObjectId> {
         let code = code.trim().trim_start_matches('=');

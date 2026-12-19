@@ -44,6 +44,19 @@ pub struct PlantRun {
     pub done: Option<Generated>,
     /// why nothing was drawn
     pub left: Option<String>,
+    pub review: Vec<GenerationIssue>,
+}
+
+/// A follow-up for both the planner and an agent. References use project IDs,
+/// with the sheet number of the actual placement rather than a planned position.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct GenerationIssue {
+    pub kind: &'static str,
+    pub object: ObjectId,
+    pub part: String,
+    pub sheet: Option<i64>,
+    pub message: String,
+    pub needs_review: bool,
 }
 
 /// What generating the project did.
@@ -55,6 +68,61 @@ pub struct ProjectRun {
 }
 
 impl Document {
+    /// Review the model and the actual outcome separately. A skipped part is
+    /// still visible even if other parts of the same plant were generated.
+    pub fn generation_review(&self, plant: ObjectId, code: &str, done: Option<&Generated>) -> Vec<GenerationIssue> {
+        use kxsdk::api::plant::regenerate::Do;
+        let mut issues = Vec::new();
+        let mut add = |kind, object, part: &str, sheet, message, needs_review| issues.push(GenerationIssue { kind, object, part: part.into(), sheet, message, needs_review });
+        match self.engineering_missing(plant) {
+            Ok(rows) => {
+                for row in rows {
+                    add("missing", row.object, "", None, row.text, true);
+                }
+            }
+            Err(e) => add("model", plant, "", None, e, true),
+        }
+        match self.engineering_sheet_plan() {
+            Ok(plan) => {
+                for u in plan.unplaced.into_iter().filter(|u| u.tag.split_once('.').is_some_and(|(owner, _)| owner == code)) {
+                    add("unplaced", u.aggregate, "", None, format!("{} · {}. Baustein und Blattzuordnung prüfen.", u.tag, u.why), true);
+                }
+            }
+            Err(e) => add("plan", plant, "", None, e, true),
+        }
+        if let Some(g) = done {
+            for gap in &g.gaps {
+                add("placeholder", gap.aggregate, &gap.part, None, format!("{} · {}", gap.field, gap.why), true);
+            }
+            for text in &g.skipped {
+                add("skipped", plant, "", None, text.clone(), true);
+            }
+            for text in &g.unassigned {
+                add("channel", plant, "", None, text.clone(), true);
+            }
+            if g.unassigned.is_empty() {
+                if let Err(message) = self.release_channels(code) {
+                    add("channel", plant, "", None, message, true);
+                }
+            }
+            for a in &g.actions {
+                let (kind, message, review) = match a.what {
+                    Do::Conflict => ("conflict", "Vorlage und Zeichnung geändert. Beide Stände vergleichen.", true),
+                    Do::KeepAskedAway => ("removed", "Im Modell entfernt. Handänderung vor dem Löschen prüfen.", true),
+                    Do::StaysDeleted => ("deleted", "Von Hand gelöscht. Fehlendes Teil prüfen.", true),
+                    Do::KeepHandChange => ("preserved", "Handänderung beibehalten.", false),
+                    _ => continue,
+                };
+                let sheet = self.kloxy.as_ref().and_then(|k| {
+                    let rec = k.generated()?.parts.iter().find(|p| p.aggregate == a.aggregate.code() && p.typical == a.typical && p.part == a.part)?;
+                    self.page_nums().into_iter().find(|n| k.sheet_numbered(*n).is_some_and(|s| s.as_u32() == rec.sheet))
+                });
+                add(kind, a.aggregate, &a.part, sheet, message.into(), review);
+            }
+        }
+        issues
+    }
+
     /// The plants of the project in the order of their codes, with how far each one is.
     pub fn engineering_plant_states(&self) -> Vec<PlantRow> {
         let Some(p) = self.objects_project() else { return Vec::new() };
@@ -75,7 +143,7 @@ impl Document {
                 let lacking = p.missing(&cat, id).iter().filter(|m| matches!(m.kind, MissingKind::Type | MissingKind::Parameter)).count();
                 let state = if parts > 0 {
                     let release = self.kloxy.as_ref().and_then(|k| k.generated()).and_then(|g| g.released.get(&ObjectId::from(id).code()));
-                    if release.is_some_and(|r| self.release_key(&plant.code).as_ref() == Some(r)) {
+                    if release.is_some_and(|r| self.release_key(&plant.code, !r.starts_with("plant-v1-")).as_ref() == Some(r)) {
                         PlantState::Released
                     } else {
                         PlantState::Generated
@@ -127,14 +195,25 @@ impl Workspace {
                 PlantState::Generated => self.engineering_regenerate(&row.code),
                 PlantState::Released => Err("Freigegebene Anlage bleibt unverändert.".into()),
             };
-            run.plants.push(match result {
-                Ok(g) => PlantRun { code: row.code, state: row.state, done: Some(g), left: None },
-                Err(e) => PlantRun { code: row.code, state: row.state, done: None, left: Some(e) },
-            });
+            let mut review = if row.state == PlantState::Released { vec![] } else { self.doc.generation_review(row.plant, &row.code, result.as_ref().ok()) };
+            if let Err(message) = &result {
+                if row.state != PlantState::Released {
+                    review.push(GenerationIssue { kind: "not_generated", object: row.plant, part: String::new(), sheet: None, message: message.clone(), needs_review: true });
+                }
+            }
+            let (done, left) = match result {
+                Ok(g) => (Some(g), None),
+                Err(e) => (None, Some(e)),
+            };
+            run.plants.push(PlantRun { code: row.code, state: row.state, done, left, review });
         }
         if let Err(e) = self.generate_overviews(&mut run) {
             self.take_back_since(mark);
             return Err(e);
+        }
+        match self.doc.engineering_bus_check() {
+            Ok(rows) => run.findings.extend(rows.into_iter().map(|r| format!("{} · {}", r.object.code(), r.text))),
+            Err(e) => run.findings.push(e),
         }
         self.doc.group_engineering_steps(mark);
         Ok(run)
@@ -149,10 +228,12 @@ impl Document {
         let mut generated = BTreeSet::new();
         let mut overview = BTreeSet::new();
         let mut owners = BTreeMap::new();
+        let mut planned = BTreeSet::new();
         if let Some(p) = self.objects_project() {
-            for (_, plant) in p.objects().plants.iter().filter(|(_, plant)| plant.belongs_to(self.project.as_ref().map(|link| link.schematic))) {
-                for id in p.aggregates_of_plant(&plant.code) {
-                    owners.insert(id.code(), plant.code.clone());
+            for (id, plant) in p.objects().plants.iter().filter(|(_, plant)| plant.belongs_to(self.project.as_ref().map(|link| link.schematic))) {
+                planned.insert(plant.code.clone());
+                for (a, _) in p.objects().aggregates.iter().filter(|(_, a)| a.plant == id) {
+                    owners.insert(ObjectId::Aggregate(a).code(), plant.code.clone());
                 }
             }
         }
@@ -168,7 +249,8 @@ impl Document {
                 }
             }
         }
-        let mut counts = BTreeMap::<(String, String), [usize; 2]>::new();
+        let mut counts = BTreeMap::<(String, String), [Vec<String>; 2]>::new();
+        let mut pages = BTreeMap::<String, [BTreeSet<i64>; 2]>::new();
         let potentials = self.potentials()?;
         let mut wiring = Wiring::default();
         let mut sources = BTreeSet::new();
@@ -196,17 +278,25 @@ impl Document {
                 } else {
                     sources.insert(code.clone());
                 }
+                pages.entry(code.clone()).or_default()[usize::from(new)].insert(page);
                 let tag = d.tag();
                 for pin in &d.pins {
                     let net = potentials.graphs.get(&page).and_then(|g| g.net_of_obj.get(&pin.id)).and_then(|index| potentials.of_net.get(&(page, *index))).copied();
-                    wiring.add(&code, new, net, tag.trim(), pin.name.trim());
+                    wiring.add(&code, new, net, tag.trim(), pin.name.trim(), page);
                 }
                 let item = format!("{} · {}", d.symbol_name, if d.article.is_empty() { "ohne Artikel" } else { &d.article });
-                counts.entry((code.clone(), item)).or_default()[usize::from(new)] += 1;
+                counts.entry((code.clone(), item)).or_default()[usize::from(new)].push(format!("{tag} (Blatt {page}, Element {})", d.id.as_u32()));
             }
         }
         let mut report = Vec::new();
+        for code in &planned {
+            if !sources.contains(code) && !drawings.contains(code) {
+                report.push(format!("{code} · keine vergleichbaren Geräte auf manuellen oder generierten Blättern."));
+            }
+        }
         for code in sources.union(&drawings) {
+            let locations = |index: usize| pages[code][index].iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+            report.push(format!("{code} · Vergleich · manuelle Blätter [{}], generierte Blätter [{}]", locations(0), locations(1)));
             if !sources.contains(code) {
                 report.push(format!("{code} · kein manuell gezeichnetes Vergleichsblatt."));
                 continue;
@@ -217,10 +307,14 @@ impl Document {
             }
             let start = report.len();
             for ((owner, item), [old, new]) in counts.iter().filter(|((owner, _), _)| owner == code) {
-                if old != new {
+                if old.len() != new.len() {
                     report.push(format!(
-                        "{owner} · {item} · manuell {old}, generiert {new} · {}",
-                        if old > new { "im Baustein fehlend oder abweichender Artikel" } else { "zusätzlich im Baustein oder abweichender Artikel" }
+                        "{owner} · {item} · manuell {} [{}], generiert {} [{}] · {}",
+                        old.len(),
+                        old.join(", "),
+                        new.len(),
+                        new.join(", "),
+                        if old.len() > new.len() { "im Baustein fehlend oder abweichender Artikel" } else { "zusätzlich im Baustein oder abweichender Artikel" }
                     ));
                 }
             }
@@ -244,15 +338,17 @@ struct Connections {
     nets: std::collections::BTreeMap<usize, Vec<(String, String)>>,
     free: Vec<(String, String)>,
     unknown: usize,
+    pages: std::collections::BTreeMap<(String, String), std::collections::BTreeSet<i64>>,
 }
 impl Wiring {
-    fn add(&mut self, plant: &str, generated: bool, net: Option<usize>, tag: &str, pin: &str) {
+    fn add(&mut self, plant: &str, generated: bool, net: Option<usize>, tag: &str, pin: &str, page: i64) {
         let side = &mut self.plants.entry(plant.into()).or_default()[usize::from(generated)];
         if tag.is_empty() || pin.is_empty() {
             side.unknown += 1;
             return;
         }
         let endpoint = (tag.to_owned(), pin.to_owned());
+        side.pages.entry(endpoint.clone()).or_default().insert(page);
         match net {
             Some(id) => side.nets.entry(id).or_default().push(endpoint),
             None => side.free.push(endpoint),
@@ -260,14 +356,14 @@ impl Wiring {
     }
 
     fn compare(&mut self, plant: &str, report: &mut Vec<String>) {
-        let Some(sides) = self.plants.remove(plant) else { return };
+        let Some(mut sides) = self.plants.remove(plant) else { return };
         let mut counts = std::collections::BTreeMap::new();
-        for (i, side) in sides.into_iter().enumerate() {
+        for (i, side) in sides.iter_mut().enumerate() {
             if side.unknown > 0 {
                 let source = if i == 0 { "manuell" } else { "generiert" };
                 report.push(format!("{plant} · {source} · {} Anschlüsse ohne Kennzeichen oder Anschlussname nicht vergleichbar.", side.unknown));
             }
-            for (connected, mut net) in side.nets.into_values().map(|net| (true, net)).chain(side.free.into_iter().map(|p| (false, vec![p]))) {
+            for (connected, mut net) in std::mem::take(&mut side.nets).into_values().map(|net| (true, net)).chain(std::mem::take(&mut side.free).into_iter().map(|p| (false, vec![p]))) {
                 net.sort();
                 counts.entry((connected, net)).or_insert([0usize; 2])[i] += 1;
             }
@@ -276,9 +372,12 @@ impl Wiring {
             if old == new {
                 continue;
             }
+            let locations = sides
+                .each_ref()
+                .map(|side| net.iter().filter_map(|ep| side.pages.get(ep)).flatten().collect::<std::collections::BTreeSet<_>>().into_iter().map(i64::to_string).collect::<Vec<_>>().join(", "));
             let pins = net.into_iter().map(|(tag, pin)| format!("{tag}/{pin}")).collect::<Vec<_>>().join(" ↔ ");
             let kind = if connected { "Anschlussgruppe" } else { "Freier Anschluss" };
-            report.push(format!("{plant} · {kind} {pins} · manuell {old}, generiert {new}"));
+            report.push(format!("{plant} · {kind} {pins} · manuell {old}, generiert {new} · Anschlüsse auf Blättern manuell [{}], generiert [{}]", locations[0], locations[1]));
         }
     }
 }
@@ -291,14 +390,15 @@ mod tests {
         for crossed in [false, true] {
             let mut w = Wiring::default();
             for (n, source, target) in [(1, "1", "A"), (2, "2", "B")] {
-                w.add("H", false, Some(n), "X", source);
-                w.add("H", false, Some(n), "Y", target);
-                w.add("H", true, Some(n + 10), "Y", target);
-                w.add("H", true, Some(if crossed { 13 - n } else { n + 10 }), "X", source);
+                w.add("H", false, Some(n), "X", source, 102);
+                w.add("H", false, Some(n), "Y", target, 102);
+                w.add("H", true, Some(n + 10), "Y", target, 202);
+                w.add("H", true, Some(if crossed { 13 - n } else { n + 10 }), "X", source, 202);
             }
             let mut report = vec![];
             w.compare("H", &mut report);
             assert_eq!(report.len(), if crossed { 4 } else { 0 });
+            assert!(report.iter().all(|m| m.contains("[102]") && m.contains("[202]")));
         }
     }
 }

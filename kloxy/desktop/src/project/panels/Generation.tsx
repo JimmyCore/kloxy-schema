@@ -13,6 +13,7 @@ const invoke = desktopClient<{
 }>();
 
 type Overview = {
+  blockers:Record<string,string>;
   segments:[string,string][];
   plants: {code:string; name:string; state:string; parts:number; lacking:number}[];
   coverage:{aggregate:string; tag:string; typical:string|null; connection:string}[];
@@ -21,8 +22,9 @@ type Overview = {
   addresses:{segment:string;position:number;device:string;address:string}[];
 };
 type Preview = {typical:string;objects:number;file:string;proposals:{key:string;template:string}[]};
-type Run = Parameters<typeof afterChange>[0] & {findings?:string[];overviews?:number[];plants:{code:string;left:string|null;done?:{
-  unassigned:string[]; assigned:number; drawn:unknown[];sheets:number[];skipped:string[];gaps:{why:string}[];actions:{what:string;part:string}[]}}[]};
+type Issue = {kind:string; object:string; part:string; sheet:number|null; message:string; needs_review:boolean};
+type Run = Parameters<typeof afterChange>[0] & {findings?:string[];overviews?:number[];plants:{code:string;left:string|null;review:Issue[];done?:{
+  assigned:number; drawn:unknown[];sheets:number[]}}[]};
 export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   const [data,set]=useState<Overview>();
   const [name,rename]=useState("");
@@ -47,9 +49,15 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
 
     const result=await invoke("generation_run",{code,directory});
     await afterChange(result);
-    report([...(result.findings??[]),...(result.overviews??[]).map(n=>"Übersicht "+n),...result.plants.flatMap(({code,done,left})=>done?
-      [code+" · "+done.drawn.length+" Teile, "+done.sheets.length+" neue Blätter",...done.skipped,...done.unassigned,...done.gaps.map(g=>g.why),
-      ...done.actions.filter(a=>/conflict|hand|deleted|away/i.test(a.what)).map(a=>a.part+" · "+a.what)]:[code+" · "+left])]);
+    const pending=result.plants.flatMap(p=>p.review).filter(i=>i.needs_review).length;
+    report([
+      result.plants.length+" Anlagen · "+pending+" offene Prüfpunkte an Anlagen",
+      ...(result.findings??[]), ...(result.overviews??[]).map(n=>"Übersicht "+n),
+      ...result.plants.flatMap(({code,done,left,review})=>[
+        code+" · "+(done ? done.drawn.length+" gezeichnete Teile, "+done.sheets.length+" neue Blätter, "+done.assigned+" neue Kanalzuordnungen" : left),
+        ...review.filter(i=>i.kind!=="not_generated").map(i=>[code, i.needs_review?"Prüfen":"Hinweis",i.object,i.part,i.sheet==null?"":"Blatt "+i.sheet,i.message].filter(Boolean).join(" · ")),
+      ]),
+    ]);
   });
   const capture=(signature="")=>run(async()=>{
     const result=await invoke("generation_capture",{name,aggregate:aggregate||null,signature});
@@ -69,7 +77,10 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
       {data?.plants.map(p=><details key={p.code} open>
         <summary>{p.code} · {p.name} · {p.state==="released"?"Freigegeben":p.state==="generated"?"Erzeugt":p.state==="complete"?"Vollständig":"Erfasst"} · {p.parts} erzeugte Teile · {p.lacking} fehlende Angaben</summary>
         <Btn disabled={busy||!!p.lacking||p.state==="released"} onClick={()=>void draw(p.code)}>{p.parts?"Neu erzeugen":"Erzeugen"}</Btn>
-        {p.state==="generated"&&<Btn disabled={busy||!!p.lacking} onClick={()=>void update(p.code,null)}>Freigeben</Btn>}
+        {p.state==="generated"&&<>
+          <Btn disabled={busy||!!data.blockers[p.code]} onClick={()=>void update(p.code,null)}>Freigeben</Btn>
+          {data.blockers[p.code]&&<div>Freigabe gesperrt · {data.blockers[p.code]}</div>}
+        </>}
         {data.coverage.filter(c=>c.tag.startsWith(p.code+".")).map(c=><div key={c.aggregate}>{c.tag} · {c.connection} · {c.typical??"Von Hand zu zeichnen"}</div>)}
       </details>)}
       <Section>Auswahl als Baustein speichern</Section>

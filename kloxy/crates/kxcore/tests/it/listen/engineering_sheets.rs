@@ -121,6 +121,14 @@ fn delivery_ventilation_preserves_the_terminal_and_reports_a_changed_typical() {
     let mut catalog = Catalog::open(&sample.firma().join("Katalog"));
     let who = Author("Test".into());
     let device = w.doc.field_devices().into_iter().find(|d| d.name.contains("PT100")).unwrap().name;
+    catalog
+        .save_product(
+            kxcatalog::Product { meta: Meta::new("prod.tf"), maker: "Test".into(), typ: "PT100".into(), aggregate_type: "aggr.tf".into(), article_no: "TF-100".into(), ..Default::default() },
+            None,
+            &who,
+            "",
+        )
+        .unwrap();
     let mut sensor = typical("sensor", "aggr.tf", PartKind::Feeder { device });
     let mut view = sensor.parts[0].clone();
     view.key = "principle".into();
@@ -129,7 +137,7 @@ fn delivery_ventilation_preserves_the_terminal_and_reports_a_changed_typical() {
     let version = catalog.save_typical(sensor.clone(), None, &who, "").unwrap();
     let plant = w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "L30".into()), ("name".into(), "Lüftung Halle".into()), ("station".into(), station.tag.clone())]]).unwrap().0[0];
     let add = |w: &mut kxcore::Workspace, number: &str, name: &str| {
-        let cells = [("plant", "L30"), ("code", "TF"), ("number", number), ("name", name), ("aggregate_type", "aggr.tf")];
+        let cells = [("plant", "L30"), ("code", "TF"), ("number", number), ("name", name), ("aggregate_type", "aggr.tf"), ("article", "TF-100")];
         let id = w.doc.engineering_rows_add("aggregate", vec![cells.into_iter().map(|(k, v)| (k.into(), v.into())).collect()]).unwrap().0[0];
         w.doc.engineering_plant_derive(plant).unwrap();
         id
@@ -175,10 +183,25 @@ fn delivery_ventilation_preserves_the_terminal_and_reports_a_changed_typical() {
     std::fs::write(dir.join(kxcore::pipeline::FILE), serde_json::to_vec(&check).unwrap()).unwrap();
     w.release_revision(None, true).unwrap();
     w.doc.rev_new("L30-B", None, None).unwrap();
+    let row = |w: &kxcore::Workspace| w.doc.engineering_plant_states().into_iter().find(|r| r.code == "L30").unwrap();
+    assert_eq!(w.doc.engineering_release_blocker(&row(&w)), None);
+    let forced = kxcore::exec_arg(&mut w, "plc.assign", Some("aktion=zuweisen;station=1;steckplatz=0;kanal=E2;dp=L30.TF001.X01;klasse=DI;verschieben=ja;trotzdem=ja"));
+    assert!(forced.ok, "{}", forced.message);
+    let reason = w.doc.engineering_release("L30").unwrap_err();
+    assert!(reason.contains("L30.TF001.X01") && reason.contains("AI"), "{reason}");
+    assert!(w.undo());
+    w.doc.engineering_release("L30").unwrap();
+    w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "L31".into())]]).unwrap();
+    assert_eq!(row(&w).state, kxcore::insert::PlantState::Released);
+    let station_id = w.doc.project.as_ref().unwrap().project.objects().stations.iter().find(|(_, s)| s.tag == station.tag).unwrap().0;
+    w.doc.engineering_cells_set(vec![kxcore::engineering_tables::CellIn { object: station_id.into(), key: "name".into(), text: "L30 neu".into() }]).unwrap();
+    assert_eq!(row(&w).state, kxcore::insert::PlantState::Generated);
     sensor.parts[0].article = "PT100-B".into();
     catalog.save_typical(sensor, Some(version), &who, "").unwrap();
     let conflict = w.engineering_regenerate("L30").unwrap();
     assert!(conflict.actions.iter().any(|a| a.what == Do::Conflict && a.aggregate == supply), "{conflict:?}");
+    let review = w.doc.generation_review(plant, "L30", Some(&conflict));
+    assert!(review.iter().any(|i| i.kind == "conflict" && i.object == supply && i.sheet == Some(original.sheet) && i.part == "main" && i.needs_review), "{review:?}");
     assert_eq!(position(&w), moved);
 }
 
@@ -243,6 +266,30 @@ fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() 
 }
 
 #[test]
+fn generation_release_scope_tracks_shared_bus_peers_without_importing_their_whole_plant() {
+    use kxproject::ObjectId;
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_sample, mut w, _file, _firm) = super::engineering_plants::open("release-scope");
+    w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
+    let mut add = |kind: &str, cells: &[(&str, &str)]| w.doc.engineering_rows_add(kind, vec![cells.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()]).unwrap().0[0];
+    let other = add("plant", &[("code", "H31")]);
+    let segment = add("bus_segment", &[("name", "Lüftung"), ("kind", "Modbus RTU")]);
+    let own = add("bus_device", &[("name", "Pumpe"), ("segment", "Lüftung"), ("aggregate", "H30.PU001")]);
+    let peer = add("bus_device", &[("name", "Gateway"), ("segment", "Lüftung")]);
+    let outside = add("bus_device", &[("name", "Reserve")]);
+    let plant = w.doc.engineering_plant_states().into_iter().find(|r| r.code == "H30").unwrap().plant;
+    let ObjectId::Plant(id) = plant else { panic!() };
+    let project = &w.doc.project.as_ref().unwrap().project;
+    let inputs = project.plant_release_inputs(id);
+    for key in [plant, segment, own, peer] {
+        assert!(inputs.contains_key(&key), "{key:?}");
+    }
+    for key in [other, outside] {
+        assert!(!inputs.contains_key(&key), "{key:?}");
+    }
+}
+
+#[test]
 fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() {
     use kxcore::insert::PlantState;
     let _s = kxcore::settings::SettingsHere::enter();
@@ -255,6 +302,14 @@ fn the_whole_project_is_drawn_in_one_command_and_a_second_run_changes_nothing() 
     let got = run.plants.iter().find(|p| p.code == "H30").unwrap();
     assert!(got.left.is_none(), "{got:?}");
     assert_eq!(got.done.as_ref().unwrap().drawn.len(), 2);
+    let unplaced = got.review.iter().find(|i| i.kind == "unplaced").expect("the test catalog has no sensor typical");
+    assert!(unplaced.needs_review && unplaced.message.contains("TF001"));
+    let target = kxtest::Temp::new("generation-review");
+    let folder = w.doc.engineering_run_bundle(target.path(), Some(&run)).unwrap();
+    let exported: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.join("Generierung.json")).unwrap()).unwrap();
+    assert_eq!(exported, serde_json::to_value(&run).unwrap());
+    let comparison = std::fs::read_to_string(folder.join("Vergleich.txt")).unwrap();
+    assert!(comparison.contains("generierte Blätter") && comparison.contains("H30"));
     assert!(w.doc.engineering_plant_states().iter().find(|r| r.code == "H30").is_some_and(|r| r.state == PlantState::Generated && r.parts == 2));
 
     // the second run compares and draws nothing
@@ -275,7 +330,9 @@ fn engineering_generation_through_the_agent_can_be_discarded() {
     let t = w.ai_new_task(1).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
     let call = |w: &mut kxcore::Workspace, preview: bool| w.ai_tool(t, "engineering_generate", &serde_json::json!({"codes":["H30"],"preview":preview})).unwrap().0;
-    assert!(!call(&mut w, true)["items"][0]["script"]["steps"].as_array().unwrap().is_empty());
+    let preview = call(&mut w, true);
+    assert!(!preview["items"][0]["script"]["steps"].as_array().unwrap().is_empty());
+    assert!(preview["items"][0]["review"].as_array().unwrap().iter().any(|i| i["kind"] == "unplaced" && i["object"].is_string()));
     assert_eq!(w.doc.page_nums(), before);
     assert!(!call(&mut w, false)["items"][0]["result"]["sheets"].as_array().unwrap().is_empty());
     let pages = w.doc.page_nums();

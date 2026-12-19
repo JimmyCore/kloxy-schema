@@ -852,7 +852,10 @@ pub async fn engineering_missing(core: State<'_, CoreHandle>, plant: ObjectId) -
 pub async fn generation_overview(core: State<'_, CoreHandle>) -> Result<serde_json::Value, String> {
     core.call_r(|c| {
         let doc = &c.doc;
-        Ok(serde_json::json!({"plants":doc.engineering_plant_states(),"coverage":doc.engineering_typical_coverage()?,
+        let plants = doc.engineering_plant_states();
+        let blockers: std::collections::BTreeMap<_, _> =
+            plants.iter().filter(|row| row.state == kxcore::insert::PlantState::Generated).filter_map(|row| doc.engineering_release_blocker(row).map(|reason| (&row.code, reason))).collect();
+        Ok(serde_json::json!({"plants":plants,"blockers":blockers,"coverage":doc.engineering_typical_coverage()?,
             "segments":doc.engineering_segments(),"plan":doc.engineering_sheet_plan()?,"bus":doc.engineering_bus_check()?,"addresses":doc.engineering_address_list()?}))
     })
     .await
@@ -875,11 +878,12 @@ pub async fn generation_run(core: State<'_, CoreHandle>, code: Option<String>, d
                 return Err(format!("{} Angaben fehlen noch.", row.lacking));
             }
             let run = if row.parts > 0 { c.engineering_regenerate(&code)? } else { c.engineering_generate(&code)? };
-            Ok(serde_json::json!({"plants":[{"code":code,"done":run}],"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
+            let review = c.doc.generation_review(row.plant, &code, Some(&run));
+            Ok(serde_json::json!({"plants":[{"code":code,"done":run,"review":review}],"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
         } else {
             let mut run = c.engineering_generate_project()?;
             if let Some(directory) = directory {
-                run.findings.push(match c.doc.engineering_bundle(std::path::Path::new(&directory)) {
+                run.findings.push(match c.doc.engineering_run_bundle(std::path::Path::new(&directory), Some(&run)) {
                     Ok(path) => format!("Listen gespeichert in {}", path.display()),
                     Err(e) => format!("Listenexport unvollständig · {e}"),
                 });

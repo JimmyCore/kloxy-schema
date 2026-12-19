@@ -304,16 +304,18 @@ impl Workspace {
                     .collect::<Vec<_>>(),
             );
             if input.preview {
-                answer.items.push(json!({"plant":row.plant,"code":code,"script":script}));
+                let review = self.doc.generation_review(row.plant, code, None);
+                answer.items.push(json!({"plant":row.plant,"code":code,"script":script,"review":review}));
             }
-            work.push((code, row.parts > 0));
+            work.push((code, row.parts > 0, row.plant));
         }
         if !input.preview {
             answer.items = self.ai_in_proposal(si, "Anlagen erzeugen", |w| {
                 let mut items = Vec::new();
-                for (code, again) in work {
+                for (code, again, plant) in work {
                     let result = if again { w.engineering_regenerate(code)? } else { w.engineering_generate(code)? };
-                    items.push(json!({"code":code,"result":result}));
+                    let review = w.doc.generation_review(plant, code, Some(&result));
+                    items.push(json!({"code":code,"plant":plant,"result":result,"review":review}));
                 }
                 Ok(items)
             })?;

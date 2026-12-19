@@ -111,6 +111,16 @@ Levels of automation a company climbs, one per typical it adds:
   analogue input, correction, repeated takeover and preservation of the original assignment on refusal.
 - The offline `anlagenliste` benchmark attaches a pump PDF and uses four reference calls for three plants.
   It checks the rated power on each generated device on a sheet absent from the initial snapshot. A live model run is required to measure PDF interpretation.
+- GEN-10 exports the run as `Generierung.json` alongside the lists. Each plant has its entry state,
+  generated parts or a reason for skipping, and a review list with object IDs, actual sheets where known
+  and an indication of whether the planner needs to act. Studio and `engineering_generate` use the same
+  review data. `Vergleich.txt` identifies the sheets on each side and locates article and wiring differences.
+- New plant approvals use scoped engineering records, linked station and bus data, attributes, channel
+  assignments and the generated drawing. An independent plant edit leaves the approval in place.
+  Previous whole-project approvals retain their original scope until renewed. For a new approval, the
+  application checks actual channel class, signal, station and shared endpoints again. Project-wide bus
+  findings still block new approvals. The L30 regression covers an invalid forced input, correction,
+  release, an unrelated plant and a station change.
 - Remaining sample acceptance for GEN-7, GEN-10 and GEN-12 needs a complete set of approved company typicals
   and equipment rows for the hand-drawn installation. Compare the full model, generated sheets and wiring against
   that installation and review deviations before claiming parity. The test catalog covers a subset.
