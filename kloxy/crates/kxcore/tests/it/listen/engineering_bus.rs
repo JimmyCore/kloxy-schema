@@ -61,6 +61,8 @@ fn engineering_bus_order_is_explicit_and_overviews_are_reused() {
     assert_eq!(w.doc.engineering_address_list().unwrap()[0].address, "1");
     let again = w.engineering_generate_project().unwrap();
     assert!(again.overviews.is_empty() && again.findings.is_empty(), "{:?}", again.findings);
+    assert_eq!(again.bus, w.doc.engineering_bus_check().unwrap());
+    assert!(again.bus.iter().any(|f| f.object == segments[0]));
     assert_eq!(pages, w.doc.page_nums());
     let dir = w.doc.engineering_bundle(&p.firma()).unwrap();
     assert!(dir.join("EDE.csv").exists() && dir.join("Anlagen.xlsx").exists());

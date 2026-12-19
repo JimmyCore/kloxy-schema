@@ -23,7 +23,7 @@ type Overview = {
 };
 type Preview = {typical:string;objects:number;file:string;proposals:{key:string;template:string}[]};
 type Issue = {kind:string; object:string; part:string; sheet:number|null; message:string; needs_review:boolean};
-type Run = Parameters<typeof afterChange>[0] & {findings?:string[];overviews?:number[];plants:{code:string;left:string|null;review:Issue[];done?:{
+type Run = Parameters<typeof afterChange>[0] & {findings?:string[];bus?:Overview["bus"];overviews?:number[];plants:{code:string;left:string|null;review:Issue[];done?:{
   assigned:number; drawn:unknown[];sheets:number[]}}[]};
 export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   const [data,set]=useState<Overview>();
@@ -52,6 +52,7 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
     const pending=result.plants.flatMap(p=>p.review).filter(i=>i.needs_review).length;
     report([
       result.plants.length+" Anlagen · "+pending+" offene Prüfpunkte an Anlagen",
+      ...(result.bus?.length ? ["Offene Busbefunde im Projekt: "+result.bus.length] : []),
       ...(result.findings??[]), ...(result.overviews??[]).map(n=>"Übersicht "+n),
       ...result.plants.flatMap(({code,done,left,review})=>[
         code+" · "+(done ? done.drawn.length+" gezeichnete Teile, "+done.sheets.length+" neue Blätter, "+done.assigned+" neue Kanalzuordnungen" : left),

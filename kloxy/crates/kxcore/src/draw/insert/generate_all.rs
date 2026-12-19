@@ -65,6 +65,8 @@ pub struct ProjectRun {
     pub plants: Vec<PlantRun>,
     pub overviews: Vec<i64>,
     pub findings: Vec<String>,
+    /// Current model findings are independent of what this run changed.
+    pub bus: Vec<kxproject::bus::BusFinding>,
 }
 
 impl Document {
@@ -212,7 +214,7 @@ impl Workspace {
             return Err(e);
         }
         match self.doc.engineering_bus_check() {
-            Ok(rows) => run.findings.extend(rows.into_iter().map(|r| format!("{} · {}", r.object.code(), r.text))),
+            Ok(rows) => run.bus = rows,
             Err(e) => run.findings.push(e),
         }
         self.doc.group_engineering_steps(mark);

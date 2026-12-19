@@ -888,7 +888,7 @@ pub async fn generation_run(core: State<'_, CoreHandle>, code: Option<String>, d
                     Err(e) => format!("Listenexport unvollständig · {e}"),
                 });
             }
-            Ok(serde_json::json!({"plants":run.plants,"findings":run.findings,"overviews":run.overviews,"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
+            Ok(serde_json::json!({"plants":run.plants,"findings":run.findings,"bus":run.bus,"overviews":run.overviews,"changed":c.doc.page_nums(),"gen":c.doc.gen,"flags":c.flags()}))
         }
     })
     .await
