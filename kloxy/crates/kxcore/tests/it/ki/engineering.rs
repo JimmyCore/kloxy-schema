@@ -193,6 +193,47 @@ fn points_of(w: &mut Workspace, kind: &str, code: &str) -> Vec<(String, Value)> 
 }
 
 #[test]
+fn engineering_capture_checks_cross_document_evidence_before_opening_a_proposal() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("capture-evidence");
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let before = model(&w);
+    let mut input = json!({"source":"Liste S. 2","plants":[
+        {"code":"H41","plant_type":"plant.heating"},
+        {"code":"=H42","plant_type":"plant.heating"}],
+        "evidence":[{"code":"H42","key":"pump","value":"bus","source":"Register S. 1"},
+                    {"code":"=H42","key":"pump","value":"bus","source":"Prinzip S. 3"}]});
+    for (field, bad) in [("code", "H99"), ("key", "pumps"), ("value", " "), ("source", " ")] {
+        let mut invalid = input.clone();
+        invalid["evidence"][1][field] = json!(bad);
+        assert!(w.ai_tool(t, "engineering_capture", &invalid).is_err(), "{field}");
+    }
+    let mut duplicate = input.clone();
+    duplicate["plants"][1]["code"] = json!("= h41 ");
+    assert!(w.ai_tool(t, "engineering_capture", &duplicate).is_err());
+    let mut conflict = input.clone();
+    conflict["plants"][1]["options"] = json!({"pump":"wired"});
+    let err = w.ai_tool(t, "engineering_capture", &conflict).unwrap_err();
+    for part in ["H42", "pump", "wired", "Liste S. 2", "bus", "Register S. 1"] {
+        assert!(err.contains(part), "{err}");
+    }
+    input["preview"] = json!(true);
+    let preview = tool(&mut w, t, "engineering_capture", input.clone());
+    assert_eq!(preview["review"][0]["defaults"]["pump"], "wired");
+    assert_eq!(preview["review"][1]["sources"]["pump"], json!(["Register S. 1", "Prinzip S. 3"]));
+    assert_eq!(preview["review"][1]["options"]["pump"], "bus");
+    assert_eq!(model(&w), before);
+    assert!(!w.proposal_open());
+    input["preview"] = json!(false);
+    let applied = tool(&mut w, t, "engineering_capture", input);
+    assert_eq!(preview["review"], applied["review"]);
+    assert!(!points(&w, "H42").is_empty());
+    assert!(w.discard_proposal().is_some());
+    assert_eq!(model(&w), before);
+}
+
+#[test]
 fn engineering_capture_of_three_plants_is_one_reversible_proposal() {
     let _s = kxcore::settings::SettingsHere::enter();
     let (_p, mut w, _file, _firm) = open("capture-three");

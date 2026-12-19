@@ -65,6 +65,10 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     let _company = aufgaben::capture_catalog(&t, &dir);
     let sid = w.ai_new_task(w.main_agent().unwrap().id).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = t.page;
+    let preview = serde_json::json!({"preview":true,"source":"Liste","plants":[{"code":"H41","plant_type":"plant.heating"}]});
+    let review = w.ai_tool(sid, "engineering_capture", &preview).unwrap().0;
+    assert_eq!(review["review"][0]["unspecified"], serde_json::json!(["power_kw"]));
+    assert!(!w.proposal_open());
     t.reference.unwrap()(&mut w, sid).unwrap();
     w.accept_proposal().unwrap();
     w.save().unwrap();
@@ -73,7 +77,7 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     // The same devices, origins and labels on pre-existing sheets cannot satisfy a generation task.
     let existing = aufgaben::before(&mut w, Default::default());
     let checks = (t.checks)(&mut w, &existing);
-    assert_eq!(checks.len(), 3);
+    assert_eq!(checks.len(), 4);
     assert!(checks.iter().all(|c| !c.ok));
     drop(w);
     let mut w = aufgaben::open(&path, &dir.join("reopened"));
@@ -83,6 +87,15 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     }
     let sid = w.ai_new_task(w.main_agent().unwrap().id).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = t.page;
+    let duplicate = w.ai_tool(sid, "engineering_capture", &preview).unwrap_err();
+    assert!(duplicate.contains("H41") && duplicate.contains("bereits vorhanden"), "{duplicate}");
+    assert!(!w.proposal_open());
+    let extra = serde_json::json!({"source":"Zusatz","plants":[{"code":"H44","plant_type":"plant.heating","options":{"power_kw":"0.75"}}]});
+    w.ai_tool(sid, "engineering_capture", &extra).unwrap();
+    let checks = (t.checks)(&mut w, &b);
+    assert!(!checks[0].ok);
+    assert!(checks[1..].iter().all(|c| c.ok));
+    assert!(w.discard_proposal().is_some());
     let codes = ["H41", "H42", "H43"];
     let conflict = serde_json::json!({"codes":codes,"choices":[{"code":"H41","aggregate":"aggregate:1","part":"feedback","evidence":[
         {"basis":"explicit","source":"A","signal":"DI"},{"basis":"explicit","source":"B","signal":"AI"}]}]});

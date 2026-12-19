@@ -96,6 +96,24 @@ impl Document {
             .collect()
     }
 
+    /// Check a proposed import against the same catalogue and plant scope as creation.
+    pub(crate) fn capture_options(&self, rows: &[NewPlantIn]) -> Result<Vec<Vec<kxcatalog::ParamDef>>, String> {
+        let project = self.objects_project().ok_or("Kein Schema geöffnet.")?;
+        let schematic = self.project.as_ref().map(|link| link.schematic);
+        let cat = kxcatalog::store::company(&catalog_dir());
+        let types = cat.offered_plant_types();
+        rows.iter()
+            .map(|row| {
+                if let Some(id) = project.plant_of(&row.code, schematic) {
+                    return Err(format!("Anlage {} ist bereits vorhanden ({}). Bestehende Werte zuerst prüfen.", row.code, ObjectId::from(id).code()));
+                }
+                let ty = types.iter().find(|t| t.meta.id == row.plant_type).ok_or_else(|| format!("{} · Unbekannter Anlagentyp {}", row.code, row.plant_type))?;
+                ty.plan(&row.options).map_err(|e| format!("{} · {e}", row.code))?;
+                Ok(ty.options.clone())
+            })
+            .collect()
+    }
+
     /// Makes a plant of a plant type with its options: the plant, its aggregates, their data points, bus devices and
     /// consumers, in one undo step. Gives the new plant.
     pub fn engineering_plant_make(&mut self, input: &NewPlantIn) -> Result<(ObjectId, String), String> {

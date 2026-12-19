@@ -41,6 +41,7 @@ impl Table {
 
 /// Input of `engineering_plant_make`.
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct PlantMake {
     /// Anlagentyp des Firmenkatalogs ('id' aus engineering_plant_types)
     pub plant_type: String,
@@ -62,6 +63,101 @@ pub(crate) struct Capture {
     pub plants: Vec<PlantMake>,
     /// Herkunft, zum Beispiel Dateiname und Seite der Anlageliste.
     pub source: String,
+    /// Weitere Belege je Anlage und Option. Widersprüche vor der Übernahme klären.
+    #[serde(default)]
+    evidence: Vec<OptionEvidence>,
+    /// Nur Quellen, Optionen und Katalogvorgaben prüfen, ohne eine Anlage anzulegen.
+    #[serde(default)]
+    preview: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OptionEvidence {
+    /// Kennzeichen der Anlage aus plants.
+    code: String,
+    /// Optionsschlüssel des Anlagentyps.
+    key: String,
+    /// Belegter Wert in der Einheit des Katalogs.
+    value: String,
+    /// Dokument und Fundstelle.
+    source: String,
+}
+
+#[derive(Default, Serialize)]
+struct CaptureReview {
+    code: String,
+    options: BTreeMap<String, String>,
+    sources: BTreeMap<String, Vec<String>>,
+    defaults: BTreeMap<String, String>,
+    unspecified: Vec<String>,
+}
+
+fn plant_code(code: &str) -> &str {
+    code.trim().trim_start_matches('=').trim()
+}
+
+impl CaptureReview {
+    fn record(&mut self, key: &str, value: &str, source: &str) -> Result<(), String> {
+        let (value, source) = (value.trim(), source.trim());
+        if key.trim().is_empty() || value.is_empty() || source.is_empty() {
+            return Err(format!("{} · {key} · Option, Wert und Quelle vollständig angeben.", self.code));
+        }
+        let sources = self.sources.entry(key.into()).or_default();
+        let current = self.options.entry(key.into()).or_insert_with(|| value.into());
+        if current != value {
+            return Err(format!("{} · {key} · {current} ({}) oder {value} ({source})? Bitte den gültigen Wert klären.", self.code, sources.join(", ")));
+        }
+        if !sources.iter().any(|s| s == source) {
+            sources.push(source.into());
+        }
+        Ok(())
+    }
+}
+
+impl Capture {
+    fn prepare(self, doc: &crate::workspace::Document) -> Result<(Vec<NewPlantIn>, Vec<CaptureReview>), String> {
+        if self.source.trim().is_empty() || self.plants.is_empty() || self.plants.len() > 100 {
+            return Err("Quelle und 1 bis 100 Anlagen angeben.".into());
+        }
+        let mut evidence = BTreeMap::<String, Vec<OptionEvidence>>::new();
+        for e in self.evidence {
+            evidence.entry(plant_code(&e.code).to_lowercase()).or_default().push(e);
+        }
+        let mut codes = std::collections::BTreeSet::new();
+        let mut rows = Vec::new();
+        let mut reviews = Vec::new();
+        for p in self.plants {
+            let code = plant_code(&p.code).to_string();
+            if code.is_empty() || !codes.insert(code.to_lowercase()) {
+                return Err(format!("Fehlendes oder doppeltes Kennzeichen: {code}"));
+            }
+            let mut review = CaptureReview { code: code.clone(), ..Default::default() };
+            for (key, value) in p.options {
+                review.record(&key, &value, &self.source)?;
+            }
+            for e in evidence.remove(&code.to_lowercase()).unwrap_or_default() {
+                review.record(&e.key, &e.value, &e.source)?;
+            }
+            rows.push(NewPlantIn { code, plant_type: p.plant_type, name: p.name, options: review.options.clone() });
+            reviews.push(review);
+        }
+        if let Some(code) = evidence.keys().next() {
+            return Err(format!("Beleg für Anlage {code} ausserhalb des Auftrags."));
+        }
+        for (review, options) in reviews.iter_mut().zip(doc.capture_options(&rows)?) {
+            for opt in options {
+                if !review.options.contains_key(&opt.key) {
+                    if let Some(value) = opt.default.filter(|v| !v.is_empty()) {
+                        review.defaults.insert(opt.key, value);
+                    } else {
+                        review.unspecified.push(opt.key);
+                    }
+                }
+            }
+        }
+        Ok((rows, reviews))
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -220,27 +316,21 @@ impl Workspace {
     }
 
     pub(crate) fn ai_capture(&mut self, si: usize, input: Capture) -> ToolResult {
-        if input.source.trim().is_empty() || input.plants.is_empty() || input.plants.len() > 100 {
-            return Err("Quelle und 1 bis 100 Anlagen angeben.".into());
-        }
-        let n = input.plants.len();
-        let mut codes = std::collections::BTreeSet::new();
-        let mut rows = Vec::new();
-        let types = self.doc.engineering_plant_types();
-        for p in input.plants {
-            let code = p.code.trim().to_string();
-            if code.is_empty() || !codes.insert(code.to_lowercase()) || !types.iter().any(|t| t.id == p.plant_type) {
-                return Err(format!("Kennzeichen oder Anlagentyp prüfen: {code} / {}", p.plant_type));
-            }
-            rows.push(NewPlantIn { code, plant_type: p.plant_type, name: p.name, options: p.options });
-        }
-        let results = self.ai_in_proposal(si, "Anlagen aus Liste übernehmen", |w| w.doc.engineering_plants_make(&rows))?;
+        let source = input.source.trim().to_owned();
+        let preview = input.preview;
+        let (rows, review) = input.prepare(&self.doc)?;
+        let n = rows.len();
+        let results = if preview { Vec::new() } else { self.ai_in_proposal(si, "Anlagen aus Liste übernehmen", |w| w.doc.engineering_plants_make(&rows))? };
         let mut answer: Answer<PlantDone> = self.model_answer();
         for (id, message) in results {
             answer.open.extend(self.doc.engineering_missing(id)?.into_iter().map(missing));
-            answer.items.push(PlantDone { plant: Ref::Object(id), source: input.source.clone(), message });
+            answer.items.push(PlantDone { plant: Ref::Object(id), source: source.clone(), message });
         }
-        answered(&answer, format!("{n} Anlagen übernommen"))
+        let verb = if preview { "geprüft" } else { "übernommen" };
+        let (mut value, line) = answered(&answer, format!("{n} Anlagen {verb}"))?;
+        value["review"] = json!(review);
+        value["preview"] = json!(preview);
+        Ok((value, line))
     }
 
     pub(crate) fn ai_generate(&mut self, si: usize, input: Generate) -> ToolResult {

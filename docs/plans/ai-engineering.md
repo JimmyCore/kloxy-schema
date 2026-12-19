@@ -70,7 +70,8 @@ schematic for that plant. Existing drawings remain editable while generator cove
 - Offline tests cover swapped endpoints, an extra connection, missing labels, channel and position mismatches,
   equal-count violations on different objects, a missing evaluator and an absent requested device. The benchmark
   records cached tokens separately and requires the capture and generation tools within the three-plant call budget.
-  The three-plant PDF reference is accepted, saved and reopened in a fresh workspace. A repeat produces no
+  The three-plant PDF reference checks the exact change in plant codes. A fourth plant fails even when all
+  requested sheets are correct. The reference is accepted, saved and reopened in a fresh workspace. A repeat produces no
   new parts or sheets. A wrong destination on the same drawing blocks acceptance. The reference supplies the
   rated power explicitly, so this offline test does not measure model extraction.
 - The benchmark compares runs only when the provider model is known and uniform, task and reference criteria

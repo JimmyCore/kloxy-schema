@@ -163,6 +163,7 @@ fn locked_count(w: &Workspace, page: i64) -> usize {
 
 /// Stand vor dem Auftrag (nach der Vorbereitung).
 pub struct Before {
+    pub plants: Vec<String>,
     pub pages: Vec<(i64, String)>,
     pub devices: BTreeMap<i64, usize>,
     pub objects: BTreeMap<i64, usize>,
@@ -182,7 +183,8 @@ pub fn before(w: &mut Workspace, findings_base: BTreeMap<i64, usize>) -> Before 
     let devs = pages.iter().map(|p| (p.0, devices(w, p.0).len())).collect();
     let objs = pages.iter().map(|p| (p.0, w.doc.model(p.0).map(|m| m.order.len()).unwrap_or(0))).collect();
     let terms = pages.iter().map(|p| (p.0, terminals(w, p.0))).collect();
-    Before { pages, devices: devs, objects: objs, terminals: terms, findings_base }
+    let plants = w.doc.engineering_plant_states().into_iter().map(|row| row.code).collect();
+    Before { plants, pages, devices: devs, objects: objs, terminals: terms, findings_base }
 }
 
 #[derive(Clone, Debug)]
@@ -546,9 +548,10 @@ fn capture_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
     w.ai.config.attachments = true;
     attach_data(w, sid)?;
     let codes = ["H41", "H42", "H43"];
-    let rows: Vec<_> = codes.iter().map(|code| json!({"code":code,"plant_type":"plant.heating","options":{"power_kw":"0.75"}})).collect();
+    let rows: Vec<_> = codes.iter().map(|code| json!({"code":code,"plant_type":"plant.heating"})).collect();
+    let evidence: Vec<_> = codes.iter().map(|code| json!({"code":code,"key":"power_kw","value":"0.75","source":"pumpe.pdf, Seite 1"})).collect();
     tool(w, sid, "engineering_plant_types", json!({}))?;
-    tool(w, sid, "engineering_capture", json!({"source":"Anlagenliste und pumpe.pdf, Seite 1","plants":rows}))?;
+    tool(w, sid, "engineering_capture", json!({"source":"Anlagenliste","plants":rows,"evidence":evidence}))?;
     tool(w, sid, "engineering_generate", json!({"codes":codes,"preview":true}))?;
     tool(w, sid, "engineering_generate", json!({"codes":codes}))?;
     Ok(())
@@ -557,34 +560,39 @@ fn capture_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
 fn capture_checks(w: &mut Workspace, before: &Before) -> Vec<Check> {
     let new_pages = before.new_pages(w);
     let rows = w.doc.engineering_plant_states();
-    ["H41", "H42", "H43"]
-        .iter()
-        .map(|code| {
-            let parts = rows.iter().find(|r| r.code == *code).map_or(0, |r| r.parts);
-            let power = w.doc.engineering_script(code).is_ok_and(|s| {
-                s.steps.iter().any(|step| {
-                    let kxsdk::api::plant::generate::Step::Part { origin, texts, .. } = step else { return false };
-                    if texts.get("text3").is_none_or(|t| t != "0.75 kW") {
-                        return false;
-                    }
-                    let Some(k) = w.doc.kloxy.as_ref() else { return false };
-                    let Some(part) = k.generated().and_then(|g| g.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical)) else {
-                        return false;
-                    };
-                    new_pages.iter().any(|(n, _)| {
-                        k.sheet_numbered(*n).is_some_and(|id| id.as_u32() == part.sheet)
-                            && w.doc.model(*n).is_some_and(|m| {
-                                m.devices.iter().any(|d| {
-                                    part.elements.contains(&d.id.as_u32())
-                                        && d.placement.is_some_and(|id| kxmodel::edit::Book::devices(k).placement(id).is_some_and(|p| p.texts.iter().any(|(n, t)| *n == 3 && t == "0.75 kW")))
-                                })
+    let codes = ["H41", "H42", "H43"];
+    let mut expected = before.plants.clone();
+    expected.extend(codes.map(String::from));
+    expected.sort();
+    let mut actual: Vec<_> = rows.iter().map(|row| row.code.clone()).collect();
+    actual.sort();
+    let mut checks = vec![ck("Genau die drei angeforderten Anlagen ergänzt", actual == expected, format!("Soll {expected:?}, Ist {actual:?}"))];
+    checks.extend(codes.iter().map(|code| {
+        let parts = rows.iter().find(|r| r.code == *code).map_or(0, |r| r.parts);
+        let power = w.doc.engineering_script(code).is_ok_and(|s| {
+            s.steps.iter().any(|step| {
+                let kxsdk::api::plant::generate::Step::Part { origin, texts, .. } = step else { return false };
+                if texts.get("text3").is_none_or(|t| t != "0.75 kW") {
+                    return false;
+                }
+                let Some(k) = w.doc.kloxy.as_ref() else { return false };
+                let Some(part) = k.generated().and_then(|g| g.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical)) else {
+                    return false;
+                };
+                new_pages.iter().any(|(n, _)| {
+                    k.sheet_numbered(*n).is_some_and(|id| id.as_u32() == part.sheet)
+                        && w.doc.model(*n).is_some_and(|m| {
+                            m.devices.iter().any(|d| {
+                                part.elements.contains(&d.id.as_u32())
+                                    && d.placement.is_some_and(|id| kxmodel::edit::Book::devices(k).placement(id).is_some_and(|p| p.texts.iter().any(|(n, t)| *n == 3 && t == "0.75 kW")))
                             })
-                    })
+                        })
                 })
-            });
-            ck("Anlage mit Leistung laut Datenblatt im Modell und auf neuem Blatt", parts > 0 && power, format!("{code} · {parts} Teile"))
-        })
-        .collect()
+            })
+        });
+        ck("Anlage mit Leistung laut Datenblatt im Modell und auf neuem Blatt", parts > 0 && power, format!("{code} · {parts} Teile"))
+    }));
+    checks
 }
 
 fn plant_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {

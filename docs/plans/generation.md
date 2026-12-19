@@ -109,6 +109,11 @@ Levels of automation a company climbs, one per typical it adds:
   stations remain visible. Station inference checks each unique binding against the current point class, signal,
   module and channel settings. Missing modules and shared channels stay open. Offline tests cover an alarm on an
   analogue input, correction, repeated takeover and preservation of the original assignment on refusal.
+- GEN-11 accepts a schedule and option evidence from additional documents in one `engineering_capture` call.
+  Each evidence item identifies a plant code, catalogue key, value and source. Preview validates the scope and
+  catalogue without opening a proposal. The review separates cited values from defaults and unspecified options.
+  Conflicting sources stop the batch before creation. Resolve the discrepancy with the planner and resubmit.
+  The tool records agent-supplied citations in its answer. It does not independently verify document contents.
 - The offline `anlagenliste` benchmark attaches a pump PDF and uses four reference calls for three plants.
   It checks the rated power on each generated device on a sheet absent from the initial snapshot. A live model run is required to measure PDF interpretation.
 - GEN-10 exports the run as `Generierung.json` alongside the lists. Each plant has its entry state,
