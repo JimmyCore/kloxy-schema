@@ -154,6 +154,12 @@ fn what_a_table_shows_belongs_to_the_schematic_it_is_for() {
     // H12 has no schematic and shows everywhere; L01 belongs to its schematic
     assert_eq!(codes(Some(other)), ["H12", "L01"]);
     assert_eq!(codes(Some(third)), ["H12"]);
+    let local = s.p.table(ObjectKind::Plant, Some(other))[1].id;
+    let aggregate = s.p.table(ObjectKind::Aggregate, Some(other))[0].id;
+    let fields = [(local, "code"), (aggregate, "plant"), (s.plant.into(), "code"), (local, "missing"), (local, "code")];
+    let value = |text: &str| Some(text.to_string());
+    assert_eq!(s.p.table_cells(Some(other), &fields), [value("L01"), value("L01"), value("H12"), None, value("L01")]);
+    assert_eq!(s.p.table_cells(Some(third), &fields), [None, None, value("H12"), None, None]);
     assert_eq!((s.p.table(ObjectKind::Aggregate, Some(other)).len(), s.p.table(ObjectKind::Aggregate, Some(third)).len()), (1, 0));
 }
 

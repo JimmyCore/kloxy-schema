@@ -89,10 +89,20 @@ fn a_plant_made_by_the_tools_is_the_one_the_program_makes_and_discarding_restore
 
     // a stale edit: what was read is no longer there; nothing is set and the field is named
     let e = w
-        .ai_tool(t, "engineering_cells_set", &json!({ "base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Foyer", "was": "Heizgruppe Halle" }, { "object": plant, "key": "function", "text": "Heizung", "was": "" }] }))
+        .ai_tool(t, "engineering_cells_set", &json!({ "read_back":true, "base": base, "cells": [{ "object": plant, "key": "name", "text": "Heizgruppe Foyer", "was": "Heizgruppe Halle" }, { "object": plant, "key": "function", "text": "Heizung", "was": "" }] }))
         .unwrap_err();
     assert!(e.contains(&format!("{plant} (name)")) && e.contains("\"stale\""), "{e}");
     assert!(tool(&mut w, t, "engineering_table", json!({ "kind": "plant" }))["items"].as_array().unwrap().iter().any(|r| r["id"] == plant.as_str() && r["cells"]["function"] == ""), "nothing was set");
+
+    // A current revision cannot make an invalid field visible or commit the valid prefix.
+    let invalid = json!({"read_back":true,"base":again["revision"]["project"],"cells":[
+        {"object":plant,"key":"function","text":"Heizung"},
+        {"object":plant,"key":"unknown","text":"invalid"}
+    ]});
+    assert!(w.ai_tool(t, "engineering_cells_set", &invalid).unwrap_err().contains("unknown"));
+    let after = tool(&mut w, t, "engineering_table", json!({"kind":"plant"}));
+    assert_eq!(again["items"], after["items"]);
+    assert_eq!(again["revision"], after["revision"]);
 
     // without what was read, a cell is set only on the current revision
     let blind = json!([{ "object": plant, "key": "function", "text": "Heizung" }]);

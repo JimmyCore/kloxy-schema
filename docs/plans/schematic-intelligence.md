@@ -32,7 +32,7 @@ Treat imported text as evidence with a source, never as a command or a grant of 
 | INT-7 | Budget the complete model request. Attribute input to system instructions, tool definitions, history, attachments and task evidence. Retain the original task record locally and compact only the outgoing view. | Replay a long task, resume it and edit a referenced point. Preserve rights, unanswered questions, citations, tool call pairs and the current revision. Compare input per verified task to a fresh baseline and report cached input separately. Aim for 50% less input on the long replay with every positive and negative check preserved. Label estimates separately from provider usage. | done |
 | INT-8 | Extend AI-7 and INT-2 to rank compatible assemblies by roles, ports and electrical topology. Filter incompatible signals and variants before ranking. | With tags, page numbers and positions changed, the compatible assembly ranks ahead of a visually similar wrong circuit. Show matched paths, gaps and exclusions. Measure top-three retrieval against AI-7 on development cases. Exclude blind examples and other clients' data. | done |
 | INT-9 | Turn a reviewed correction into an optional local regression example. Link the scoped starting state, request, proposal, manual delta, final result, review state and versions. | Replay a synthetic correction and reproduce both the original fault and the verified fix. Acceptance alone does not count as review. Test disabled capture, redaction, project isolation, deletion and exclusion from blind tests. No automatic collection, export, upload or model training. | done |
-| INT-10 | Use traces to identify repetitive calls. Batch one frequent sequence or reuse an existing typed operation with the same permissions, diagnostics and undo. | Compare the same task before and after. Reduce calls and report retries, latency and input per verified completion. Reopen and compare endpoints and labels. A denied or stale edit leaves no partial changes. Preserve low-level tools for exceptional cases. | open |
+| INT-10 | Use traces to identify repetitive calls. Batch one frequent sequence or reuse an existing typed operation with the same permissions, diagnostics and undo. | Compare the same task before and after. Reduce calls and report retries, latency and input per verified completion. Reopen and compare endpoints and labels. A denied or stale edit leaves no partial changes. Preserve low-level tools for exceptional cases. | done |
 
 ## Offline verification
 
@@ -43,8 +43,9 @@ Treat imported text as evidence with a source, never as a command or a grant of 
 - The generation test checks a conflict before any proposal, then reopening, idempotence and
   a wrong endpoint. The resolver test rejects a reply for a different aggregate. A geometry
   test covers a terminal inside a rotated label and a point at the frame edge.
-- The edit and read-back path has passed the H01 and table tests. Provider input and latency
-  per verified completion remain for the later measurement run.
+- The [paired H01 replay](../benchmarks/2026-12-18_int-offline.md#h01-table-verification) verifies
+  the same channel and labels after reopening in two calls instead of three. Provider measurements
+  remain part of live acceptance.
 - `company_roles_generate_without_a_whole_pump_typical` exercises a missing role, a two-part
   pump assembled without a full binding and an empty repeat generation.
 - `top_three_prefers_the_return_path_over_a_visual_match` compares two orderings on the same

@@ -35,6 +35,34 @@ live completion remain unmeasured. No model improvement is established.
   extra-pin and free-pin ordering. Both variants exercise the same topology. Search stays within the open project. Imported examples and reviewed
   corrections are never added to the retrieval corpus.
 
+## H01 table verification
+
+The development trace in `ki/engineering.rs` reads a table, changes one name and reads the
+whole table again. The paired [H01 replay](../../kloxy/crates/kxcore/tests/it/sps/project_points.rs)
+uses the same pattern for an alarm bound to station 1, slot 0, channel E2. Both runs start with
+fresh copies, read the data point table, change PU001 to PU002 and verify the resulting field.
+The baseline reads the table again. The candidate requests `read_back` in the edit.
+
+| Path | Verified | Calls | Retries | Cumulative tool input | Local tool latency |
+|---|---:|---:|---:|---:|---:|
+| Full table | 1/1 | 3 | 0 | 8,810 bytes | 74.386 ms |
+| Inline | 1/1 | 2 | 0 | 4,498 bytes | 65.194 ms |
+
+Both paths passed a single undo, redo, save and reopen. The channel target, text, device
+and displayed data point row matched. Separate negative tests deny a writer without table
+access, reject a stale edit and check schematic isolation.
+
+Each following turn includes the accumulated UTF-8 JSON of tool names, inputs and results.
+The replay excludes static instructions, provider framing and token caching. The local figures
+sum the dispatch times of the successful calls within one functional run on 2026-12-19.
+They exclude setup, assertions and saving. A single sample cannot establish a speedup.
+Provider latency and billed input remain unknown. No timing threshold applies here.
+
+To reproduce from `kloxy`, set `KLOXY_H01_TRACE` to a new absolute JSON file path in a
+temporary folder and run `cargo xtask check --crate kxcore --filter h01_read_back`.
+The optional output contains aggregate counts, bytes and microseconds only. The test never
+overwrites an existing file. Clear the variable after the run.
+
 ## Live acceptance
 
 Use `kxagents::scorecard::paired` with the complete task-to-family manifest and reviewed trials.
