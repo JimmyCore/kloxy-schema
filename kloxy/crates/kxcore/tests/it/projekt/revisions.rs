@@ -118,6 +118,26 @@ fn a_release_swaps_the_state_in_and_undo_puts_the_files_back() {
 }
 
 #[test]
+fn delivery_interrupted_workshop_swap_restores_the_drawing_and_removes_the_unreleased_issue() {
+    let (_p, dir, f) = started("delivery-interrupted");
+    f.begin("Werkstatt", None, None).unwrap();
+    let before = folder_files(&dir).unwrap();
+    let mut files = f.release_begin("r002", &dir).unwrap();
+    let sheet = before.keys().find(|n| n.starts_with("sheets/")).unwrap();
+    std::fs::write(dir.join(sheet), b"{}").unwrap();
+    files.swap_in_with_issue(Some(b"uncommitted issue")).unwrap();
+    std::mem::forget(files);
+    let snapshot = f.dir().join("snapshots").join("r002");
+    assert!(snapshot.join("Werkstatt.zip").is_file());
+    assert!(f.workshop("r002").is_err());
+    let store = f.store().unwrap();
+    f.recover(&store, &dir).unwrap();
+    assert_eq!(folder_files(&dir).unwrap(), before);
+    assert!(!snapshot.exists());
+    assert!(f.release_ready(&store).is_ok());
+}
+
+#[test]
 fn an_interrupted_release_of_a_kloxy_schematic_is_taken_back() {
     let (_p, dir, f) = started("kxcore-revkx-crash");
     f.begin("", None, None).unwrap();

@@ -37,10 +37,16 @@ impl RevisionFolder {
 
     /// Only a released revision can supply a workshop copy. Never rebuild from live data.
     pub fn workshop(&self, id: &str) -> Result<Vec<u8>, String> {
-        if !id.starts_with('r') || id.len() < 2 || !id[1..].bytes().all(|b| b.is_ascii_digit()) || !self.store()?.revisions.iter().any(|r| r.id == id && r.frozen && r.check.is_some()) {
-            return Err("Keine geprüfte Freigabe für diesen Index.".into());
+        let store = self.store()?;
+        let revision = store.revisions.iter().find(|r| r.id == id && r.frozen && r.check.is_some()).ok_or("Keine geprüfte Freigabe für diesen Index.")?;
+        if !id.starts_with('r') || id.len() < 2 || !id[1..].bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Ungültiger Revisionsschlüssel.".into());
         }
-        std::fs::read(self.snapshots().join(id).join("Werkstatt.zip")).map_err(|e| format!("Werkstattpaket nicht verfügbar: {e}"))
+        let bytes = std::fs::read(self.snapshots().join(id).join("Werkstatt.zip")).map_err(|e| format!("Werkstattpaket nicht verfügbar: {e}"))?;
+        if revision.workshop_digest.as_ref().is_some_and(|expected| *expected != crate::versions::digest(&bytes)) {
+            return Err("Werkstattpaket beschädigt oder ausgetauscht. Archiv aus der Sicherung wiederherstellen.".into());
+        }
+        Ok(bytes)
     }
 
     fn snapshots(&self) -> PathBuf {
@@ -134,6 +140,7 @@ impl RevisionFolder {
             frozen: true,
             changes: vec![],
             check: None,
+            workshop_digest: None,
         });
         pack(project_dir, &self.snapshots().join(&id)).map_err(|e| format!("Ausgangsstand konnte nicht gesichert werden: {e}"))?;
         self.write(&st)
@@ -162,7 +169,18 @@ impl RevisionFolder {
         let status = st.settings.statuses.first().cloned().unwrap_or_default();
         let date = date.map(str::trim).filter(|d| !d.is_empty()).map(str::to_string).unwrap_or_else(kxmodel::form::today);
         let author = author.map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).unwrap_or_else(|| st.settings.author.clone());
-        st.revisions.push(Revision { id: format!("r{n:03}"), index: index.clone(), date, author, title: title.trim().to_string(), status, frozen: false, changes: vec![], check: None });
+        st.revisions.push(Revision {
+            id: format!("r{n:03}"),
+            index: index.clone(),
+            date,
+            author,
+            title: title.trim().to_string(),
+            status,
+            frozen: false,
+            changes: vec![],
+            workshop_digest: None,
+            check: None,
+        });
         self.write(&st)?;
         Ok(index)
     }
@@ -181,7 +199,7 @@ impl RevisionFolder {
         let stages = st.settings.statuses.clone();
         let n = st.revisions.len();
         let r = &mut st.revisions[n - 1];
-        if self.snapshots().join(&r.id).join("Werkstatt.zip").try_exists().map_err(|e| e.to_string())? {
+        if r.workshop_digest.is_some() || self.snapshots().join(&r.id).join("Werkstatt.zip").try_exists().map_err(|e| e.to_string())? {
             return Err("Werkstattausgabe bereits archiviert. Bitte eine neue Revision anlegen.".into());
         }
         r.frozen = false;

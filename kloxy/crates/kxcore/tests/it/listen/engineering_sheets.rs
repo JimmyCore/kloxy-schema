@@ -103,6 +103,86 @@ fn pump_sample(tag: &str, rated: bool) -> (kxtest::Projekt, kxcore::Workspace, k
 }
 
 #[test]
+fn delivery_ventilation_preserves_the_terminal_and_reports_a_changed_typical() {
+    use kxmodel::{
+        edit::{Edit, Wires},
+        Class,
+    };
+    use kxsdk::api::plant::regenerate::Do;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, sample, _plc) = crate::sps::delivery_station();
+    let _firm = kxcore::projdata::CompanyDirHere::enter(sample.firma());
+    write_catalog(&sample.firma().join("Katalog"));
+    assert!(w.project_create().ok);
+    let station = kxcore::plc::overview(&w).stations.into_iter().find(|s| s.id == 1).unwrap();
+    w.engineering_takeover().unwrap();
+    w.rev_start().unwrap();
+    w.doc.rev_new("L30", None, None).unwrap();
+    let mut catalog = Catalog::open(&sample.firma().join("Katalog"));
+    let who = Author("Test".into());
+    let device = w.doc.field_devices().into_iter().find(|d| d.name.contains("PT100")).unwrap().name;
+    let mut sensor = typical("sensor", "aggr.tf", PartKind::Feeder { device });
+    let mut view = sensor.parts[0].clone();
+    view.key = "principle".into();
+    view.what = PartKind::Symbol { symbol: "FHP039".into(), at: [0., 0.], aggregate_code: "TF".into(), aggregate_name: String::new(), side: String::new() };
+    sensor.parts.push(view);
+    let version = catalog.save_typical(sensor.clone(), None, &who, "").unwrap();
+    let plant = w.doc.engineering_rows_add("plant", vec![vec![("code".into(), "L30".into()), ("name".into(), "Lüftung Halle".into()), ("station".into(), station.tag.clone())]]).unwrap().0[0];
+    let add = |w: &mut kxcore::Workspace, number: &str, name: &str| {
+        let cells = [("plant", "L30"), ("code", "TF"), ("number", number), ("name", name), ("aggregate_type", "aggr.tf")];
+        let id = w.doc.engineering_rows_add("aggregate", vec![cells.into_iter().map(|(k, v)| (k.into(), v.into())).collect()]).unwrap().0[0];
+        w.doc.engineering_plant_derive(plant).unwrap();
+        id
+    };
+    let supply = add(&mut w, "001", "Zuluft");
+    let first = w.engineering_generate("L30").unwrap();
+    let original = first.drawn.iter().find(|d| d.origin.aggregate == supply && d.origin.part == "main").expect("supply sensor");
+    let model = w.doc.model(original.sheet).unwrap();
+    let terminal = model.devices.iter().find(|d| d.class == Class::Terminal && original.elements.contains(&d.id)).unwrap();
+    let (id, ids, at) = (terminal.id, terminal.members.clone(), terminal.at);
+    crate::projekt::apply_edit(&mut w, original.sheet, |sheet| Edit::Move { sheet, ids, by: [0., 10.], wires: Wires::Follow });
+    let position = |w: &kxcore::Workspace| w.doc.model(original.sheet).unwrap().devices.iter().find(|d| d.id == id).unwrap().at;
+    let moved = position(&w);
+    assert_ne!(at, moved);
+    let exhaust = add(&mut w, "002", "Abluft");
+    let revised = w.engineering_regenerate("L30").unwrap();
+    assert_eq!(revised.drawn.len(), 2, "{revised:?}");
+    assert_eq!((first.assigned, revised.assigned), (1, 1), "{:?} {:?}", first.unassigned, revised.unassigned);
+    let added = revised.drawn.iter().find(|d| d.origin.part == "main").unwrap();
+    let principle = revised.drawn.iter().find(|d| d.origin.part == "principle").unwrap();
+    assert_eq!(principle.origin.aggregate, exhaust);
+    assert_ne!(principle.sheet, added.sheet);
+    assert!(revised.skipped.is_empty(), "{:?}", revised.skipped);
+    assert_eq!(added.origin.aggregate, exhaust);
+    let sheet = w.doc.model(added.sheet).unwrap();
+    for class in [Class::Terminal, Class::Cable] {
+        assert!(sheet.devices.iter().any(|d| d.class == class && added.elements.contains(&d.id)), "{class:?}");
+    }
+    assert_eq!(position(&w), moved);
+    let mark = w.doc.step_mark();
+    let repeated = w.engineering_regenerate("L30").unwrap();
+    assert_eq!(w.doc.step_mark(), mark, "repeating generation must not add an undo step");
+    assert!(repeated.drawn.is_empty() && repeated.sheets.is_empty() && repeated.assigned == 0, "{repeated:?}");
+    assert!(repeated.actions.iter().any(|a| a.what == Do::KeepHandChange), "{repeated:?}");
+    use kxmodel::{
+        norm::RuleId,
+        pipeline::{Pipeline, Step, Target, Trigger},
+    };
+    let mut check = Pipeline::new("L30", vec![Step::new(Target::Rule(RuleId::DevTagTwice))]);
+    check.triggers = vec![Trigger::Release];
+    let dir = w.doc.pipeline_dir().unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(kxcore::pipeline::FILE), serde_json::to_vec(&check).unwrap()).unwrap();
+    w.release_revision(None, true).unwrap();
+    w.doc.rev_new("L30-B", None, None).unwrap();
+    sensor.parts[0].article = "PT100-B".into();
+    catalog.save_typical(sensor, Some(version), &who, "").unwrap();
+    let conflict = w.engineering_regenerate("L30").unwrap();
+    assert!(conflict.actions.iter().any(|a| a.what == Do::Conflict && a.aggregate == supply), "{conflict:?}");
+    assert_eq!(position(&w), moved);
+}
+
+#[test]
 fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     let _s = kxcore::settings::SettingsHere::enter();
     let (_p, mut w, _firm) = generated_sample("generate-a");

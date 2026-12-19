@@ -78,6 +78,36 @@ fn a_pin_name_twice_on_one_symbol_is_shown_twice() {
 }
 
 #[test]
+fn delivery_duplicate_stops_workshop_until_the_location_is_corrected() {
+    use kxmodel::{
+        norm::Severity,
+        pipeline::{Pipeline, Step, Target, Trigger},
+    };
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _sample) = open("delivery-duplicate");
+    let mut step = Step::new(Target::Rule(RuleId::DevTagTwice));
+    step.severity = Some(Severity::Error);
+    let mut pipeline = Pipeline::new("Kennzeichen", vec![step]);
+    pipeline.triggers = vec![Trigger::Release];
+    super::pipeline::put(&w, &pipeline);
+    w.rev_start().unwrap();
+    w.doc.rev_new("Werkstatt", None, None).unwrap();
+    let other = w.doc.sheet_id(105).unwrap();
+    let location = |w: &mut Workspace, place: &str| sheet_edit(w, 105, SheetEdit::SetPlace { sheets: vec![other], plant: None, place: Some(place.into()) });
+    location(&mut w, "XX");
+    let ids = place(&mut w, 102, "ET1002", [1400., 500.], Some("-K99"));
+    place(&mut w, 105, "ET1002", [500., 500.], Some("-K99"));
+    location(&mut w, "TZ01");
+    assert!(w.release_revision(None, true).is_err());
+    let report = super::pipeline::last(&w);
+    assert!(report.red);
+    assert!(report.steps.iter().flat_map(|s| &s.found).any(|f| f.page == 102 && f.rule == RuleId::DevTagTwice && f.objs.iter().any(|id| ids.contains(id))), "{report:?}");
+    location(&mut w, "XX");
+    w.release_revision(None, true).unwrap();
+    assert!(w.doc.revisions().revisions.last().unwrap().workshop);
+}
+
+#[test]
 fn a_tag_in_one_place_of_two_devices_is_a_tag_twice() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut k, _p) = open("rules-tag");

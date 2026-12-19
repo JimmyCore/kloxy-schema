@@ -24,6 +24,7 @@ fn the_pdf_parts_mark_each_change_and_list_them() {
             change(0, "allgemein", None, false),
         ],
         check: None,
+        workshop_digest: None,
     };
     assert_eq!(rv::changed_pages(&rev), vec![3, 5]);
     let mut items = Vec::new();
@@ -80,6 +81,7 @@ fn the_check_record_page_tells_the_result_the_reason_and_the_findings() {
         frozen: true,
         changes: vec![],
         check: Some(report.clone()),
+        workshop_digest: None,
     };
     let text = words(&rv::check_record_pages(&rev, "Halle"));
     for expected in ["Prüfbericht", "Halle, Index B", "rot, trotzdem freigegeben", "Begründung:", "Der Kunde hat die Lücke abgenommen", "1 Fehler, 0 Warnungen, 0 Hinweise", "Blatt 12: K1 hängt lose"]

@@ -42,6 +42,60 @@ fn width_in(w: &Workspace) -> f64 {
 }
 
 #[test]
+fn delivery_company_lock_consent_survives_offline_work_but_not_a_changed_rule() {
+    use settings::{Origin, CHANNELS_AKS};
+    let mut f = open("delivery-company");
+    let dir = f.firma.path();
+    let mut rule = CHANNELS_AKS.value_in(&f.w.doc);
+    rule.separator = ".".into();
+    CHANNELS_AKS.set_company(dir, Some(rule.clone()), "Firma").unwrap();
+    settings::find("channels.aks").unwrap().lock_company(dir, true, "Gesperrt").unwrap();
+    let bundle = kxtest::Temp::new("delivery-transfer");
+    let transfer = bundle.join("Firma.kxstd");
+    admin::export_to(&transfer).unwrap();
+    let second = kxtest::Temp::new("delivery-second");
+    {
+        let _other = CompanyDirHere::enter(second.path());
+        admin::import_from(&transfer).unwrap();
+        assert_eq!(CHANNELS_AKS.resolve(&Cx::program()).value, rule);
+        assert!(CHANNELS_AKS.resolve(&Cx::program()).locked);
+    }
+    assert!(f.w.standard_update(Existing::Keep).ok);
+    let mark = f.w.doc.step_mark();
+    assert!(f.w.standard_update(Existing::Keep).ok);
+    assert_eq!(f.w.doc.step_mark(), mark);
+    let conflict = f.w.profile_preview("bern").unwrap();
+    assert!(conflict.conflict);
+    assert!(!f.w.profile_apply(conflict.clone(), false, false).ok);
+    assert_eq!(CHANNELS_AKS.value_in(&f.w.doc), rule);
+    let applied = f.w.profile_apply(conflict, false, true);
+    assert!(applied.ok, "{}", applied.message);
+    assert_eq!(CHANNELS_AKS.resolve(&f.w.settings_cx()).origin, Origin::ClientProfile);
+    f.w.save().unwrap();
+    let path = f.w.doc.path.clone().unwrap();
+    {
+        let offline = kxtest::Temp::new("delivery-offline");
+        let _disconnected = CompanyDirHere::enter(offline.path());
+        let mut local = Workspace::open(&path);
+        assert_eq!(CHANNELS_AKS.value_in(&local.doc).separator, "-");
+        let preview = local.profile_preview("order-principle").unwrap();
+        assert!(local.profile_apply(preview, false, false).ok);
+        local.save().unwrap();
+    }
+    rule.separator = "_".into();
+    CHANNELS_AKS.set_company(dir, Some(rule.clone()), "Neuer Standard").unwrap();
+    let mut synced = Workspace::open(&path);
+    assert!(synced.profile_preview("order-principle").unwrap().active);
+    assert_eq!(CHANNELS_AKS.value_in(&synced.doc).separator, "-");
+    assert!(synced.standard_update(Existing::Keep).ok);
+    assert_eq!(CHANNELS_AKS.value_in(&synced.doc), rule);
+    let again = synced.profile_preview("bern").unwrap();
+    assert!(again.conflict);
+    assert!(synced.profile_apply(again, false, true).ok);
+    assert_eq!(CHANNELS_AKS.value_in(&synced.doc).separator, "-");
+}
+
+#[test]
 fn every_change_of_the_company_standard_is_a_version_with_the_person_and_old_and_new() {
     let _here = manager();
     let firma = kxtest::Temp::new("cs-log");

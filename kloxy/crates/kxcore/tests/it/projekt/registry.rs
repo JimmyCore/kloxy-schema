@@ -67,6 +67,12 @@ fn the_company_layer_comes_from_the_standard_with_its_lock_and_the_old_file_is_t
     std::fs::write(folder.join("standard.json"), r#"{"version":2,"terminal_insert":"between","terminal_insert_locked":true}"#).unwrap();
     let r = numbering();
     assert_eq!((r.value, r.origin, r.locked), (TerminalInsert::Between, Origin::Company, true));
+    let before = std::fs::read(folder.join("standard.json")).unwrap();
+    for _ in 0..2 {
+        let again = numbering();
+        assert_eq!((again.value, again.origin, again.locked), (r.value, r.origin, r.locked));
+        assert_eq!(std::fs::read(folder.join("standard.json")).unwrap(), before);
+    }
     // writing a value keeps the lock and makes a new version of the file
     settings::NUMBERING_TERMINAL_INSERT.set_company(dir.path(), Some(TerminalInsert::Next), "Nummern").unwrap();
     let r = numbering();

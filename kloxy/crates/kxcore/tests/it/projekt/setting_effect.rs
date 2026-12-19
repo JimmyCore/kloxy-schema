@@ -33,6 +33,10 @@ fn tags(w: &Workspace) -> BTreeMap<String, String> {
 #[test]
 fn delivery_tag_preview_matches_applied_and_reopened_drawing() {
     let (mut w, _company, _sample, _here) = open("delivery-letters");
+    // Protect the hand-selected article independently of the letter rule.
+    let device = w.doc.model(102).unwrap().devices.iter().find(|d| d.tag() == "-102Q4").unwrap().id;
+    super::apply_edit(&mut w, 102, |sheet| kxmodel::edit::Edit::SetArticle { sheet, device, article: "MANUAL-Q4".into() });
+    let article = |w: &Workspace| w.doc.model(102).unwrap().devices.iter().find(|d| d.id == device).unwrap().article.clone();
     let before = tags(&w);
     let preview = w.profile_preview("iec09").unwrap();
     assert_eq!(tags(&w), before);
@@ -50,7 +54,9 @@ fn delivery_tag_preview_matches_applied_and_reopened_drawing() {
     assert_eq!(tags(&w), before);
     assert!(w.redo());
     w.save().unwrap();
-    assert_eq!(tags(&Workspace::open(w.doc.path.as_ref().unwrap())), after);
+    let reopened = Workspace::open(w.doc.path.as_ref().unwrap());
+    assert_eq!(tags(&reopened), after);
+    assert_eq!(article(&reopened), "MANUAL-Q4");
 }
 
 const PATTERN: &str = "{bk}{blatt}.{pfad}";

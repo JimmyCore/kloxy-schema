@@ -1,5 +1,10 @@
 //! PLC: station, modules, channels, I/O.
 
+pub(crate) fn delivery_station() -> (kxcore::Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere) {
+    let (w, sample, firm, _, _, _) = commands::built("delivery-air");
+    (w, sample, firm)
+}
+
 mod channel_twice;
 mod channels;
 mod commands;

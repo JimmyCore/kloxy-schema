@@ -146,6 +146,15 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
         assert_eq!(zip.text(&format!("{kind}.csv")).unwrap().unwrap().trim_start_matches('\u{feff}'), kxdocs::lists::csv_text(&w.doc.table_data(kind).unwrap()).trim_start_matches('\u{feff}'));
     }
     assert!(w.doc.rev_reopen().is_err());
+    let archive = Path::new(&w.doc.revisions().dir.unwrap()).join("snapshots").join(id).join("Werkstatt.zip");
+    assert_eq!(st.revisions.last().unwrap().workshop_digest, Some(kxdocs::versions::digest(&issued)));
+    assert!(w.doc.export_workshop(id, &archive).is_err());
+    std::fs::write(&archive, b"damaged").unwrap();
+    assert!(w.doc.export_workshop(id, &path).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), issued);
+    std::fs::remove_file(&archive).unwrap();
+    assert!(w.doc.rev_reopen().is_err());
+    std::fs::write(&archive, &issued).unwrap();
     w.doc.rev_new("Neue Revision", None, None).unwrap();
     w.doc.export_workshop(id, &path).unwrap();
     assert_eq!(issued, std::fs::read(path).unwrap());

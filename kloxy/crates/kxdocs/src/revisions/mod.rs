@@ -109,6 +109,9 @@ pub struct Revision {
     /// the check the release ran, with the reason when a red gate was passed; none = no check ran
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<kxmodel::pipeline::Report>,
+    /// Kept outside the ZIP so a damaged or missing issue cannot silently become a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workshop_digest: Option<String>,
 }
 
 /// Content of `revisions.json`.
@@ -303,7 +306,7 @@ fn info_of(st: Option<&Store>, available: bool, dir: Option<&Path>) -> RevInfo {
                 title: r.title.clone(),
                 status: r.status.clone(),
                 frozen: r.frozen,
-                workshop: r.frozen && r.check.is_some() && dir.is_some_and(|d| d.join("snapshots").join(&r.id).join("Werkstatt.zip").is_file()),
+                workshop: r.frozen && r.check.is_some() && (r.workshop_digest.is_some() || dir.is_some_and(|d| d.join("snapshots").join(&r.id).join("Werkstatt.zip").is_file())),
                 changes: r.changes.iter().filter(|c| !c.excluded).count(),
                 pages,
             }

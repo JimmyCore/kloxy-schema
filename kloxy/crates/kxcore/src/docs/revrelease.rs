@@ -76,6 +76,7 @@ impl Workspace {
             r.status = st2.settings.statuses.last().cloned().unwrap_or_default();
             let archive = if workshop { Some(self.workshop_files(r)?) } else { None };
             (if workshop { self.save_settled(None) } else { self.save() }).map_err(|e| format!("Schema konnte nicht gespeichert werden: {e}"))?;
+            r.workshop_digest = archive.as_deref().map(kxdocs::versions::digest);
             files.swap_in_with_issue(archive.as_deref())?;
             f.write(&st2)
         })();
@@ -141,6 +142,9 @@ fn require_issue_check(check: Option<&kxmodel::pipeline::Report>) -> Result<(), 
 impl Workspace {
     fn workshop_files(&mut self, revision: &rev::Revision) -> Result<Vec<u8>, String> {
         let mut files = Vec::new();
+        if self.doc.project.as_ref().is_some_and(|l| kxproject::Project::read(&l.file).as_ref().ok() != Some(&l.project)) {
+            return Err("Projektdatei geändert. Vor der Werkstattausgabe neu öffnen.".into());
+        }
         let mut tables = Vec::new();
         for kind in ["klemmen", "kabel", "stueck", "datenpunkte"] {
             let data = self.doc.table_data(kind)?;
@@ -164,11 +168,26 @@ impl Workspace {
     }
 }
 
+/// Neither GA nor workshop exports may replace archived files, even in another project.
+pub(super) fn check_export_path(path: &std::path::Path) -> Result<(), String> {
+    use std::path::Path;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let target = parent.canonicalize().map_err(|e| format!("Zielordner nicht verfügbar: {e}"))?;
+    if target.ancestors().any(|p| {
+        p.extension().is_some_and(|s| s.eq_ignore_ascii_case("as-built"))
+            || (p.file_name().is_some_and(|s| s.eq_ignore_ascii_case("snapshots")) && p.parent().and_then(Path::extension).is_some_and(|s| s.eq_ignore_ascii_case("kx")))
+    }) {
+        return Err("Für die Exportkopie einen Ort ausserhalb des Archivs wählen.".into());
+    }
+    Ok(())
+}
+
 impl crate::workspace::Document {
     pub fn export_workshop(&self, id: &str, path: &std::path::Path) -> Result<(), String> {
         if !path.extension().is_some_and(|s| s.eq_ignore_ascii_case("zip")) {
             return Err("ZIP-Datei für die Werkstatt wählen.".into());
         }
+        check_export_path(path)?;
         let bytes = self.rev_required()?.workshop(id)?;
         kxmodel::files::write_atomic(path, &bytes).map_err(|e| e.to_string())
     }

@@ -248,12 +248,7 @@ impl Workspace {
             }
             _ => return Err("JSON für Prüfprotokolle, ZIP für Anlagenpakete wählen.".into()),
         };
-        // A copy must never replace an issue, including one from another project.
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let target = parent.canonicalize().map_err(|e| format!("Zielordner nicht verfügbar: {e}"))?;
-        if target.ancestors().any(|p| p.extension().is_some_and(|s| s.eq_ignore_ascii_case("as-built"))) {
-            return Err("Für die Exportkopie einen Ort ausserhalb des As-built-Archivs wählen.".into());
-        }
+        super::revrelease::check_export_path(path)?;
         if kind == "built" {
             let link = self.doc.project.as_ref().ok_or("Für die As-built-Ausgabe zuerst eine Projektdatei anlegen.")?;
             let archive = link.file.with_extension("as-built");
