@@ -92,11 +92,7 @@ fn edit_burst_with_offline_agent_preserves_saves_and_history() {
     let path = new_project_as("Burst", dir.path(), empty, empty, "H01", ProjectFormat::Kloxy).unwrap();
     let mut w = open(&path);
     let id = prepare(&mut w);
-    w.ai.agents = kxagents::agents::Store::default();
-    w.ai.store_path = None;
-    w.ai.tasks_dir = None;
     let session = w.ai_new_task(1).unwrap();
-    w.ai.sessions.iter_mut().find(|s| s.id == session).unwrap().ctx_page = 1;
     let mut ws = Some(w);
     let (tx, jobs) = channel();
     let core = CoreHandle { tx: tx.clone(), saves: Default::default() };
