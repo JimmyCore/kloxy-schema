@@ -1,0 +1,10 @@
+{
+  "target": "brief",
+  "rows": [
+    {"id":"H01","kind":"plant","name":"Heizgruppe gemischt","key":"medium","value":"Wasser","input":"brief","document":"Kloxy CH heating","version":"1","location":"heating/1","author":"Kloxy"},
+    {"id":"H01.PU001","kind":"pump","name":"Heizkreispumpe","parent":"H01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH heating","version":"1","location":"heating/2","author":"Kloxy"},
+    {"id":"H01.V01","kind":"valve","name":"Dreiweg-Mischventil","parent":"H01","input":"brief","document":"Kloxy CH heating","version":"1","location":"heating/3","author":"Kloxy"},
+    {"id":"H01.T01","kind":"sensor","name":"Vorlauftemperatur nach Mischung","parent":"H01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH heating","version":"1","location":"heating/4","author":"Kloxy"},
+    {"id":"H01.T02","kind":"sensor","name":"Rücklauftemperatur","parent":"H01","input":"brief","document":"Kloxy CH heating","version":"1","location":"heating/5","author":"Kloxy"}
+  ]
+}

@@ -5,6 +5,10 @@ fixtures separate from independently reviewed inputs and unseen families. Use pr
 and preserve the originals. Report the source revision, expected and actual result, reviewer and
 unresolved findings. A successful automated replay does not establish engineering acceptance.
 
+Use the [Swiss public baseline](schema-norms.md) in disposable configurations. The public
+briefs seed development. Independently specify the expected diagrams and protected edits.
+Apply real company profiles only for a requested deployment.
+
 ## Reference jobs
 
 Use the following release matrix.
@@ -45,7 +49,7 @@ report is useful evidence of refusal. It never proves successful interchange of 
 Extend [H01](#shared-acceptance-scenario) to a mixed heating group
 with pump, mixing valve and temperature sensors. Use two separate starts.
 
-1. **New design.** Start with a blank KXS in a KXP, approved company data, a plant list, a short functional
+1. **New design.** Start with a blank KXS in a KXP, the reviewed public catalogue, a plant list, a short functional
    brief and a data sheet. Use GEN capture and preview to reconcile the sources. Generate the principle
    and electrical sheets, I/O and terminal lists. Compare with the signed reference by role and endpoint.
 2. **Retrofit.** Start with an independent hand-drawn copy and a moved terminal. Ask for pump feedback
@@ -141,7 +145,7 @@ Use disposable copies of Mehrzweckhalle Nord. Keep the original EWF file, its co
 | Regeneration | Generate H30, manually move the F1 protection device, change the power to 2 kW and regenerate twice. Expect F2 at the manual position and no additional drawing on repeat. A deleted field feeder stays deleted. H31 requires a bus segment and address. | Repeat with the company ventilation typical, an added sensor, a moved terminal and a deliberate conflict. Review cables, terminals, I/O and both sheet types before release. |
 | Automation | In Studio choose the missing-sheet rule, number 9876 and title Prüfung. Select an event and test as a proposal. Compare with the generated script. Accept once, retrigger, try a different title and undo. The script regression also injects a failure after creation. | Use an unused sheet number on a copy when trying the workflow with a company standard. |
 | Field correction | Bind H01.PU001.A01 to station 1, slot 0, E2. Reject the earlier protocol. Match the point ID in Datenpunkte.csv to bindings.json and the test ID in pruefprotokoll.json. Resolve EDE-offen.csv before target import. Change the connection, verify the affected tests require fresh measurements, retest and issue again. Compare both archived copies. | Verify the actual field and module terminals, import EDE into the agreed target and have the integrator confirm the corrected as-built version. |
-| Company transfer | Import the standard into an isolated company folder. Open a local project offline, edit, save, reopen and reconcile. Use the revision recovery tests for interrupted release. | A second company reproduces its reference issue and records setup and correction effort. Run the [performance acceptance](#office-measurements) separately. |
+| Profile transfer | Import the standard into an isolated company folder. Open a local project offline, edit, save, reopen and reconcile. Use the revision recovery tests for interrupted release. | Use the compact preset in a second isolated office configuration. Reproduce the reference issue and record setup and correction effort. Run the [performance acceptance](#office-measurements) separately. |
 
 ### Company checks
 

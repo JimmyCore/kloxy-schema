@@ -22,6 +22,7 @@ and [measurements](plans/checked-draft.md#release-measurements). Use the
 |---|---|
 | Which module owns a change? | [Blueprint](reference/architecture.md) and [Studio vision](reference/studio.md) |
 | What should the agent understand? | [Plant context and JSON](reference/plant-context.md), [agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
+| How do we start without a customer? | [Swiss public baseline, source register and five editable inputs](reference/schema-norms.md) |
 | Which inputs and outputs are shared? | [Reference jobs and acceptance scenarios](reference/schematic-integration.md) |
 | Where are the file contracts? | [KXS schema](reference/kxs.schema.json) and [EWF adapter](decisions/2026-12-11-ewf-is-an-adapter.md) |
 | How do I reproduce a result? | [Testing](guides/testing.md), [test data](guides/test-data.md) and [benchmark reports](benchmarks/) |

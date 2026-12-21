@@ -23,6 +23,7 @@ mod pfade;
 mod project_objects;
 mod projekt;
 mod protokoll;
+mod public_planning;
 mod queries;
 mod replay;
 pub(crate) use replay::user_note;

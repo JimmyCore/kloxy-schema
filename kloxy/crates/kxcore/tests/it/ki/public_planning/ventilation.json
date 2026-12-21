@@ -1,0 +1,13 @@
+{
+  "target": "brief",
+  "rows": [
+    {"id":"L01","kind":"plant","name":"Lüftung mit Wärmerückgewinnung","key":"medium","value":"Luft","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/1","author":"Kloxy"},
+    {"id":"L01.D01","kind":"damper","name":"Aussenluftklappe","parent":"L01","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/2","author":"Kloxy"},
+    {"id":"L01.D02","kind":"damper","name":"Fortluftklappe","parent":"L01","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/3","author":"Kloxy"},
+    {"id":"L01.F01","kind":"fan","name":"Zuluftventilator","parent":"L01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/4","author":"Kloxy"},
+    {"id":"L01.F02","kind":"fan","name":"Abluftventilator","parent":"L01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/5","author":"Kloxy"},
+    {"id":"L01.T01","kind":"sensor","name":"Zulufttemperatur","parent":"L01","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/6","author":"Kloxy"},
+    {"id":"L01.T02","kind":"sensor","name":"Ablufttemperatur","parent":"L01","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/7","author":"Kloxy"},
+    {"id":"L01.D03","kind":"damper","name":"Bypass Wärmerückgewinnung","parent":"L01","input":"brief","document":"Kloxy CH ventilation","version":"1","location":"ventilation/8","author":"Kloxy"}
+  ]
+}
