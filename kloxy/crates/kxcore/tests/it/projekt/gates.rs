@@ -158,9 +158,10 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     wrong.id.push('9');
     assert!(verify(&issued, &wrong).is_err());
     let mut entries: Vec<_> = zip.names().map(|name| (name.to_string(), zip.bytes(name).unwrap().unwrap())).collect();
+    assert_eq!(manifest["format"], 3);
     let mut unsealed = revision.clone();
     unsealed.workshop_digest = None;
-    for field in ["/lists/0/rows", "/sheets/0/file", "/lists/0/references"] {
+    for field in ["/plants", "/lists/0/rows", "/sheets/0/file", "/lists/0/references"] {
         let mut changed = manifest.clone();
         *changed.pointer_mut(field).unwrap() = serde_json::json!("Schema.pdf");
         let mut altered = entries.clone();
@@ -276,4 +277,38 @@ fn damaged_second_issue_can_only_fall_back_by_explicit_revision() {
     assert_eq!(folder.previous_workshop(&second).unwrap(), Some(first.clone()));
     assert_eq!(folder.workshop(&first).unwrap(), bytes);
     assert_eq!(folder.previous_workshop(&first).unwrap(), None);
+}
+
+#[test]
+fn delivery_workshop_requires_all_plant_outputs_even_when_the_remaining_digests_match() {
+    use crate::listen::engineering_plants::{new_plant, write_catalog};
+    use kxdocs::revisions::issue::{verify, Evidence};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, p) = open("plant-workshop");
+    let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma.clone());
+    write_catalog(&p.firma.join("Katalog"));
+    w.doc.engineering_plant_make(&new_plant("H01", "wired")).unwrap();
+    w.save().unwrap();
+    open_revision(&mut w);
+    put(&w, &gate_on(&[Trigger::Release], false));
+    w.release_revision(None, true).unwrap();
+    let mut revision = revisions_of(&w).revisions.pop().unwrap();
+    let path = out_dir(&w).join("plant.zip");
+    w.doc.export_workshop(&revision.id, &path).unwrap();
+    let bytes = std::fs::read(path).unwrap();
+    assert_eq!(verify(&bytes, &revision), Ok(Evidence::Checked));
+    let archive = kxcatalog::zip::Archive::open(&bytes, "package").unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&archive.text("Freigabe.json").unwrap().unwrap()).unwrap();
+    let plant = manifest["plants"].as_array().unwrap().iter().find(|p| p["code"] == "H01").unwrap();
+    let id = plant["id"].as_u64().unwrap();
+    revision.workshop_digest = None;
+    for file in ["EDE.csv".to_string(), "EDE-Offen.csv".into(), "Register.json".into(), format!("Anlagen/{id}/Funktionen.json"), format!("Anlagen/{id}/Pruefungen.json")] {
+        assert!(archive.bytes(&file).unwrap().is_some());
+        let mut changed = manifest.clone();
+        changed["outputs"].as_array_mut().unwrap().retain(|v| v["file"] != file);
+        let mut entries: Vec<_> = archive.names().filter(|name| *name != "Freigabe.json" && *name != file).map(|name| (name.to_string(), archive.bytes(name).unwrap().unwrap())).collect();
+        entries.push(("Freigabe.json".to_string(), serde_json::to_vec(&changed).unwrap()));
+        let reason = verify(&kxcatalog::zip::write(&entries), &revision).unwrap_err();
+        assert!(reason.contains(&file), "{reason}");
+    }
 }

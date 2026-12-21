@@ -6,7 +6,7 @@ use kxmodel::{
 };
 use serde_json::{json, Value};
 
-fn call(w: &mut Workspace, task: u64, name: &str, input: Value) -> Value {
+fn measured_call(metrics: &std::cell::RefCell<Vec<Value>>, w: &mut Workspace, task: u64, name: &str, input: Value) -> Value {
     use kxkxp::store::SheetRead;
     w.doc.kloxy.as_mut().unwrap().trace_sheet_reads();
     let result = w.ai_tool(task, name, &input).unwrap_or_else(|reason| panic!("{name}: {reason}")).0;
@@ -17,7 +17,9 @@ fn call(w: &mut Workspace, task: u64, name: &str, input: Value) -> Value {
             SheetRead::Graph(id) | SheetRead::Batch(id) => id.as_u32(),
         })
         .collect::<std::collections::BTreeSet<_>>();
-    eprintln!("feedback {name} {} {} {}", serde_json::to_vec(&input).unwrap().len(), serde_json::to_vec(&result).unwrap().len(), pages.len());
+    metrics.borrow_mut().push(
+        json!({"tool":name,"input_bytes":serde_json::to_vec(&input).unwrap().len(),"output_bytes":serde_json::to_vec(&result).unwrap().len(),"read_events":reads.len(),"distinct_sheets":pages.len()}),
+    );
     result
 }
 
@@ -37,6 +39,8 @@ fn approve(w: &mut Workspace, brief: &Value) -> u64 {
 }
 
 fn run(linked: bool, school: bool) -> Value {
+    let metrics = std::cell::RefCell::new(Vec::new());
+    let call = |w: &mut Workspace, task: u64, name: &str, input: Value| measured_call(&metrics, w, task, name, input);
     let _settings = kxcore::settings::SettingsHere::enter();
     let (mut w, sample, _plc) = crate::sps::feedback_station(linked);
     let _firm = kxcore::projdata::CompanyDirHere::enter(sample.firma());
@@ -193,11 +197,23 @@ fn run(linked: bool, school: bool) -> Value {
     }
     json!({"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
         "expected":brief,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
-        "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null})
+        "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null,"operations":metrics.into_inner()})
+}
+
+fn inputs() -> Value {
+    json!({"reference_jobs":kxdocs::versions::digest(include_bytes!("reference_jobs.json")),
+        "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})
 }
 
 fn consistent(report: &Value, candidate: &str) -> bool {
-    if report["candidate"] != candidate || report["release"] != "open" {
+    if candidate.trim().is_empty()
+        || report["version"] != 2
+        || report["scope"] != "H01"
+        || report["candidate"] != candidate
+        || report["release"] != "open"
+        || report["inputs"] != inputs()
+        || report["not_run"] != json!(super::reference_jobs::required_cases())
+    {
         return false;
     }
     let Some(rows) = report["runs"].as_array() else { return false };
@@ -207,6 +223,7 @@ fn consistent(report: &Value, candidate: &str) -> bool {
                 rows.iter().any(|r| {
                     r["format"] == format
                         && r["case"] == case
+                        && r["operations"].as_array().is_some_and(|ops| ops.iter().any(|op| op["tool"] == "engineering_repair"))
                         && r["first_shown_ok"] == false
                         && r["first_displayed"][0]["status"] == "failed"
                         && r["saved"] == r["repaired"]
@@ -225,10 +242,10 @@ fn consistent(report: &Value, candidate: &str) -> bool {
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
-    let report = json!({"version":1,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":2,"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(consistent(&report, &candidate));
     assert!(!consistent(&report, &format!("{candidate}-stale")));
-    for pointer in ["/runs/0", "/runs/1/reopened/0/observed", "/runs/2/first_displayed/0/status", "/runs/3/saved"] {
+    for pointer in ["/release", "/not_run/0", "/inputs/brief", "/runs/0/operations", "/runs/0", "/runs/1/reopened/0/observed", "/runs/2/first_displayed/0/status", "/runs/3/saved"] {
         let mut bad = report.clone();
         *bad.pointer_mut(pointer).unwrap() = json!("verified");
         assert!(!consistent(&bad, &candidate), "{pointer}");

@@ -26,7 +26,7 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if manifest["format"] == 1 {
         return Ok(Evidence::Legacy);
     }
-    if manifest["format"] != 2 {
+    if manifest["format"] != 2 && manifest["format"] != 3 {
         return Err("Unbekanntes Werkstattformat".into());
     }
     let report = revision.check.as_ref().ok_or("Prüfung fehlt")?;
@@ -50,6 +50,14 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
             return Err(format!("Doppelte oder veraltete Ausgabe {name}"));
         }
         let data = archive.bytes(name)?.ok_or_else(|| format!("Ausgabe fehlt: {name}"))?;
+        if manifest["format"] == 3 {
+            if name.ends_with(".json") {
+                serde_json::from_slice::<Value>(&data).map_err(|_| format!("Ungültiges JSON in {name}"))?;
+            }
+            if name == "Schema.pdf" && !data.starts_with(b"%PDF-") {
+                return Err("Ungültiges Schema-PDF".into());
+            }
+        }
         if file["digest"] != crate::versions::digest(&data) {
             return Err(format!("Ausgabe verändert: {name}"));
         }
@@ -90,7 +98,48 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if pages.is_empty() || names.iter().filter(|n| n.starts_with("Blaetter/")).count() != pages.len() {
         return Err("Keine Blätter".into());
     }
-    Ok(if exception { Evidence::Exception } else { Evidence::Checked })
+    if manifest["format"] == 3 {
+        verify_scope(&manifest, &names, pages.len())?;
+    }
+    Ok(if exception {
+        Evidence::Exception
+    } else if manifest["format"] == 2 {
+        Evidence::Legacy
+    } else {
+        Evidence::Checked
+    })
+}
+
+fn verify_scope(manifest: &Value, names: &BTreeSet<&str>, pages: usize) -> Result<(), String> {
+    // Six mandatory files, the manifest itself and one drawing per recorded sheet.
+    let mut count = 7 + pages;
+    let scope = manifest.get("plants").ok_or("Anlagenumfang fehlt")?;
+    if !scope.is_null() {
+        for name in ["EDE.csv", "EDE-Offen.csv", "Register.json"] {
+            if !names.contains(name) {
+                return Err(format!("Projektdatei fehlt: {name}"));
+            }
+            count += 1;
+        }
+        let mut ids = BTreeSet::new();
+        for plant in scope.as_array().ok_or("Ungültige Anlagenliste")? {
+            let id = plant["id"].as_u64().ok_or("Anlagen-ID fehlt")?;
+            if !ids.insert(id) || plant["code"].as_str().is_none_or(|c| c.trim().is_empty()) {
+                return Err("Unklare Anlagenzuordnung".into());
+            }
+            for name in ["Funktionen.json", "Pruefungen.json"] {
+                let file = format!("Anlagen/{id}/{name}");
+                if !names.contains(file.as_str()) {
+                    return Err(format!("Anlagennachweis fehlt: {file}"));
+                }
+                count += 1;
+            }
+        }
+    }
+    if names.len() != count {
+        return Err("Ausgabe ohne zugehörige Quelle".into());
+    }
+    Ok(())
 }
 
 // Escaped quotes toggle twice. Embedded line breaks inside quoted cells are data.

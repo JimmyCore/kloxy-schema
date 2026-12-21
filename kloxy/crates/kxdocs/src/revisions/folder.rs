@@ -39,15 +39,17 @@ impl RevisionFolder {
     pub fn workshop(&self, id: &str) -> Result<Vec<u8>, String> {
         let store = self.store()?;
         let revision = store.revisions.iter().find(|r| r.id == id && r.frozen && r.check.is_some()).ok_or("Keine geprüfte Freigabe für diesen Index.")?;
+        self.checked_package(revision).map(|(bytes, _)| bytes)
+    }
+
+    fn checked_package(&self, revision: &Revision) -> Result<(Vec<u8>, super::issue::Evidence), String> {
+        let id = &revision.id;
         if !id.starts_with('r') || id.len() < 2 || !id[1..].bytes().all(|b| b.is_ascii_digit()) {
             return Err("Ungültiger Revisionsschlüssel.".into());
         }
         let bytes = std::fs::read(self.snapshots().join(id).join("Werkstatt.zip")).map_err(|e| format!("Werkstattpaket nicht verfügbar: {e}"))?;
-        if revision.workshop_digest.as_ref().is_some_and(|expected| *expected != crate::versions::digest(&bytes)) {
-            return Err("Werkstattpaket beschädigt oder ausgetauscht. Archiv aus der Sicherung wiederherstellen.".into());
-        }
-        super::issue::verify(&bytes, revision)?;
-        Ok(bytes)
+        let evidence = super::issue::verify(&bytes, revision)?;
+        Ok((bytes, evidence))
     }
 
     /// Only suggest an older intact package. The caller must explicitly select that revision.
@@ -55,7 +57,11 @@ impl RevisionFolder {
         let st = self.store()?;
         let end = st.revisions.iter().position(|r| r.id == id).ok_or("Revision fehlt")?;
         for r in st.revisions[..end].iter().rev() {
-            if r.frozen && r.workshop_digest.is_some() && r.check.as_ref().is_some_and(|c| !c.red && c.overridden.is_none()) && self.workshop(&r.id).is_ok() {
+            if r.frozen
+                && r.workshop_digest.is_some()
+                && r.check.as_ref().is_some_and(|c| !c.red && c.overridden.is_none())
+                && matches!(self.checked_package(r), Ok((_, super::issue::Evidence::Checked)))
+            {
                 return Ok(Some(r.id.clone()));
             }
         }

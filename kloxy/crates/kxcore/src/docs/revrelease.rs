@@ -75,6 +75,9 @@ impl Workspace {
             r.date = kxmodel::form::today();
             r.status = st2.settings.statuses.last().cloned().unwrap_or_default();
             let archive = if workshop { Some(self.workshop_files(r)?) } else { None };
+            if let Some(bytes) = archive.as_deref() {
+                kxdocs::revisions::issue::verify(bytes, r)?;
+            }
             (if workshop { self.save_settled(None) } else { self.save() }).map_err(|e| format!("Schema konnte nicht gespeichert werden: {e}"))?;
             r.workshop_digest = archive.as_deref().map(kxdocs::versions::digest);
             files.swap_in_with_issue(archive.as_deref())?;
@@ -155,16 +158,20 @@ impl Workspace {
         let numbers = self.doc.page_nums();
         files.push(("Schema.pdf".into(), self.doc.pdf_bytes(&numbers)?));
         files.push(("Schaltschrank.json".into(), serde_json::to_vec(&self.doc.cabinet_overview()).map_err(|e| e.to_string())?));
+        let mut scope = None;
         if let Some(project) = self.doc.objects_project() {
+            let mut plants = Vec::new();
             let (ede, gaps) = super::engineering_bus::ede_tables(&project, None)?;
             files.push(("EDE.csv".into(), ede.into_bytes()));
             files.push(("EDE-Offen.csv".into(), gaps.into_bytes()));
             files.push(("Register.json".into(), serde_json::to_vec(&self.doc.engineering_value_list(None)?).map_err(|e| e.to_string())?));
             for (id, plant) in project.objects().plants.iter() {
+                plants.push(serde_json::json!({"id":id.as_u32(),"code":plant.code}));
                 let folder = format!("Anlagen/{}", id.as_u32());
                 files.push((format!("{folder}/Funktionen.json"), serde_json::to_vec(&plant.description).map_err(|e| e.to_string())?));
                 files.push((format!("{folder}/Pruefungen.json"), serde_json::to_vec(&self.ga_board(id)?).map_err(|e| e.to_string())?));
             }
+            scope = Some(plants);
         }
         for number in numbers {
             let id = self.doc.sheet_id(number).ok_or("Blatt-ID fehlt.")?;
@@ -178,7 +185,7 @@ impl Workspace {
         }
         let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
         let outputs: Vec<_> = files.iter().map(|(name, data)| serde_json::json!({"file":name,"digest":kxdocs::versions::digest(data),"revision":revision.id})).collect();
-        let manifest = serde_json::json!({"format":2,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+        let manifest = serde_json::json!({"format":3,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
             "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
         files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
         Ok(kxcatalog::zip::write(&files))

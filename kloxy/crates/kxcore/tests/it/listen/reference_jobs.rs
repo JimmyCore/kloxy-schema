@@ -76,6 +76,10 @@ fn coverage(m: &Matrix) -> Result<BTreeSet<String>, String> {
     Ok(ids)
 }
 
+pub(super) fn required_cases() -> BTreeSet<String> {
+    coverage(&load()).expect("valid development matrix")
+}
+
 #[test]
 fn coverage_is_pinned_before_replay() {
     let m = load();

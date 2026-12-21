@@ -79,6 +79,17 @@ fn registered_sheet_exchange_preserves_typed_edits_and_refuses_overwrite() {
     assert_eq!(registry.find(&file).unwrap().holds(), &[Capability::Sheets]);
     let report = registry.export(&mut folder, &file, &basis).unwrap();
     assert_eq!(report.notes, ["Keine Symbolbibliothek"]);
+    let mut broken: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    let missing = broken[1].as_array_mut().unwrap().pop().unwrap();
+    let incomplete = dir.join("partial.oth");
+    let retry = dir.join("retry.kxs");
+    for _ in 0..2 {
+        std::fs::write(&incomplete, serde_json::to_vec(&broken).unwrap()).unwrap();
+        assert!(registry.import(&incomplete, &retry).is_err());
+        assert!(!retry.exists());
+        broken[1] = serde_json::json!([missing, missing]);
+    }
+    registry.import(&file, &retry).unwrap();
     let edit = dir.join("edit.kxs");
     registry.import(&file, &edit).unwrap();
     let mut book = Project::open_native(&edit, &|_| panic!("unexpected legacy symbol")).unwrap();
@@ -93,4 +104,30 @@ fn registered_sheet_exchange_preserves_typed_edits_and_refuses_overwrite() {
     registry.import(&second, &back).unwrap();
     let mut folder = kxkxp::Folder::open(&back).unwrap();
     assert_eq!(folder.read(1).unwrap().head.number, 42);
+}
+
+#[test]
+fn registered_ewf_exchange_preserves_renumbering_and_the_source() {
+    use kxkxp::store::Project;
+    use kxmodel::edit::{Book, SheetEdit};
+    let sample = kxtest::Projekt::mehrzweckhalle("registry-renumber");
+    let original = crate::twin::snapshot(sample.path());
+    let registry = Registry::standard();
+    let native = sample.dir().join("edit.kxs");
+    let imported = registry.import(sample.path(), &native).unwrap();
+    let mut book = Project::open_native(&native, &|_| panic!("unexpected legacy symbol")).unwrap();
+    let sheet = book.open_sheet(102).unwrap();
+    book.apply_sheet(&SheetEdit::Renumber { sheet, number: 942 }).unwrap();
+    let basis = Basis { template: Some(sample.path().to_path_buf()), form: Some(kxtest::vendor("MacSchema_Data/Formulare/A3-Formular_1.ewp")) };
+    let export = sample.dir().join("edited.ewf");
+    let report = registry.export(&mut book.folder, &export, &basis).unwrap();
+    assert_eq!(report.sheets, imported.sheets);
+    assert!(!report.notes.is_empty());
+    assert!(registry.export(&mut book.folder, &export, &basis).is_err());
+    let back = sample.dir().join("back.kxs");
+    registry.import(&export, &back).unwrap();
+    let mut copy = Project::open_native(&back, &|_| panic!("unexpected legacy symbol")).unwrap();
+    assert!(copy.open_sheet(942).is_some());
+    assert!(copy.open_sheet(102).is_none());
+    assert_eq!(crate::twin::snapshot(sample.path()), original);
 }

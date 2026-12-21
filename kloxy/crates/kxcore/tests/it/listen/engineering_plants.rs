@@ -127,7 +127,7 @@ pub(crate) fn open(tag: &str) -> (kxtest::Projekt, Workspace, PathBuf, kxcore::p
     (p, w, file, firm)
 }
 
-pub(super) fn new_plant(code: &str, pump: &str) -> NewPlantIn {
+pub(crate) fn new_plant(code: &str, pump: &str) -> NewPlantIn {
     NewPlantIn { plant_type: "plant.heating".into(), code: code.into(), name: String::new(), options: [("pump".to_string(), pump.to_string())].into() }
 }
 
