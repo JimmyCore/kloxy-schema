@@ -19,6 +19,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 3 |
+| [Complete schematic engineering from a partial brief to a reviewed workshop issue](plans/schematic-completion.md) (SCHEMA) | ready |  | 24 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
 ## Implementation
@@ -46,6 +47,26 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [MCP-13](plans/mcp.md#stages) · open · Package and configure the supported clients
 - [MCP-14](plans/mcp.md#stages) · open · Bound resource use and cancellation
 - [MCP-15](plans/mcp.md#stages) · open · Automate security and engineering regression cases
+- [SCHEMA-1](plans/schematic-completion.md#stages) · open · Define executable coverage for complete plants
+- [SCHEMA-2](plans/schematic-completion.md#stages) · open · Describe reusable equipment and its interfaces
+- [SCHEMA-3](plans/schematic-completion.md#stages) · open · Carry partial briefs through to every pilot equipment type
+- [SCHEMA-4](plans/schematic-completion.md#stages) · open · Derive plant alternatives from room requirements
+- [SCHEMA-5](plans/schematic-completion.md#stages) · open · Trace functional requirements to schematic evidence
+- [SCHEMA-6](plans/schematic-completion.md#stages) · open · Verify water and air paths through complete branches
+- [SCHEMA-7](plans/schematic-completion.md#stages) · open · Explain and validate engineering selections
+- [SCHEMA-8](plans/schematic-completion.md#stages) · open · Plan station, cabinet and network capacity
+- [SCHEMA-9](plans/schematic-completion.md#stages) · open · Compose a complete plant without an exact typical
+- [SCHEMA-10](plans/schematic-completion.md#stages) · open · Generate conductor and terminal detail across boundaries
+- [SCHEMA-11](plans/schematic-completion.md#stages) · open · Check physical continuity independently of the generator
+- [SCHEMA-12](plans/schematic-completion.md#stages) · open · Lay out and route complete drawing sets
+- [SCHEMA-13](plans/schematic-completion.md#stages) · open · Verify readability in the editor and on issued pages
+- [SCHEMA-14](plans/schematic-completion.md#stages) · open · Preserve authored work through plant revisions
+- [SCHEMA-15](plans/schematic-completion.md#stages) · open · Repair related findings without weakening the brief
+- [SCHEMA-16](plans/schematic-completion.md#stages) · open · Reuse reviewed corrections with explicit consent
+- [SCHEMA-17](plans/schematic-completion.md#stages) · open · Guide a planner through a whole project change
+- [SCHEMA-18](plans/schematic-completion.md#stages) · open · Reconcile every workshop and handover output
+- [SCHEMA-19](plans/schematic-completion.md#stages) · open · Recover interrupted changes and exchange existing projects
+- [SCHEMA-20](plans/schematic-completion.md#stages) · open · Automate the complete release comparison
 
 ## Automated verification
 
@@ -57,6 +78,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
 - [MCP-V](plans/mcp.md#stages) · open · Run the offline release comparison
 - [PLAN-V](plans/preplanning.md#stages) · open · Replay the planning pilot offline
+- [SCHEMA-V](plans/schematic-completion.md#stages) · open · Verify the integrated release candidate
 
 ## Engineering inputs
 
@@ -65,6 +87,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [NORM-1](plans/norm.md#stages) · open · Provide licensed sources and applicable editions
 - [NORM-1a](plans/norm.md#stages) · open · Map rule IDs to verified clauses
 - [PLAN-D](plans/preplanning.md#stages) · open · Prepare independent reference inputs
+- [SCHEMA-D](plans/schematic-completion.md#stages) · open · Complete the independent reference set
 
 ## Manual acceptance
 
@@ -82,6 +105,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [MCP-R](plans/mcp.md#stages) · open · Review the security and installation boundary
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
 - [PLAN-R](plans/preplanning.md#stages) · open · Have a planner validate the workflow
+- [SCHEMA-R](plans/schematic-completion.md#stages) · open · Decide schematic release against all evidence
 
 ## Live model evaluation
 
@@ -90,6 +114,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-11](plans/generation.md#stages) · open · Measure document capture on the three-plant PDF task
 - [INT-6](plans/schematic-intelligence.md#stages) · open · Compare reviewed blind tasks by family
 - [MCP-L](plans/mcp.md#stages) · open · Verify subscription operation and useful results
+- [SCHEMA-L](plans/schematic-completion.md#stages) · open · Measure first drafts on additional unseen families
 
 ## Release measurements
 
