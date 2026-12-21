@@ -19,6 +19,9 @@ impl Workspace {
         if self.verify_requirements(std::slice::from_ref(clause)).is_empty() {
             return Ok(vec![]);
         }
+        if self.requirement_revision(&intent.clauses)? != intent.revision {
+            return Err("Quellen geändert. Auftrag erneut prüfen.".into());
+        }
         if clause.origin == Origin::Protected
             || address.trim().is_empty()
             || intent.clauses.iter().any(|other| matches!(&other.requirement,Requirement::Binding{point:p,..} if *p==point && other!=clause))

@@ -77,7 +77,7 @@ fn switching(pot: &kxmodel::Potentials, contact: i64, coil: i64, actuated: bool,
         || pins.len() != 2
         || sim::paths(&names, &facts.name).is_empty()
         || pot.facts.get(&output).and_then(sim::operator_of) != Some(Operator::Coil)
-        || !pot.sym_pins.get(&output).is_some_and(|p| p.len() == 2)
+        || pot.sym_pins.get(&output).is_none_or(|p| p.len() != 2)
     {
         return Err(unknown());
     }

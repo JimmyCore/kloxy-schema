@@ -535,6 +535,12 @@ fn generator_cannot_omit_a_reviewed_connection() {
     let device = serde_json::from_value(json!({"source":"drawing","page":105,"tag":"K1","symbol":"coil","links":{"A1":[{"page":105,"tag":"S3","pin":"2"}]}})).unwrap();
     let requirements = vec![Clause { reference: "drawing".into(), origin: Origin::Request, requirement: Requirement::Circuit(device) }];
     w.freeze_requirements(task, ["H01".into()].into(), requirements.clone()).unwrap();
+    let tasks = kxtest::Temp::new("frozen-intent");
+    w.ai.tasks_dir = Some(tasks.join("tasks"));
+    assert!(w.ai_persist().is_empty());
+    assert_ne!(w.ai_new_task(DRAFTER), Some(task));
+    w.ai.sessions.retain(|session| session.id != task);
+    w.ai_open_task(task).unwrap();
     let input = json!({"codes":["H01"],"preview":true});
     let preview = tool(&mut w, task, "engineering_generate", input.clone());
     assert_eq!(preview["items"][0]["requirements"][0]["requirement"]["circuit"]["links"]["A1"][0]["tag"], "S3");

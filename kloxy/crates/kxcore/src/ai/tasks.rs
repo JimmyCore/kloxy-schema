@@ -46,7 +46,7 @@ impl Workspace {
             }
         }
         // empty, never used tasks do not count
-        out.retain(|t| !t.loaded || self.ai.sessions.iter().any(|s| s.id == t.id && (!s.msgs.is_empty() || !s.conversation.is_empty())));
+        out.retain(|t| !t.loaded || self.ai.sessions.iter().any(|s| s.id == t.id && (s.intent.is_some() || !s.msgs.is_empty() || !s.conversation.is_empty())));
         out.sort_by(|a, b| b.updated.cmp(&a.updated).then(b.id.cmp(&a.id)));
         out
     }
@@ -159,12 +159,9 @@ impl Workspace {
     pub fn ai_new_task(&mut self, agent_id: u64) -> Option<u64> {
         let agent = self.ai.agents.get(agent_id)?.clone();
         let key = self.doc.task_key();
-        if let Some(s) = self
-            .ai
-            .sessions
-            .iter()
-            .find(|s| s.agent == agent_id && s.project == key && s.worker.is_none() && s.parent.is_none() && s.msgs.is_empty() && s.conversation.is_empty() && s.pending.is_none())
-        {
+        if let Some(s) = self.ai.sessions.iter().find(|s| {
+            s.agent == agent_id && s.project == key && s.worker.is_none() && s.parent.is_none() && s.intent.is_none() && s.msgs.is_empty() && s.conversation.is_empty() && s.pending.is_none()
+        }) {
             return Some(s.id);
         }
         let id = self.new_task_id();
