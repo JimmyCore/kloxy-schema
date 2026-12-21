@@ -146,6 +146,12 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     assert_eq!(point(&w), Some((id, "PU001".into())));
     assert_eq!(w.doc.plc_record(), before);
     // A task losing permission cannot accept even via the forced finding override.
+    let local = kxtest::Temp::new("local-point-review");
+    w.ai.tasks_dir = Some(local.path().to_path_buf());
+    let examples = |w: &mut kxcore::Workspace, session, action: serde_json::Value| -> serde_json::Value { serde_json::from_str(&w.ai_point_examples(session, &action.to_string()).unwrap()).unwrap() };
+    assert!(w.ai_point_examples(t, r#""preview""#).is_err());
+    examples(&mut w, t, json!({"development":{"wanted":"H01.PU003.A01"}}));
+    let original_mode = w.ai.sessions.iter().find(|s| s.id == t).unwrap().mode;
     let start_revision = w.doc.project_revision();
     let result = w.ai_tool(t, "engineering_cells_set", &edit).unwrap().0;
     let proposal_revision = w.doc.project_revision();
@@ -171,6 +177,20 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     w.doc.corrections.enabled = true;
     assert!(w.review_point_correction(&change, "H01.PU003.A01", start_revision, proposal_revision));
     assert_eq!(w.doc.corrections.development(proposal_revision).unwrap().replay(), (false, true));
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().mode = kxagents::flow::Mode::Ask;
+    assert!(w.ai_point_examples(t, r#""preview""#).is_err());
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().mode = original_mode;
+    let preview = examples(&mut w, t, json!("preview"));
+    assert!(!preview.to_string().contains("PU00"));
+    assert_eq!(preview["preview"]["aliases"], json!([0, 1, 2, 2, 1, 1]));
+    let token = preview["preview"]["token"].as_str().unwrap();
+    assert!(w.ai_point_examples(t, r#"{"save":{"token":"expired"}}"#).is_err());
+    assert_eq!(examples(&mut w, t, json!("list"))["ids"], json!([]));
+    assert_eq!(examples(&mut w, t, json!({"save":{"token":token}}))["ids"], json!([token]));
+    {
+        let _other = kxcore::projdata::CompanyDirHere::enter(local.path().join("other-company"));
+        assert_eq!(examples(&mut w, t, json!("list"))["ids"], json!([]));
+    }
     let bound = |w: &kxcore::Workspace, tag: &str| w.doc.plc_record().uses.iter().any(|u| u.channel == "E2" && u.device == format!("H01.{tag}"));
     assert!(bound(&w, "PU003"));
     assert!(w.undo());
@@ -181,7 +201,11 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     w.save().unwrap();
     let path = w.doc.path.clone().unwrap();
     drop(w);
-    let w = kxcore::Workspace::open(&path);
+    let mut w = kxcore::Workspace::open(&path);
+    w.ai.tasks_dir = Some(local.path().to_path_buf());
+    let reopened = w.ai_new_task(1).unwrap();
+    assert_eq!(examples(&mut w, reopened, json!({"match":{"key":"H01.PU003.A01"}}))["matches"], json!([token]));
+    assert_eq!(examples(&mut w, reopened, json!({"delete":{"id":token}}))["ids"], json!([]));
     assert_eq!(point(&w), Some((id, "PU003".into())));
     assert!(bound(&w, "PU003"));
     assert!(w.doc.corrections.development(proposal_revision).is_none());

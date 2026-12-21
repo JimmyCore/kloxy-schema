@@ -126,6 +126,7 @@ export const coreAi = {
   aiSetLimit: (session: number, limit: number) => invoke("ai_set_limit", { session, limit }),
   aiQueueRemove: (session: number, index: number) => invoke("ai_queue_remove", { session, index }),
   aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke("ai_answer", { session, answer, page }),
+  aiPointExamples: (session: number, request: string) => invoke("ai_point_examples", { session, request }),
   aiDraftReview: (session: number, brief: string, approval?: string) => invoke("ai_draft_review", { session, brief, approval }),
   aiSend: (session: number, text: string, page: number) => invoke("ai_send", { session, text, page }),
   aiSetClock: (tzMin: number) => invoke("ai_set_clock", { tzMin }),

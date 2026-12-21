@@ -106,6 +106,7 @@ export interface Commands<T> {
   ai_new_task: [args: { agent: number }, result: number];
   ai_notify: [args: { title: string, body: string }, result: void];
   ai_open_task: [args: { id: number }, result: number];
+  ai_point_examples: [args: { session: number, request: string }, result: string];
   ai_provider_add: [args: { kind: Input<T, "kxagents :: access :: ProviderKind"> }, result: string];
   ai_provider_default: [args: { id: string }, result: void];
   ai_provider_remove: [args: { id: string }, result: void];

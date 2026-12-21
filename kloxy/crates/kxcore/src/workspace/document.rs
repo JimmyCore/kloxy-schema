@@ -87,6 +87,7 @@ pub struct Document {
     /// the open AI proposal and the guard for project-wide work
     pub proposal: super::proposal_slot::ProposalSlot,
     /// Explicitly reviewed examples live only as long as this document.
+    pub(crate) observation: Option<crate::ai::review_examples::Observation>,
     pub corrections: kxagents::corrections::Examples,
     /// what agents' answers are read from (`project_revision`, `sheet_revision` …)
     pub(crate) revs: super::revision::Revisions,

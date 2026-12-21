@@ -19,7 +19,8 @@ pub struct Correction<'a> {
     pub review: Review,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Example {
     pub version: u8,
     pub revisions: [u64; 3],
@@ -27,7 +28,28 @@ pub struct Example {
     channels: [usize; 6],
 }
 
+impl Correction<'_> {
+    pub fn reviewed(&self) -> Option<Example> {
+        if self.review != Review::Reviewed || !self.revisions.windows(2).all(|p| p[0] < p[1]) {
+            return None;
+        }
+        let raw = [self.start, self.requested, self.proposed, self.manual_from, self.manual_to, self.saved];
+        if raw.iter().any(|v| v.trim().is_empty()) {
+            return None;
+        }
+        let channels = raw.map(|v| raw.iter().position(|x| *x == v).unwrap());
+        let example = Example { version: 1, revisions: self.revisions, channels };
+        if example.replay() != (false, true) {
+            return None;
+        }
+        Some(example)
+    }
+}
+
 impl Example {
+    pub fn aliases(&self) -> [usize; 6] {
+        self.channels
+    }
     pub fn replay(&self) -> (bool, bool) {
         let [_, wanted, proposal, from, to, saved] = self.channels;
         (proposal == wanted, proposal == from && to == saved && saved == wanted)
@@ -43,18 +65,10 @@ pub struct Examples {
 
 impl Examples {
     pub fn capture(&mut self, id: u64, c: Correction<'_>) -> bool {
-        if !self.enabled || c.review != Review::Reviewed || self.entries.contains_key(&id) || !c.revisions.windows(2).all(|p| p[0] < p[1]) {
+        if !self.enabled || self.entries.contains_key(&id) {
             return false;
         }
-        let raw = [c.start, c.requested, c.proposed, c.manual_from, c.manual_to, c.saved];
-        if raw.iter().any(|v| v.trim().is_empty()) {
-            return false;
-        }
-        let channels = raw.map(|v| raw.iter().position(|x| *x == v).unwrap());
-        let example = Example { version: 1, revisions: c.revisions, channels };
-        if example.replay() != (false, true) {
-            return false;
-        }
+        let Some(example) = c.reviewed() else { return false };
         self.entries.insert(id, example);
         true
     }

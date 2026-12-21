@@ -185,6 +185,11 @@ pub async fn ai_tool_dev(core: State<'_, CoreHandle>, dev: State<'_, DevMode>, s
 }
 
 #[tauri::command]
+pub async fn ai_point_examples(core: State<'_, CoreHandle>, session: u64, request: String) -> Result<String, String> {
+    core.call_r(move |c| c.ai_point_examples(session, &request)).await
+}
+
+#[tauri::command]
 pub async fn ai_draft_review(core: State<'_, CoreHandle>, session: u64, brief: String, approval: Option<String>) -> Result<String, String> {
     core.call_r(move |c| c.ai_draft_review(session, &brief, approval)).await
 }

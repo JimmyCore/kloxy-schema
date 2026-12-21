@@ -28,6 +28,7 @@ mod readability;
 pub(crate) mod register;
 mod repair;
 mod requirements;
+pub(crate) mod review_examples;
 mod rights;
 pub mod runner;
 pub mod script;

@@ -159,6 +159,9 @@ impl Workspace {
         let (agent, session_id) = (p.agent.clone(), p.session_id);
         // what the AI changed in the project file belongs to the same step
         let project = std::mem::take(&mut self.doc.proposal.project);
+        if !force {
+            self.observe_point(&p);
+        }
         self.doc.accept_steps(p, project);
         let n = c.added;
         let extra = match (c.removed, c.changed) {
@@ -185,6 +188,7 @@ impl Workspace {
         // the discarded proposal stays as a side branch (from memory, the file stays untouched)
         let title = self.task_title(session_id);
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
+        self.observe_point(&p);
         let kept = self.doc.proposal_discard(p);
         self.doc.refresh_numbering();
         self.doc.kloxy_unchanged_since(self.doc.proposal.started_at, self.doc.proposal.started_unsaved);

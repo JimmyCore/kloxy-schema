@@ -1,3 +1,4 @@
+import { PointExamples } from "./chat/PointExamples";
 import { DraftReview } from "./chat/DraftReview";
 // The history shares the chat dock on wide screens and replaces the thread on narrow ones.
 import { emptyFilter } from "./chat/sessionList";
@@ -415,6 +416,7 @@ export function ChatPanel() {
 
         {session?.overridden && <p role="status">Mit offenen Befunden übernommen · keine geprüfte Freigabe</p>}
         {agent?.draw && !isChild && session && <DraftReview key={session.id} session={session.id} disabled={working} />}
+        {agent?.draw && !isChild && session && <PointExamples key={"examples-"+session.id} session={session.id} disabled={working} />}
         <div className="ch-entry">
           {sugg && <SuggestList items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
           <ComposerFooter
