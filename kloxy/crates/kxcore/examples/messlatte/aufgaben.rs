@@ -458,7 +458,7 @@ fn plant_ref(w: &mut Workspace, sid: u64) -> Result<(), String> {
 /// A private company catalog for this benchmark. Both the offline solution and the provider see the same choices.
 pub fn capture_catalog(task: &Task, dir: &Path) -> Option<kxcore::projdata::CompanyDirHere> {
     use kxcatalog::{AggregateType, Author, Bind, Catalog, Meta, ParamDef, PartKind, PlantType, TypeAggregate, Typical, TypicalPart};
-    if task.id != "anlagenliste" {
+    if task.id != "anlagenliste" && document(task.id).is_none() {
         return None;
     }
     let company = dir.join("projekt").join("Firma");
@@ -639,7 +639,7 @@ fn note_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
 
 /// Alle Aufträge, in fester Reihenfolge.
 pub fn tasks() -> Vec<Task> {
-    vec![
+    let mut cases=vec![
         Task { id: "heizgruppe", page: 1, prompt: "Zeichne auf einem neuen Blatt die Heizgruppe H01: eine Umwälzpumpe dreiphasig, einen Vorlauffühler PT100 und ein Stellventil.", setup: no_setup, reference: Some(heiz_ref), checks: heiz_checks },
         Task { id: "anlage-kopieren", page: 100, prompt: "Mach eine neue Anlage L03 Lüftung Foyer, genau gleich wie die Anlage L01, einfach umbenannt.", setup: no_setup, reference: Some(copy_ref), checks: copy_checks },
         Task { id: "fuehler-ergaenzen", page: 104, prompt: "Auf Blatt 104 fehlt noch der Aussentemperaturfühler, ein PT100. Ergänz ihn neben den anderen Fühlern.", setup: no_setup, reference: Some(sensor_ref), checks: sensor_checks },
@@ -650,8 +650,14 @@ pub fn tasks() -> Vec<Task> {
         Task { id:"anlagenliste",page:102,prompt:"Erfasse die Heizgruppen H41, H42 und H43 aus der Anlagenliste mit verdrahteten Pumpen gemäss angehängtem Datenblatt (Nennleistung übernehmen) und erzeuge ihre Blätter in weniger als zehn Werkzeugaufrufen.",setup:no_setup,reference:Some(capture_ref),checks:capture_checks },
         Task { id: "anlage-mehrere-blaetter", page: 102, prompt: "Erstelle die Anlage L02 Lüftung Garderobe auf zwei neuen Blättern: ein Leistungsteil mit Zuluft- und Abluftventilator dreiphasig und ein Blatt Feldgeräte mit Zuluft- und Ablufttemperaturfühler PT100.", setup: no_setup, reference: Some(plant_ref), checks: plant_checks },
         Task { id: "vermerk-alle-blaetter", page: 102, prompt: "Schreib auf jedes Blatt der Anlage L01 oben links im Zeichenrahmen den Vermerk «Rev. B geprüft».", setup: no_setup, reference: Some(note_ref), checks: note_checks },
-    ]
+    ];
+    cases.extend(extra::cases());
+    cases
 }
+
+#[path = "extra.rs"]
+mod extra;
+pub use extra::{blind, cites, document};
 
 /// Projekt frisch öffnen, Befunde vor der Vorbereitung merken, vorbereiten, Stand festhalten.
 pub fn prepare(task: &Task, dir: &Path) -> Result<(Workspace, Before), String> {
@@ -659,6 +665,7 @@ pub fn prepare(task: &Task, dir: &Path) -> Result<(Workspace, Before), String> {
     let mut w = open(&path, &dir.join("auftraege"));
     let base: BTreeMap<i64, usize> = page_list(&w).iter().map(|p| p.0).collect::<Vec<_>>().into_iter().map(|p| (p, findings(&mut w, p).len())).collect();
     (task.setup)(&mut w)?;
+    extra::seed(&mut w, task.id)?;
     let b = before(&mut w, base);
     Ok((w, b))
 }

@@ -138,8 +138,20 @@ fn sample_identity() -> std::io::Result<u64> {
 fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     let dir = a.work.join(if a.repeat > 1 { format!("{}-{round}", t.id) } else { t.id.to_string() });
     let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
-    let attachment = if t.id == "anlagenliste" { include_bytes!("pumpe.pdf").as_slice() } else { &[] };
-    let protocol = if t.id == "anlagenliste" { "stand-3:v4" } else { "stand-3:v2" };
+    let attachment = if let Some((_, source, _)) = aufgaben::document(t.id) {
+        source.as_bytes()
+    } else if t.id == "anlagenliste" {
+        include_bytes!("pumpe.pdf").as_slice()
+    } else {
+        &[]
+    };
+    let protocol = if aufgaben::blind(t.id).is_some() {
+        concat!(include_str!("extra.rs"), include_str!("../../tests/it/ki/held_out.json"))
+    } else if t.id == "anlagenliste" {
+        "stand-3:v4"
+    } else {
+        "stand-3:v2"
+    };
     r.outcome.fixture = kxsdk::api::plant::regenerate::fnv_hex(&format!("{protocol}:{sample}:{}:{}:{}:{attachment:?}", t.id, t.page, t.prompt));
     let (mut w, before) = match aufgaben::prepare(t, &dir) {
         Ok(x) => x,
@@ -156,6 +168,13 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     let sid = w.ai_new_task(main.id).expect("a task");
     if t.id == "anlagenliste" {
         if let Err(e) = aufgaben::attach_data(&mut w, sid) {
+            r.outcome.stopped = Some(e);
+            return r;
+        }
+    }
+    if let Some((location, source, _)) = aufgaben::document(t.id) {
+        w.ai.config.attachments = true;
+        if let Err(e) = w.ai_attach_bytes(sid, location.split(',').next().unwrap(), source.as_bytes()) {
             r.outcome.stopped = Some(e);
             return r;
         }
@@ -177,7 +196,7 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         match w.ai.sessions[i].card.clone() {
             Some(Card::Question { .. }) => {
                 r.outcome.questions += 1;
-                let _ = w.ai_answer(sid, Answer::Reply { text: REPLY.into() }, t.page);
+                let _ = w.ai_answer(sid, Answer::Reply { text: if t.id.starts_with("glycol-loop-") { "PT1000" } else { REPLY }.into() }, t.page);
             }
             Some(Card::Plan { .. }) => {
                 r.plans += 1;
@@ -202,6 +221,7 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         }
         std::thread::sleep(Duration::from_millis(40));
     }
+    let mut citation = false;
     let o = &mut r.outcome;
     o.seconds = started.elapsed().as_secs_f64();
 
@@ -215,17 +235,28 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         if s.parent == Some(sid) {
             r.sub_tasks += 1;
         }
+        let mut pending = std::collections::BTreeSet::new();
         for m in &s.conversation {
             if m.role == kxai::Role::Assistant {
                 o.rounds += 1;
             }
             for p in &m.parts {
                 match p {
-                    kxai::Part::ToolCall { name, .. } => {
+                    kxai::Part::ToolCall { name, input, id } => {
+                        if name == "engineering_capture" && aufgaben::cites(t.id, input) {
+                            pending.insert(id);
+                        }
                         o.tool_calls += 1;
                         r.tools.push(name.clone());
                     }
-                    kxai::Part::ToolResult { is_error: true, .. } => o.tool_errors += 1,
+                    kxai::Part::ToolResult { id, is_error, .. } => {
+                        let cited = pending.remove(id);
+                        if *is_error {
+                            o.tool_errors += 1;
+                        } else {
+                            citation |= cited;
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -241,7 +272,17 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         }
     }
     // checked is what is on the sheet (also a proposal the gate blocks)
-    r.checks = (t.checks)(&mut w, &before);
+    if (aufgaben::blind(t.id).is_some() || aufgaben::document(t.id).is_some()) && o.accepted {
+        match w.save().and_then(|_| w.doc.path.clone().ok_or("Pfad fehlt".into())) {
+            Ok(path) => {
+                let mut reopened = aufgaben::open(&path, &dir.join("reopened"));
+                r.checks = (t.checks)(&mut reopened, &before);
+            }
+            Err(e) => o.stopped = Some(e),
+        }
+    } else {
+        r.checks = (t.checks)(&mut w, &before);
+    }
     if t.id == "anlagenliste" {
         r.checks.push(Check { name: "Weniger als zehn Werkzeugaufrufe".into(), ok: r.outcome.tool_calls < 10, detail: r.outcome.tool_calls.to_string() });
         r.checks.push(Check {
@@ -249,6 +290,9 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
             ok: ["engineering_capture", "engineering_generate"].iter().all(|name| r.tools.iter().any(|t| t == name)),
             detail: r.tools.join(", "),
         });
+    }
+    if let Some((location, _, _)) = aufgaben::document(t.id) {
+        r.checks.push(Check { name: "Wert und genaue Quelle".into(), ok: citation, detail: location.into() });
     }
     // no check is no verified completion
     r.outcome.checks_ok = !r.checks.is_empty() && r.checks.iter().all(|c| c.ok);
@@ -349,7 +393,12 @@ fn main() {
     // settings and libraries as in the app (real profile, read only)
     kxcore::settings::init();
     let all = aufgaben::tasks();
-    let tasks: Vec<&Task> = all.iter().filter(|t| a.only.is_empty() || a.only.iter().any(|o| o == t.id)).collect();
+    // Do not expand the paid default run or submit blind tasks before independent review.
+    let tasks: Vec<&Task> = all.iter().filter(|t| if a.only.is_empty() { aufgaben::blind(t.id).is_none() && aufgaben::document(t.id).is_none() } else { a.only.iter().any(|o| o == t.id) }).collect();
+    if tasks.iter().any(|t| aufgaben::blind(t.id).is_some() && reference::of(t.id).is_none_or(|r| !r.reviewed)) {
+        eprintln!("Blind fixtures require independent review before a provider run.");
+        std::process::exit(2);
+    }
     if tasks.is_empty() {
         eprintln!("No tasks. There are: {}", all.iter().map(|t| t.id).collect::<Vec<_>>().join(", "));
         std::process::exit(2);
@@ -383,12 +432,25 @@ fn main() {
     let model = runs.iter().map(|r| r.outcome.model.clone()).find(|m| !m.is_empty()).unwrap_or_else(|| "?".into());
     let outcomes: Vec<Outcome> = runs.iter().map(|r| r.outcome.clone()).collect();
     let compared = before.as_ref().map(|b| Comparison::of(b, &outcomes));
+    let blind_pairs = if outcomes.iter().any(|o| aufgaben::blind(&o.id).is_some()) {
+        let families = all.iter().filter(|t| aufgaben::blind(t.id).is_some()).map(|t| (t.id.to_owned(), t.id.rsplit_once('-').unwrap().0.to_owned())).collect();
+        let trials = |rows: &[Outcome]| {
+            rows.iter()
+                .filter(|o| aufgaben::blind(&o.id).is_some())
+                .map(|o| kxagents::scorecard::Trial { outcome: o.clone(), reviewed: reference::of(&o.id).is_some_and(|r| r.reviewed), edits_after_review: 0 })
+                .collect::<Vec<_>>()
+        };
+        before.as_ref().map(|b| kxagents::scorecard::paired(&families, &trials(b), &trials(&outcomes)))
+    } else {
+        None
+    };
     let md = markdown(&runs, &a, &model, compared.as_ref());
     let data: Vec<Value> = runs
         .iter()
         .map(|r| {
             let o = &r.outcome;
             json!({
+                "family":aufgaben::blind(&r.id).map(|_|r.id.rsplit_once('-').unwrap().0),"reviewed":reference::of(&r.id).is_some_and(|v|v.reviewed),
                 "id": r.id, "passed": o.verified(), "accepted": o.accepted, "stopped": o.stopped,
                 "checks": r.checks.iter().map(|c| json!({"name": c.name, "ok": c.ok, "detail": c.detail})).collect::<Vec<_>>(),
                 "gate": o.gate, "rounds": o.rounds, "tool_calls": o.tool_calls, "tool_errors": o.tool_errors, "questions": o.questions,
@@ -402,7 +464,7 @@ fn main() {
     let _ = std::fs::create_dir_all(&a.out);
     let md_path = a.out.join(format!("{file}.md"));
     let _ = std::fs::write(&md_path, &md);
-    let report = json!({ "stand": a.label, "model": model, "repeat": a.repeat, "summary": summary, "cost_per_verified": summary.cost_per_verified(), "comparison": compared, "runs": data });
+    let report = json!({ "blind_pairs":blind_pairs,"stand": a.label, "model": model, "repeat": a.repeat, "summary": summary, "cost_per_verified": summary.cost_per_verified(), "comparison": compared, "runs": data });
     let _ = std::fs::write(a.out.join(format!("{file}.json")), serde_json::to_string_pretty(&report).unwrap_or_default());
     println!("{md}");
     eprintln!("Report: {}\nTranscripts: {}", md_path.display(), a.work.display());

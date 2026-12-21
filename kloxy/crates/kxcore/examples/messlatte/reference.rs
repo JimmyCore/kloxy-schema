@@ -27,6 +27,10 @@ pub fn outcome(id: &str) -> Outcome {
 /// The reference outcome of task `id`; `None` for a task without one.
 pub fn of(id: &str) -> Option<Reference> {
     Some(match id {
+        "heat-recovery-valid" | "heat-recovery-fault" | "smoke-retrofit-valid" | "smoke-retrofit-fault" | "glycol-loop-valid" | "glycol-loop-fault" => {
+            Reference { accepted: !id.ends_with("-fault"), questions: usize::from(id.starts_with("glycol-")), reviewed: false }
+        }
+        "register" | "prinzip" | "ausschreibung" => PLAIN,
         // every task names what to draw, where and how: a correct run asks nothing and is accepted
         "anlagenliste" | "heizgruppe" | "anlage-kopieren" | "fuehler-ergaenzen" | "schrift-wie" | "klemmen-nummerieren" | "sicherheitskette" | "anlage-mehrere-blaetter" | "vermerk-alle-blaetter" => {
             PLAIN

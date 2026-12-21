@@ -6,7 +6,7 @@ import { afterChange, Btn, Section, Win } from "../projectUi";
 const invoke = desktopClient<{
   "ObjectId": string;
   "kxcore :: engineering_typicals :: SavedTypical": Preview;
-  "kxcore :: engineering :: Takeover": {message:string;stations:number;channels:number;wired:number;plants:number;open:string[]};
+  "kxcore :: engineering :: Takeover": {message:string;stations:number;channels:number;wired:number;bus_devices:number;bus_points:number;plants:number;open:string[]};
 }, {
   "generation_overview": Overview;
   "generation_run": Run;
@@ -69,7 +69,7 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
     footer={<><Btn onClick={back}>Zurück</Btn>
     <Btn disabled={busy} onClick={()=>void run(async()=>{
       const r=await invoke("generation_takeover");
-      report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle · "+r.wired+" neue verdrahtete Datenpunkte",...r.open]);
+      report([r.message,r.plants+" Anlagen · "+r.stations+" Stationen · "+r.channels+" Kanäle · "+r.wired+" neue verdrahtete Datenpunkte · "+r.bus_devices+" abgeglichene Busgeräte · "+r.bus_points+" verknüpfte Buswerte",...r.open]);
       window.dispatchEvent(new Event("kloxy-project"));
     })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>
     <div style={{overflow:"auto",padding:16}}>

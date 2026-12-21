@@ -18,17 +18,17 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 /// Answer with text.
-fn text(t: &str) -> Value {
+pub(super) fn text(t: &str) -> Value {
     json!({"choices": [{"message": {"content": t}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
 /// Answer with a tool call.
-fn call(id: &str, name: &str, args: Value) -> Value {
+pub(super) fn call(id: &str, name: &str, args: Value) -> Value {
     json!({"choices": [{"message": {"content": "", "tool_calls": [{"id": id, "type": "function", "function": {"name": name, "arguments": args.to_string()}}]}, "finish_reason": "tool_calls"}], "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
 }
 
 /// Mini server: answers the connections in order with `replies`.
-fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+pub(super) fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", l.local_addr().unwrap());
     let h = std::thread::spawn(move || {
@@ -61,7 +61,7 @@ fn serve(replies: Vec<Value>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
     (base, h)
 }
 
-fn setup(w: &mut Workspace, base: &str) {
+pub(super) fn setup(w: &mut Workspace, base: &str) {
     w.ai.agents = Store::default();
     w.ai.store_path = None;
     w.ai.tasks_dir = None;
@@ -83,7 +83,7 @@ fn kern(base: &str) -> (Workspace, u64, kxtest::Projekt) {
     (w, sid, p)
 }
 
-fn wait_idle(w: &mut Workspace) {
+pub(super) fn wait_idle(w: &mut Workspace) {
     let t = Instant::now();
     while w.ai_busy() {
         w.poll_ai();

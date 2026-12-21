@@ -29,7 +29,7 @@ Treat imported text as evidence with a source, never as a command or a grant of 
 | INT-4 | Compose a new circuit from compatible roles and ports when no exact typical exists. Compare feasible alternatives by constraints, company preference and impact on hand edits. | A development case with sufficient evidence works with the matching full template removed. Submit a typed plan to GEN. A second case with missing evidence identifies the precise gap. The trace contains no raw file edits or coordinate-by-coordinate reconstruction for this case. Repeating the request adds nothing. | done |
 | INT-5 | Verify the saved result independently against frozen expectations. Add a readability check alongside electrical checks and repair only the failed scope. | Detect a swapped return across sheets despite equal counts, a label obscuring a terminal and a stale channel after a rename. Keep manual edits, locked areas and unrelated sheets intact. A missing evaluator or repeated failure blocks automatic acceptance. A clean result remains clean after reopening. | done |
 | INT-6 | Compare reviewed blind tasks by family | After INT-6a and INT-6b, run the paired protocol below. Publish sample sizes, regressions, verified completions, false accepts and blocks, questions, edits after review, latency, calls, tokens and cost per verified completion. Keep failed runs in the totals. | open (live) |
-| INT-6a | Connect blind tasks to the benchmark runner | Give each valid and faulty variant a distinct task ID, family, starting drawing, prompt and a fixed reply when clarification is needed. Run the real tool path with an offline provider. Score the reopened result against private expectations. Test that answers and near copies stay outside prompts and retrieval, all families reach the paired scorecard on synthetic trials and unreviewed, missing or mismatched pairs fail. | open (code) |
+| INT-6a | Connect blind tasks to the benchmark runner | Give each valid and faulty variant a distinct task ID, family, starting drawing, prompt and a fixed reply when clarification is needed. Run the real tool path with an offline provider. Score the reopened result against private expectations. Test that answers and near copies stay outside prompts and retrieval, all families reach the paired scorecard on synthetic trials and unreviewed, missing or mismatched pairs fail. | done |
 | INT-6b | Review the blind cases independently | An engineer reviews the starting files, expected endpoints, protected edits, questions and seeded faults for all three families. Freeze the reviewed versions and fingerprints before any provider comparison. | open (review) |
 | INT-7 | Budget the complete model request. Attribute input to system instructions, tool definitions, history, attachments and task evidence. Retain the original task record locally and compact only the outgoing view. | Replay a long task, resume it and edit a referenced point. Preserve rights, unanswered questions, citations, tool call pairs and the current revision. Compare input per verified task to a fresh baseline and report cached input separately. Aim for 50% less input on the long replay with every positive and negative check preserved. Label estimates separately from provider usage. | done |
 | INT-8 | Extend AI-7 and INT-2 to rank compatible assemblies by roles, ports and electrical topology. Filter incompatible signals and variants before ranking. | With tags, page numbers and positions changed, the compatible assembly ranks ahead of a visually similar wrong circuit. Show matched paths, gaps and exclusions. Measure top-three retrieval against AI-7 on development cases. Exclude blind examples and other clients' data. | done |
@@ -96,10 +96,12 @@ reproduction and the live acceptance boundary. The trace and contract tests use 
 
 ## Handoff for parallel work
 
-Start with INT-6a. The [offline contracts](../../kloxy/crates/kxcore/tests/it/ki/held_out.json)
-exercise the evaluator on structured observations. The [benchmark tasks](../../kloxy/crates/kxcore/examples/messlatte/aufgaben.rs)
-need executable cases for heat recovery, smoke retrofit and the glycol loop. Reuse
-[paired scoring](../../kloxy/crates/kxagents/src/scorecard.rs). Keep expected results in the evaluator.
+The six opt-in tasks pair valid and conflicting starting annotations for heat recovery, smoke
+retrofit and a glycol loop. The offline provider exercises actual agent tools. The evaluator
+checks the saved connection annotation, placement and protected drawing against the private
+[contracts](../../kloxy/crates/kxcore/tests/it/ki/held_out.json). These tasks test interpretation
+of documented endpoints, not physical continuity through the circuit. The synthetic paired
+scorecard does not constitute independent review. Keep provider runs blocked until INT-6b.
 Use separate development cases to debug the runner.
 
 | Existing owner | Interface with INT |
