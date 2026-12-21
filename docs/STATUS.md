@@ -8,10 +8,10 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 | Plan | Status | Branch | Open stages |
 |---|---|---|---|
+| [Deliver a checked first schematic draft through the desktop and agent tools](plans/checked-draft.md) (DRAFT) | active |  | 2 |
 | [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 4 |
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
-| [Deliver a checked first schematic draft through the desktop and agent tools](plans/checked-draft.md) (DRAFT) | ready |  | 9 |
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 1 |
 | [Schematics generated from the engineering model](plans/generation.md) (GEN) | ready |  | 6 |
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
@@ -24,14 +24,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Implementation
 
-- [DRAFT-1](plans/checked-draft.md#stages) · open · Capture the first draft and a reproducible baseline
-- [DRAFT-2](plans/checked-draft.md#stages) · open · Connect planner approval to the actual drawing task
-- [DRAFT-3](plans/checked-draft.md#stages) · open · Find compatible examples from the current project and company
-- [DRAFT-4](plans/checked-draft.md#stages) · open · Use the selected variant in generation
-- [DRAFT-5](plans/checked-draft.md#stages) · open · Show the evidence behind each proposal finding
-- [DRAFT-6](plans/checked-draft.md#stages) · open · Correct one unambiguous feedback connection
-- [DRAFT-7](plans/checked-draft.md#stages) · open · Correct a covered reference without changing connectivity
-- [DRAFT-8](plans/checked-draft.md#stages) · open · Automate the complete task through production entry points
+- [DRAFT-8](plans/checked-draft.md#stages) · active · Join the drawing and persistence cases in one H01 replay
 - [SCHEMA-1](plans/schematic-completion.md#stages) · open · Define executable coverage for complete plants
 - [SCHEMA-2](plans/schematic-completion.md#stages) · open · Describe reusable equipment and its interfaces
 - [SCHEMA-3](plans/schematic-completion.md#stages) · open · Carry partial briefs through to every pilot equipment type
@@ -55,8 +48,8 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Automated verification
 
-- [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 - [DRAFT-V](plans/checked-draft.md#stages) · open · Compare the integrated offline run with the baseline
+- [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 - [EFF-4](plans/desktop-efficiency.md#stages) · open · Check cache eviction and repeated undo
 - [GEN-7](plans/generation.md#stages) · open · Verify one conventionally wired plant
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
