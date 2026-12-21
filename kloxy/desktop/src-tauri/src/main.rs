@@ -372,6 +372,7 @@ fn main() {
             cmds_project::generation_update,
             cmds_project::generation_takeover,
             cmds_project::generation_capture,
+            cmds_project::engineering_trace,
             cmds_project::engineering_tables,
             cmds_project::engineering_table,
             cmds_project::planning,

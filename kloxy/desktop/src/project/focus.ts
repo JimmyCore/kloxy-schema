@@ -4,6 +4,8 @@
 /** The window of each kind of object. */
 const PANEL: Record<string, string> = {
   plant: "proj.buildings",
+  aggregate: "proj.engineering",
+  data_point: "proj.engineering",
   space: "proj.buildings",
   offer: "proj.offers",
   order: "proj.offers",
