@@ -296,8 +296,8 @@ mod tests {
 
 /// Route the complete selection before writing any segment. Existing rails stay fixed.
 pub fn route_selection(sheet: &Sheet, pairs: &[(End, End)], frames: &[[f64; 4]], grid: f64) -> Result<Vec<Vec<P>>, String> {
-    let frame = sheet.header.frame;
-    let bounds = (frame[2] > frame[0] && frame[3] > frame[1]).then_some(frame);
+    let [x, y, width, height] = sheet.header.frame;
+    let bounds = (width > 0. && height > 0.).then_some([x, y, x + width, y + height]);
     let mut wires: Vec<_> = sheet.wires.iter().map(|w| (w.a, w.b)).collect();
     let mut anchors: Vec<_> = sheet.devices.iter().chain(&sheet.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).chain(sheet.junctions.iter().map(|j| j.at)).collect();
     anchors.extend(wires.iter().flat_map(|(a, b)| [*a, *b]));

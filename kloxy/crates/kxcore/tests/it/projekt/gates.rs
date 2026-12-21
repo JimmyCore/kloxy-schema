@@ -158,6 +158,15 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     wrong.id.push('9');
     assert!(verify(&issued, &wrong).is_err());
     let mut entries: Vec<_> = zip.names().map(|name| (name.to_string(), zip.bytes(name).unwrap().unwrap())).collect();
+    let mut unsealed = revision.clone();
+    unsealed.workshop_digest = None;
+    for field in ["/lists/0/rows", "/sheets/0/file", "/lists/0/references"] {
+        let mut changed = manifest.clone();
+        *changed.pointer_mut(field).unwrap() = serde_json::json!("Schema.pdf");
+        let mut altered = entries.clone();
+        altered.iter_mut().find(|e| e.0 == "Freigabe.json").unwrap().1 = serde_json::to_vec(&changed).unwrap();
+        assert!(verify(&kxcatalog::zip::write(&altered), &unsealed).is_err(), "{field}");
+    }
     entries.push(("unknown.csv".into(), vec![]));
     assert!(verify(&kxcatalog::zip::write(&entries), revision).is_err());
     entries.pop();

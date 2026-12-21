@@ -1,4 +1,5 @@
 //! Evidence is derived from the same checks as the acceptance gate.
+mod path;
 use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;
 use kxagents::intent::{Clause, Requirement};
@@ -71,6 +72,13 @@ impl Workspace {
         for clause in clauses {
             let mut row = Finding::new(clause);
             match &clause.requirement {
+                Requirement::Path { pins, forbidden } => {
+                    row.objects = pins.iter().map(|p| format!("{}/{}/{}", p.page, p.tag, p.pin)).collect();
+                    match path::inspect(self, pins, *forbidden) {
+                        Ok((observed, errors)) => row.measured(observed, errors),
+                        Err(reason) => row.reasons.push(reason),
+                    }
+                }
                 Requirement::Unresolved(reason) => row.reasons.push(format!("Nicht geprüft · {reason}")),
                 Requirement::Binding { point, key, address, bus } => {
                     row.objects.push(point.code());

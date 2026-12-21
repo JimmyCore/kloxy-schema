@@ -12,6 +12,9 @@ pub enum Evidence {
 }
 
 pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
+    if revision.workshop_digest.as_ref().is_some_and(|digest| *digest != crate::versions::digest(bytes)) {
+        return Err("Werkstattpaket stimmt nicht mit der Revision überein".into());
+    }
     let archive = kxcatalog::zip::Archive::open(bytes, "Werkstattpaket")?;
     let text = archive.text("Freigabe.json")?.ok_or("Freigabeprotokoll fehlt")?;
     let manifest: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -59,15 +62,52 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
             return Err(format!("Pflichtausgabe fehlt: {name}"));
         }
     }
+    let mut lists = BTreeSet::from(["klemmen", "kabel", "datenpunkte", "stueck"]);
+    for table in manifest["lists"].as_array().ok_or("Listen fehlen")? {
+        let kind = table["kind"].as_str().ok_or("Listenart fehlt")?;
+        if !lists.remove(kind) {
+            return Err(format!("Unbekannte oder doppelte Liste {kind}"));
+        }
+        let rows = table["references"].as_array().ok_or("Quellen fehlen")?.len();
+        let csv = archive.text(&format!("{kind}.csv"))?.ok_or("Liste fehlt")?;
+        if table["rows"] != rows || records(&csv) != Some(rows + 1) {
+            return Err(format!("Zeilen oder Quellen stimmen nicht für {kind}"));
+        }
+    }
+    if !lists.is_empty() {
+        return Err("Unvollständige Listen".into());
+    }
+    let mut numbers = BTreeSet::new();
     let mut pages = BTreeSet::new();
     for page in manifest["sheets"].as_array().ok_or("Blattliste fehlt")? {
         let id = page["id"].as_u64().ok_or("Blatt-ID fehlt")?;
-        if !pages.insert(id) || !names.contains(page["file"].as_str().unwrap_or_default()) {
+        let number = page["number"].as_i64().ok_or("Blattnummer fehlt")?;
+        let file = format!("Blaetter/{number}.svg");
+        if !pages.insert(id) || !numbers.insert(number) || page["file"] != file || !names.contains(file.as_str()) {
             return Err(format!("Blatt {id} fehlt oder doppelt"));
         }
     }
-    if pages.is_empty() {
+    if pages.is_empty() || names.iter().filter(|n| n.starts_with("Blaetter/")).count() != pages.len() {
         return Err("Keine Blätter".into());
     }
     Ok(if exception { Evidence::Exception } else { Evidence::Checked })
+}
+
+// Escaped quotes toggle twice. Embedded line breaks inside quoted cells are data.
+fn records(csv: &str) -> Option<usize> {
+    let mut quoted = false;
+    let mut count = 0;
+    for b in csv.bytes() {
+        match b {
+            b'"' => quoted = !quoted,
+            b'\n' if !quoted => count += 1,
+            _ => {}
+        }
+    }
+    (!quoted && csv.ends_with('\n')).then_some(count)
+}
+#[test]
+fn multiline_records() {
+    assert_eq!(records("header\r\n\"a\n\"\"b\"\r\n"), Some(2));
+    assert_eq!(records("header\n\"a\n"), None);
 }
