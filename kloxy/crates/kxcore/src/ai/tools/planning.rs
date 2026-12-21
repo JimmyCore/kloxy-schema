@@ -11,6 +11,9 @@ use serde_json::{json, Value};
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanningInput {
+    /// Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, selection, capacity) und data.
+    #[serde(default)]
+    study: Option<String>,
     /// Projektstand aus der letzten Abfrage. Leer nur zum Lesen.
     #[serde(default)]
     revision: String,
@@ -42,14 +45,14 @@ enum InputKind {
 #[serde(deny_unknown_fields)]
 struct Reading {
     id: String,
-    /// Nur für neue Einträge. plant, pump, valve, room_type oder room.
+    /// Nur für neue Einträge. plant, pump, valve, fan, damper, sensor, room_device, room_type oder room.
     kind: Option<String>,
     name: Option<String>,
     parent: Option<String>,
     quantity: Option<u32>,
     /// communication, power, actuation, medium, heating, cooling, ventilation, shading, sensor oder actuator.
     key: Option<String>,
-    /// Belegter Text, Wahrheitswert oder Zahl in kW. Alternative Lesarten einzeln liefern.
+    /// Belegter Text, Wahrheitswert oder Zahl in W oder kW. Alternative Lesarten einzeln liefern.
     value: Option<Value>,
     unit: Option<String>,
     input: InputKind,
@@ -104,6 +107,13 @@ impl Workspace {
             row.actions(&mut actions).map_err(|e| format!("Zeile {} · {e}", i + 1))?;
         }
         let target = serde_json::from_value(json!(input.target.as_deref().unwrap_or("brief"))).map_err(|e| e.to_string())?;
+        if let Some(study) = input.study {
+            if !actions.is_empty() {
+                return Err("Vergleich einzeln abrufen".into());
+            }
+            let result = self.study(serde_json::from_str(&study).map_err(|e| e.to_string())?)?;
+            return Ok((result, "Varianten geprüft. Keine Freigabe.".into()));
+        }
         let request = Request { actions, revision: input.revision, target };
         let mut view = self.planning_preview(&request, Authority::Proposal)?;
         let message = if let Some(token) = input.token {
@@ -145,7 +155,7 @@ impl Workspace {
         value["planning_revision"] = snapshot["revision"].clone();
         value["total"] = json!(total);
         value["blockers"] = json!(blockers);
-        for key in ["sheets", "io", "traces", "lists"] {
+        for key in ["sheets", "io", "traces", "lists", "functions"] {
             value[key] = view[key].take();
         }
         value["checks"] = view["impact"]["checks"].take();

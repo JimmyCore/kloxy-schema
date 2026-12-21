@@ -11,7 +11,15 @@ export interface Feedback {
   condition: "command_on" | "command_off"; source: string; unresolved: string[];
   delay: Record<string, number> | null;
 }
+export const requirements = {
+  enable:"Freigabe", interlock:"Verriegelung", state:"Betriebszustand", setpoint:"Sollwert",
+  alarm:"Alarm", dependency:"Abhängigkeit", unsupported:"Nicht unterstützt"
+};
+export interface Clause {
+  kind:keyof typeof requirements; source:string; expected:string; signal:number|null; depends_on:number[]; delay:Feedback["delay"];
+}
 export interface FunctionRow {
+  clauses?:Clause[];
   feedback?: Feedback;
   key: string; kind: keyof typeof kinds; text: string; point: number | null; priority: string; value: string; min: number | null; max: number | null;
 }

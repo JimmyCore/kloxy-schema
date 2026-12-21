@@ -18,3 +18,11 @@ test("schedule, IFC and exclusions use the reviewed batch commands", () => {
   assert.equal(rows[3].status,"excluded");
   assert.deepEqual(rows[4].zones,["space:2","space:3"]);
 });
+
+test("equipment roles are distinct from room properties and keep original units", () => {
+  const rows = parsePlanning("V;Ventilator;Zuluft;L\nK;Klappe;Aussenluft;L\nF;Fühler;Luft;L\nG;Raumgerät;Regler;L\nV;Leistung;1500 W\nV;Leistung;1,5 kW\nR;Sensor;CO2", source);
+  assert.deepEqual(rows.slice(0,4).map(r=>r.kind), ["fan","damper","sensor","room_device"]);
+  assert.deepEqual(rows.slice(4,6).map(r=>[r.evidence.value,r.evidence.unit]), [[1500,"W"],[1.5,"kW"]]);
+  assert.equal(rows[6].key,"sensor");
+  assert.throws(()=>parsePlanning("V;Leistung;W",source));
+});

@@ -3,6 +3,8 @@ mod changes;
 mod coverage;
 mod decisions;
 mod impact;
+pub mod rooms;
+pub mod selection;
 use crate::{Delta, EditError, ObjectId, Project, SpaceKind};
 pub use changes::{Action, Authority, Choice, Request};
 pub use impact::{Change, Impact, Preview, Question, Readiness, Snapshot, Target};
@@ -15,6 +17,10 @@ pub enum Kind {
     Plant,
     Pump,
     Valve,
+    Fan,
+    Damper,
+    Sensor,
+    RoomDevice,
     RoomType,
     Room,
 }
@@ -177,7 +183,7 @@ impl Planning {
             let parent = item.parent.as_ref().and_then(|s| self.items.get(s));
             let expected = match item.kind {
                 Kind::Room => Some(Kind::RoomType),
-                Kind::Pump | Kind::Valve => Some(Kind::Plant),
+                Kind::Pump | Kind::Valve | Kind::Fan | Kind::Damper | Kind::Sensor | Kind::RoomDevice => Some(Kind::Plant),
                 _ => None,
             };
             if parent.map(|v| v.kind) != expected || item.parent.is_some() != expected.is_some() {
@@ -190,7 +196,9 @@ impl Planning {
                 let valid = match (obj, item.kind) {
                     (ObjectId::Space(s), Kind::Room) => p.objects().spaces.get(s).is_some_and(|r| r.kind == SpaceKind::Room),
                     (ObjectId::Plant(s), Kind::Plant) => p.objects().plants.get(s).is_some(),
-                    (ObjectId::Aggregate(a), Kind::Pump | Kind::Valve) => p.objects().aggregates.get(a).is_some_and(|a| parent.and_then(|v| v.binding) == Some(ObjectId::Plant(a.plant))),
+                    (ObjectId::Aggregate(a), Kind::Pump | Kind::Valve | Kind::Fan | Kind::Damper | Kind::Sensor | Kind::RoomDevice) => {
+                        p.objects().aggregates.get(a).is_some_and(|a| parent.and_then(|v| v.binding) == Some(ObjectId::Plant(a.plant)))
+                    }
                     _ => false,
                 };
                 if !valid || !bound.insert(obj) {

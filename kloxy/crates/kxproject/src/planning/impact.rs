@@ -74,8 +74,9 @@ impl Kind {
     pub fn keys(self) -> &'static [Property] {
         use Property::*;
         match self {
-            Self::Pump => &[Communication, Power],
-            Self::Valve => &[Actuation],
+            Self::Pump | Self::Fan => &[Communication, Power],
+            Self::Sensor | Self::RoomDevice => &[Communication],
+            Self::Valve | Self::Damper => &[Actuation],
             Self::Plant => &[Medium],
             _ => &[Heating, Cooling, Ventilation, Shading, Sensor, Actuator, Actuation],
         }
@@ -85,13 +86,22 @@ impl Item {
     pub(super) fn resolved(&self) -> bool {
         self.kind.keys().iter().all(|k| self.fields.get(k).is_some_and(Decision::approved))
     }
+    pub(super) fn role_matches(&self, a: &crate::Aggregate) -> bool {
+        use kxcatalog::equipment::Role;
+        let Some(i) = &a.interface else { return matches!((self.kind, a.code.as_str()), (Kind::Pump, "PU") | (Kind::Valve, "MV")) };
+        i.type_version == a.type_seen
+            && matches!(
+                (self.kind, i.role),
+                (Kind::Pump, Role::Pump) | (Kind::Valve, Role::Valve) | (Kind::Fan, Role::Fan) | (Kind::Damper, Role::Damper) | (Kind::Sensor, Role::Sensor) | (Kind::RoomDevice, Role::RoomDevice)
+            )
+    }
     pub fn compatible(&self, a: &crate::Aggregate) -> bool {
-        if !matches!((self.kind, a.code.as_str()), (Kind::Pump, "PU") | (Kind::Valve, "MV")) {
+        if !self.role_matches(a) {
             return false;
         }
         self.fields.iter().all(|(key, d)| match (key, &d.selected.value) {
             (Property::Communication, Some(Value::Text(s))) => s == a.connection.code(),
-            (Property::Power, Some(Value::Number(n))) => a.params.get("power_kw").and_then(|s| s.parse::<f64>().ok()) == Some(*n),
+            (Property::Power, Some(Value::Number(_))) => a.params.get("power_kw").and_then(|s| s.parse::<f64>().ok()) == d.selected.power_kw(),
             (Property::Actuation, Some(Value::Text(s))) => a.params.get("actuation") == Some(s) && (*s == "bus") == (a.connection == crate::Connection::Bus),
             _ => false,
         })

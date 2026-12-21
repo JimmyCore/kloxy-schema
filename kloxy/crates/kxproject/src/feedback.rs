@@ -59,6 +59,80 @@ impl Feedback {
         Ok(())
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Requirement {
+    Enable,
+    Interlock,
+    State,
+    Setpoint,
+    Alarm,
+    Dependency,
+    Unsupported,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clause {
+    pub kind: Requirement,
+    pub source: String,
+    pub expected: String,
+    pub signal: Option<Id<DataPoint>>,
+    pub depends_on: Vec<Id<DataPoint>>,
+    pub delay: Option<Delay>,
+}
+impl Clause {
+    pub fn points(&self) -> impl Iterator<Item = Id<DataPoint>> + '_ {
+        self.signal.into_iter().chain(self.depends_on.iter().copied())
+    }
+}
+impl Project {
+    pub fn functional_evidence(&self) -> Vec<serde_json::Value> {
+        let mut report = vec![];
+        for (id, plant) in self.objects().plants.iter() {
+            for f in &plant.description.functions {
+                let mut gaps = vec![];
+                let mut points = std::collections::BTreeSet::new();
+                points.extend(f.point);
+                if let Some(fb) = &f.feedback {
+                    points.extend(fb.roles().map(|(_, p, _)| p));
+                    gaps.extend(fb.unresolved.clone());
+                }
+                for (index, c) in f.clauses.iter().enumerate() {
+                    points.extend(c.points());
+                    if c.kind == Requirement::Unsupported {
+                        gaps.push(format!("Nicht unterstützt: {}", c.expected))
+                    }
+                    if c.source.trim().is_empty() || c.expected.trim().is_empty() || c.signal.is_none() {
+                        gaps.push(format!("Quelle, Ziel oder Signal fehlt: {}", index + 1))
+                    }
+                    if matches!(c.kind, Requirement::Enable | Requirement::Interlock | Requirement::Dependency) && c.depends_on.is_empty() {
+                        gaps.push("Abhängiges Signal fehlt".into())
+                    }
+                    if c.signal.is_some_and(|s| c.depends_on.contains(&s))
+                        || f.clauses[..index].iter().any(|b| b.kind == c.kind && b.signal == c.signal && b.depends_on == c.depends_on && (b.expected != c.expected || b.delay != c.delay))
+                    {
+                        gaps.push(format!("Widerspruch: {}", index + 1))
+                    }
+                }
+                if f.min.zip(f.max).is_some_and(|(lo, hi)| lo > hi) {
+                    gaps.push("Sollwertgrenzen widersprüchlich".into())
+                }
+                if points.is_empty() {
+                    gaps.push("Nur Text, Signalbezug fehlt".into())
+                }
+                let count = points.len();
+                let evidence: Vec<_> = points.into_iter().filter_map(|p| self.objects().data_points.get(p).filter(|d| d.plant == id).map(|d| (p, d.key(&plant.code)))).collect();
+                if evidence.len() < count {
+                    gaps.push("Signal fehlt oder gehört zu einer anderen Anlage".into())
+                }
+                report.push(serde_json::json!({"plant":plant.code,"function":f,"signals":evidence,"gaps":gaps,"test":format!("fn-{}",f.key),"controller_tested":false}));
+            }
+        }
+        report
+    }
+}
 #[test]
 fn feedback_survives_copy_undo_and_file_round_trip() {
     use crate::{functions::Function, Aggregate, DataPoint, Edit, Object, ObjectId};
@@ -81,8 +155,21 @@ fn feedback_survives_copy_undo_and_file_round_trip() {
         unresolved: vec![],
     };
     let mut changed = p.objects().plants.get(plant).unwrap().clone();
-    changed.description.functions.push(Function { key: "pump".into(), feedback: Some(feedback.clone()), ..Default::default() });
+    changed.description.functions.push(Function {
+        key: "pump".into(),
+        clauses: vec![Clause { kind: Requirement::Enable, source: "Brief".into(), expected: "on".into(), signal: Some(feedback.command), depends_on: vec![feedback.observed], delay: None }],
+        feedback: Some(feedback.clone()),
+        ..Default::default()
+    });
     let delta = p.apply(&Edit::Set(plant.into(), Object::Plant(changed))).unwrap().delta;
+    let old = p.protocol(plant).unwrap();
+    let mut updated = p.objects().plants.get(plant).unwrap().clone();
+    updated.description.functions[0].feedback.as_mut().unwrap().delay = Some(Delay::Seconds(45));
+    let delay = p.apply(&Edit::Set(plant.into(), Object::Plant(updated))).unwrap().delta;
+    let new = p.protocol(plant).unwrap();
+    assert_eq!(old.tests.iter().zip(&new.tests).filter(|(a, b)| a.definition != b.definition).map(|(_, b)| b.id.as_str()).collect::<Vec<_>>(), ["fn-pump"]);
+    assert_eq!(p.functional_evidence()[0]["controller_tested"], false);
+    p.revert(&delay).unwrap();
     let mut reopened = Project::from_text(&p.to_text()).unwrap();
     let (other, _) = reopened.copy_plant(plant, "H02", "").unwrap();
     let copied = reopened.objects().plants.get(other).unwrap().description.functions[0].feedback.as_ref().unwrap();

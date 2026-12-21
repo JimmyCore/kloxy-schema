@@ -23,6 +23,7 @@ pub(crate) fn catalog(pumps: u32) -> Catalog {
     let mut c = Catalog::open(std::path::Path::new("no such catalog folder"));
     c.types = vec![aggregate_type("PU"), aggregate_type("MV")];
     let agg = |code: &str, count: u32| TypeAggregate {
+        interface: None,
         code: code.into(),
         name: String::new(),
         aggregate_type: format!("aggr.{}", code.to_lowercase()),

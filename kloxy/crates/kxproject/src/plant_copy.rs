@@ -64,6 +64,11 @@ impl Project {
                 }
                 for f in &mut cloned.description.functions {
                     f.point = f.point.and_then(|id| copied.get(&id).copied());
+                    for clause in &mut f.clauses {
+                        for id in clause.signal.iter_mut().chain(&mut clause.depends_on) {
+                            *id = copied.get(id).copied().ok_or("Funktionssignal fehlt.")?;
+                        }
+                    }
                     if let Some(feedback) = &mut f.feedback {
                         for id in [&mut feedback.command, &mut feedback.observed, &mut feedback.indication] {
                             *id = copied.get(id).copied().ok_or("Datenpunkt der Rückmeldung konnte nicht kopiert werden.")?;

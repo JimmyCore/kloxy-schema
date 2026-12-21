@@ -63,6 +63,8 @@ pub struct Function {
     pub point: Option<Id<crate::DataPoint>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feedback: Option<crate::feedback::Feedback>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub clauses: Vec<crate::feedback::Clause>,
     pub priority: String,
     pub value: String,
     pub min: Option<f64>,
@@ -170,6 +172,16 @@ impl Chapter {
             for (name, value) in [("text", &f.text), ("value", &f.value), ("priority", &f.priority)] {
                 self.fields.insert(format!("{prefix}.{name}"), value.clone());
             }
+            for (n, clause) in f.clauses.iter().enumerate() {
+                self.fields.insert(format!("{prefix}.clause.{n}"), format!("{} · {}", clause.source, clause.expected));
+                for id in clause.points() {
+                    if let Some(point) = self.points.iter_mut().find(|p| p.id == id) {
+                        if !point.functions.contains(&f.key) {
+                            point.functions.push(f.key.clone())
+                        }
+                    }
+                }
+            }
             if let Some(feedback) = &f.feedback {
                 self.fields.insert(format!("{prefix}.source"), feedback.source.clone());
                 self.findings.extend(feedback.unresolved.iter().map(|question| format!("{} · {question}", f.key)));
@@ -186,9 +198,12 @@ impl Chapter {
                 if f.kind == Kind::Setpoint {
                     self.fields.insert(format!("point.{}.setpoint", p.key), f.value.clone());
                 }
-            } else if f.point.is_some() || (f.feedback.is_none() && matches!(f.kind, Kind::Alarm | Kind::Interlock)) {
+            } else if f.point.is_some() || (f.clauses.is_empty() && f.feedback.is_none() && matches!(f.kind, Kind::Alarm | Kind::Interlock)) {
                 self.findings.push(format!("{} „{}“ ohne gültigen Datenpunkt.", f.kind.label(), f.key));
             }
+        }
+        for p in &mut self.points {
+            p.functions.dedup()
         }
         if !self.description.functions.is_empty() {
             for p in self.points.iter().filter(|p| p.functions.is_empty()) {

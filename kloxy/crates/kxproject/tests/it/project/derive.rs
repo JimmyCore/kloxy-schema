@@ -75,6 +75,7 @@ pub(super) fn catalog() -> Catalog {
         options: vec![param("pump", "Pumpenanbindung", Some("wired"), &["wired", "bus"]), param("drive", "Antrieb der Pumpe", Some("direkt"), &["direkt", "fu"])],
         aggregates: vec![
             TypeAggregate {
+                interface: None,
                 code: "PU".into(),
                 name: "Umwälzpumpe".into(),
                 aggregate_type: "aggr.pu".into(),
@@ -87,6 +88,7 @@ pub(super) fn catalog() -> Catalog {
                 when: None,
             },
             TypeAggregate {
+                interface: None,
                 code: "MV".into(),
                 name: String::new(),
                 aggregate_type: "aggr.mv".into(),
@@ -99,6 +101,7 @@ pub(super) fn catalog() -> Catalog {
                 when: None,
             },
             TypeAggregate {
+                interface: None,
                 code: "TF".into(),
                 name: String::new(),
                 aggregate_type: "aggr.tf".into(),

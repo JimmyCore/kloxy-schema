@@ -151,7 +151,11 @@ impl Project {
                 action.into(),
                 format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")),
                 {
-                    let raw = serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?;
+                    let mut raw = serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?;
+                    for id in f.clauses.iter().flat_map(crate::feedback::Clause::points).chain(f.feedback.iter().flat_map(|v| v.roles().map(|(_, p, _)| p))) {
+                        let signal = self.objects().data_points.get(id).ok_or("Funktionssignal fehlt")?;
+                        raw = definition(signal, format!("{raw}\n{}", serde_json::to_string(signal).map_err(|e| e.to_string())?))?;
+                    }
                     match point {
                         Some(p) => definition(p, raw)?,
                         None => raw,

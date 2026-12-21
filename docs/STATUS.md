@@ -18,7 +18,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 3 |
-| [Complete schematic engineering from a partial brief to a reviewed workshop issue](plans/schematic-completion.md) (SCHEMA) | ready |  | 24 |
+| [Complete schematic engineering from a partial brief to a reviewed workshop issue](plans/schematic-completion.md) (SCHEMA) | ready |  | 18 |
 | [Use a planner's own assistant for scoped schematic work over local MCP](plans/mcp.md) (MCP) | idea |  | 19 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
@@ -26,13 +26,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 - [DRAFT-8](plans/checked-draft.md#stages) · active · Join the drawing and persistence cases in one H01 replay
 - [SCHEMA-1](plans/schematic-completion.md#stages) · open · Define executable coverage for complete plants
-- [SCHEMA-2](plans/schematic-completion.md#stages) · open · Describe reusable equipment and its interfaces
-- [SCHEMA-3](plans/schematic-completion.md#stages) · open · Carry partial briefs through to every pilot equipment type
-- [SCHEMA-4](plans/schematic-completion.md#stages) · open · Derive plant alternatives from room requirements
-- [SCHEMA-5](plans/schematic-completion.md#stages) · open · Trace functional requirements to schematic evidence
 - [SCHEMA-6](plans/schematic-completion.md#stages) · open · Verify water and air paths through complete branches
-- [SCHEMA-7](plans/schematic-completion.md#stages) · open · Explain and validate engineering selections
-- [SCHEMA-8](plans/schematic-completion.md#stages) · open · Plan station, cabinet and network capacity
 - [SCHEMA-9](plans/schematic-completion.md#stages) · open · Compose a complete plant without an exact typical
 - [SCHEMA-10](plans/schematic-completion.md#stages) · open · Generate conductor and terminal detail across boundaries
 - [SCHEMA-11](plans/schematic-completion.md#stages) · open · Check physical continuity independently of the generator

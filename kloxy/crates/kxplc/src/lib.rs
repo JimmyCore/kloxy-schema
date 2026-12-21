@@ -18,6 +18,7 @@
 //! - [`assign`]   assigning data points to channels (with refusal of wrong ones) and automatic assignment
 
 pub mod assign;
+pub mod capacity;
 pub mod catalog;
 pub mod check;
 pub mod data;

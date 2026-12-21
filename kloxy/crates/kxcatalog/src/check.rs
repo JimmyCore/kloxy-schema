@@ -158,6 +158,14 @@ impl Catalog {
         }
         for a in &t.aggregates {
             let what = format!("Aggregat {}", a.code);
+            match &a.interface {
+                Some(i) => {
+                    if let Err(e) = self.check_interface(a, i) {
+                        add(Severity::Error, format!("{what}: {e}"))
+                    }
+                }
+                None => add(Severity::Warning, format!("{what}: keine geprüfte Schnittstelle")),
+            }
             match self.aggregate_type(&a.aggregate_type) {
                 None => add(Severity::Error, format!("{what}: Aggregattyp „{}“ gibt es nicht", a.aggregate_type)),
                 Some(ty) => {

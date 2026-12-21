@@ -11,7 +11,7 @@ const invoke = desktopClient<{
 }>();
 
 type Option = {key:string; label:string; default?:string; choices?:string[]};
-type Unit = {code:string; name?:string; aggregate_type:string; count?:number; article?:string; bus_article?:string;
+type Unit = {interface?:unknown; draft?:string;code:string; name?:string; aggregate_type:string; count?:number; article?:string; bus_article?:string;
   connection_option?:string; when?:{param:string;equals:string[]}};
 type Point = {key:string; function:string; text:string; address:string; data_type?:string; scale?:string};
 type Base = {id:string; name:string; version:number; note?:string};
@@ -35,7 +35,8 @@ export function EngineeringCatalog({back}:{back:()=>void}) {
   const submit=async(save:boolean)=>{
     wait(true);
     try {
-      const result=await invoke("engineering_check",{entry:{kind:profile?"profile":"plant",data},save});
+      const payload=profile?data:{...data,aggregates:data.aggregates?.map(({draft,...unit})=>draft===undefined?unit:{...unit,interface:draft.trim()?JSON.parse(draft):undefined})};
+      const result=await invoke("engineering_check",{entry:{kind:profile?"profile":"plant",data:payload},save});
       report([result.version ? "Gespeichert · Version "+result.version : result.errors?"Bitte korrigieren":"Prüfung bestanden",...result.issues].join(" · "));
       if(result.version){set({...data,version:result.version});await load();}
     } catch(e){report(String(e));} finally{wait(false);}
@@ -85,6 +86,7 @@ export function EngineeringCatalog({back}:{back:()=>void}) {
           {field("Code",o.code,code=>edit({code}))}{field("Typ",o.aggregate_type,aggregate_type=>edit({aggregate_type}),"eng-types")}
           {field("Name",o.name,name=>edit({name}))}{field("Anzahl",o.count,v=>edit({count:Number(v)}))}
           {field("Artikel",o.article,article=>edit({article}))}{field("Busartikel",o.bus_article,bus_article=>edit({bus_article}))}
+          <label>Geprüfte Schnittstelle (JSON)<textarea className="sg-input" value={o.draft??JSON.stringify(o.interface??null)?.replace(/^null$/,"")} onChange={e=>edit({draft:e.target.value})} placeholder='{"role":"fan","type_version":1,"typical":"","typical_version":1,"variant":"","article_version":1,"pins":{},"ranges":{},"ports":[],"example":"","reviewed_by":""}'/></label>
           {field("Anschlussoption",o.connection_option,v=>edit({connection_option:v||undefined}))}
           {field("Nur bei Option",o.when?.param,param=>edit({when:param?{param,equals:o.when?.equals??[]}:undefined}))}
           {o.when && field("Werte mit Komma",o.when.equals.join(","),v=>edit({when:{param:o.when!.param,equals:csv(v)}}))}</>)}

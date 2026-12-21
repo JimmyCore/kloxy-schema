@@ -86,6 +86,7 @@ pub(super) fn write_pump_catalog(dir: &std::path::Path, rated: bool) {
     )
     .unwrap();
     let agg = |code: &str, ty: &str, bus_article: &str| TypeAggregate {
+        interface: None,
         code: code.into(),
         name: String::new(),
         aggregate_type: ty.into(),

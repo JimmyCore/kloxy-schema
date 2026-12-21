@@ -30,6 +30,39 @@ function Catalogue({ insert }: { insert: (text:string)=>void }) {
   </details>;
 }
 
+const sourceTemplate = {document:"",version:"",location:"",author:""};
+const serviceProfile = {source:sourceTemplate,reviewed_by:"",equipment:{},points:null,minutes:null,cost_cents:null};
+const budget = {limit:null,reserve:null};
+const samples = {
+  rooms: {room_type:"",service:"cooling",individual:serviceProfile,shared:serviceProfile},
+  selection: {item:"",purpose:"protection",reviewed_by:"",inputs:{voltage:{value:null,unit:"V",source:sourceTemplate}},
+    rows:[{purpose:"protection",source:sourceTemplate,reviewed_by:"",limits:{power:{unit:"kW",min:null,max:null},voltage:{unit:"V",min:null,max:null}},article:"",alternatives:[],unchecked:[]}]},
+  capacity: {source:"",station:null,spare_channels:null,modules:budget,cabinet_mm:budget,terminals:budget,supply_ma:budget,bus:budget,
+    installed_mm:null,installed_ma:null,installed_terminals:null,per_channel_terminals:null,per_channel_ma:null,cards:{},nodes:{}}
+};
+function Study(){
+  const [input,change]=useState("");
+  const [output,show]=useState("");
+  const [busy,wait]=useState(false);
+  async function compare(){
+    wait(true);
+    try {
+      const reply=await proj.planning({study:JSON.parse(input)});
+      if ("study" in reply) show(JSON.stringify(reply.study,null,2));
+    } catch(e){show(String(e));} finally{wait(false);}
+  }
+  return <details><summary>Varianten prüfen · ohne Änderungen</summary>
+    <p>Geprüfte Profile als JSON eingeben. Vergleich für Räume (rooms), Auswahl (selection) oder Station (capacity). Vorläufig, keine Freigabe.</p>
+    <label>Vorlage laden <select disabled={busy} value="" onChange={e=>{
+      const kind=e.target.value as keyof typeof samples;
+      if(kind){change(JSON.stringify({kind,data:samples[kind]},null,2));show("");}
+    }}><option value="">Auswählen</option><option value="rooms">Raumversorgung</option><option value="selection">Geräteauswahl</option><option value="capacity">Stationskapazität</option></select></label>
+    <textarea rows={14} style={{width:"100%"}} aria-label="Vergleich" disabled={busy} value={input} onChange={e=>{change(e.target.value);show("");}} placeholder='{"kind":"rooms","data":{}}'/>
+    <Btn disabled={busy||!input} onClick={()=>void compare()}>Vergleichen</Btn>
+    <pre>{output}</pre>
+  </details>;
+}
+
 export function PlanningPanel({ back }: { back: () => void }) {
   const [view, show] = useState<View>();
   const [pending, preview] = useState<Action[]>([]);
@@ -53,6 +86,7 @@ export function PlanningPanel({ back }: { back: () => void }) {
     fail("");
     try {
       const reply = await proj.planning({revision,actions,target:goal},apply ? view?.token : undefined);
+      if ("study" in reply) throw Error("Unerwarteter Vergleich");
       if ("result" in reply) {
         await afterChange(reply.result);
         write("");
@@ -115,13 +149,15 @@ export function PlanningPanel({ back }: { back: () => void }) {
         <div className="sg-plan-tools">{Object.entries({document:"Quelle",version:"Version",location:"Fundstelle",author:"Autor"}).map(([k,l])=>
           <label key={k}>{l} <input value={source[k as keyof typeof source]} onChange={e=>setSource({...source,[k]:e.target.value})}/></label>)}</div>
         <Catalogue insert={write}/>
+        <Study key={revision}/>
         <textarea rows={5} aria-label="Planungszeilen" value={text} placeholder={example} onChange={e=>write(e.target.value)} onKeyDown={e=>{if(e.ctrlKey && e.key==="Enter" && !busy)parse();}}/>
         <details><summary>Excel einfügen oder mit Strichpunkt trennen · Strg + Enter für Vorschau</summary>
           <p>Kennung · Art · Name · übergeordnete Kennung oder Anzahl beim Raumtyp. Arten {Object.values(kinds).join(", ")}.</p>
-          <p>Kennung · Feld · Wert · Status · Begründung · Fundstelle. Felder {Object.values(fields).join(", ")}. Leistung in kW. «Erben» entfernt eine Raumabweichung.</p>
+          <p>Kennung · Feld · Wert · Status · Begründung · Fundstelle. Felder {Object.values(fields).join(", ")}. Leistung in W oder kW, ohne Einheit in kW. «Erben» entfernt eine Raumabweichung.</p>
           <pre>{example + "\nR;Raum;Zimmer 1;K\nR;IFC;GlobalId\nR;Kühlung;;Nicht zutreffend;Ungekühlt\nK;Anzahl;25\nK;Versorgung;H;space:5,space:6\nH;Zuordnung;plant:1\nH;Erstellen;H01;Typ;Option=Wert;P=PU001"}</pre>
         </details>
       </>}
+      {!!view?.functions.length && <details><summary>Funktionsnachweise · Steuerungsverhalten ungeprüft</summary><pre>{JSON.stringify(view.functions,null,2)}</pre></details>}
       {Object.entries(snapshot?.counts ?? {}).map(([id,c])=><p key={id}><b>{id}</b> · {c.assigned} von {c.planned} zugeordnet · {c.remaining} verbleibend · {c.excess} über Soll</p>)}
       <details open={blocking}><summary>Offene Entscheidungen ({open.length})</summary>
         {open.slice(0,limit).map((q,i)=><section key={i}>

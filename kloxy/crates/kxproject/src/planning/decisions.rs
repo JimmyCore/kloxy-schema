@@ -9,12 +9,7 @@ impl Source {
 }
 impl Property {
     pub fn allowed(self, kind: Kind) -> bool {
-        match kind {
-            Kind::Plant => self == Self::Medium,
-            Kind::Pump => matches!(self, Self::Communication | Self::Power),
-            Kind::Valve => self == Self::Actuation,
-            Kind::RoomType | Kind::Room => !matches!(self, Self::Medium | Self::Power | Self::Communication),
-        }
+        kind.keys().contains(&self)
     }
     pub fn choices(self) -> &'static [&'static str] {
         match self {
@@ -25,11 +20,19 @@ impl Property {
     }
 }
 impl Evidence {
+    pub fn power_kw(&self) -> Option<f64> {
+        let Some(Value::Number(n)) = self.value else { return None };
+        match self.unit.as_str() {
+            "W" => Some(n / 1000.0),
+            "kW" => Some(n),
+            _ => None,
+        }
+    }
     pub(super) fn validate(&self, key: Property) -> Result<(), String> {
         self.source.validate()?;
         let valid = match (&self.value, key) {
             (None, _) => self.unit.is_empty(),
-            (Some(Value::Number(n)), Property::Power) => n.is_finite() && *n >= 0.0 && self.unit == "kW",
+            (Some(Value::Number(n)), Property::Power) => n.is_finite() && *n >= 0.0 && matches!(self.unit.as_str(), "W" | "kW"),
             (Some(Value::Text(s)), Property::Medium | Property::Sensor | Property::Actuator) => !s.trim().is_empty() && s.len() <= 512 && self.unit.is_empty(),
             (Some(Value::Text(s)), _) => key.choices().contains(&s.as_str()) && self.unit.is_empty(),
             (Some(Value::Flag(_)), _) => key.choices().is_empty() && !matches!(key, Property::Power | Property::Medium) && self.unit.is_empty(),

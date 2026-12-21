@@ -50,12 +50,21 @@ pub trait CatalogView: Articles + AggregateTypes {}
 impl<T: Articles + AggregateTypes + ?Sized> CatalogView for T {}
 
 pub trait EngineeringCatalog: CatalogView {
+    fn check_interfaces(&self, ty: &crate::PlantType) -> Result<(), String>;
     fn offered_plant_types(&self) -> Vec<&crate::PlantType>;
     fn plant_type(&self, id: &str) -> Option<&crate::PlantType>;
     fn device_profile(&self, id: &str) -> Option<&crate::DeviceProfile>;
 }
 
 impl EngineeringCatalog for Catalog {
+    fn check_interfaces(&self, ty: &crate::PlantType) -> Result<(), String> {
+        for a in &ty.aggregates {
+            if let Some(i) = &a.interface {
+                self.check_interface(a, i)?
+            }
+        }
+        Ok(())
+    }
     fn offered_plant_types(&self) -> Vec<&crate::PlantType> {
         Catalog::offered_plant_types(self)
     }

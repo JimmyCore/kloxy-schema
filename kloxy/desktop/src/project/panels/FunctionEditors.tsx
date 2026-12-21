@@ -1,5 +1,5 @@
 import { Btn } from "../projectUi";
-import { kinds, type Block, type Chapter, type Library, type Description, type Feedback, type FunctionRow } from "./functions";
+import { requirements, type Clause, kinds, type Block, type Chapter, type Library, type Description, type Feedback, type FunctionRow } from "./functions";
 
 const grid = { display: "grid", gap: 8, alignContent: "start", minWidth: 0 } as const;
 const pair = { ...grid, gridTemplateColumns: "repeat(2, minmax(0,1fr))" };
@@ -81,6 +81,7 @@ export function Model({ c, d, set }: { c: Chapter; d: Description; set: (d: Desc
           <option value="">Keine Bindung</option>
           {c.points.map(p => <option key={p.id} value={p.id}>{p.key} · {p.text}</option>)}
         </select></label>
+        <ClauseEditor chapter={c} rows={f.clauses??[]} update={clauses=>patch({clauses})}/>
         <FeedbackEditor row={f} chapter={c} update={feedback => patch({ feedback })} />
         {field("Funktion", f.text, text => patch({ text }), true)}
         {f.kind === "alarm" && field("Priorität", f.priority, priority => patch({ priority }))}
@@ -140,4 +141,27 @@ function FeedbackEditor({ row, chapter, update }: { row: FunctionRow; chapter: C
     {field("Offene Fragen (eine pro Zeile)", value.unresolved.join("\n"), text => patch({ unresolved: text ? text.split("\n") : [] }), true)}
     <Btn onClick={() => update()}>Überwachung entfernen</Btn>
   </fieldset>;
+}
+
+function ClauseEditor({chapter,rows,update}:{chapter:Chapter;rows:Clause[];update:(rows:Clause[])=>void}) {
+  const options=chapter.points.map(p=><option key={p.id} value={p.id}>{p.key} · {p.text}</option>);
+  return <details>
+    <summary>Funktionsbedingungen ({rows.length}) · Steuerungsverhalten ungeprüft</summary>
+    {rows.map((row,i)=>{
+      const change=(part:Partial<Clause>)=>update(rows.map((v,j)=>i===j?{...v,...part}:v));
+      const unit=Object.keys(row.delay??{})[0]??"seconds";
+      return <fieldset key={i} style={grid}>
+        <label>Art <select value={row.kind} onChange={e=>change({kind:e.target.value as Clause["kind"]})}>
+          {Object.entries(requirements).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+        </select></label>
+        <label>Quelle <input className="sg-input" value={row.source} onChange={e=>change({source:e.target.value})}/></label>
+        <label>Erwartung <input className="sg-input" value={row.expected} onChange={e=>change({expected:e.target.value})}/></label>
+        <label>Signal <select value={row.signal??""} onChange={e=>change({signal:Number(e.target.value)||null})}><option value="">Offen</option>{options}</select></label>
+        <label style={grid}>Abhängige Signale<select multiple value={row.depends_on.map(String)} onChange={e=>change({depends_on:Array.from(e.target.selectedOptions,o=>Number(o.value))})}>{options}</select></label>
+        <label>Verzögerung ({unit}) <input type="number" min={1} step={1} value={row.delay?.[unit]??""} onChange={e=>change({delay:e.target.value?{[unit]:Number(e.target.value)}:null})}/></label>
+        <Btn onClick={()=>update(rows.filter((_,j)=>i!==j))}>Bedingung entfernen</Btn>
+      </fieldset>;
+    })}
+    <Btn onClick={()=>update([...rows,{kind:"enable",source:"",expected:"",signal:null,depends_on:[],delay:null}])}>Bedingung hinzufügen</Btn>
+  </details>;
 }

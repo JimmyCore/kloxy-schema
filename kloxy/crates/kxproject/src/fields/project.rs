@@ -420,7 +420,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             ]
         }
         ObjectRef::Aggregate(x) => {
-            let Aggregate { plant, code: c, number, name, aggregate_type, type_seen: _, article, article_key: _, params, location, connection } = x;
+            let Aggregate { plant, code: c, number, name, aggregate_type, type_seen: _, interface: _, article, article_key: _, params, location, connection } = x;
             let params: Vec<String> = params.iter().map(|(k, v)| format!("{k}={v}")).collect();
             vec![
                 ("code", text(c)),

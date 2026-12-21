@@ -144,6 +144,13 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
         ObjectRef::Plant(x) => {
             if let ObjectId::Plant(plant) = id {
                 for f in &x.description.functions {
+                    use crate::feedback::Delay;
+                    if f.clauses.iter().any(|c| matches!(c.delay, Some(Delay::Milliseconds(0) | Delay::Seconds(0) | Delay::Minutes(0)))) {
+                        return Err(EditError::Broken("Verzögerung muss positiv sein.".into()));
+                    }
+                    if f.clauses.iter().flat_map(crate::feedback::Clause::points).any(|id| p.objects().data_points.get(id).is_none_or(|v| v.plant != plant)) {
+                        return Err(EditError::Broken("Funktionssignal fehlt oder ist anlagenfremd.".into()));
+                    }
                     if let Some(feedback) = &f.feedback {
                         feedback.validate(p, plant).map_err(EditError::Broken)?;
                     }

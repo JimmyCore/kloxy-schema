@@ -488,6 +488,7 @@ pub fn capture_catalog(task: &Task, dir: &Path) -> Option<kxcore::projdata::Comp
             trades: vec![],
             options: vec![power],
             aggregates: vec![TypeAggregate {
+                interface: None,
                 code: "PU".into(),
                 name: "Pumpe".into(),
                 aggregate_type: "aggr.pu".into(),

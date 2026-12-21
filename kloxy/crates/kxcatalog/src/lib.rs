@@ -25,6 +25,7 @@ pub mod cache;
 pub mod check;
 pub mod device_profile;
 pub mod device_type;
+pub mod equipment;
 pub mod etim;
 pub mod identity;
 pub mod import;

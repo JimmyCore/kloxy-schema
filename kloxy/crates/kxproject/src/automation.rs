@@ -33,6 +33,8 @@ pub struct Aggregate {
     pub aggregate_type: String,
     /// version of the catalog entry when the project last looked at it
     pub type_seen: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<Box<kxcatalog::equipment::Interface>>,
     /// article number of the device the aggregate is built with
     pub article: String,
     #[serde(skip_serializing_if = "kxcatalog::identity::ArticleKey::is_empty")]
@@ -405,6 +407,9 @@ impl crate::Project {
                         let now = self.objects().aggregates.get(id).cloned().unwrap_or_default();
                         if mine.article == now.article {
                             mine.article_key = now.article_key.clone();
+                            if mine.aggregate_type == now.aggregate_type && mine.type_seen == now.type_seen {
+                                mine.interface = now.interface.clone();
+                            }
                         }
                         mine.location = now.location;
                         mine.connection = now.connection;

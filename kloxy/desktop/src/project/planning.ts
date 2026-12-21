@@ -1,7 +1,7 @@
 import type { CommandOut } from "../ipc";
 
 export const statuses = { open: "Offen", proposed: "Vorgeschlagen", default: "Vorgabe", derived: "Abgeleitet", confirmed: "Bestätigt", conflict: "Widerspruch", excluded: "Nicht zutreffend" };
-export const kinds = { plant: "Anlage", pump: "Pumpe", valve: "Ventil", room_type: "Raumtyp", room: "Raum" };
+export const kinds = { plant: "Anlage", pump: "Pumpe", fan:"Ventilator", damper:"Klappe", sensor:"Fühler", room_device:"Raumgerät", valve: "Ventil", room_type: "Raumtyp", room: "Raum" };
 export const fields = { communication: "Anbindung", power: "Leistung", actuation: "Stellsignal", medium: "Medium", heating: "Heizung", cooling: "Kühlung", ventilation: "Lüftung", shading: "Beschattung", sensor: "Sensor", actuator: "Aktor" };
 export const targets = { brief: "Briefing und Mengen", principle: "Prinzip", hardware: "Datenpunkte und Hardware", electrical: "Elektroschema", workshop: "Werkstatt" };
 
@@ -13,8 +13,8 @@ type Question = { id: string; key: keyof typeof fields | null; affected: string[
 type Count = { planned: number; assigned: number; remaining: number; excess: number };
 type Snapshot = { revision: string; items: Record<string, Item>; names: Record<string,string>; counts: Record<string, Count>; readiness: { questions: Question[] } };
 type Impact = { changes: { id: string; before: Item | null; after: Item }[]; affected: string[]; preserved: string[]; objects: string[]; points: Record<string,string>; checks: string[] };
-export type View = { snapshot: Snapshot; impact: Impact; sheets: Record<string,string[]>; io: Record<string,{key: string | null; channels: string[]; bus?: string | null; address?: string; gap?: string}>; lists: string[]; traces: Record<string,{plant: string; tag: string; pages: number[]; gaps: string[]; candidates: string[]}>; token: string };
-export type Reply = View | { result: CommandOut };
+export type View = { functions:unknown[]; snapshot: Snapshot; impact: Impact; sheets: Record<string,string[]>; io: Record<string,{key: string | null; channels: string[]; bus?: string | null; address?: string; gap?: string}>; lists: string[]; traces: Record<string,{plant: string; tag: string; pages: number[]; gaps: string[]; candidates: string[]}>; token: string };
+export type Reply = View | {study:unknown} | { result: CommandOut };
 export type Action = Record<string,unknown>;
 
 function keyOf(labels: Record<string,string>, text: string) {
@@ -25,7 +25,8 @@ function keyOf(labels: Record<string,string>, text: string) {
 function valueOf(key: string, raw: string) {
   if (!raw) return null;
   if (key === "power") {
-    const n = Number(raw.replace(",", "."));
+    const numeric = raw.replace(/(kW|W)$/, "").trim();
+    const n = numeric ? Number(numeric.replace(",", ".")) : NaN;
     if (!Number.isFinite(n) || n < 0) throw Error("Leistung in kW prüfen");
     return n;
   }
@@ -62,7 +63,7 @@ export function parsePlanning(text: string, source: Source): Action[] {
       const key = keyOf(fields,field);
       if (status === "Erben") return [{op:"inherit",id,key}];
       const value = valueOf(key,raw);
-      return [{op:"set",id,key,status:keyOf(statuses,status || (value===null?"Offen":"Vorgeschlagen")),reason:note,evidence:{value,unit:key==="power"&&value!==null?"kW":"",source:origin}}];
+      return [{op:"set",id,key,status:keyOf(statuses,status || (value===null?"Offen":"Vorgeschlagen")),reason:note,evidence:{value,unit:key==="power"&&value!==null?(raw.match(/(kW|W)$/)?.[0]??"kW"):"",source:origin}}];
     } catch (e) { throw Error("Zeile " + (index+1) + " · " + field + " · " + String(e)); }
   });
 }

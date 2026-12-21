@@ -66,7 +66,7 @@ impl Workspace {
         if !preview.impact.affected.is_empty() {
             lists.push("Mengen");
         }
-        let mut view = json!({"snapshot":preview.snapshot,"impact":preview.impact,"sheets":sheets,"io":io,"traces":traces,"lists":lists});
+        let mut view = json!({"functions":next.functional_evidence(),"snapshot":preview.snapshot,"impact":preview.impact,"sheets":sheets,"io":io,"traces":traces,"lists":lists});
         let mut hash = DefaultHasher::new();
         serde_json::to_vec(&(request, &view, self.doc.gen, self.doc.settings_revision(), self.doc.catalog_revision(), self.doc.rules_revision())).map_err(|e| e.to_string())?.hash(&mut hash);
         view["token"] = json!(format!("{:016x}", hash.finish()));
@@ -109,7 +109,56 @@ fn planner() -> String {
     }
 }
 impl Workspace {
+    pub(crate) fn study(&self, input: Value) -> Result<Value, String> {
+        use crate::plant::plc;
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
+        enum Study {
+            Rooms(Box<kxproject::planning::rooms::Comparison>),
+            Selection(kxproject::planning::selection::Lookup),
+            Capacity(Box<kxplc::capacity::Profile>),
+        }
+        let p = self.doc.objects_project().ok_or("Projekt fehlt")?;
+        match serde_json::from_value(input).map_err(|e| e.to_string())? {
+            Study::Rooms(c) => p.planning().compare_rooms(&c),
+            Study::Selection(q) => {
+                let mut report = p.planning().select(&q)?;
+                if let Some(id @ ObjectId::Aggregate(_)) = p.planning().items()[&q.item].binding {
+                    let cat = kxcatalog::store::company(&catalog_dir());
+                    match p.equipment(&cat, id) {
+                        Ok(Some(e)) => {
+                            use kxproject::planning::selection::Purpose;
+                            let existing = match q.purpose {
+                                Purpose::Protection => Some(&e.protection),
+                                Purpose::Switching => Some(&e.switching),
+                                Purpose::Cable => Some(&e.cable),
+                                _ => None,
+                            };
+                            if let Some(article) = existing.filter(|s| !s.trim().is_empty()) {
+                                report["generated_article"] = json!(article);
+                                if report["issue"].is_null() && report["matches"][0]["article"] != article.as_str() {
+                                    report["issue"] = json!("Abweichung zur generierten Auswahl")
+                                }
+                            }
+                            report["generated_kw"] = json!(e.power_kw);
+                        }
+                        Ok(None) => report["generation_gap"] = json!("Keine Verbraucherwerte"),
+                        Err(e) => report["generation_gap"] = json!(e),
+                    }
+                }
+                Ok(report)
+            }
+            Study::Capacity(c) => {
+                let cat = plc::plc_catalog();
+                let d = plc::derived(self, &cat).ok_or("Stationsmodell fehlt")?;
+                c.compare(&cat, &d.proj, &plc::demands(self))
+            }
+        }
+    }
     pub fn planning(&mut self, input: Value, token: Option<String>) -> Result<Value, String> {
+        if token.is_none() && input.get("study").is_some() {
+            return Ok(json!({"study":self.study(input["study"].clone())?}));
+        }
         let request: Request = serde_json::from_value(input).map_err(|e| e.to_string())?;
         match token {
             None => self.planning_preview(&request, Authority::Planner),

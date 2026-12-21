@@ -96,6 +96,11 @@ impl Project {
     /// allowed is refused. The typical must be one the aggregate's type is bound to, or not bound at all.
     pub fn fill_typical(&self, cat: &dyn EngineeringCatalog, typical: &Typical, aggregate: ObjectId, options: &BTreeMap<String, String>) -> Result<Filled, String> {
         let Some(ObjectRef::Aggregate(a)) = self.get(aggregate) else { return Err(format!("{} ist kein Aggregat.", aggregate.code())) };
+        if let Some(pin) = &a.interface {
+            if !pin.matches_typical(typical, &a.aggregate_type) {
+                return Err(format!("{}: Gebundene Bausteinversion oder Variante fehlt.", a.tag()));
+            }
+        }
         if !typical.binds.is_empty() && !typical.binds.iter().any(|b| b.aggregate_type == a.aggregate_type) {
             return Err(format!("Der Baustein «{}» ist nicht für {} gedacht.", typical.name, if a.aggregate_type.is_empty() { a.tag() } else { a.aggregate_type.clone() }));
         }
@@ -245,7 +250,11 @@ impl Project {
                 _ => "wired",
             };
             let fits = |t: &&kxcatalog::Typical, exact: bool| t.binds.iter().any(|b| b.aggregate_type == a.aggregate_type && if exact { b.variant == connection } else { b.variant.is_empty() });
-            let typical = typicals.iter().find(|t| fits(t, true)).or_else(|| typicals.iter().find(|t| fits(t, false))).map(|t| t.meta.id.clone());
+            let typical = match &a.interface {
+                Some(pin) => typicals.iter().find(|t| pin.matches_typical(t, &a.aggregate_type)),
+                None => typicals.iter().find(|t| fits(t, true)).or_else(|| typicals.iter().find(|t| fits(t, false))),
+            }
+            .map(|t| t.meta.id.clone());
             out.push(Covered { aggregate: ObjectId::Aggregate(id), tag: self.cell_name(ObjectId::Aggregate(id)), aggregate_type: a.aggregate_type.clone(), connection: connection.into(), typical });
         }
         out

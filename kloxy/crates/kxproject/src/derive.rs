@@ -124,6 +124,16 @@ pub(crate) fn product_of<'c>(cat: &'c dyn EngineeringCatalog, a: &Aggregate) -> 
     cat.resolve_article(&a.article, &a.article_key).product()
 }
 
+fn verify_version(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Result<(), String> {
+    if let Some(pin) = &a.interface {
+        if cat.aggregate_type(&a.aggregate_type).is_none_or(|ty| ty.meta.version != pin.type_version)
+            || !product_of(cat, a).is_some_and(|p| p.meta.version == pin.article_version && p.aggregate_type == a.aggregate_type)
+        {
+            return Err(format!("{}: Geräte- oder Artikelversion geändert. Ersatz prüfen.", a.tag()));
+        }
+    }
+    Ok(())
+}
 /// The power of an aggregate in kW.
 fn power_of(cat: &dyn EngineeringCatalog, a: &Aggregate) -> Option<f64> {
     value_of(cat, a, "power_kw").and_then(|v| number(&v))
@@ -179,6 +189,7 @@ impl Project {
         if code.is_empty() {
             return Err("Der Anlagencode darf nicht leer sein.".into());
         }
+        cat.check_interfaces(ty)?;
         let planned = ty.plan(options)?;
         let backup = self.clone();
         let result = (|| {
@@ -214,6 +225,7 @@ impl Project {
                     type_seen: type_name.map(|t| t.1).unwrap_or(0),
                     article: p.article.clone(),
                     article_key: cat.resolve_article(&p.article, &Default::default()).product().map(|p| p.article_key()).unwrap_or_default(),
+                    interface: p.interface.clone(),
                     params: p.params.clone(),
                     connection: if p.connection == "bus" { Connection::Bus } else { Connection::Wired },
                     ..Aggregate::default()
@@ -243,6 +255,7 @@ impl Project {
             let mut aggregates: Vec<(Id<Aggregate>, Aggregate)> = self.objects().aggregates.iter().filter(|(_, a)| a.plant == plant).map(|(i, a)| (i, a.clone())).collect();
             aggregates.sort_by(|a, b| (a.1.code.as_str(), a.1.number.as_str()).cmp(&(b.1.code.as_str(), b.1.number.as_str())));
             for (id, a) in aggregates {
+                verify_version(cat, &a)?;
                 let tag = a.tag();
                 // an aggregate on a bus has a bus device; it is made when the aggregate has none
                 let mut device = self.device_of(id).map(|(i, d)| (i, d.clone()));
@@ -494,6 +507,7 @@ impl Project {
     pub fn equipment(&self, cat: &dyn EngineeringCatalog, object: ObjectId) -> Result<Option<Consumer>, String> {
         let ObjectId::Aggregate(id) = object else { return Ok(None) };
         let Some(a) = self.objects().aggregates.get(id) else { return Ok(None) };
+        verify_version(cat, a)?;
         let Some(mut c) = consumer_of(cat, a) else { return Ok(None) };
         c.aggregate = id;
         if let Some((_, manual)) = self.objects().consumers.iter().find(|(_, x)| x.aggregate == id) {

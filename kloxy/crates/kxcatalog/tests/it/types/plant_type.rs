@@ -9,6 +9,7 @@ fn option(key: &str, default: &str, choices: &[&str]) -> ParamDef {
 
 fn aggregate(code: &str, ty: &str) -> TypeAggregate {
     TypeAggregate {
+        interface: None,
         code: code.into(),
         name: String::new(),
         aggregate_type: ty.into(),

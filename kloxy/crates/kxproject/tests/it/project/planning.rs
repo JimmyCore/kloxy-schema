@@ -39,6 +39,21 @@ fn school_schedule_keeps_exceptions_and_counts_only_unique_bindings() {
     batch(p, actions.clone()).unwrap();
     assert!(batch(p, actions).unwrap().is_empty());
     batch(p, vec![set("R0", Property::Cooling, Status::Excluded, None)]).unwrap();
+    let profile = || rooms::Profile { source: source(), reviewed_by: "test".into(), equipment: [("fan".into(), 1)].into(), points: 3, minutes: Some(5), cost_cents: None };
+    let q = rooms::Comparison { room_type: "K".into(), service: Property::Cooling, individual: profile(), shared: profile() };
+    let report = p.planning().compare_rooms(&q).unwrap();
+    assert_eq!(report["assigned"], 24);
+    assert_eq!(report["individual"]["points"], 69);
+    assert_eq!(report["excluded"], serde_json::json!(["R0"]));
+    assert!(report["shared"].is_null());
+    let zone = add(p, Object::Space(Space { kind: SpaceKind::Zone, parent: Some(s.building), code: "Z".into(), ..Default::default() }), space);
+    batch(p, (0..24).map(|n| Action::Serve { id: format!("R{n}"), plants: Default::default(), zones: [ObjectId::Space(zone)].into() }).collect()).unwrap();
+    let shared = p.planning().compare_rooms(&q).unwrap();
+    assert_eq!(shared["shared"]["groups"], 1);
+    assert_eq!(shared["delta_minutes"], -110);
+    assert!(shared["delta_cents"].is_null());
+    assert_eq!(p.objects().aggregates.iter().count(), 0);
+
     let before = p.clone();
     let delta = batch(p, vec![set("K", Property::Cooling, Status::Confirmed, Some(Value::Flag(false)))]).unwrap();
     let diff = before.planning_preview(p, Target::Electrical);
@@ -281,4 +296,105 @@ fn a_brief_needs_neither_a_sheet_nor_an_article() {
     assert!(snap.readiness.questions.iter().all(|q| !q.blocker));
     assert!(snap.readiness.questions.iter().any(|q| q.id == "V" && q.key == Some(Property::Actuation)));
     assert!(p.planning_snapshot(Target::Hardware).readiness.questions.iter().any(|q| q.id == "P" && q.blocker));
+}
+
+#[test]
+fn reviewed_selection_tracks_watts_and_conflicting_versions() {
+    let mut p = Project::new();
+    batch(&mut p, pump()).unwrap();
+    let evidence = |n, u: &str| Evidence { value: Some(Value::Number(n)), unit: u.into(), source: source() };
+    let action = |n| Action::Set { id: "P".into(), key: Property::Power, status: Status::Confirmed, evidence: evidence(n, "W"), reason: "Test".into() };
+    batch(&mut p, vec![action(1000.)]).unwrap();
+    let row = || selection::Row {
+        purpose: selection::Purpose::Protection,
+        source: source(),
+        reviewed_by: "test".into(),
+        article: "mock".into(),
+        alternatives: vec![],
+        unchecked: vec![],
+        limits: [("power".into(), kxcatalog::equipment::Range { unit: "kW".into(), min: 0.5, max: 1. }), ("voltage".into(), kxcatalog::equipment::Range { unit: "V".into(), min: 400., max: 400. })]
+            .into(),
+    };
+    let mut q =
+        selection::Lookup { item: "P".into(), reviewed_by: "test".into(), purpose: selection::Purpose::Protection, inputs: [("voltage".into(), evidence(400., "V"))].into(), rows: vec![row()] };
+    let p = Project::from_text(&p.to_text()).unwrap();
+    let result = p.planning().select(&q).unwrap();
+    assert_eq!(result["inputs"]["power"]["unit"], "W");
+    assert_eq!(result["matches"][0]["article"], "mock");
+    assert_eq!(result["safety_approved"], false);
+    q.rows.push(row());
+    assert!(p.planning().select(&q).unwrap()["issue"].is_string());
+    q.rows.truncate(1);
+    q.rows[0].limits.get_mut("power").unwrap().max = 0.99;
+    assert_eq!(p.planning().select(&q).unwrap()["matches"], serde_json::json!([]));
+    q.purpose = selection::Purpose::Cable;
+    assert!(p.planning().select(&q).is_err());
+}
+
+#[test]
+fn renamed_fan_keeps_its_reviewed_interface_across_replacement() {
+    use kxcatalog::{equipment::*, Status as ReleasedStatus};
+    use serde_json::json;
+    let mut c = catalog();
+    let typ = &mut c.types[0];
+    typ.code = "VX".into();
+    typ.meta.status = ReleasedStatus::Released;
+    typ.params.iter_mut().find(|v| v.key == "power_kw").unwrap().unit = "kW".into();
+    let pins: std::collections::BTreeMap<_, _> = typ.datapoints.iter().map(|v| (v.key.clone(), v.key.clone())).collect();
+    for p in &mut c.products {
+        p.meta.status = ReleasedStatus::Released;
+        p.connection = Some(kxcatalog::Connection { terminals: pins.keys().map(|k| kxcatalog::Terminal { name: k.clone(), function: String::new() }).collect(), ..Default::default() });
+    }
+    c.typicals.push(serde_json::from_value(json!({"id":"fan","version":1,"name":"Fan","status":"released","binds":[{"aggregate_type":"aggr.pu","variant":"a"}],"parts":[]})).unwrap());
+    let a = &mut c.plant_types[0].aggregates[0];
+    assert!(serde_json::to_value(&*a).unwrap().get("interface").is_none());
+    a.code = "VX".into();
+    a.interface = Some(Box::new(Interface {
+        role: Role::Fan,
+        type_version: 1,
+        typical: "fan".into(),
+        typical_version: 1,
+        variant: "a".into(),
+        article_version: 1,
+        example: "L30".into(),
+        reviewed_by: "test".into(),
+        pins,
+        ports: vec![],
+        ranges: [("power_kw".into(), Range { min: 1., max: 2., unit: "kW".into() })].into(),
+    }));
+    let mut p = Project::new();
+    batch(
+        &mut p,
+        vec![
+            draft("L", Kind::Plant, None),
+            draft("F", Kind::Fan, Some("L")),
+            set("L", Property::Medium, Status::Confirmed, Some(Value::Text("Air".into()))),
+            set("F", Property::Communication, Status::Confirmed, Some(Value::Text("wired".into()))),
+            set("F", Property::Power, Status::Confirmed, Some(Value::Number(1.5))),
+        ],
+    )
+    .unwrap();
+    let promote = |p: &mut Project, c: &kxcatalog::Catalog| {
+        let make = Action::Promote {
+            id: "L".into(),
+            code: "L30".into(),
+            plant_type: "plant.heating-mixed".into(),
+            options: options(&[("pump", "wired"), ("drive", "direkt")]),
+            tags: options(&[("F", "VX001")]),
+        };
+        p.plan_batch(&Request { revision: p.planning_revision(), actions: vec![make], target: Target::Brief }, Authority::Planner, "Reviewer", None, c, &Default::default())
+    };
+    let mut fresh = p.clone();
+    promote(&mut p, &c).unwrap();
+    let id = p.objects().aggregates.iter().find(|(_, a)| a.code == "VX").unwrap().0;
+    let object = ObjectId::Aggregate(id);
+    assert!(p.typical_coverage(&c.typicals).iter().any(|x| x.aggregate == object && x.typical.is_some()));
+    c.typicals[0].meta.version += 1;
+    assert!(p.fill_typical(&c, &c.typicals[0], object, &Default::default()).is_err());
+    assert!(!p.typical_coverage(&c.typicals).iter().any(|x| x.aggregate == object && x.typical.is_some()));
+    assert!(promote(&mut fresh, &c).is_err());
+    let mut reopened = Project::from_text(&p.to_text()).unwrap();
+    assert!(promote(&mut reopened, &c).unwrap().is_empty());
+    let a = reopened.objects().aggregates.iter().find(|(_, a)| a.code == "VX").unwrap().1;
+    assert_eq!(a.interface.as_ref().unwrap().typical_version, 1);
 }

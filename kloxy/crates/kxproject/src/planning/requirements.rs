@@ -5,15 +5,22 @@ use kxcatalog::{repository::EngineeringCatalog, Channel};
 impl Item {
     pub(super) fn configure(&self, a: &mut Aggregate, cat: &dyn EngineeringCatalog) -> Result<(), String> {
         let ty = cat.aggregate_type(&a.aggregate_type).ok_or("Aggregattyp fehlt.")?;
+        if !self.role_matches(a) {
+            return Err(format!("{}: Geräteprofil passt nicht.", a.tag()));
+        }
         let (key, value) = match self.kind {
-            Kind::Pump if a.code == "PU" => {
-                let Some(Value::Number(n)) = self.fields[&Property::Power].selected.value else { return Err("Leistung fehlt.".into()) };
+            Kind::Pump | Kind::Fan => {
+                let Some(n) = self.fields[&Property::Power].selected.power_kw() else { return Err("Leistung fehlt.".into()) };
+                if a.interface.as_ref().is_some_and(|i| !i.ranges.get("power_kw").is_some_and(|r| r.contains(n, "kW"))) {
+                    return Err("Leistung ausserhalb des Geräteprofils.".into());
+                }
                 if !ty.params.iter().any(|p| p.key == "power_kw") {
                     return Err("Leistung im Katalog nicht unterstützt.".into());
                 }
                 ("power_kw", n.to_string())
             }
-            Kind::Valve if a.code == "MV" => {
+            Kind::Sensor | Kind::RoomDevice => return Ok(()),
+            Kind::Valve | Kind::Damper => {
                 let Some(Value::Text(signal)) = &self.fields[&Property::Actuation].selected.value else { return Err("Stellsignal fehlt.".into()) };
                 let compatible = ty.params.iter().any(|p| p.key == "actuation" && p.choices.contains(signal))
                     || ty.expected_points(&a.params).iter().any(|p| p.template.signal == *signal && matches!(p.template.channel, Channel::Ao | Channel::Do));

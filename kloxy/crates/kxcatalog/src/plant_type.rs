@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 /// One kind of aggregate in a plant type, once or several times.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TypeAggregate {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface: Option<Box<crate::equipment::Interface>>,
     /// AKS code of the aggregate (`PU`)
     pub code: String,
     /// name of the aggregate in the plant (`Umwälzpumpe`); empty: the name of the aggregate type
@@ -73,6 +75,7 @@ impl Entry for PlantType {
 /// An aggregate a plant of this type gets, with its number in the plant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlannedAggregate {
+    pub interface: Option<Box<crate::equipment::Interface>>,
     pub code: String,
     /// running number within the code, as written (`001`)
     pub number: String,
@@ -122,6 +125,7 @@ impl PlantType {
                 let n = numbers.entry(a.code.as_str()).or_default();
                 *n += 1;
                 out.push(PlannedAggregate {
+                    interface: a.interface.clone(),
                     code: a.code.clone(),
                     number: format!("{:03}", *n),
                     name: a.name.clone(),
