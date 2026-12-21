@@ -315,205 +315,205 @@ impl Workspace {
 
         let plc = self.channel_plan(plant, &mut out)?;
         let seats = self.doc.seats();
-        let done = self.doc.edit_kloxy(first, false, |s| {
-            if let Some((cat, before, after, record, slot_ref)) = &plc {
-                kxplant::plc::ewf::apply(s, cat, before, after).map_err(EditError::Refused)?;
-                s.set_plc(record.clone());
-                let devs = Book::devices(s);
-                let now = kxplant::plc::native::derive_with(&devs, &kxplant::plc::native::read_model(&devs), cat, record, &seats);
-                kxplant::plc::ewf::sync_slot_refs(s, cat, &now, slot_ref.as_deref());
-            }
-            let mut rec = s.generated().cloned().unwrap_or_default();
-            let mut drawn_now: Vec<Drawn> = Vec::new();
-            for step in &script.steps {
-                if let Step::Sheet { number, title, role, template, .. } = step {
-                    if !template.is_empty() {
-                        return Err(EditError::Refused(format!("Die Blattvorlage «{template}» wird noch nicht gelesen: in der Blattstruktur leer lassen.")));
-                    }
-                    let want = sheet_type(*role);
-                    let form = match assigned.iter().find(|(t, _)| *t == want) {
-                        Some((_, f)) => f.clone().map_err(EditError::Refused)?,
-                        None => {
-                            let model = kxsdk::api::standard::sheet_layout::model_sheet(s, *number);
-                            let id = s.open_sheet(model).ok_or_else(|| EditError::Refused("Kein Blatt als Vorbild für die Form.".into()))?;
-                            s.form_definition(id).ok_or_else(|| EditError::Refused("Das Vorbild hat keine Form.".into()))?
+        let done = self.doc.edit_with_tags(
+            first,
+            false,
+            |s| {
+                if let Some((cat, before, after, record, slot_ref)) = &plc {
+                    kxplant::plc::ewf::apply(s, cat, before, after).map_err(EditError::Refused)?;
+                    s.set_plc(record.clone());
+                    let devs = Book::devices(s);
+                    let now = kxplant::plc::native::derive_with(&devs, &kxplant::plc::native::read_model(&devs), cat, record, &seats);
+                    kxplant::plc::ewf::sync_slot_refs(s, cat, &now, slot_ref.as_deref());
+                }
+                let mut rec = s.generated().cloned().unwrap_or_default();
+                let mut drawn_now: Vec<Drawn> = Vec::new();
+                for step in &script.steps {
+                    if let Step::Sheet { number, title, role, template, .. } = step {
+                        if !template.is_empty() {
+                            return Err(EditError::Refused(format!("Die Blattvorlage «{template}» wird noch nicht gelesen: in der Blattstruktur leer lassen.")));
                         }
-                    };
-                    let made = s.apply_sheet(&SheetEdit::Add { number: *number, title: title.clone(), form }).map_err(|e| EditError::Refused(String::from(e)))?;
-                    out.sheets.push(*number);
-                    if let Some(id) = made.or_else(|| s.open_sheet(*number)) {
-                        rec.sheets.push(id.as_u32());
+                        let want = sheet_type(*role);
+                        let form = match assigned.iter().find(|(t, _)| *t == want) {
+                            Some((_, f)) => f.clone().map_err(EditError::Refused)?,
+                            None => {
+                                let model = kxsdk::api::standard::sheet_layout::model_sheet(s, *number);
+                                let id = s.open_sheet(model).ok_or_else(|| EditError::Refused("Kein Blatt als Vorbild für die Form.".into()))?;
+                                s.form_definition(id).ok_or_else(|| EditError::Refused("Das Vorbild hat keine Form.".into()))?
+                            }
+                        };
+                        let made = s.apply_sheet(&SheetEdit::Add { number: *number, title: title.clone(), form }).map_err(|e| EditError::Refused(String::from(e)))?;
+                        out.sheets.push(*number);
+                        if let Some(id) = made.or_else(|| s.open_sheet(*number)) {
+                            rec.sheets.push(id.as_u32());
+                        }
                     }
                 }
-            }
 
-            // what to do with every part
-            let parts: Vec<&Step> = script.steps.iter().filter(|x| matches!(x, Step::Part { .. })).collect();
-            let mut todo: Vec<(&Step, Do)> = parts.iter().map(|p| (*p, Do::Draw)).collect();
-            if again {
-                let mine: Vec<kxkxp::file::GeneratedPart> = rec.parts.iter().filter(|p| in_plant.contains(&p.aggregate)).cloned().collect();
-                let recorded: Vec<(Recorded, kxkxp::file::GeneratedPart)> = mine
-                    .into_iter()
-                    .filter_map(|p| {
-                        let aggregate = ObjectId::from_code(&p.aggregate)?;
-                        Some((Recorded { aggregate, typical: p.typical.clone(), part: p.part.clone(), script: p.script.clone(), drawn: p.drawn.clone() }, p))
-                    })
-                    .collect();
-                let wanted: Vec<Wanted> = parts
-                    .iter()
-                    .filter_map(|p| {
-                        if let Step::Part { origin, .. } = p {
-                            Some(Wanted { aggregate: origin.aggregate, typical: origin.typical.clone(), part: origin.part.clone(), script: p.fingerprint() })
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                let mut looks: BTreeMap<(ObjectId, String, String), Now> = BTreeMap::new();
-                for (r, p) in &recorded {
-                    let elements: Vec<ElementId> = p.elements.iter().map(|e| ElementId::from_u32(*e)).collect();
-                    let now = s.sheet(kxmodel::SheetId::from_u32(p.sheet)).map(|m| look(&m, &elements)).unwrap_or(Now::Gone);
-                    looks.insert((r.aggregate, r.typical.clone(), r.part.clone()), now);
-                }
-                let mut actions =
-                    decide(&recorded.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>(), &wanted, &|r| looks.get(&(r.aggregate, r.typical.clone(), r.part.clone())).cloned().unwrap_or(Now::Gone));
-                for action in actions.iter_mut().filter(|a| a.what == Do::Conflict) {
-                    let Some(part) = rec.parts.iter_mut().find(|p| p.aggregate == action.aggregate.code() && p.typical == action.typical && p.part == action.part) else { continue };
-                    let Some(step) = parts
+                // what to do with every part
+                let parts: Vec<&Step> = script.steps.iter().filter(|x| matches!(x, Step::Part { .. })).collect();
+                let mut todo: Vec<(&Step, Do)> = parts.iter().map(|p| (*p, Do::Draw)).collect();
+                if again {
+                    let mine: Vec<kxkxp::file::GeneratedPart> = rec.parts.iter().filter(|p| in_plant.contains(&p.aggregate)).cloned().collect();
+                    let recorded: Vec<(Recorded, kxkxp::file::GeneratedPart)> = mine
+                        .into_iter()
+                        .filter_map(|p| {
+                            let aggregate = ObjectId::from_code(&p.aggregate)?;
+                            Some((Recorded { aggregate, typical: p.typical.clone(), part: p.part.clone(), script: p.script.clone(), drawn: p.drawn.clone() }, p))
+                        })
+                        .collect();
+                    let wanted: Vec<Wanted> = parts
                         .iter()
-                        .copied()
-                        .find(|step| matches!(step, Step::Part {origin, ..} if origin.aggregate == action.aggregate && origin.typical == action.typical && origin.part == action.part))
-                    else {
-                        continue;
-                    };
-                    let sheet = kxmodel::SheetId::from_u32(part.sheet);
-                    let Some(m) = s.sheet(sheet) else { continue };
-                    if let Some(edits) = merge_articles(part, step, &m) {
-                        for edit in edits {
-                            s.apply(&edit)?;
-                        }
-                        part.script = step.fingerprint();
-                        if let Step::Part { equipment, .. } = step {
-                            part.equipment.clone_from(equipment);
-                        }
-                        // Keep the old drawing fingerprint so subsequent runs still protect the manual edit.
-                        action.what = Do::KeepHandChange;
+                        .filter_map(|p| {
+                            if let Step::Part { origin, .. } = p {
+                                Some(Wanted { aggregate: origin.aggregate, typical: origin.typical.clone(), part: origin.part.clone(), script: p.fingerprint() })
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
+                    let mut looks: BTreeMap<(ObjectId, String, String), Now> = BTreeMap::new();
+                    for (r, p) in &recorded {
+                        let elements: Vec<ElementId> = p.elements.iter().map(|e| ElementId::from_u32(*e)).collect();
+                        let now = s.sheet(kxmodel::SheetId::from_u32(p.sheet)).map(|m| look(&m, &elements)).unwrap_or(Now::Gone);
+                        looks.insert((r.aggregate, r.typical.clone(), r.part.clone()), now);
                     }
-                }
-                // removing and drawing again start by taking the old elements away
-                for a in &actions {
-                    if matches!(a.what, Do::Remove | Do::Redraw) {
-                        if let Some((_, p)) = recorded.iter().find(|(r, _)| (r.aggregate, r.typical.as_str(), r.part.as_str()) == (a.aggregate, a.typical.as_str(), a.part.as_str())) {
-                            let sheet = kxmodel::SheetId::from_u32(p.sheet);
-                            let ids: Vec<ElementId> = p.elements.iter().map(|e| ElementId::from_u32(*e)).filter(|e| s.sheet(sheet).is_some_and(|m| m.pos_of(*e).is_some())).collect();
-                            if !ids.is_empty() {
-                                s.apply(&Edit::Delete { sheet, ids }).map_err(|e| EditError::Refused(e.to_string()))?;
+                    let mut actions =
+                        decide(&recorded.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>(), &wanted, &|r| looks.get(&(r.aggregate, r.typical.clone(), r.part.clone())).cloned().unwrap_or(Now::Gone));
+                    for action in actions.iter_mut().filter(|a| a.what == Do::Conflict) {
+                        let Some(part) = rec.parts.iter_mut().find(|p| p.aggregate == action.aggregate.code() && p.typical == action.typical && p.part == action.part) else { continue };
+                        let Some(step) = parts
+                            .iter()
+                            .copied()
+                            .find(|step| matches!(step, Step::Part {origin, ..} if origin.aggregate == action.aggregate && origin.typical == action.typical && origin.part == action.part))
+                        else {
+                            continue;
+                        };
+                        let sheet = kxmodel::SheetId::from_u32(part.sheet);
+                        let Some(m) = s.sheet(sheet) else { continue };
+                        if let Some(edits) = merge_articles(part, step, &m) {
+                            for edit in edits {
+                                s.apply(&edit)?;
+                            }
+                            part.script = step.fingerprint();
+                            if let Step::Part { equipment, .. } = step {
+                                part.equipment.clone_from(equipment);
+                            }
+                            // Keep the old drawing fingerprint so subsequent runs still protect the manual edit.
+                            action.what = Do::KeepHandChange;
+                        }
+                    }
+                    // removing and drawing again start by taking the old elements away
+                    for a in &actions {
+                        if matches!(a.what, Do::Remove | Do::Redraw) {
+                            if let Some((_, p)) = recorded.iter().find(|(r, _)| (r.aggregate, r.typical.as_str(), r.part.as_str()) == (a.aggregate, a.typical.as_str(), a.part.as_str())) {
+                                let sheet = kxmodel::SheetId::from_u32(p.sheet);
+                                let ids: Vec<ElementId> = p.elements.iter().map(|e| ElementId::from_u32(*e)).filter(|e| s.sheet(sheet).is_some_and(|m| m.pos_of(*e).is_some())).collect();
+                                if !ids.is_empty() {
+                                    s.apply(&Edit::Delete { sheet, ids }).map_err(|e| EditError::Refused(e.to_string()))?;
+                                }
                             }
                         }
-                    }
-                    if a.what == Do::Remove {
-                        rec.parts.retain(|p| !(p.aggregate == a.aggregate.code() && p.typical == a.typical && p.part == a.part));
-                    }
-                }
-                todo = parts
-                    .iter()
-                    .map(|p| {
-                        let Step::Part { origin, .. } = p else { unreachable!() };
-                        let what = actions
-                            .iter()
-                            .find(|a| (a.aggregate, a.typical.as_str(), a.part.as_str()) == (origin.aggregate, origin.typical.as_str(), origin.part.as_str()))
-                            .map(|a| a.what)
-                            .unwrap_or(Do::Draw);
-                        (*p, what)
-                    })
-                    .collect();
-                out.actions = actions;
-            } else {
-                out.actions = parts
-                    .iter()
-                    .filter_map(|p| {
-                        if let Step::Part { origin, .. } = p {
-                            Some(Action { aggregate: origin.aggregate, typical: origin.typical.clone(), part: origin.part.clone(), what: Do::Draw })
-                        } else {
-                            None
+                        if a.what == Do::Remove {
+                            rec.parts.retain(|p| !(p.aggregate == a.aggregate.code() && p.typical == a.typical && p.part == a.part));
                         }
-                    })
-                    .collect();
-            }
-
-            for (step, what) in todo {
-                if !matches!(what, Do::Draw | Do::Redraw) {
-                    continue;
-                }
-                if let Some(d) = draw_part(s, &base, &mut syms, step, &mut out.skipped)? {
-                    drawn_now.push(d);
-                }
-            }
-
-            // where every drawn part comes from, kept with the project; a part drawn again replaces the old record
-            for Drawn { origin, sheet, elements: ids, script, look } in &drawn_now {
-                let sheet = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?.as_u32();
-                rec.parts.retain(|p| !(p.aggregate == origin.aggregate.code() && p.typical == origin.typical && p.part == origin.part));
-                rec.parts.push(kxkxp::file::GeneratedPart {
-                    plant: owner.clone(),
-                    equipment: parts
+                    }
+                    todo = parts
                         .iter()
-                        .find_map(|step| match step {
-                            Step::Part { origin: o, equipment, .. } if o == origin => Some(equipment.clone()),
-                            _ => None,
+                        .map(|p| {
+                            let Step::Part { origin, .. } = p else { unreachable!() };
+                            let what = actions
+                                .iter()
+                                .find(|a| (a.aggregate, a.typical.as_str(), a.part.as_str()) == (origin.aggregate, origin.typical.as_str(), origin.part.as_str()))
+                                .map(|a| a.what)
+                                .unwrap_or(Do::Draw);
+                            (*p, what)
                         })
-                        .unwrap_or_default(),
-                    aggregate: origin.aggregate.code(),
-                    typical: origin.typical.clone(),
-                    version: origin.version,
-                    part: origin.part.clone(),
-                    sheet,
-                    elements: ids.iter().map(|i| i.as_u32()).collect(),
-                    script: script.clone(),
-                    drawn: look.clone(),
-                });
-            }
-            // Only an unambiguous field placement of the same aggregate may become a master.
-            let mut model = s.plant().clone();
-            for step in &script.steps {
-                let Step::Part { what: PartKind::Symbol { .. }, origin, sheet, .. } = step else { continue };
-                if !drawn_now.iter().any(|p| p.origin.aggregate == origin.aggregate) {
-                    continue;
+                        .collect();
+                    out.actions = actions;
+                } else {
+                    out.actions = parts
+                        .iter()
+                        .filter_map(|p| {
+                            if let Step::Part { origin, .. } = p {
+                                Some(Action { aggregate: origin.aggregate, typical: origin.typical.clone(), part: origin.part.clone(), what: Do::Draw })
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
                 }
-                let Some(symbol) = rec.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical) else { continue };
-                let Some(view) = s.open_sheet(*sheet).and_then(|id| s.sheet(id)).and_then(|m| m.devices.iter().find(|d| symbol.elements.contains(&d.id.as_u32())).and_then(|d| d.placement)) else {
-                    continue;
-                };
-                if !drawn_now.iter().any(|p| p.origin == *origin) && s.devices().placement(view).is_some_and(|v| v.master.is_some()) {
-                    continue;
-                }
-                let mut masters = Vec::new();
-                for part in rec.parts.iter().filter(|p| p.aggregate == origin.aggregate.code() && p.part != origin.part) {
-                    if let Some(m) = s.sheet(kxmodel::SheetId::from_u32(part.sheet)) {
-                        masters.extend(m.devices.iter().filter(|d| d.class.is_field() && part.elements.contains(&d.id.as_u32())).filter_map(|d| d.placement));
+
+                for (step, what) in todo {
+                    if !matches!(what, Do::Draw | Do::Redraw) {
+                        continue;
+                    }
+                    if let Some(d) = draw_part(s, &base, &mut syms, step, &mut out.skipped)? {
+                        drawn_now.push(d);
                     }
                 }
-                match masters.as_slice() {
-                    [master] => {
-                        crate::plant::principle_marks::link_native(s, &mut model, *sheet, view, *master).map_err(EditError::Refused)?;
-                    }
-                    [] => out.skipped.push(format!("{} · Querverweis ohne Feldgerät.", origin.aggregate.code())),
-                    _ => out.skipped.push(format!("{} · Feldgerät für Querverweis nicht eindeutig.", origin.aggregate.code())),
+
+                // where every drawn part comes from, kept with the project; a part drawn again replaces the old record
+                for Drawn { origin, sheet, elements: ids, script, look } in &drawn_now {
+                    let sheet = s.open_sheet(*sheet).ok_or_else(|| EditError::Refused(format!("Das Blatt {sheet} gibt es nicht.")))?.as_u32();
+                    rec.parts.retain(|p| !(p.aggregate == origin.aggregate.code() && p.typical == origin.typical && p.part == origin.part));
+                    rec.parts.push(kxkxp::file::GeneratedPart {
+                        plant: owner.clone(),
+                        equipment: parts
+                            .iter()
+                            .find_map(|step| match step {
+                                Step::Part { origin: o, equipment, .. } if o == origin => Some(equipment.clone()),
+                                _ => None,
+                            })
+                            .unwrap_or_default(),
+                        aggregate: origin.aggregate.code(),
+                        typical: origin.typical.clone(),
+                        version: origin.version,
+                        part: origin.part.clone(),
+                        sheet,
+                        elements: ids.iter().map(|i| i.as_u32()).collect(),
+                        script: script.clone(),
+                        drawn: look.clone(),
+                    });
                 }
-            }
-            s.set_plant(model);
-            out.drawn = drawn_now;
-            s.set_generated(Some(rec).filter(|r| !r.parts.is_empty() || !r.sheets.is_empty() || !r.views.is_empty()));
-            Ok(())
-        });
-        done.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?;
-        // the follow-up of the step (numbering by path, terminals) has run: what the parts look like now is what the next
-        // generation compares with, in the same undo step
-        let drawn = out.drawn.clone();
-        if !drawn.is_empty() {
-            let fixed = self.doc.edit_kloxy(first, true, |s| {
+                // Only an unambiguous field placement of the same aggregate may become a master.
+                let mut model = s.plant().clone();
+                for step in &script.steps {
+                    let Step::Part { what: PartKind::Symbol { .. }, origin, sheet, .. } = step else { continue };
+                    if !drawn_now.iter().any(|p| p.origin.aggregate == origin.aggregate) {
+                        continue;
+                    }
+                    let Some(symbol) = rec.parts.iter().find(|p| p.aggregate == origin.aggregate.code() && p.part == origin.part && p.typical == origin.typical) else { continue };
+                    let Some(view) = s.open_sheet(*sheet).and_then(|id| s.sheet(id)).and_then(|m| m.devices.iter().find(|d| symbol.elements.contains(&d.id.as_u32())).and_then(|d| d.placement)) else {
+                        continue;
+                    };
+                    if !drawn_now.iter().any(|p| p.origin == *origin) && s.devices().placement(view).is_some_and(|v| v.master.is_some()) {
+                        continue;
+                    }
+                    let mut masters = Vec::new();
+                    for part in rec.parts.iter().filter(|p| p.aggregate == origin.aggregate.code() && p.part != origin.part) {
+                        if let Some(m) = s.sheet(kxmodel::SheetId::from_u32(part.sheet)) {
+                            masters.extend(m.devices.iter().filter(|d| d.class.is_field() && part.elements.contains(&d.id.as_u32())).filter_map(|d| d.placement));
+                        }
+                    }
+                    match masters.as_slice() {
+                        [master] => {
+                            crate::plant::principle_marks::link_native(s, &mut model, *sheet, view, *master).map_err(EditError::Refused)?;
+                        }
+                        [] => out.skipped.push(format!("{} · Querverweis ohne Feldgerät.", origin.aggregate.code())),
+                        _ => out.skipped.push(format!("{} · Feldgerät für Querverweis nicht eindeutig.", origin.aggregate.code())),
+                    }
+                }
+                s.set_plant(model);
+                s.set_generated(Some(rec).filter(|r| !r.parts.is_empty() || !r.sheets.is_empty() || !r.views.is_empty()));
+                Ok(drawn_now)
+            },
+            |s, drawn| {
+                if drawn.is_empty() {
+                    return;
+                }
                 let mut rec = s.generated().cloned().unwrap_or_default();
-                for d in &drawn {
+                for d in drawn {
                     let Some(id) = s.open_sheet(d.sheet) else { continue };
                     let Some(m) = s.sheet(id) else { continue };
                     if let Now::There(l) = look(&m, &d.elements) {
@@ -523,10 +523,9 @@ impl Workspace {
                     }
                 }
                 s.set_generated(Some(rec));
-                Ok(())
-            });
-            fixed.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?;
-        }
+            },
+        );
+        out.drawn = done.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?.value;
         self.view.clear_selection();
         self.doc.touch_all();
         Ok(out)

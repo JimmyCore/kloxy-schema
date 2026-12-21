@@ -9,13 +9,20 @@ use std::path::Path;
 
 pub(crate) type PdfLink = ([f64; 4], i64, kxmodel::PlacementId);
 
+pub(crate) struct LinkEntry {
+    pub revision: (kxmodel::SheetId, u64),
+    pub targets: kxsdk::api::principle::xrefs::PageTargets,
+    pub links: Vec<PdfLink>,
+}
 /// Navigator, findings and I/O list, each with the revision it was computed for.
 #[derive(Default)]
 pub(crate) struct ListsCache {
     /// Generations can repeat when the core opens another document, even at the same path.
     pub(crate) owner: std::sync::Arc<()>,
     pub(crate) offer_devices: Option<(u64, std::sync::Arc<kxmodel::Devices>)>,
-    pub(crate) links: Option<(u64, std::collections::HashMap<i64, Vec<PdfLink>>)>,
+    pub(crate) links: std::collections::HashMap<i64, LinkEntry>,
+    pub(crate) link_reads: Vec<i64>,
+    index_reads: Vec<i64>,
     index: std::sync::Arc<kxmodel::ProjectIndex>,
     pub(crate) nav: Option<(u64, Vec<NavInfo>)>,
     pub(crate) io: Option<(u64, Vec<IoRow>)>,
@@ -28,7 +35,7 @@ impl ListsCache {
     /// Forgets the lists (the worker job sent stays).
     pub(crate) fn clear(&mut self) {
         self.offer_devices = None;
-        self.links = None;
+        self.links.clear();
         self.nav = None;
         self.io = None;
         self.problems = None;
@@ -129,7 +136,7 @@ impl Document {
             return;
         }
         // what the core thread already computed for this state stays
-        self.lists.index = l.index;
+        self.publish_index(l.index);
         let now = |c: Option<u64>| c == Some(l.gen);
         if !now(self.lists.nav.as_ref().map(|c| c.0)) {
             self.lists.nav = Some((l.gen, l.nav));
@@ -190,9 +197,17 @@ impl Document {
         out
     }
 
+    fn publish_index(&mut self, next: std::sync::Arc<kxmodel::ProjectIndex>) {
+        self.lists.index_reads = next.sheets().filter_map(|(page, m)| (!self.lists.index.sheet(page).is_some_and(|old| std::ptr::eq(old, m))).then_some(page)).collect();
+        self.lists.index = next;
+    }
+    pub fn derived_reads(&self) -> (&[i64], &[i64]) {
+        (&self.lists.index_reads, &self.lists.link_reads)
+    }
     pub(crate) fn project_index(&mut self) -> std::sync::Arc<kxmodel::ProjectIndex> {
         let sheets = self.sheet_models().into_iter().map(|(_, n, m)| (n, m)).collect();
-        self.lists.index = self.lists.index.snapshot(sheets);
+        let next = self.lists.index.snapshot(sheets);
+        self.publish_index(next);
         self.lists.index.clone()
     }
 

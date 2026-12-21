@@ -82,6 +82,12 @@ pub fn reference_findings(page: i64, sheet: &Sheet, devices: &Devices) -> Vec<Fi
 /// show, as [`Edit::SetText`](crate::edit::Edit::SetText), the same on either store. Gives how many texts were set; a
 /// text the store refuses stays.
 pub fn follow_references<S: Schematic + ?Sized>(s: &mut S) -> usize {
+    let fixes = reference_fixes(s);
+    apply_text_fixes(s, &fixes).applied
+}
+
+/// Read first so a settled book never needs an undo transaction.
+pub fn reference_fixes<S: Schematic + ?Sized>(s: &mut S) -> Vec<TextFix> {
     let devices = s.devices();
     let mut fixes = Vec::new();
     for info in s.sheets() {
@@ -89,7 +95,7 @@ pub fn follow_references<S: Schematic + ?Sized>(s: &mut S) -> usize {
         fixes.extend(cross_reference_fixes(info.number, &m, &devices));
         fixes.extend(contact_mirror_fixes(info.number, &m, &devices));
     }
-    apply_text_fixes(s, &fixes).applied
+    fixes
 }
 
 /// The mirror texts of a group, in the order they are drawn.

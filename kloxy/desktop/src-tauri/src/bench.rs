@@ -62,3 +62,9 @@ pub fn bench_done(app: AppHandle, bench: State<'_, Bench>, report: String) -> Re
     app.exit(0);
     Ok(())
 }
+
+#[tauri::command]
+pub async fn bench_resources(core: State<'_, CoreHandle>, bench: State<'_, Bench>, phase: String, page: i64) -> Result<serde_json::Value, String> {
+    let report = bench.0.as_ref().ok_or("Kein Messlauf.")?;
+    crate::resources::run(&core, report, &phase, page).await
+}

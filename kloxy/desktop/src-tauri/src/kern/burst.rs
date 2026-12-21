@@ -95,7 +95,7 @@ fn edit_burst_with_offline_agent_preserves_saves_and_history() {
     let session = w.ai_new_task(1).unwrap();
     let mut ws = Some(w);
     let (tx, jobs) = channel();
-    let core = CoreHandle { tx: tx.clone(), saves: Default::default() };
+    let core = CoreHandle { meter: Default::default(), tx: tx.clone(), saves: Default::default() };
     let mut worker = spawn_worker(tx);
     let (started, ready) = channel();
     let (release, gate) = channel();

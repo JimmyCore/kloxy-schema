@@ -11,7 +11,7 @@ measurements separate from development and retain the existing automated regress
 
 ## Scope
 
-[EFF](desktop-efficiency.md) and [TEMPO](tempo.md) own implementation and deterministic tests.
+[EFF](desktop-efficiency.md) and [TEMPO](../archive/tempo.md) own implementation and deterministic tests.
 Run these measurements together once the relevant workloads are available.
 Keep the baseline commit available for comparison. Record the exact build, settings and fixture for each run.
 The Windows [desktop sampler](../../kloxy/tools/desktop-profile.ps1) collects sampled process counters

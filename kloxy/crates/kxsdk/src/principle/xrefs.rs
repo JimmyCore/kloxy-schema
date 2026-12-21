@@ -213,6 +213,44 @@ pub fn text_targets<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[P
     vec![]
 }
 
+/// A link depends on its local geometry and on the first destination of its label.
+#[derive(Clone, PartialEq, Default)]
+pub struct PageTargets(Vec<(PrincipleLabel, Option<(i64, kxmodel::PlacementId)>)>);
+
+pub fn page_targets<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel]) -> std::collections::HashMap<i64, PageTargets> {
+    let mut pages = std::collections::HashMap::<i64, PageTargets>::new();
+    let mut reverse = std::collections::HashMap::new();
+    for label in labels {
+        let symbols = elec_syms_of(s, chan, label);
+        let first = symbols.first().map(|&id| (page_of_sym(s, id), id));
+        pages.entry(label.page).or_default().0.push((label.clone(), first));
+        for id in symbols {
+            reverse.entry(id).or_insert((label.page, label.sym));
+        }
+    }
+    for label in elec {
+        pages.entry(label.page).or_default().0.push((label.clone(), reverse.get(&label.sym).copied()));
+    }
+    pages
+}
+
+impl PageTargets {
+    pub fn texts<S: SyncStore + ?Sized>(&self, s: &S, page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
+        if self.0.is_empty() {
+            return vec![];
+        }
+        let Some(m) = view::model(s, page) else { return vec![] };
+        m.texts
+            .iter()
+            .filter(|t| is_place_text(&t.text))
+            .filter_map(|t| {
+                let (_, target) = self.0.iter().find(|(l, _)| line_at(s, l, t.id))?;
+                Some((t.id, (*target)?))
+            })
+            .collect()
+    }
+}
+
 /// All reference texts of a page with a target (for the PDF links): object and (page, `Sym`) of the first target.
 pub fn page_texts<S: SyncStore + ?Sized>(s: &S, chan: &ChanReport, labels: &[PrincipleLabel], elec: &[PrincipleLabel], page: i64) -> Vec<(kxmodel::ElementId, (i64, kxmodel::PlacementId))> {
     let Some(m) = view::model(s, page) else { return vec![] };

@@ -170,3 +170,51 @@ fn desktop_save_keeps_new_changes_and_rejects_another_document() {
     let (mut other, _q) = kloxy("save-other");
     assert!(!other.finish_desktop_save(done).ok);
 }
+
+#[test]
+fn desktop_save_as_changes_destination_only_after_the_correct_writer_returns() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, p) = kloxy("snapshot-copy");
+    let path = p.dir().join("Copy.kxs");
+    let dest = || Some(path.to_string_lossy().to_string());
+    let old = w.doc.path.clone();
+    drop(w.begin_desktop_save_as(dest()).unwrap());
+    assert_eq!(w.doc.path, old);
+    assert!(!path.exists());
+    std::fs::create_dir(&path).unwrap();
+    assert!(w.begin_desktop_save_as(dest()).unwrap().run().is_err());
+    assert_eq!(w.doc.path, old);
+    std::fs::remove_dir(&path).unwrap();
+    let job = w.begin_desktop_save_as(dest()).unwrap();
+    let writer = std::thread::spawn(move || job.run());
+    w.doc.touch_all();
+    assert_eq!(w.doc.path, old);
+    assert!(w.finish_desktop_save(writer.join().unwrap().unwrap()).ok);
+    assert_eq!(w.doc.path.as_ref(), Some(&path));
+    assert!(w.doc.is_dirty());
+    assert!(w.doc.twin.is_none());
+    assert!(Workspace::open(&path).doc.is_open());
+}
+
+#[test]
+fn desktop_save_form_checks_source_and_accepts_a_new_baseline() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let dir = kxtest::Temp::new("form-writer");
+    let form = kxadapter::ewf::ensure_default_form(dir.path()).unwrap();
+    let mut w = Workspace::open(&form);
+    assert!(w.is_form_document(), "{:?}", w.doc.error);
+    let original = std::fs::read(&form).unwrap();
+    let job = w.begin_desktop_save(None).unwrap();
+    std::fs::write(&form, b"external").unwrap();
+    assert!(job.run().is_err());
+    assert_eq!(std::fs::read(&form).unwrap(), b"external");
+    std::fs::write(&form, original).unwrap();
+    let job = w.begin_desktop_save(None).unwrap();
+    w.doc.touch_all();
+    assert!(w.finish_desktop_save(job.run().unwrap()).ok);
+    assert!(w.doc.is_dirty());
+    let done = w.begin_desktop_save(None).unwrap().run().unwrap();
+    assert!(w.finish_desktop_save(done).ok);
+    assert!(!w.doc.is_dirty());
+    assert!(kxadapter::ewf::read_form(&form).is_ok());
+}

@@ -80,6 +80,7 @@ impl Project {
         }
         *f = batch.work;
         self.commit_register(id.as_u32(), batch.register);
+        self.reads.batch(id);
         Ok(value)
     }
 }

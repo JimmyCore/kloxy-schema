@@ -135,7 +135,7 @@ pub struct WirePiece {
 }
 
 /// What a store reads from its sheet: the raw geometry of a graph.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct GraphInput {
     /// wire pieces, in drawing order (the order of nets and conductors follows it)
     pub wires: Vec<WirePiece>,

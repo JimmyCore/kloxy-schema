@@ -118,6 +118,10 @@ fn user_locked(f: &SheetFile) -> std::collections::HashSet<ElementId> {
 pub fn sheet(f: &SheetFile, data: &ProjectData) -> Sheet {
     let mut s = layout(f);
     crate::nets::apply(&mut s, f, data);
+    infer(s)
+}
+
+pub(crate) fn infer(mut s: Sheet) -> Sheet {
     // estimated values follow the drawing, as when read from EWF; set or stored ones stay
     if s.kind.origin == kxmodel::Origin::Estimated {
         s.kind = s.estimated_kind();

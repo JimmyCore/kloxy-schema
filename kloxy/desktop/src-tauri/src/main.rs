@@ -24,6 +24,7 @@ mod cmds_users;
 #[cfg(test)]
 mod command_contract;
 mod kern;
+mod resources;
 mod startup;
 mod voice_rec;
 
@@ -469,6 +470,7 @@ fn main() {
             ai_cmds::ai_decide,
             // bench: Prüfstand
             bench::bench_target,
+            bench::bench_resources,
             bench::bench_mode,
             bench::bench_save,
             bench::bench_log,

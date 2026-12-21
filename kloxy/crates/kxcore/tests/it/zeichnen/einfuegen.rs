@@ -147,11 +147,35 @@ fn adding_a_kit_to_existing_rails_syncs_only_its_sheet() {
     w.save().unwrap();
     let changed = |w: &Workspace| kxadapter::ewf::changed_sheets(w.doc.kloxy.as_ref().unwrap(), &w.doc.twin.as_ref().unwrap().link);
     assert_eq!(changed(&w), Some(vec![]));
+    use crate::projekt::twin::{changed as changed_files, snapshot};
+    let disk = snapshot(proj.path());
+    let rails = w.doc.model(page).unwrap();
+    w.doc.kloxy.as_mut().unwrap().trace_sheet_reads();
+    let counts = w.doc.resource_counts();
     let placed = insert::apply_kit_at(&mut w, page, [305.0, 0.0], 0);
+    let trace = w.doc.kloxy.as_mut().unwrap().take_sheet_reads();
+    use kxkxp::store::SheetRead::{Batch, Graph};
+    let sheet = w.doc.sheet_id(page).unwrap();
+    assert_eq!(trace, [Batch(sheet), Graph(sheet)]);
+    let next = w.doc.resource_counts();
+    assert_eq!(next.placements - counts.placements, 1);
+    assert_eq!(next.tagging - counts.tagging, 1);
     assert!(placed.ok, "{}", placed.message);
-    assert_eq!(changed(&w), Some(vec![w.doc.sheet_id(page).unwrap()]));
+    assert_eq!(changed(&w), Some(vec![sheet]));
+    let placed = w.doc.model(page).unwrap();
+    assert!(w.undo());
+    // Undo preserves the allocator high-water mark so deleted identifiers stay retired.
+    let mut restored = (*w.doc.model(page).unwrap()).clone();
+    assert!(restored.next_id.as_u32() >= rails.next_id.as_u32());
+    restored.next_id = rails.next_id;
+    assert!(restored == *rails);
+    assert!(w.redo());
+    assert!(*placed == *w.doc.model(page).unwrap());
+    assert_eq!(changed(&w), Some(vec![sheet]));
     w.save().unwrap();
     assert_eq!(changed(&w), Some(vec![]));
+    let sheets: Vec<_> = changed_files(&disk, &snapshot(proj.path())).into_iter().filter(|n| n.ends_with(".ewd")).collect();
+    assert_eq!(sheets, [format!("{page:04}.ewd")]);
 }
 
 #[test]

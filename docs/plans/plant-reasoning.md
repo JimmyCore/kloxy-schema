@@ -86,7 +86,7 @@ Use separate working copies for the following checks.
   Review a matched manual baseline before making productivity or competitor claims.
 - Treat 95% first-pass on repeat work, 90% on feasible unfamiliar cases and an accepted repeat schematic
   within 30 minutes as product hypotheses. Require zero accepted seeded critical faults in the test set.
-  A passing sample establishes only the measured scope. Preserve [TEMPO](tempo.md) limits and use
+  A passing sample establishes only the measured scope. Preserve [TEMPO](../archive/tempo.md) limits and use
   [PERF](performance-acceptance.md) for hardware acceptance.
 
 [Studio](../reference/studio.md#after-schematic-acceptance) owns future controller, HMI and plant simulation
