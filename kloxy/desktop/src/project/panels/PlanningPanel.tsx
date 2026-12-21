@@ -103,9 +103,13 @@ export function PlanningPanel({ back }: { back: () => void }) {
       {frozen && view ? <section>
         <strong>{view.impact.changes.length} Änderungen · Betroffen {view.impact.affected.join(", ") || "–"}</strong>
         <p>Abweichungen erhalten {view.impact.preserved.join(", ") || "–"}</p>
+        {view.lists.length > 0 && <p>Listen · {view.lists.join(", ")}</p>}
+        {Object.entries(view.traces).map(([id, trace]) => <p key={id}>
+          {trace.tag} ({id}) · Blätter {trace.pages.join(", ") || "–"} · {trace.gaps.length} offene Nachweise
+        </p>)}
         <p>{view.impact.checks.join(" · ")}</p>
         <details><summary>Vorher und nachher · Geräte, Datenpunkte, I/O und Blätter</summary>
-          <pre>{JSON.stringify({...view.impact,io:view.io,sheets:view.sheets},null,2)}</pre>
+          <pre>{JSON.stringify({...view.impact,io:view.io,sheets:view.sheets,traces:view.traces},null,2)}</pre>
         </details>
       </section> : <>
         <div className="sg-plan-tools">{Object.entries({document:"Quelle",version:"Version",location:"Fundstelle",author:"Autor"}).map(([k,l])=>

@@ -31,8 +31,8 @@ existing projects and standalone schematics usable. No mandatory setup wizard or
 | PLAN-6 | Compare suggestions without applying them | After PLAN-5 and PLAN-8, offer compatible alternatives with source, assumptions, affected equipment, I/O consequences and reasons to reject a candidate. Test wired and bus variants. Support accept, reject, defer and reopen. Rejecting a suggestion preserves the previous value. A changed source requires a fresh preview. Pass approved constraints to PLANT-7. | done |
 | PLAN-7 | Group and prioritise open decisions | After PLAN-6 and PLAN-9, group identical choices by scope. Rank blockers for the requested deliverable first, then affected work and rework risk. Explain the impact. Ask once for equivalent rooms, keep exceptions separate and allow deferral. Resume after reopen without repeating answered questions. Changed evidence reopens only affected decisions. | done |
 | PLAN-8 | Determine readiness for each deliverable | After PLAN-2 and PLAN-3, extend [missing information checks](../../kloxy/crates/kxproject/src/derive.rs) with the [readiness rules](#readiness-by-deliverable). Return each unmet requirement, affected IDs, source and permitted next action. An unknown rating can coexist with a principle draft while holding the dependent sizing work. A blocking conflict cannot be hidden by a completion percentage. | done |
-| PLAN-9 | Preview the effects of a planning change | After PLAN-3, PLAN-8 and the PLANT-2 trace, resolve impacted rooms, equipment, points, I/O, sheets, lists and checks. Preserve instance overrides, manual placements and unrelated revisions. Show the exact difference before applying. Reject stale bindings and verify cancellation, rollback and undo. Compare incremental results with a cold rebuild. | open (code) |
-| PLAN-10 | Connect preplanning to agent context and generation | After PLAN-4, PLAN-7, PLANT-3 and PLANT-4, send scoped facts, proposals, unknowns and blockers through the existing typed context. Freeze approved requirements before GEN preview. Generate only supported, resolved work. Explicitly report skipped scopes and pending checks. Reopen native and linked EWF copies, trace results back to sources and repeat without duplicates. | open (code) |
+| PLAN-9 | Preview the effects of a planning change | After PLAN-3, PLAN-8 and the PLANT-2 trace, resolve impacted rooms, equipment, points, I/O, sheets, lists and checks. Preserve instance overrides, manual placements and unrelated revisions. Show the exact difference before applying. Reject stale bindings and verify cancellation, rollback and undo. Compare incremental results with a cold rebuild. | done |
+| PLAN-10 | Connect preplanning to agent context and generation | After PLAN-4, PLAN-7, PLANT-3 and PLANT-4, send scoped facts, proposals, unknowns and blockers through the existing typed context. Freeze approved requirements before GEN preview. Generate only supported, resolved work. Explicitly report skipped scopes and pending checks. Reopen native and linked EWF copies, trace results back to sources and repeat without duplicates. | done |
 | PLAN-D | Prepare independent reference inputs | Reuse PLANT-D and GEN-13. Supply an authorised schedule, company defaults, pump and valve choices, one conflicting revision and a reference list of expected questions, overrides, quantities and blocked outputs. Keep blind evaluation projects out of examples. | open (data) |
 | PLAN-V | Replay the planning pilot offline | After PLAN-1 through PLAN-10 and PLAN-D, run the [pilot](#school-and-heating-group-pilot) from empty and existing projects. Compare expected quantities, unanswered fields, questions, accepted changes and refusals. Use PLANT-V for the connected schematic, EFF and PERF for resource evidence. | open (check) |
 | PLAN-R | Have a planner validate the workflow | After PLAN-V a planner enters a partial brief, defers a choice, imports the room list and verifies the impact of a late change. Record wrong assumptions, repeated questions, time to first useful draft, correction minutes and time to acceptance against the same manual input. Share the report with PLANT-R. | open (review) |
@@ -81,6 +81,18 @@ Use project and company rules for the actual requirements. These examples define
 | Point list and hardware | Derive supported point roles and compare variants. | Hold affected channel counts, equipment sizing or bus assignments until their inputs are resolved. |
 | Electrical proposal | Generate the resolved scope with origins. Preserve hand edits. | Unresolved required endpoints, conflicting evidence or missing checks prevent automatic acceptance of that scope. |
 | Workshop issue | Pass the revision and evidence to [NORM](norm.md) and [DELIVERY](engineering-delivery.md). | Keep release, exceptions and field approval in the existing authorised workflow. |
+
+## Implementation evidence
+
+The planning preview collects generated origins and the PLANT equipment trace by object ID.
+Point IDs distinguish I/O paths even when two plants share a code. The planning writer rechecks
+the preview and project before applying a single change. Equipment reads return scoped facts,
+source decisions and blockers. Generation records the planning revision for each plant and the
+proposal gate checks it again. The [checked draft](checked-draft.md) owns the review command.
+
+The synthetic [integration test](../../kloxy/crates/kxcore/tests/it/listen/engineering_sheets.rs)
+covers native and linked copies, stale input, undo, proposal cancellation, source recovery,
+cold impact comparison and repeated generation. Independent input and planner review remain open.
 
 ## Handoff for parallel work
 

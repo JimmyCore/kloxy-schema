@@ -81,6 +81,8 @@ pub struct Proposal {
     pub page: i64,
     /// the findings at the start
     pub base: Gate,
+    /// Scoped planning baseline captured before drawing, including an unplanned plant.
+    pub planning: std::collections::BTreeMap<String, (kxproject::Id<kxproject::Plant>, Option<String>)>,
     pub required_parts: std::collections::BTreeMap<String, Vec<(crate::plant::generate::Origin, String)>>,
     pub expectations: Vec<ExpectedDevice>,
     pub point_edits: Vec<kxproject::points::Change>,
@@ -105,6 +107,7 @@ impl Proposal {
             person: String::new(),
             page,
             base,
+            planning: Default::default(),
             required_parts: Default::default(),
             expectations: Vec::new(),
             point_edits: Vec::new(),

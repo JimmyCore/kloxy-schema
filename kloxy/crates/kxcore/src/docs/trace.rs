@@ -35,10 +35,18 @@ fn resolve(project: &Project, source: ObjectId) -> Result<(Id<Plant>, Trace), St
     Ok((plant, Trace { plant: ObjectId::from(plant).code(), tag, candidates, gaps: BTreeSet::new(), pages: BTreeSet::new(), facts: vec![] }))
 }
 
+#[derive(Default)]
+pub(super) struct TraceInputs {
+    channels: std::collections::BTreeMap<Id<Plant>, std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>>>,
+}
 impl Workspace {
     pub fn equipment_trace(&self, source: ObjectId) -> Result<Trace, String> {
         let project = self.doc.objects_project().ok_or("Kein Projekt.")?;
-        let (id, mut result) = resolve(&project, source)?;
+        self.trace_in(&project, source, &mut TraceInputs::default())
+    }
+
+    pub(super) fn trace_in(&self, project: &Project, source: ObjectId, inputs: &mut TraceInputs) -> Result<Trace, String> {
+        let (id, mut result) = resolve(project, source)?;
         let objects = project.objects();
         let plant = objects.plants.get(id).ok_or("Anlage fehlt.")?;
         if result.candidates.len() != 1 || result.tag.is_empty() {
@@ -47,10 +55,9 @@ impl Workspace {
         }
         let scope = self.doc.project.as_ref().map(|l| l.schematic);
         let local = plant.belongs_to(scope) && objects.plants.iter().filter(|(_, p)| p.belongs_to(scope) && p.code == plant.code).count() == 1;
-        let channels = if local && objects.data_points.iter().any(|(_, point)| point.plant == id && point.aggregate.trim() == result.tag) { self.ga_connections(id) } else { Default::default() };
         for (pid, point) in objects.data_points.iter().filter(|(_, p)| p.plant == id && p.aggregate.trim() == result.tag) {
             let key = point.key(&plant.code);
-            let paths = channels.get(&key).cloned().unwrap_or_default();
+            let paths = if local { inputs.channels.entry(id).or_insert_with(|| self.ga_connections(id)).get(&key).cloned().unwrap_or_default() } else { vec![] };
             let bus = point.device.map(|d| ObjectId::from(d).code());
             let pid = ObjectId::from(pid).code();
             if match point.device {
