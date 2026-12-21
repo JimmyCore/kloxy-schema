@@ -120,6 +120,63 @@ of protocol lifecycle.
   explicit job cancellation, disconnect and a hard deadline. Consider authorised reads retryable only
   on the same revision. A protocol request ID alone cannot deduplicate a change.
 
+## Connect a standard MCP client
+
+This is an implementation target. The executable and commands below are examples for testing after
+packaging and [MCP-P](../plans/mcp.md#stages) clearance. They do not configure a client today.
+
+The deliverable is a standalone MCP server executable called `kloxy-mcp.exe`. The client starts it
+directly and communicates with it using standard MCP. Only the connection from that executable
+to the open desktop is private. A third-party MCP client needs no Kloxy-specific client library.
+The executable starts in stdio mode by default. Configure the name `kloxy`, the absolute installed
+executable as the command, no arguments and no credentials. Use the actual installation path.
+
+Example registrations for one approved, isolated client profile on Windows, following the
+[Codex](https://learn.chatgpt.com/docs/developer-commands) or
+[Claude Code](https://code.claude.com/docs/en/mcp) syntax. Choose the applicable command.
+
+```powershell
+codex mcp add kloxy -- 'C:\Program Files\Kloxy\kloxy-mcp.exe'
+```
+
+```powershell
+claude mcp add --transport stdio --scope user kloxy -- 'C:\Program Files\Kloxy\kloxy-mcp.exe'
+```
+
+Use the following as the first provider-free interoperability test. An independent MCP client
+must be able to launch the installed binary, discover tools and call them using only their returned
+schemas. Do not inject an internal Kloxy session or call the Rust handlers directly.
+
+1. Start with Kloxy closed. Discover the server and list its tools. Return the static tool names,
+   descriptions, closed input schemas and output schemas for the supported build. The status tool
+   can explain how to connect. A context request must return no project data.
+2. Open the synthetic H01 drawing in Kloxy, select PU001 and explicitly grant read access to this
+   connection. Ask the assistant to explain why the feedback signal is unresolved. The first
+   context request uses `selection: "current"`, meaning the selection pinned at approval.
+3. Use the returned subject handle and revision for tracing. Confirm that a conflicting signal
+   leads to a question. Disconnect in Kloxy, repeat the call with a new request ID and the old
+   handle, and require a denial. Client registration alone never grants project access.
+
+### Example requests
+
+For the [2026-07-28 request profile](https://modelcontextprotocol.io/specification/2026-07-28/basic),
+each line below is one client message. Await each reply. Complete local pairing before request 4.
+The [legacy profile](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) starts
+with `initialize` and `notifications/initialized` and then uses its own tool request format.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"kloxy_status","arguments":{}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"kloxy_context","arguments":{"selection":"current"}}}
+```
+
+Match JSON-RPC IDs. The discovery reply advertises the tools capability. The list response contains
+`result.tools`. Request 4 returns the [example facts](#context-and-disclosure) in
+`result.structuredContent` and a filtered text representation in `result.content`.
+Check the returned schema, the conflicting source handles and zero project writes. A successful
+protocol exchange is independent of the assistant's subscription.
+
 ## Tool catalogue
 
 Proposed v1. Each tool has a closed JSON input and a small structured result. Expose capabilities only
