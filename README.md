@@ -1,7 +1,7 @@
 # Kloxy schematic editor
 
-**[Start with the schematic blueprint](docs/reference/architecture.md)** for the component map,
-work packages, dependencies and integration order.
+**[Kloxy Schema work packages](docs/plans/checked-draft.md)** lists the two assignments, handoffs
+and acceptance criteria. The [blueprint](docs/reference/architecture.md) explains how the modules fit together.
 
 Kloxy combines manual electrical drawing and AI-assisted engineering for building automation. A Kloxy
 schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the supported MacSchema adapter.
@@ -9,7 +9,7 @@ schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the support
 
 | Looking for | Read |
 |---|---|
-| Open work and ownership | [All current plans and stages](docs/STATUS.md) and [work packages](docs/reference/architecture.md#work-packages) |
+| Implementation | [Agent 1](docs/plans/checked-draft.md#agent-1) and [Agent 2](docs/plans/checked-draft.md#agent-2) |
 | How the parts work together | [H01 acceptance scenario](docs/reference/schematic-integration.md) |
 | Build and test | [Desktop instructions](kloxy/README.md) and [testing guide](docs/guides/testing.md) |
 | Decisions and reference material | [Documentation index](docs/README.md) |
@@ -20,12 +20,10 @@ schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the support
 | Path | Contents |
 |---|---|
 | `kloxy/` | Rust crates, desktop app and project tools |
-| `docs/` | Plans, decisions, technical reference, guides and measurements |
+| `docs/` | Work plan, decisions, technical reference, guides and measurements |
 | `vendor/ewf/downloads/` | Local MacSchema downloads |
 | `vendor/ewf/referenz/MacSchema_Data/` | Symbol libraries, article data and forms |
 | `vendor/ewf/referenz/MacSchema_Package/` | Installer, sample schematic and macros |
 
-## Compatibility follow-up
-
-- Extend coverage with anonymised real projects and check saved copies in MacSchema on a Mac.
-- Clarify permissions, documentation and format stability with Straumann Software.
+See [manual acceptance](docs/plans/checked-draft.md#manual-acceptance) for MacSchema compatibility checks.
+Permissions, documentation and format stability still need clarification with Straumann Software.

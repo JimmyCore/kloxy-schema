@@ -1,6 +1,6 @@
 # Local MCP contract for schematic work
 
-Target design for the [MCP work packages](../plans/mcp.md). The
+[MCP work is on hold](../plans/checked-draft.md#deferred). This contract describes the target design. The
 [decision](../decisions/2026-12-21-local-mcp-for-schematics.md) limits the external interface
 to selected schematic operations. No client compatibility is claimed until tested.
 
@@ -123,7 +123,7 @@ of protocol lifecycle.
 ## Connect a standard MCP client
 
 This is an implementation target. The executable and commands below are examples for testing after
-packaging and [MCP-P](../plans/mcp.md#stages) clearance. They do not configure a client today.
+packaging and [MCP-P](../plans/checked-draft.md#deferred) clearance. They do not configure a client today.
 
 The deliverable is a standalone MCP server executable called `kloxy-mcp.exe`. The client starts it
 directly and communicates with it using standard MCP. Only the connection from that executable
@@ -277,7 +277,7 @@ two concurrent reads, one active draft per workspace and eight queued requests. 
 per grant, 60 calls per minute, a 60-second job deadline and two retained snapshots per workspace. Test every boundary and reject overflow
 before expensive work. Approval never extends limits silently.
 
-Use [DRAFT measures](../plans/checked-draft.md#exit-criteria) and [EFF](../plans/desktop-efficiency.md)
+Use [draft measures](../plans/checked-draft.md#measures) and [office measurements](schematic-integration.md#office-measurements)
 on identical 53- and 500-sheet fixtures. Compare direct tools with MCP, including calls, outgoing bytes,
 sheets touched, retries, time to first useful draft, interactive latency, memory and CPU. Keep client
 and provider time separate. Report the first proposal, later repairs and human effort independently.
@@ -290,7 +290,7 @@ Missing token or price data stays unavailable. A subscription is no guarantee of
 | Clean machine | No configured Kloxy provider or secret. Install, pair, inspect, disconnect, upgrade and remove. Test client absence, policy denial and cancelled pairing. |
 | Boundary | Reject an unexpected peer, replayed approval, wrong project, stale handle, revoked role and excess reads. Test two clients and a workspace switch during a slow check. No stale result leaves the host. |
 | Disclosure | Place unique private markers in adjacent records, free text, paths and diagnostics. No forbidden marker reaches any output. A document requesting a tool call cannot change policy or activate an action. |
-| Engineering | Replay the [shared scenario](schematic-integration.md#shared-acceptance-scenario) and [DRAFT cases](../plans/checked-draft.md#acceptance-cases). Verify actual endpoints and the moved terminal. Preserve the uncooled room. Block wrong destinations, missing feedback, hidden labels and unsupported actions. |
+| Engineering | Replay the [shared scenario](schematic-integration.md#shared-acceptance-scenario) and [DRAFT cases](schematic-integration.md#acceptance-cases). Verify actual endpoints and the moved terminal. Preserve the uncooled room. Block wrong destinations, missing feedback, hidden labels and unsupported actions. |
 | Integrity | Compare original bytes and live revisions before acceptance, after failure, discard, timeout and restart. Test a duplicated request, stale preview and interrupted local commit. Reopen KXS and linked EWF. A repeated accepted task adds nothing. |
 | Release | Record OS, bridge, desktop, client, protocol, data policy, scope, observed billing mode and evidence per capability. Fail closed on unsupported combinations. Keep provider-free tests separate from explicitly authorised subscription trials. |
 

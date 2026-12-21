@@ -76,6 +76,6 @@ lives in the new crate `kxproject` (format and data layer), and a project holds 
 
 ## Notes
 
-- Plants, cabinets, stations and buses as the source of the generator are in [GEN](../plans/generation.md); this plan adds
+- Plants, cabinets, stations and buses as the source of the generator are in [GEN](../reference/plant-context.md#equipment-selection); this plan adds
   the commercial and organisational side and shares the same objects.
 - Tags stay derived from the sheet ([tags in the list grid](../decisions/2026-12-10-tags-in-the-list-grid.md)).

@@ -22,8 +22,7 @@ const workKinds = new Map([
   ["review", "Manual acceptance"],
   ["live", "Live model evaluation"],
   ["hardware", "Release measurements"],
-  ["idea", "Ideas"],
-  ["other", "Unclassified work"],
+  ["idea", "Deferred"],
 ]);
 const DECISION_STATUS = ["accepted", "open", "superseded", "rejected"];
 
@@ -53,11 +52,15 @@ function section(body, title) {
 }
 
 function tableRows(text) {
-  return text
-    .split("\n")
-    .filter((l) => l.startsWith("|") && !/^\|\s*-/.test(l))
-    .slice(1)
-    .map((l) => l.split("|").slice(1, -1).map((c) => c.trim()));
+  const rows = [];
+  let heading = "Stages";
+  for (const line of text.split("\n")) {
+    if (line.startsWith("### ")) heading = line.slice(4).trim();
+    if (!line.startsWith("|") || /^\|\s*(?:-|Id\s*\|)/.test(line)) continue;
+    const fields = line.split("|").slice(1, -1).map((c) => c.trim());
+    rows.push({ heading, fields });
+  }
+  return rows;
 }
 
 // Headings like "Stand E2 (2026-12-05)" turn a plan into a logbook.
@@ -65,6 +68,10 @@ function noLogbook(file, body) {
   for (const line of body.split("\n")) {
     if (/^#+\s.*\b(Stand|Status|Ergebnis|Result|Progress)\b.*\d{4}/.test(line)) problem(file, `logbook heading: ${line.trim()}`);
   }
+}
+
+function slug(text) {
+  return text.toLowerCase().trim().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-");
 }
 
 function checkLinks(file, body) {
@@ -85,30 +92,45 @@ for (const file of mdFiles(join(docs, "plans"))) {
     problem(file, "missing front matter");
     continue;
   }
+  if (meta.redirect) {
+    checkLinks(file, body);
+    const target = meta.redirect;
+    const path = resolve(dirname(file), target);
+    if (dirname(path) !== dirname(file) || path === file || !existsSync(path) ||
+        !target.endsWith(".md") || !frontMatter(path).meta?.id ||
+        !body.includes(`](${target})`) || /^\|/m.test(body)) {
+      problem(file, "invalid plan redirect");
+    }
+    continue;
+  }
   for (const key of ["id", "title", "status"]) if (!meta[key]) problem(file, `missing ${key}`);
   if (meta.status && !PLAN_STATUS.includes(meta.status)) problem(file, `status must be one of ${PLAN_STATUS.join(", ")}`);
   if (meta.status === "done") problem(file, "a done plan belongs in docs/archive/");
   if (meta.id && !/^[A-Z]+$/.test(meta.id)) problem(file, "id must be upper-case letters");
   const stages = [];
-  for (const row of tableRows(section(body, "Stages"))) {
-    const [id, stage, , status = ""] = row;
-    if (!id) continue;
-    if (!id.startsWith(`${meta.id}-`)) problem(file, `stage ${id} must start with ${meta.id}-`);
+  const prefixes = new Set([meta.id, ...(meta.prefixes || "").split(/\s+/).filter(Boolean)]);
+  for (const { heading, fields } of tableRows(section(body, "Stages"))) {
+    const [id, stage, acceptance, status = ""] = fields;
+    if (fields.length !== 4 || !id || !stage || !acceptance) problem(file, "each stage needs an id, title, acceptance criteria and status");
+    if (!id || !/^[A-Z]+-[\w-]+$/.test(id) || !prefixes.has(id.split("-")[0])) problem(file, `invalid stage or undeclared prefix: ${id}`);
     if (stageIds.has(id)) problem(file, `stage ${id} also in ${stageIds.get(id)}`);
     stageIds.set(id, basename(file));
     const word = status.split(/[\s;,(]/)[0];
     if (!STAGE_STATUS.includes(word)) problem(file, `stage ${id}: status must start with one of ${STAGE_STATUS.join(", ")}`);
     const label = status.match(/^(?:open|active|unclear)\s+\(([a-z]+)\)$/)?.[1];
-    const kind = word === "idea" ? "idea" : workKinds.has(label) ? label : "other";
-    stages.push({ id, stage, kind, word });
+    const kind = word === "idea" ? "idea" : label;
+    const matches = kind === "code" ? /^Agent [12]$/.test(heading) : heading === workKinds.get(kind);
+    if (word !== "done" && word !== "dropped" && (!matches || label === "idea")) {
+      problem(file, `${id} does not belong under ${heading} with status ${status}`);
+    }
+    stages.push({ id, heading, kind, word });
   }
   if (!stages.length) problem(file, "no stages (## Stages with a table)");
   noLogbook(file, body);
   checkLinks(file, body);
   plans.push({ file, meta, stages });
 }
-const planIds = plans.map((p) => p.meta.id);
-for (const id of new Set(planIds)) if (planIds.filter((x) => x === id).length > 1) problem(join(docs, "plans"), `plan id ${id} used twice`);
+if (plans.length !== 1) problem(join(docs, "plans"), "expected one work plan");
 
 // ---------------------------------------------------------------- decisions
 
@@ -195,32 +217,30 @@ if (commentRefs > 40) problems.push(`... ${commentRefs - 40} more comments with 
 // ---------------------------------------------------------------- STATUS.md
 
 const link = (file) => relative(docs, file).replaceAll("\\", "/");
-const order = { active: 0, ready: 1, idea: 2 };
-plans.sort((a, b) => (order[a.meta.status] ?? 9) - (order[b.meta.status] ?? 9) || a.meta.id.localeCompare(b.meta.id));
 const lines = [
-  "# Status",
+  "# Work summary",
   "",
-  "Generated by `node kloxy/tools/docs.mjs --write` from plans and decisions. Do not edit.",
-  "",
-  "Use the [work package map](reference/architecture.md#work-packages) for ownership. Follow each ID for prerequisites and acceptance criteria.",
-  "",
-  "## Plans",
-  "",
-  "| Plan | Status | Branch | Open stages |",
-  "|---|---|---|---|",
+  "Generated by `node kloxy/tools/docs.mjs --write`. Edit the linked work plan.",
 ];
-const pending = [];
-for (const p of plans) {
-  const open = p.stages.filter((s) => s.word !== "done" && s.word !== "dropped");
-  lines.push(`| [${p.meta.title}](${link(p.file)}) (${p.meta.id}) | ${p.meta.status} | ${p.meta.branch ? "`" + p.meta.branch + "`" : ""} | ${open.length} |`);
-  for (const s of open) pending.push({ ...s, file: p.file });
-}
-for (const [kind, title] of workKinds) {
-  const group = pending.filter((s) => s.kind === kind);
-  if (!group.length && (kind === "other" || kind === "idea")) continue;
-  lines.push("", `## ${title}`, "");
-  if (!group.length) lines.push("None.");
-  for (const s of group) lines.push(`- [${s.id}](${link(s.file)}#stages) · ${s.word} · ${s.stage}`);
+for (const plan of plans) {
+  const path = link(plan.file);
+  const pending = plan.stages.filter((s) => !["done", "dropped", "idea"].includes(s.word));
+  const count = (kind) => pending.filter((s) => s.kind === kind).length;
+  const heading = (name) => `[${name}](${path}#${slug(name)})`;
+  lines.push("", `## [${plan.meta.title}](${path})`);
+  if (plan.meta.status === "idea") {
+    lines.push("", "Deferred.");
+    continue;
+  }
+  lines.push("", `**${count("code")} implementation packages** and **${pending.length - count("code")} evidence items** remain.`,
+    "", "| Section | Remaining |", "|---|---:|");
+  const sections = new Set(plan.stages.filter((s) => s.heading !== "Deferred").map((s) => s.heading));
+  for (const name of sections) {
+    lines.push(`| ${heading(name)} | ${pending.filter((s) => s.heading === name).length} |`);
+  }
+  if (plan.stages.some((s) => s.heading === "Deferred")) {
+    lines.push("", heading("Deferred") + " work is excluded from the totals.");
+  }
 }
 lines.push("", "## Open decisions", "");
 const open = decisions.filter((d) => d.meta.status === "open");
@@ -239,4 +259,4 @@ if (problems.length) {
   console.log(`\n${problems.length} problem(s) in docs. Rules: docs/README.md`);
   process.exit(1);
 }
-console.log(`docs ok: ${plans.length} plans, ${decisions.length} decisions, no references in comments`);
+console.log(`docs ok: ${plans.length} plan, ${decisions.length} decisions, no references in comments`);
