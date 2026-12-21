@@ -30,6 +30,18 @@ observed process path. Neither action by itself authorises an electrical reassig
 with both source IDs and offer a scoped reconciliation. Transferring the same plant from wired feedback to
 a bus may change I/O and test bindings while leaving the water circuit intact.
 
+## Before the first drawing
+
+The [PLAN field contract](../plans/preplanning.md#field-contract) supplies decision status, source and
+effective value independently. A project-only read can return rooms, counted groups, served spaces,
+equipment roles and unresolved fields without a schematic or sheet references. Return the project revision
+and an empty sheet list. An unplanned electrical binding is distinct from a required wire missing on a
+drawn sheet. Never create a sheet or invent an object ID to satisfy a read.
+
+For a chosen deliverable, include the blocking fields, affected scope and available next actions.
+Keep candidate values distinct from confirmed facts. After a decision, return only the changed scope.
+PLAN-10 connects these inputs to PLANT-3 and PLANT-4. GEN owns the resulting drawing operations.
+
 ## JSON at the agent boundary
 
 Keep [KXP](../../kloxy/crates/kxproject/src/file.rs), [KXS](../decisions/2026-12-10-kxs-schematic-format.md)

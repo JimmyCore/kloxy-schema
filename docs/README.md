@@ -6,7 +6,8 @@ Use [the archive](archive/) for completed plans.
 
 | Question | Source |
 |---|---|
-| What should I implement? | [Implementation](STATUS.md#implementation) and the linked stage criteria |
+| What should I implement? | [Implementation order](reference/architecture.md#integration-order) and [open code tasks](STATUS.md#implementation) |
+| How do we start with incomplete inputs? | [PLAN work packages](plans/preplanning.md) and [school pilot](plans/preplanning.md#school-and-heating-group-pilot) |
 | How does the agent reason across plant functions and drawings? | [PLANT work packages](plans/plant-reasoning.md) and [context example](reference/plant-context.md#json-at-the-agent-boundary) |
 | What still needs evidence? | [Automated verification](STATUS.md#automated-verification), [engineering inputs](STATUS.md#engineering-inputs) and [manual acceptance](STATUS.md#manual-acceptance) |
 | Which trials need a provider or a reference computer? | [Live model evaluation](STATUS.md#live-model-evaluation) and [release measurements](STATUS.md#release-measurements) |
@@ -16,7 +17,7 @@ Use [the archive](archive/) for completed plans.
 | What do KXP, KXS and EWF own? | [Project membership](decisions/2026-12-10-project-like-a-solution.md), [KXS format](decisions/2026-12-10-kxs-schematic-format.md), [schema](reference/kxs.schema.json) and [EWF adapter](decisions/2026-12-11-ewf-is-an-adapter.md) |
 | How are changes checked? | [Agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
 | How do I reproduce a result? | [Test guide](guides/testing.md), [test data](guides/test-data.md) and [benchmark reports](benchmarks/) |
-| What comes after schematics? | [Studio vision](reference/studio.md) |
+| What comes after schematics? | [Studio vision](reference/studio.md) and [deferred packages](plans/studio.md) |
 
 ## Maintaining documentation
 

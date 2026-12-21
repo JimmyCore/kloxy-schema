@@ -9,6 +9,7 @@ Use [STATUS](../STATUS.md) to find the current stages. This page describes the s
 |---|---|
 | Clean KXP and KXS, standalone file, linked EWF and adapter scenarios | NAT |
 | Shared point edit, command history and recovery after conflict | ARC |
+| Initial room quantities, source decisions and deferred inputs | [PLAN pilot](../plans/preplanning.md#school-and-heating-group-pilot) |
 | Plant capture, fixture bindings, generated drawing and regeneration | GEN |
 | Task scope, proposal checks and benchmark protocol | AI |
 | Independent circuit expectations and blind cases outside H01 | INT |
@@ -38,6 +39,8 @@ Use private working copies of a shared fixture and preserve the original for rep
 
 ## Shared acceptance scenario
 
+For a new design, first use the [PLAN pilot](../plans/preplanning.md#school-and-heating-group-pilot)
+to prepare the approved H01 inputs. For a retrofit, start directly from the existing drawing.
 Use a small synthetic H01 fixture for integration. Keep blind evaluation families separate. No live provider
 is needed for the deterministic run.
 
