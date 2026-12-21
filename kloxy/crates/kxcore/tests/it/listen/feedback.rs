@@ -36,7 +36,7 @@ fn approve(w: &mut Workspace, brief: &Value) -> u64 {
     task
 }
 
-fn run(linked: bool, school: bool) {
+fn run(linked: bool, school: bool) -> Value {
     let _settings = kxcore::settings::SettingsHere::enter();
     let (mut w, sample, _plc) = crate::sps::feedback_station(linked);
     let _firm = kxcore::projdata::CompanyDirHere::enter(sample.firma());
@@ -140,6 +140,18 @@ fn run(linked: bool, school: bool) {
     let task = approve(&mut w, &brief);
     let checked = call(&mut w, task, "engineering_review", json!({}));
     verified(&checked["findings"]);
+    let mut physical = brief.clone();
+    let endpoints = json!([{"page":102,"tag":send.tag(),"pin":pin.name},{"page":102,"tag":receive.tag(),"pin":pin.name}]);
+    physical["clauses"][0]["requirement"] = json!({"path":{"pins":endpoints,"forbidden":false}});
+    let path_task = approve(&mut w, &physical);
+    assert_eq!(inspect(&mut w, path_task)[0]["status"], "verified");
+    physical["clauses"][0]["requirement"]["path"]["forbidden"] = json!(true);
+    let forbidden = approve(&mut w, &physical);
+    assert_eq!(inspect(&mut w, forbidden)[0]["status"], "failed");
+    physical["clauses"][0]["requirement"]["path"]["pins"][1]["tag"] = json!(wrong.tag());
+    physical["clauses"][0]["requirement"]["path"]["forbidden"] = json!(false);
+    let swapped = approve(&mut w, &physical);
+    assert_ne!(inspect(&mut w, swapped)[0]["status"], "verified");
     let stages = [&review["findings"], &repaired, &saved, &checked["findings"]];
     for rows in stages {
         assert_eq!(rows.as_array().unwrap().len(), brief["clauses"].as_array().unwrap().len() + 2);
@@ -169,21 +181,47 @@ fn run(linked: bool, school: bool) {
         assert!(kxcore::exec(&mut w, "file.save").ok);
         assert_eq!(before, snapshot(sample.path()), "external changes must not be overwritten");
     }
+    json!({"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
+        "expected":brief,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
+        "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null})
+}
+
+fn consistent(report: &Value, candidate: &str) -> bool {
+    if report["candidate"] != candidate || report["release"] != "open" {
+        return false;
+    }
+    let Some(rows) = report["runs"].as_array() else { return false };
+    rows.len() == 4
+        && ["native", "linked"].iter().all(|&format| {
+            ["school", "retrofit"].iter().all(|&case| {
+                rows.iter().any(|r| {
+                    r["format"] == format
+                        && r["case"] == case
+                        && r["first_shown_ok"] == false
+                        && r["first_displayed"][0]["status"] == "failed"
+                        && r["saved"] == r["repaired"]
+                        && r["reopened"] == r["saved"]
+                        && r["reopened"].as_array().is_some_and(|checks| {
+                            checks.len() == 4
+                                && checks.iter().all(|c| c["status"] == "verified" && !c["observed"].is_null())
+                                && r["expected"]["clauses"].as_array().is_some_and(|clauses| clauses.len() == 2 && clauses.iter().zip(checks).all(|(a, b)| a["reference"] == b["reference"]))
+                        })
+                })
+            })
+        })
 }
 
 #[test]
-fn feedback_native_school() {
-    run(false, true)
-}
-#[test]
-fn feedback_native_retrofit() {
-    run(false, false)
-}
-#[test]
-fn feedback_linked_school() {
-    run(true, true)
-}
-#[test]
-fn feedback_linked_retrofit() {
-    run(true, false)
+fn feedback_release_comparison() {
+    let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
+    let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
+    let report = json!({"version":1,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    assert!(consistent(&report, &candidate));
+    assert!(!consistent(&report, &format!("{candidate}-stale")));
+    for pointer in ["/runs/0", "/runs/1/reopened/0/observed", "/runs/2/first_displayed/0/status", "/runs/3/saved"] {
+        let mut bad = report.clone();
+        *bad.pointer_mut(pointer).unwrap() = json!("verified");
+        assert!(!consistent(&bad, &candidate), "{pointer}");
+    }
+    println!("KLOXY_H01 {report}");
 }

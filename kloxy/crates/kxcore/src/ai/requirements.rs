@@ -32,6 +32,9 @@ impl Workspace {
             .collect::<BTreeSet<_>>();
         // PLC assignment is stored on the schematic and can change without a project-file edit.
         for clause in clauses {
+            if let Requirement::Path { pins, .. } = &clause.requirement {
+                pages.extend(pins.iter().map(|p| p.page));
+            }
             if let Requirement::Binding { point, .. } = &clause.requirement {
                 let connections = self
                     .equipment_trace(*point)

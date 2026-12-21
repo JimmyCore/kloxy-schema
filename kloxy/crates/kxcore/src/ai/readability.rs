@@ -95,7 +95,8 @@ pub(super) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId)
     }
     let mut trial = items.to_vec();
     let Prim::Text { origin: base, .. } = items[index].prim else { return None };
-    let [left, bottom, right, top] = sheet.header.paper;
+    let [left, bottom, width, height] = sheet.header.paper;
+    let (right, top) = (left + width, bottom + height);
     for step in [5., 10., 15., 20., 25., 30.] {
         for by in [[0., step], [0., -step], [step, 0.], [-step, 0.]] {
             if let Prim::Text { origin, .. } = &mut trial[index].prim {
@@ -115,7 +116,8 @@ pub(super) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId)
 
 /// Warnings on the actual page primitives used by the PDF writer. No manual edit is blocked.
 pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64) -> Vec<String> {
-    let [left, bottom, right, top] = sheet.header.paper;
+    let [left, bottom, width, height] = sheet.header.paper;
+    let (right, top) = (left + width, bottom + height);
     if !scale.is_finite() || scale <= 0. || right <= left || top <= bottom {
         return vec!["Papierformat oder Massstab fehlt.".into()];
     }
@@ -249,7 +251,7 @@ fn rendered_process_port_and_label_are_identified_individually() {
     assert_eq!(offset(&sheet, 1, &[], id(1)), None);
     sheet.header.paper = [0., 0., 100., 100.];
     assert!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)).is_some());
-    sheet.header.paper = [7., 9., 12., 17.];
+    sheet.header.paper = [7., 9., 5., 8.];
     let warnings = print_warnings(&sheet, &[text(1, 14.)], 0.01, 4.);
     assert!(warnings.iter().any(|s| s.contains("klein")));
     assert!(warnings.iter().any(|s| s.contains("beschnitten")));

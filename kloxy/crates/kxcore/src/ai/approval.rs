@@ -84,6 +84,11 @@ impl Workspace {
             if !references.insert(c.reference.trim()) {
                 blockers.push(format!("Quelle {} mehrmals angegeben.", c.reference));
             }
+            if let Requirement::Path { pins, .. } = &c.requirement {
+                for p in pins {
+                    self.may_call(i, "engineering_comparable", &json!({"page":p.page}))?;
+                }
+            }
             if let Requirement::Circuit(e) | Requirement::Placement(e) = &c.requirement {
                 self.may_call(i, "engineering_comparable", &json!({"page":e.page}))?;
             }

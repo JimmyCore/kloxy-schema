@@ -15,9 +15,30 @@ pub enum Origin {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Requirement {
-    Medium { aggregate: kxproject::ObjectId, page: i64, port: u32, peer: u32, medium: String },
-    Binding { point: kxproject::ObjectId, key: String, address: String, bus: Option<String> },
-    Switching { contact: i64, coil: i64, actuated: bool, energized: bool },
+    /// Ordered physical pins, including terminal sides and sheet continuations.
+    Path {
+        pins: Vec<kxsdk::api::tools::Endpoint>,
+        forbidden: bool,
+    },
+    Medium {
+        aggregate: kxproject::ObjectId,
+        page: i64,
+        port: u32,
+        peer: u32,
+        medium: String,
+    },
+    Binding {
+        point: kxproject::ObjectId,
+        key: String,
+        address: String,
+        bus: Option<String>,
+    },
+    Switching {
+        contact: i64,
+        coil: i64,
+        actuated: bool,
+        energized: bool,
+    },
     Placement(ExpectedDevice),
     Circuit(ExpectedDevice),
     Unresolved(String),
@@ -53,6 +74,17 @@ impl Intent {
                 return Err("Quellenverweis fehlt.".into());
             }
             let device = match &clause.requirement {
+                Requirement::Path { pins, forbidden } => {
+                    if pins.len() < 2
+                        || pins.len() > 128
+                        || (*forbidden && pins.len() != 2)
+                        || pins.iter().any(|p| p.pin.trim().is_empty() || p.tag.trim().is_empty())
+                        || pins.iter().collect::<BTreeSet<_>>().len() != pins.len()
+                    {
+                        return Err(format!("{} · Anschlusspfad ungültig.", clause.reference));
+                    }
+                    continue;
+                }
                 Requirement::Medium { .. } | Requirement::Binding { .. } | Requirement::Switching { .. } => continue,
                 Requirement::Unresolved(reason) => return Err(format!("{} · {reason}", clause.reference)),
                 Requirement::Circuit(d) if d.links.is_empty() && d.assignments.is_empty() && d.forbidden.is_empty() => return Err(format!("{} · Verbindungsvorgabe fehlt.", clause.reference)),
