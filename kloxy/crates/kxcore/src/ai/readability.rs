@@ -144,7 +144,7 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
                 if x - dx < left - 1e-6 || x + dx > right + 1e-6 || y - dy < bottom - 1e-6 || y + dy > top + 1e-6 {
                     warnings.insert(format!("{id}: Text beschnitten"));
                 }
-                labels.push((x - dx, x + dx, id, rect));
+                labels.push((x - dx, x + dx, id, rect, item.obj));
             }
             Prim::Placeholder { .. } => {
                 warnings.insert(format!("{id}: Ersatzdarstellung"));
@@ -160,14 +160,14 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
         }
     }
     labels.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (i, (_, end, id, b)) in labels.iter().enumerate() {
-        for (_, _, other, c) in labels[i + 1..].iter().take_while(|v| v.0 < *end) {
+    for (i, (_, end, id, b, obj)) in labels.iter().enumerate() {
+        for (_, _, other, c, _) in labels[i + 1..].iter().take_while(|v| v.0 < *end) {
             if b.overlaps(c) {
                 warnings.insert(format!("{id}: Text überschneidet {other}"));
             }
         }
         for (device, rect) in &shapes {
-            if b.overlaps(rect) && !device.texts.iter().any(|t| t.id.as_u32().to_string() == *id) {
+            if b.overlaps(rect) && !obj.is_some_and(|o| device.id == o || device.members.contains(&o) || device.texts.iter().any(|t| t.id == o)) {
                 warnings.insert(format!("{id}: Text über Symbol {}", device.tag()));
             }
         }

@@ -57,11 +57,25 @@ impl Project {
     /// Pairs all break points again: the counterpart on another sheet is the main link of a point, the one on its own
     /// sheet its partner; a point with a counterpart elsewhere shows its location, one without keeps its text.
     pub(super) fn link_breaks(&mut self) -> Result<(), EditError> {
-        let ids: Vec<u32> = self.folder.data.project.sheets.iter().map(|s| s.id).collect();
+        self.pair_breaks(None)
+    }
+
+    /// Store references for a newly routed potential without reassigning other circuits.
+    pub fn link_potential(&mut self, name: &str) -> Result<(), EditError> {
+        if name.trim().is_empty() {
+            return Err(EditError::Refused("Potential fehlt.".into()));
+        }
+        self.pair_breaks(Some(name))
+    }
+
+    fn pair_breaks(&mut self, name: Option<&str>) -> Result<(), EditError> {
+        let points: Vec<_> = self.break_points_now().into_iter().filter(|p| name.is_none_or(|n| p.potential == n)).collect();
+        let pages: std::collections::HashSet<_> = points.iter().map(|b| b.page).collect();
+        let ids: Vec<_> = self.folder.data.project.sheets.iter().filter(|s| name.is_none() || pages.contains(&s.number)).map(|s| s.id).collect();
         for id in &ids {
             self.folder.sheet(*id).map_err(read_error)?;
         }
-        let links = breaks::pair(&self.break_points_now());
+        let links = breaks::pair(&points);
         let location: HashMap<i64, String> = self.folder.data.placements.iter().map(|p| (p.id, p.location.clone())).collect();
         let mut on_sheets: HashMap<i64, (Option<i64>, Option<String>)> = HashMap::new();
         for l in &links {

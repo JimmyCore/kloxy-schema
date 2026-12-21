@@ -105,6 +105,14 @@ Keep quantities typed with units. Model unknowns, contradictions and approved op
 
 ## Inspect one change in Studio
 
+Open an aggregate or a data point in the project tree to inspect its row without
+marking it for deletion. The [equipment panel](../../kloxy/desktop/src/project/panels/EquipmentTrace.tsx)
+reads the current channel, terminals, drawing targets and gaps on demand. Selecting a pin
+or port navigates to the drawing. Device checks, pipe checks and revision review use the
+existing project commands and retain their own scope. In planning, use the arrow keys
+between decisions. Blockers come first, with the selected object first within each group.
+Deferred decisions stay available. Finish or discard a pending preview before leaving it.
+
 Selecting a pump in either drawing should highlight the same equipment in the project explorer.
 Show affected objects by discipline, the source for each choice, a preview of changed sheets and
 the outstanding checks. A planner can correct a single binding and re-run just the affected checks.

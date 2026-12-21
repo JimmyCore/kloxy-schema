@@ -81,6 +81,11 @@ fn run(linked: bool, school: bool) -> Value {
         "clauses":[{"origin":"request","reference":"feedback","requirement":{"circuit":{"page":102,"tag":send.tag(),"source":"feedback","symbol":send.symbol_name,
             "links":{(pin.name.clone()):[{"page":102,"tag":receive.tag(),"pin":pin.name}]}}}}]});
     let inspect = |w: &mut Workspace, task| call(w, task, "engineering_review", json!({}))["findings"].clone();
+    let endpoints = json!([{"page":102,"tag":send.tag(),"pin":pin.name},{"page":102,"tag":receive.tag(),"pin":pin.name}]);
+    let mut absent = brief.clone();
+    absent["clauses"][0]["requirement"] = json!({"path":{"pins":endpoints,"forbidden":false}});
+    let missing = approve(&mut w, &absent);
+    assert_ne!(inspect(&mut w, missing)[0]["status"], "verified");
     let task = approve(&mut w, &brief);
     let first = inspect(&mut w, task);
     assert_eq!(first[1]["status"], "verified", "{first}");
@@ -141,7 +146,6 @@ fn run(linked: bool, school: bool) -> Value {
     let checked = call(&mut w, task, "engineering_review", json!({}));
     verified(&checked["findings"]);
     let mut physical = brief.clone();
-    let endpoints = json!([{"page":102,"tag":send.tag(),"pin":pin.name},{"page":102,"tag":receive.tag(),"pin":pin.name}]);
     physical["clauses"][0]["requirement"] = json!({"path":{"pins":endpoints,"forbidden":false}});
     let path_task = approve(&mut w, &physical);
     assert_eq!(inspect(&mut w, path_task)[0]["status"], "verified");

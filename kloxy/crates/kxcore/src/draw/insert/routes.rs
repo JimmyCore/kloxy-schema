@@ -104,6 +104,9 @@ fn wire(s: &mut Project, ends: &[Anchor], name: &str, syms: Option<&BreakSyms>) 
             }
         }
     }
+    if first != last {
+        s.link_potential(name).map_err(String::from)?;
+    }
     Ok(made)
 }
 
@@ -192,13 +195,12 @@ fn repeated_tags_on_two_pages_keep_their_own_pins_and_link_only_through_a_paired
     let mut rec = GeneratedRec::default();
     let mut drawn = Vec::new();
     let mut link = Connection { id: "Test-R01".into(), version: 1, ends: Vec::new() };
-    let mut last = 0;
+    let first = w.doc.next_page_num();
+    w.page_new(first, "Verbindung", &form).unwrap();
+    let second = w.doc.next_page_num();
+    w.page_new(second, "Verbindung", &form).unwrap();
     for n in 1..=3 {
-        if n < 3 {
-            last = w.doc.next_page_num();
-            w.page_new(last, "Verbindung", &form).unwrap();
-        }
-        let page = last;
+        let page = if n == 1 { first } else { second };
         let k = w.doc.kloxy.as_mut().unwrap();
         let sheet = k.open_sheet(page).unwrap();
         let [x, y, width, height] = k.sheet(sheet).unwrap().header.frame;
@@ -221,13 +223,27 @@ fn repeated_tags_on_two_pages_keep_their_own_pins_and_link_only_through_a_paired
         drawn.push(Drawn { origin, sheet: page, elements, look: String::new(), script: String::new() });
     }
     let k = w.doc.kloxy.as_mut().unwrap();
-    let before = k.break_points().len();
+    let existing = k.break_points();
+    let before = existing.len();
     assert!(route(k, &rec, &link, None, &mut drawn).is_err());
     assert_eq!(k.break_points().len(), before);
     route(k, &rec, &link, Some(&syms), &mut drawn).unwrap();
     check(k, &rec, &link).unwrap();
     route(k, &rec, &link, None, &mut []).unwrap();
     assert_eq!(k.break_points().len(), before + 2);
+    assert_eq!(k.break_points().into_iter().filter(|b| b.potential != "Test-R01").collect::<Vec<_>>(), existing);
     link.ends[0].pin = "A2".into();
     assert!(check(k, &rec, &link).is_err());
+
+    use crate::ai::evidence::inspect_path;
+    use kxsdk::api::tools::Endpoint;
+    let mut endpoints = [Endpoint { page: drawn[0].sheet, tag: "-K1".into(), pin: "A1".into() }, Endpoint { page: drawn[1].sheet, tag: "-K1".into(), pin: "A2".into() }];
+    w.save().unwrap();
+    drop(w);
+    let mut reopened = Workspace::open(sample.path());
+    let (trace, errors) = inspect_path(&mut reopened, &endpoints, false).unwrap();
+    assert!(errors.is_empty(), "{trace} {errors:?}");
+    assert!(!inspect_path(&mut reopened, &endpoints, true).unwrap().1.is_empty());
+    endpoints[0].pin = "A2".into();
+    assert!(!inspect_path(&mut reopened, &endpoints, false).unwrap().1.is_empty());
 }

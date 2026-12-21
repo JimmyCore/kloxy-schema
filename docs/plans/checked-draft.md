@@ -88,7 +88,7 @@ the H01 replay. Give Agent 1 a usable output fixture early.
 | SCHEMA-21 | Ship editable Swiss starter templates | Start from the [public briefs and sheet presets](../reference/schema-norms.md#start-a-project). Use existing KXS drawings, catalogue bindings and profile selection. Build original principle and electrical examples for the five jobs. Preserve exact source ranges through planning, including the [2–10 V case](../reference/schema-norms.md#from-brief-to-drawing). Offer a copy for local changes, show conflicts and keep older projects pinned. Integrate SCHEMA-9, SCHEMA-10 and SCHEMA-12. Verify both presets, reopen, an unsupported interface and a repeat without duplicate objects. | open (code) |
 | SCHEMA-14 | Preserve authored work through plant revisions | After SCHEMA-9 and SCHEMA-10 extend [regeneration](../../kloxy/crates/kxsdk/src/plant/regenerate.rs) across device substitutions, wired-to-bus changes, deleted branches, readdressing and revised company templates. Preview old, proposed and protected values. Retain moved terminals, deleted parts and unaffected overrides. Reject stale inputs. Verify cancellation, one local undo, redo, reopen and zero additional changes on repeat. | done |
 | SCHEMA-16 | Reuse reviewed corrections with explicit consent | After SCHEMA-1 and DRAFT-1 connect [corrections](../../kloxy/crates/kxagents/src/corrections.rs) to desktop review. Preview a redacted before and after example, save it locally on request, match by compatible roles and versions, explain reuse and support deletion after restart. Promotion to a company library needs separate approval. Test revoked rights, obsolete templates, cross-client isolation, exclusion of blind tasks and no implicit model training. | done |
-| SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. | open (code) |
+| SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. [Desktop navigation](../reference/plant-context.md#inspect-one-change-in-studio) is implemented. Verify the combined flow with bounded repairs once SCHEMA-15 lands. | active (code) |
 
 ### Engineering inputs
 
@@ -233,10 +233,15 @@ repair, saved evidence and cold read. The [workshop checks](../../kloxy/crates/k
 cover altered packages, missing and extra outputs, explicit fallback and a recorded exception.
 File integrity alone cannot establish independent engineering correctness.
 
-Agent 1 still needs the generated assemblies and conductor paths for the full layout, physical
-and printed comparison. Use the revision workflow for protected substitutions, recovery and
-handover checks. The complete release comparison also needs the desktop change workflow.
-Keep the corresponding implementation rows open until these integrated cases pass.
+The [physical path check](../../kloxy/crates/kxcore/src/ai/evidence/path.rs) reads named pins
+from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/draw/insert/routes.rs)
+checks repeated local tags and reciprocal references. The H01 comparison emits a single
+KLOXY_H01 JSON record with --nocapture and reads the build identifier from
+KLOXY_CANDIDATE. Its scope remains four development runs.
+
+Repair can insert an explicitly requested, unambiguous symbol at its approved position
+or reposition an unwired group. Keep article selection and cross-sheet repair open.
+The remaining comparisons need the five generated drawings, revision and desktop workflows.
 
 ## Catalogue and planning handoff
 
