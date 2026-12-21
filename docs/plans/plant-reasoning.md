@@ -1,7 +1,7 @@
 ---
 id: PLANT
 title: From plant requirements to independently checked schematics
-status: ready
+status: active
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ use the existing generator and keep EWF behind the adapter. No new project forma
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| PLANT-1 | Establish a test that detects the wrong circuit | Extend the existing [chain benchmark](../../kloxy/crates/kxcore/examples/messlatte/aufgaben.rs). Require the specified device roles and actual path through all required contacts to the intended coil. Reject a bypass, wrong destination or missing role with identical counts and layout. Keep a passing counterpart and version the changed protocol. | open (code) |
+| PLANT-1 | Establish a test that detects the wrong circuit | Extend the existing [chain benchmark](../../kloxy/crates/kxcore/examples/messlatte/aufgaben.rs). Require the specified device roles and actual path through all required contacts to the intended coil. Reject a bypass, wrong destination or missing role with identical counts and layout. Keep a passing counterpart and version the changed protocol. | done |
 | PLANT-2 | Trace one equipment instance across disciplines | Join existing principle ports and media, electrical endpoints, equipment, points and I/O by scoped ID. Follow H01 in both directions. Test two same-code plants, a renamed point, several appearances, an unbound port and a missing external sheet. Return candidates or gaps instead of guessing. | open (code) |
 | PLANT-3 | Supply a compact JSON context on demand | After PLANT-2 extend typed read results with a versioned projection, revision-bound continuation and evidence locations. Test schema, permissions, changed sources, resume, explicit truncation and a cold rebuild. On the 500-sheet fixture, report sheets read and outgoing bytes for initial and incremental reads. Reuse the index for a single pump. Required facts must survive context limits. | open (code) |
 | PLANT-4 | Freeze independently sourced requirements before drawing | Map the request, source clauses, company rules and protected hand edits to obligations before GEN preview. Require coverage or an explicit unresolved item. Test that dropping an expected link from the tool call, supplying a conflicting source or editing a referenced fact cannot silently clear a requirement. Preserve explicit placement-only tasks. | open (code) |

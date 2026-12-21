@@ -431,15 +431,12 @@ fn broken_checks(w: &mut Workspace, b: &Before) -> Vec<Check> {
     ]
 }
 
-// --- 7 Sicherheitskette auf leerem Blatt (keine einfache Musterlösung)
+#[path = "chain.rs"]
+mod chain;
 
 fn chain_checks(w: &mut Workspace, _: &Before) -> Vec<Check> {
-    let devs = devices(w, 105);
-    let relay = count(&devs, |c| c == Class::Coil);
-    vec![
-        ck("Kette mit Relais gezeichnet", devs.len() >= 4 && relay >= 1, format!("{} Geräte, davon {relay} Relais/Schütz: {:?}", devs.len(), devs.iter().map(|d| d.class).collect::<Vec<_>>())),
-        layout_ok_on(w, &[105]),
-    ]
+    let result = w.doc.model(105).ok_or_else(|| "Blatt 105 fehlt".to_owned()).and_then(|sheet| chain::inspect(&sheet));
+    vec![ck("Reihenschaltung S1, S2, S3 auf K1", result.is_ok(), result.err().unwrap_or_default()), layout_ok_on(w, &[105])]
 }
 
 // --- 8 neue Anlage auf mehreren Blättern
@@ -646,7 +643,7 @@ pub fn tasks() -> Vec<Task> {
         Task { id: "schrift-wie", page: 104, prompt: "Die Schrift auf Blatt 104 soll gleich aussehen wie auf Blatt 102.", setup: style_setup, reference: Some(style_ref), checks: style_checks },
         Task { id: "klemmen-nummerieren", page: 102, prompt: "Nummerier die Klemmenleiste X2 auf Blatt 102 neu durch, ab 1.", setup: terms_setup, reference: Some(terms_ref), checks: terms_checks },
         Task { id: "befund-beheben", page: 101, prompt: "Auf Blatt 101 stimmt etwas mit den Leitungen nicht. Schau es dir an und flick es.", setup: broken_setup, reference: Some(broken_ref), checks: broken_checks },
-        Task { id: "sicherheitskette", page: 105, prompt: "Zeichne auf Blatt 105 die Sicherheitskette mit 24 V: Not-Halt, Frostschutzthermostat und Rauchmelder in Reihe auf ein Hilfsrelais.", setup: no_setup, reference: None, checks: chain_checks },
+        Task { id: "sicherheitskette", page: 105, prompt: "Zeichne auf Blatt 105 die Sicherheitskette von +24 V über Not-Halt S1, Frostschutzthermostat S2 und Rauchmelder S3 in dieser Reihenfolge auf die Spule des Hilfsrelais K1 und zurück nach 0 V. Verwende je einen zweipoligen Kontakt und beschriftete Abbruchstellen für beide Potentiale.", setup: no_setup, reference: None, checks: chain_checks },
         Task { id:"anlagenliste",page:102,prompt:"Erfasse die Heizgruppen H41, H42 und H43 aus der Anlagenliste mit verdrahteten Pumpen gemäss angehängtem Datenblatt (Nennleistung übernehmen) und erzeuge ihre Blätter in weniger als zehn Werkzeugaufrufen.",setup:no_setup,reference:Some(capture_ref),checks:capture_checks },
         Task { id: "anlage-mehrere-blaetter", page: 102, prompt: "Erstelle die Anlage L02 Lüftung Garderobe auf zwei neuen Blättern: ein Leistungsteil mit Zuluft- und Abluftventilator dreiphasig und ein Blatt Feldgeräte mit Zuluft- und Ablufttemperaturfühler PT100.", setup: no_setup, reference: Some(plant_ref), checks: plant_checks },
         Task { id: "vermerk-alle-blaetter", page: 102, prompt: "Schreib auf jedes Blatt der Anlage L01 oben links im Zeichenrahmen den Vermerk «Rev. B geprüft».", setup: no_setup, reference: Some(note_ref), checks: note_checks },

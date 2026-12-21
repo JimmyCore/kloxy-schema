@@ -8,6 +8,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 | Plan | Status | Branch | Open stages |
 |---|---|---|---|
+| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 13 |
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 3 |
@@ -15,14 +16,10 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
-| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | ready |  | 14 |
 | [Smooth on large schematics](plans/tempo.md) (TEMPO) | ready |  | 5 |
 
 ## Implementation
 
-- [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
-- [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
-- [PLANT-1](plans/plant-reasoning.md#stages) · open · Establish a test that detects the wrong circuit
 - [PLANT-2](plans/plant-reasoning.md#stages) · open · Trace one equipment instance across disciplines
 - [PLANT-3](plans/plant-reasoning.md#stages) · open · Supply a compact JSON context on demand
 - [PLANT-4](plans/plant-reasoning.md#stages) · open · Freeze independently sourced requirements before drawing
@@ -32,6 +29,8 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [PLANT-8](plans/plant-reasoning.md#stages) · open · Repair only the failed part of a proposal
 - [PLANT-9](plans/plant-reasoning.md#stages) · open · Check readability across both sheet types
 - [PLANT-10](plans/plant-reasoning.md#stages) · open · Measure first-pass quality and total effort
+- [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
+- [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
 - [TEMPO-P6](plans/tempo.md#stages) · open · Complete background saves for Save As and standalone forms
 - [TEMPO-P7](plans/tempo.md#stages) · open · Close gaps in the generated desktop command types
 - [TEMPO-P7a](plans/tempo.md#stages) · open · Instrument updates to lists, quantities and links
@@ -40,21 +39,22 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Automated verification
 
+- [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 - [EFF-4](plans/desktop-efficiency.md#stages) · open · Check cache eviction and repeated undo
 - [GEN-7](plans/generation.md#stages) · open · Verify one conventionally wired plant
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
-- [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 
 ## Engineering inputs
 
+- [PLANT-D](plans/plant-reasoning.md#stages) · open · Supply reviewed pilot inputs
 - [GEN-13](plans/generation.md#stages) · open · Supply the company catalogue and reference model
 - [NORM-1](plans/norm.md#stages) · open · Provide licensed sources and applicable editions
 - [NORM-1a](plans/norm.md#stages) · open · Map rule IDs to verified clauses
-- [PLANT-D](plans/plant-reasoning.md#stages) · open · Supply reviewed pilot inputs
 
 ## Manual acceptance
 
+- [PLANT-R](plans/plant-reasoning.md#stages) · open · Review the first delivered schematic independently
 - [AI-10](plans/ai-engineering.md#stages) · open · Review benchmark references
 - [DELIVERY-0](plans/engineering-delivery.md#stages) · open · Approve the pilot baseline
 - [DELIVERY-2](plans/engineering-delivery.md#stages) · open · Run the profile pilot in the desktop app
@@ -65,14 +65,13 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-14](plans/generation.md#stages) · open · Review physical wiring and project differences
 - [INT-6b](plans/schematic-intelligence.md#stages) · open · Review the blind cases independently
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
-- [PLANT-R](plans/plant-reasoning.md#stages) · open · Review the first delivered schematic independently
 
 ## Live model evaluation
 
+- [PLANT-L](plans/plant-reasoning.md#stages) · open · Compare unseen projects with the baseline
 - [AI-10a](plans/ai-engineering.md#stages) · open · Repeat the reviewed baseline and candidate
 - [GEN-11](plans/generation.md#stages) · open · Measure document capture on the three-plant PDF task
 - [INT-6](plans/schematic-intelligence.md#stages) · open · Compare reviewed blind tasks by family
-- [PLANT-L](plans/plant-reasoning.md#stages) · open · Compare unseen projects with the baseline
 
 ## Release measurements
 
