@@ -68,7 +68,7 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 | Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Keep blind answers outside retrieval. Distinguish tests of annotations from checks of actual electrical continuity. |
 | Plant reasoning | [PLANT](../plans/plant-reasoning.md) connects the process path, schematic, point, functional requirement and independent checks | Start with the [parallel handoff](../plans/plant-reasoning.md#handoff-for-parallel-work). Extend GEN and INT without creating another model or generator. |
 | First checked draft | [DRAFT](../plans/checked-draft.md) connects planner approval, assembly choice, proposal checks, repairs and first-pass measurement | Use the same desktop commands and registered tools for new work and retrofits. Compare results after reopening. |
-| External assistants | [MCP](../plans/mcp.md) owns the optional local server, pairing, disclosure controls and isolated requests | Follow the [MCP contract](mcp-contract.md). Reuse PLAN, PLANT and DRAFT operations. Only a person in the desktop may apply a change. |
+| External assistants (on hold) | [MCP](../plans/mcp.md) owns the optional local server, pairing, disclosure controls and isolated requests | Follow the [MCP contract](mcp-contract.md). Reuse PLAN, PLANT and DRAFT operations. Only a person in the desktop may apply a change. |
 | Complete schematic engineering | [SCHEMA](../plans/schematic-completion.md) extends the H01 workflow to ventilation, cooling, rooms and a combined project | Track [reference jobs](../plans/schematic-completion.md#reference-jobs) across engineering, layout, repair, issue and recovery. Existing plans keep their own acceptance rows. |
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../archive/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
@@ -82,10 +82,8 @@ Use the [status index](../STATUS.md#implementation) to find open work. Follow th
 Start the [SCHEMA reference jobs and equipment contracts](../plans/schematic-completion.md#handoff-for-parallel-work)
 in parallel. Gather independent evidence early. Share fixtures and scope across the workstreams.
 
-For an external assistant use the [MCP handoff](../plans/mcp.md#handoff-for-parallel-work).
-Start with the contract and synthetic fixtures alongside DRAFT. The read-only pilot uses the
-existing planning and equipment queries. Keep proposal actions disabled until their DRAFT
-dependencies and the [MCP acceptance cases](mcp-contract.md#acceptance-matrix) pass.
+The optional [external assistant integration](../plans/mcp.md#scope) is on hold.
+Schematic delivery and acceptance use the desktop and built-in agent tools independently of MCP.
 
 | Deliverable | Start and dependencies | Evidence before advancing |
 |---|---|---|

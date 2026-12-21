@@ -15,7 +15,7 @@ In an older worktree read `git show main:docs/plans/checked-draft.md`. The
 [PLAN handoff](docs/plans/preplanning.md#handoff-for-parallel-work) covers partial inputs, room
 types, decisions and readiness.
 
-For local MCP integration with external assistants, see the
+Local MCP work is on hold and is outside schematic release. For context see the
 [MCP handoff](docs/plans/mcp.md#handoff-for-parallel-work) and
 [tool and security contract](docs/reference/mcp-contract.md).
 In an older worktree use `git show main:docs/plans/mcp.md`.

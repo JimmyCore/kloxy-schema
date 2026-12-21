@@ -16,8 +16,8 @@ and the supported agent workflows.
 
 Use [one engineering model and generator](../decisions/2026-12-09-generation-scope.md).
 [PLAN](preplanning.md) owns partial inputs. [PLANT](plant-reasoning.md) owns evidence and checks.
-[DRAFT](checked-draft.md) connects the first H01 task to the desktop. [MCP](mcp.md) owns optional
-external access. Finish their open work in place. The packages below extend those paths to other
+[DRAFT](checked-draft.md) connects the first H01 task to the desktop. Finish its open work in place.
+[MCP](mcp.md) is on hold and is outside schematic release. These packages extend the built-in path to other
 equipment, complete plants, changes, printed documents and reproducible acceptance.
 
 Keep [schematics first](../decisions/2026-12-18-schematics-first.md). Include PLC hardware, point
@@ -48,7 +48,7 @@ and standalone projects. An engineer can complete an issue without a model accou
 | SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. | open (code) |
 | SCHEMA-18 | Reconcile every workshop and handover output | After SCHEMA-11 through SCHEMA-14 extend existing release comparisons across drawing PDF, cabinet, materials, cables, terminals, I/O, registers, EDE, function descriptions, test records and revision changes. Trace each supported row to a source and revision. Flag missing, stale, extra and unverified outputs. Exercise the approved NORM profile, a legitimate recorded exception and an invalid forced issue. A bypass never earns a verified result. | open (code) |
 | SCHEMA-19 | Recover interrupted changes and exchange existing projects | After SCHEMA-14 and SCHEMA-18 exercise native, standalone and linked EWF copies through the shipping registry. Cover takeover, a missing symbol, conflicting external edits, interrupted writes, recovery, version upgrade, unrepresentable data and fallback to the previous issue. Verify unrelated bytes, hand edits, identity mapping and loss reports. Run the same supported operations through the test adapter. Fix uncovered recovery paths without a second writer. | open (code) |
-| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19, DRAFT-8 and MCP-15. Drive desktop, built-in and explicitly supported MCP operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and each [release decision](#release-decision). Test that a skipped case, stale report or false success prevents closure. | open (code) |
+| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19 and DRAFT-8. Drive the desktop and built-in agent operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and each [release decision](#release-decision). Test that a skipped case, stale report or false success prevents closure. | open (code) |
 | SCHEMA-D | Complete the independent reference set | Reuse GEN-13, PLAN-D, PLANT-D and DELIVERY-0. Supply only missing authorised inputs, expected results, acceptance limits and independent variants for the [reference jobs](#reference-jobs). Pin versions, reviewers, critical faults, sample sizes and manual baselines before comparison. Keep private files out of the repository. | open (data) |
 | SCHEMA-V | Verify the integrated release candidate | After SCHEMA-20 and SCHEMA-D run the extended offline matrix, the [deep local verification](../guides/testing.md#verification) and the existing comparison stages on the release candidate. Reconcile report and source revisions. Every supported valid case passes and each seeded defect is detected for its intended reason. Keep failures and missing results visible. | open (check) |
 | SCHEMA-L | Measure first drafts on additional unseen families | After SCHEMA-V and independent reference review, reuse the [paired protocol](plant-reasoning.md#measures) and prior authorised results where identical. Run only missing comparisons with explicit authorisation and eligible providers. Report per-family evidence for new work and retrofit separately. No automated subscription trials. | open (live) |
@@ -76,8 +76,8 @@ report is useful evidence of refusal. It never proves successful interchange of 
 
 ## Handoff for parallel work
 
-Keep [DRAFT](checked-draft.md#handoff-for-parallel-work) and [MCP](mcp.md#handoff-for-parallel-work)
-with their current owners. Start SCHEMA-1, SCHEMA-2 and independent reference preparation together.
+Coordinate with the [DRAFT owners](checked-draft.md#handoff-for-parallel-work).
+Start SCHEMA-1, SCHEMA-2 and independent reference preparation together.
 The first SCHEMA-1 delivery is one H01 pair with a valid and an invalid endpoint. Use it to agree
 on object identity, evidence location and the expected result before extending the other jobs.
 
@@ -102,12 +102,11 @@ After a change invalidate affected evidence and rerun the dependent checks.
 
 | Evidence | Owning packages | Completion criterion |
 |---|---|---|
-| Product implementation | SCHEMA-1 through SCHEMA-20, [DRAFT-1 through DRAFT-8](checked-draft.md#stages), [MCP-1 through MCP-15](mcp.md#stages) | Every supported path runs through the published desktop or client entry point. No unreviewed test shortcut, missing operation or undocumented limitation remains. |
+| Product implementation | SCHEMA-1 through SCHEMA-20, [DRAFT-1 through DRAFT-8](checked-draft.md#stages) | Every supported path runs through the published desktop or built-in agent entry point. No unreviewed test shortcut, missing operation or undocumented limitation remains. |
 | Source material | SCHEMA-D, [GEN-13](generation.md#stages), [PLAN-D](preplanning.md#stages), [PLANT-D](plant-reasoning.md#stages), [NORM-1 and NORM-1a](norm.md#stages) | Versions, equipment ranges, approved templates, applicable rules and independent answers are traceable. An uncovered rule remains unverified. |
-| Automated comparison | SCHEMA-V, [PLAN-V](preplanning.md#stages), [PLANT-V](plant-reasoning.md#stages), [GEN-7, GEN-10 and GEN-12](generation.md#stages), [EFF-4](desktop-efficiency.md#stages), [DRAFT-V](checked-draft.md#stages), [MCP-V](mcp.md#stages) | No accepted seeded critical fault, protected edit lost, duplicate on repeat, unreported loss or stale output. Verify actual paths and rendered pages after reopening. |
+| Automated comparison | SCHEMA-V, [PLAN-V](preplanning.md#stages), [PLANT-V](plant-reasoning.md#stages), [GEN-7, GEN-10 and GEN-12](generation.md#stages), [EFF-4](desktop-efficiency.md#stages), [DRAFT-V](checked-draft.md#stages) | No accepted seeded critical fault, protected edit lost, duplicate on repeat, unreported loss or stale output. Verify actual paths and rendered pages after reopening. |
 | Model quality | SCHEMA-L, [AI-10 and AI-10a](ai-engineering.md#stages), [INT-6b and INT-6](schematic-intelligence.md#stages), [GEN-11](generation.md#stages), [PLANT-L](plant-reasoning.md#stages) | Record the independent reviews first. Compare matched unseen jobs including missed feasible work, refusals, interventions, corrections, time and cost. Apply the targets below. |
 | Workshop and field acceptance | [PLAN-R](preplanning.md#stages), [PLANT-R](plant-reasoning.md#stages), [GEN-14](generation.md#stages), [NORM-9](norm.md#stages), [DELIVERY-0, DELIVERY-2, DELIVERY-3, DELIVERY-4, DELIVERY-6 and DELIVERY-7](engineering-delivery.md#stages) | Two company profiles, workshop documents, actual MacSchema exchange, target import, commissioning and the corrected as-built issue are independently accepted. |
-| External access | [MCP-P, MCP-R and MCP-L](mcp.md#stages) | Verify permission, data isolation, local approval and authorised interactive use for each offered combination. An unavailable route stays off. Report the independent editor result separately. |
 | Office hardware | [PERF-1 through PERF-6](performance-acceptance.md#stages) | Measure the agreed machine, native and linked cases, cold and warm paths, idle, sustained edits, memory, latency and agent activity against the existing budgets. Keep proxy measurements separate. |
 
 Use the [PLANT first-pass definition](plant-reasoning.md#measures). Test the proposed targets of
@@ -116,8 +115,7 @@ Use the [PLANT first-pass definition](plant-reasoning.md#measures). Test the pro
 evidence and missed targets explicitly. No tested critical defect may pass as verified.
 A synthetic pass cannot establish a live success rate.
 
-Report editor, agent and external access results separately. A client restriction does not block
-manual drawing. Only close SCHEMA-R for the complete scope once all required evidence above is
-accepted. Record any newly discovered implementation gap as a separate code row with a failing
+Report editor and built-in agent results separately. Manual drawing remains independent of any
+provider. Only close SCHEMA-R once all required evidence above is accepted. Record any newly discovered implementation gap as a separate code row with a failing
 example in its owning plan. Keep the affected check open until the fix has been verified.
 Do not close work by dropping a failing case, counting an override as a pass or moving it to Studio.
