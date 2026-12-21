@@ -1,5 +1,4 @@
-// Befehle des Symbol-Explorers (linke Spalte, Reiter „Symbole“). Typen entsprechen den Serialize-Strukturen in
-// `crates/kxcore/src/base/symtree.rs`; die Tauri-Seite steht in `src-tauri/src/cmds_symbols.rs`.
+// Symbol explorer IPC matching the tree and search projections in kxcore.
 
 import { desktopClient } from "../desktopClient";
 import { noteSymbolsRev, symbolsChanged } from "./symbolCache";
@@ -15,43 +14,52 @@ const invoke = desktopClient<{
   "kxcore :: symlibs :: LibList": LibList;
 }>();
 
+export interface SymbolMeaning {
+  device_class: string;
+  title: string;
+  role: import("./symbolKinds").SymRole;
+  view: "electrical" | "principle" | "cabinet";
+}
+
 export interface TreeSym {
+  meaning: SymbolMeaning;
+  duplicate_id: boolean;
   id: string;
   name: string;
   kind: string;
-  /** Kennbuchstabe aus der Art (`M`), leer, wenn keiner */
+  /** Code letter, if present. */
   letter: string;
-  /** Art in Worten (Gerät, Kontakt …) */
+  /** Display type. */
   art: string;
   device: boolean;
   pins: number;
   principle: boolean;
-  /** Fachgruppe (`antriebe`, `schutz` …), siehe `SymTree.fach` */
+  /** Discipline group in the tree. */
   fach: string;
-  /** Familie (Schütz -10/-11): Kennung ihrer ersten Variante, leer, wenn das Symbol allein steht */
+  /** Id of the first variant, otherwise empty. */
   family: string;
-  /** Name der Familie («Schütz») */
+  /** Family name. */
   family_title: string;
-  /** Name der Variante («-11») */
+  /** Variant label. */
   variant: string;
-  /** eine eigene Bibliothek hat das Symbol in eigener Fassung (deren Kennung): nur in der Ablage, nicht in den Fachgruppen */
+  /** Company version hiding this symbol outside the source tree. */
   shadowed: string;
 }
 
-/** Eine Variante einer Familie. */
+/** One variant in a family. */
 export interface SymVariant {
   id: string;
   label: string;
 }
 
-/** Fachgruppe (`kxsdk::symgroups::FACH`): die Sicht beim Zeichnen, unabhängig von der Bibliothek. */
+/** Discipline group independent of origin. */
 export interface FachInfo {
   key: string;
   title: string;
   principle: boolean;
-  /** was darin liegt (Tooltip) */
+  /** Tooltip. */
   hint: string;
-  /** nur auf Wunsch (Schrankansichten) */
+  /** Show on request, e.g. cabinet views. */
   aside: boolean;
 }
 
@@ -79,7 +87,7 @@ export interface TreeLib {
 
 export interface SymTree {
   libs: TreeLib[];
-  /** alle Fachgruppen in der Reihenfolge des Explorers */
+  /** Discipline groups in display order. */
   fach: FachInfo[];
   total: number;
 }
@@ -87,45 +95,46 @@ export interface SymTree {
 export interface SymLists {
   favs: string[];
   recent: string[];
-  /** Stand der Bibliotheken: ändert er sich, sind Baum und Vorschaubilder veraltet (`noteSymbolsRev`) */
+  /** Library revision invalidating the tree and thumbnails. */
   rev: number;
 }
 
-/** Treffer der Symbolsuche (`kxcore::symbols::SymHit`), Rangfolge des Kerns. */
+/** Symbol search hit in core rank order. */
 export interface SymFound {
+  meaning: SymbolMeaning;
   id: string;
   name: string;
   principle: boolean;
   device: boolean;
   fach: string;
-  /** aus einer eigenen Bibliothek (Firmenordner) */
+  /** Company library. */
   own: boolean;
-  /** Bibliothek in Worten (Grundsymbole …) */
+  /** Library label. */
   library: string;
-  /** Suchwort, über das der Treffer kam, wenn nicht über den Namen */
+  /** Matched term when different from the name. */
   via: string;
-  /** anderer Arbeitsbereich oder Schrankansicht */
+  /** Different workspace or cabinet view. */
   aside: boolean;
-  /** Name der Familie, leer, wenn das Symbol allein steht */
+  /** Family name, empty for standalone symbols. */
   family: string;
-  /** alle Varianten der Familie (dieses Symbol eingeschlossen); leer, wenn allein */
+  /** Variants including this one, empty for standalone symbols. */
   variants: SymVariant[];
 }
 
-/** Einordnung eines Symbols (Begleitdatei `Symbole/einordnung.json`). */
+/** Per-symbol metadata in the company sidecar file. */
 export interface SymPlace {
-  /** Fachgruppe, die gilt */
+  /** Effective group. */
   fach: string;
-  /** Fachgruppe aus dem Symbol (ohne Eintrag) */
+  /** Inferred group. */
   auto: string;
-  /** Fachgruppe in der Begleitdatei gesetzt */
+  /** Explicit override. */
   set: boolean;
   words: string[];
-  /** Familie in der Begleitdatei: leer aus dem Namen, `-` keine, sonst ihr Name */
+  /** Override, empty for automatic grouping or a dash to opt out. */
   familie: string;
-  /** Name der Variante in der Begleitdatei (leer: aus dem Namen) */
+  /** Explicit variant label. */
   variante: string;
-  /** Familie und Variante, die gelten (leer: steht allein) */
+  /** Effective family and variant. */
   family: string;
   variant: string;
   variants: SymVariant[];
@@ -136,48 +145,48 @@ export interface RoleSym {
   name: string;
 }
 
-/** Rolle mit ihrem Symbol nach dem Firmenstandard (`kxcore::symtree::RoleRow`). */
+/** Symbol selected by the company standard for a role. */
 export interface RoleRow {
   key: string;
   label: string;
   principle: boolean;
-  /** gilt heute; null: kein Symbol in den Bibliotheken */
+  /** Current choice, if available. */
   current: RoleSym | null;
-  /** ohne Wahl des Firmenstandards */
+  /** Default without the company standard. */
   default: RoleSym | null;
-  /** Auswahl (nur mit `choices`) */
+  /** Candidates on request. */
   choices: RoleSym[];
 }
 
-/** Einstellung einer Bibliothek (`kxsdk::symlibs::LibPref`), in den Einstellungen in ihrer Reihenfolge. */
+/** Library preference in display order. */
 export interface LibPref {
   key: string;
   name: string;
   off: boolean;
-  /** Fachgebiet; `auto`: am Namen der Gruppe erkannt */
+  /** Discipline, inferred from the group name in auto mode. */
   field?: LibField;
 }
 
-/** Fachgebiet einer Bibliothek (`kxsdk::symgroups::Field`). */
+/** Library discipline. */
 export type LibField = "auto" | "elektro" | "prinzip";
 
-/** Eine Bibliothek in Einstellungen › Bibliotheken (`kxcore::symlibs::LibRow`). */
+/** One library in settings. */
 export interface LibRow {
   key: string;
-  /** Name, der gilt */
+  /** Effective label. */
   name: string;
-  /** Name ohne eigene Wahl */
+  /** Default label. */
   default_name: string;
   path: string;
   own: boolean;
-  /** hinzugefügter Ordner: lässt sich entfernen */
+  /** Removable user folder. */
   added: boolean;
   off: boolean;
   field: LibField;
-  /** davon Prinzip-Symbole (nach dem Fachgebiet) */
+  /** Number of principle symbols. */
   principle: number;
   count: number;
-  /** ausgeblendet, weil eine eigene Bibliothek sie in eigener Fassung hat */
+  /** Hidden by a company version. */
   shadowed: number;
   writable: boolean;
 }
@@ -187,56 +196,56 @@ export interface LibList {
   show_duplicates: boolean;
 }
 
-/** Ein Artikel als Treffer der Symbolsuche (`kxcore::articles::ArtHit`). */
+/** Article search hit. */
 export interface ArtHit {
   typ: string;
   name: string;
   maker: string;
   group: string;
   article_no: string;
-  /** `katalog` (Artikelstamm) oder `artikeldaten` (EWF) */
+  /** Article master or EWF article data. */
   source: string;
   price: number | null;
-  /** Symbol, das «Setzen» an den Zeiger hängt; leer: keines */
+  /** Symbol for placement, if available. */
   symbol: string;
-  /** warum kein Symbol */
+  /** Why placement is unavailable. */
   missing: string;
 }
 
-/** Jede Antwort trägt den Stand der Bibliotheken: ein neuer verwirft die Zwischenspeicher (Baum, Vorschaubilder). */
+/** Every response reports the revision that invalidates caches. */
 function seen(l: SymLists): SymLists {
   noteSymbolsRev(l.rev);
   return l;
 }
 
 export const symbolsIpc = {
-  /** Baum aller Symbolbibliotheken */
+  /** All symbol libraries. */
   tree: () => invoke("symbols_tree"),
-  /** Favoriten und zuletzt verwendet */
+  /** Favorites and recents. */
   lists: () => invoke("symbols_lists").then(seen),
-  /** Favorit setzen oder entfernen */
+  /** Set or clear favorite. */
   fav: (id: string, on: boolean) => invoke("symbols_fav", { id, on }).then(seen),
-  /** Rollen (Klemme, Leiter, Verweis …) mit dem Symbol des Firmenstandards; `choices`: auch die Auswahl je Rolle */
+  /** Company roles and optional candidate lists. */
   roles: (choices = false) => invoke("symbols_roles", { choices }),
-  /** Suche (dieselbe wie Wähler und KI): `principle` die Blattart, `null` egal; `max` 0: alle */
+  /** Shared search, null for any workspace and zero for unlimited hits. */
   find: (query: string, principle: boolean | null, max = 0) => invoke("symbols_find", { query, principle, max }),
-  /** Fachgruppe und Suchwörter eines Symbols */
+  /** Discipline and keywords. */
   placeGet: (id: string) => invoke("symbols_place_get", { id }),
-  /** Fachgruppe (leer: aus dem Symbol) und Suchwörter setzen */
+  /** Set the discipline override and keywords. */
   placeSet: (id: string, p: { fach: string; words: string[]; familie: string; variante: string }) => invoke("symbols_place_set", { id, ...p }).then(symbolsChanged),
-  /** Artikel zum Suchtext (Katalog und Artikeldaten) mit dem Symbol, das «Setzen» nimmt; `max` 0: alle */
+  /** Article hits with the symbol used for placement. */
   articles: (query: string, max = 0) => invoke("symbols_articles", { query, max }),
-  /** Bibliotheken in ihrer Reihenfolge (Einstellungen › Bibliotheken) */
+  /** Libraries in preference order. */
   libraries: () => invoke("symbols_libraries"),
-  /** Reihenfolge, Namen und ein/aus setzen; `showDuplicates`: fremde Symbole mit eigener Fassung trotzdem anbieten */
+  /** Order, labels, visibility and duplicate policy. */
   librariesSet: (prefs: LibPref[], showDuplicates: boolean) => invoke("symbols_libraries_set", { prefs, showDuplicates }).then(changed),
-  /** Bibliotheksordner hinzufügen */
+  /** Add library folder. */
   libraryAdd: (path: string) => invoke("symbols_library_add", { path }).then(changed),
-  /** hinzugefügten Bibliotheksordner entfernen */
+  /** Remove user library folder. */
   libraryRemove: (path: string) => invoke("symbols_library_remove", { path }).then(changed),
 };
 
-/** Nach einer Änderung an den Bibliotheken: Baum, Zeichenlisten und Vorschaubilder verwerfen. */
+/** Invalidate tree, drawing commands and thumbnails. */
 function changed(l: LibList): LibList {
   symbolsChanged();
   return l;

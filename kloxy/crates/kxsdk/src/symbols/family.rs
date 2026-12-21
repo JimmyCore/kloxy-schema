@@ -7,7 +7,7 @@
 //!   belong to the variant. A family is the symbols of the same library, group, kind and discipline group with the same
 //!   stem (hyphen and space do not count: «Drehstrom-Motor» = «Drehstrommotor»), at least two.
 //! - **By hand** in the sidecar file (`symgroups::Entry`): `familie` puts symbols of the same library under this name
-//!   together (kind and group do not matter; symbols whose stem has this name join), `-` takes a symbol out of its
+//!   together across groups within one kind and view. Matching stems join, `-` takes a symbol out of its
 //!   family, `variante` names the variant.
 //! - **Order** in the family by id; the first variant stands for the family when nothing else fits.
 
@@ -16,7 +16,7 @@ use crate::tools::SymInfo;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Ein Symbol in seiner Familie.
+/// One symbol in its family.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
     /// position of the first variant in the index: identifies the family
@@ -83,12 +83,18 @@ pub fn families(idx: &[SymInfo], ein: &Einordnung, fach: &[&str]) -> Vec<Option<
 
 /// Like [`families`], without the symbols in `skip` (not offered: library off, own version present): they stand alone.
 pub fn families_among(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[bool]) -> Vec<Option<Member>> {
+    let principle: Vec<bool> = idx.iter().map(super::groups::is_principle).collect();
+    families_in_views(idx, ein, fach, skip, &principle)
+}
+
+/// The configured discipline can override the library default. Even an explicit family must keep placement roles and views apart.
+pub(super) fn families_in_views(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[bool], principle: &[bool]) -> Vec<Option<Member>> {
     let fam_of = |s: &SymInfo| ein.get(&s.id).map(|e| e.familie.trim().to_string()).unwrap_or_default();
     let manual = |lib: &str, name: &str| format!("{lib}\u{1}!\u{1}{}", squash(name));
-    // Familien von Hand: ein Symbol mit gleichem Stamm in derselben Bibliothek kommt dazu
+    // Manual groups also include matching stems in the same library.
     let named: std::collections::HashSet<String> = idx.iter().map(|s| (library_root(&s.path), fam_of(s))).filter(|(_, f)| !f.is_empty() && f != "-").map(|(l, f)| manual(&l, &f)).collect();
     let mut parts: Vec<(String, String)> = Vec::with_capacity(idx.len());
-    let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut groups: BTreeMap<_, Vec<usize>> = BTreeMap::new();
     for (i, s) in idx.iter().enumerate() {
         let (stem, rest) = split(&s.name);
         let fam = fam_of(s);
@@ -104,7 +110,8 @@ pub fn families_among(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[
         };
         parts.push((stem, rest));
         if let Some(k) = key {
-            groups.entry(k).or_default().push(i);
+            let cabinet = fach.get(i).and_then(|f| super::groups::by_key(f)).is_some_and(|f| f.aside);
+            groups.entry((k, s.kind.trim(), s.device, principle[i], cabinet)).or_default().push(i);
         }
     }
     let mut out: Vec<Option<Member>> = vec![None; idx.len()];
@@ -112,7 +119,7 @@ pub fn families_among(idx: &[SymInfo], ein: &Einordnung, fach: &[&str], skip: &[
         ms.sort_by(|a, b| idx[*a].id.cmp(&idx[*b].id));
         let head = ms[0];
         let title = ms.iter().map(|&m| fam_of(&idx[m])).find(|f| !f.is_empty()).unwrap_or_else(|| parts[head].0.clone());
-        // Name der Variante: von Hand, sonst der Rest des Namens; leer oder doppelt: der ganze Name, sonst die Kennung
+        // Prefer the configured label, then the suffix, full name or id to distinguish duplicates.
         let own = |m: usize| ein.get(&idx[m].id).map(|e| e.variante.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or_else(|| parts[m].1.clone());
         let firsts: Vec<String> = ms.iter().map(|&m| own(m)).collect();
         let labels: Vec<String> = ms
@@ -167,10 +174,10 @@ mod tests {
         assert_eq!(s("Leiter L (mit Kennz.)"), ("Leiter".into(), "L (mit Kennz.)".into()));
         assert_eq!(s("Schalter 1-0-2 ML unten"), ("Schalter".into(), "1-0-2 ML unten".into()));
         assert_eq!(s("Taster Öffner"), ("Taster".into(), "Öffner".into()));
-        // das letzte Wort sagt, was es ist: kein Variantenteil
+        // The last word can be the noun itself.
         assert_eq!(s("Motor 1~ mit Kondensator"), ("Motor 1~ mit Kondensator".into(), "".into()));
         assert_eq!(s("Relais Einschaltv. 2u"), ("Relais Einschaltv.".into(), "2u".into()));
-        // das erste Wort bleibt
+        // Keep the first word.
         assert_eq!(s("PE"), ("PE".into(), "".into()));
         assert_eq!(s(""), ("".into(), "".into()));
     }
@@ -182,14 +189,14 @@ mod tests {
             sym("ETK001", "Schütz -10", "MKon_K", "Relais, Schütze", "Symbols"),
             sym("ETK002", "Schütz -01", "MKon_K", "Relais, Schütze", "Symbols"),
             sym("ETK004", "Hilfsschütz -22E", "MKon_K", "Relais, Schütze", "Symbols"),
-            // gleicher Stamm in einer anderen Bibliothek: eigene Familie (hier allein)
+            // The same stem in a different library stands alone.
             sym("FEK001", "Schütz -10", "MKon_K", "Relais, Schütze", "Firma Elektro"),
             sym("ETM005", "Drehstrom-Motor 3~", "MGer_M", "Motoren", "Symbols"),
             sym("ETM006", "Drehstrom-Motor 3~ Y∆", "MGer_M", "Motoren", "Symbols"),
             sym("ETM019", "Drehstrommotor", "MGer_M", "Motoren", "Symbols"),
             sym("ETB001", "Temperaturschalter", "MGer_B", "Umsetzer", "Symbols"),
             sym("ETB002", "Temperaturschalter", "MGer_B", "Umsetzer", "Symbols"),
-            // gleicher Stamm, andere Art: keine Familie
+            // Same stem, different kind.
             sym("ETS002", "Schaltglied Zusatz", "LZus", "Schalter", "Symbols"),
             sym("ETS012", "Schaltglied (ohne Kennz.)", "mGer_S", "Schalter", "Symbols"),
         ];
@@ -204,11 +211,11 @@ mod tests {
         let m: Vec<String> = ["ETM005", "ETM006", "ETM019"].iter().map(|i| of(i).unwrap().label).collect();
         assert_eq!(m, ["3~", "3~ Y∆", "Drehstrommotor"]);
         assert_eq!(of("ETM019").unwrap().title, "Drehstrom-Motor");
-        // gleiche Namen: die Kennung unterscheidet
+        // Identical names require the id.
         assert_eq!(of("ETB002").unwrap().label, "ETB002");
         assert!(of("ETS002").is_none() && of("ETS012").is_none());
 
-        // von Hand: der Hilfsschütz kommt dazu (die übrigen Schütze folgen über den Stamm), -01 geht weg, -10 heisst anders
+        // Include the auxiliary contactor, exclude -01 and relabel -10.
         let mut ein = Einordnung::default();
         ein.set("ETK004", &Entry { familie: "Schütz".into(), ..Default::default() }).unwrap();
         ein.set("ETK001", &Entry { variante: "1 Schliesser".into(), ..Default::default() }).unwrap();

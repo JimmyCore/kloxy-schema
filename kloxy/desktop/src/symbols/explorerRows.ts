@@ -8,11 +8,14 @@ export const LIBS = "libs";
 /** Libraries the symbol editor may change (`symbol_edit::overview`) */
 export const EDITABLE = ["firma elektro", "firma hlk"];
 
+export type ExplorerView = "classes" | "trades" | "sources";
 
 export interface SymEntry {
   sym: TreeSym;
   /** folder of the library */
   lib: string;
+  source: string;
+  company: boolean;
   /** the symbol editor may change it */
   editable: boolean;
   /** library > group > subgroup */
@@ -21,6 +24,21 @@ export interface SymEntry {
   own: boolean;
   /** stands for a family: all variants in their order (itself included) */
   fam?: SymEntry[];
+}
+
+const views = { electrical: "Elektro", principle: "Prinzip", cabinet: "Schrank" };
+const roles = { main: "Hauptsymbol", part: "Teilsymbol", linked: "Verknüpfte Ansicht", linked_part: "Verknüpftes Teil", other: "" };
+
+/** Placement role and drawing view are independent of the library that supplied the symbol. */
+export function representation(sym: TreeSym): string {
+  const { view, role } = sym.meaning;
+  return [views[view], roles[role]].filter(Boolean).join(" · ");
+}
+
+/** The source tree already names the library, so use the limited space for the exact symbol id. */
+export function symbolCaption(key: string, e: SymEntry): string {
+  const origin = key.startsWith("L:") || key.startsWith("Q:L:") ? e.sym.id : e.source;
+  return `${origin} · ${views[e.sym.meaning.view]}`;
 }
 
 export interface Section {
@@ -40,40 +58,78 @@ export type Row =
   | { t: "article"; key: string; parent: string; depth: number; a: ArtHit }
   | { t: "info"; key: string; parent: string; depth: number; text: string };
 
-/** Tree into sections: the subject groups (own symbols directly, foreign ones per library as a sub node), below them the
- * libraries as the store. In the store a group with a single subgroup shows its symbols directly. */
-export function sections(tree: SymTree): { roots: Section[]; byId: Map<string, SymEntry> } {
+/** Preserve library order and the best hit within each group, even when display labels coincide. */
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const bucket = groups.get(k);
+    if (bucket) bucket.push(item);
+    else groups.set(k, [item]);
+  }
+  return groups;
+}
+
+function deviceSections(entries: SymEntry[], fach: FachInfo[]): Section[] {
+  const groups = groupBy(entries, (e) => e.sym.meaning.device_class);
+  const titles = new Map(fach.map((f) => [f.key, f.title]));
+  const roots = [...groups].map(([key, es]): Section => {
+    // Generic classes can contain the entire graphics or principle library.
+    const trades = key === "other" || key === "equipment" ? groupBy(es, (e) => e.sym.fach) : null;
+    const children = trades && trades.size > 1
+      ? [...trades].map(([trade, items]) => ({ key: `D:${key}|${trade}`, label: titles.get(trade) ?? trade, depth: 1, children: [], syms: families(items) }))
+      : [];
+    return {
+      key: `D:${key}`,
+      label: es[0].sym.meaning.title,
+      depth: 0,
+      lib: true,
+      hint: "Darstellungen aus allen aktiven Bibliotheken. Vor dem Setzen Ausführung und Anschlüsse prüfen.",
+      children,
+      syms: children.length ? [] : families(es),
+    };
+  });
+  return roots.sort((a, b) => a.label.localeCompare(b.label, "de-CH"));
+}
+
+/** Build one projection of the configured library tree and the index for id-based actions. */
+export function sections(tree: SymTree, view: ExplorerView = "trades"): { roots: Section[]; byId: Map<string, SymEntry> } {
   const byId = new Map<string, SymEntry>();
   const anyOwn = tree.libs.some((l) => l.company);
   const all: SymEntry[] = [];
+  const labels = groupBy(tree.libs, (l) => l.label);
   const libSection = (lib: TreeLib, d: number): Section => {
     const lk = `L:${lib.path}`;
     const editable = EDITABLE.includes(lib.name.toLowerCase());
     const own = lib.company || !anyOwn;
+    const source = labels.get(lib.label)!.length > 1 ? `${lib.label} (${lib.name})` : lib.label;
     const secs: Section[] = lib.sectors.map((sec) => {
       const sk = `${lk}/${sec.code}`;
       const entries = (gname: string, syms: TreeSym[]) =>
         syms.map((sym) => {
-          const where = gname ? `${lib.label} › ${sec.name} › ${gname}` : `${lib.label} › ${sec.name}`;
-          const e: SymEntry = { sym, lib: lib.path, editable, where, own };
-          if (!byId.has(sym.id.toUpperCase())) byId.set(sym.id.toUpperCase(), e);
-          all.push(e);
+          const where = gname ? `${source} › ${sec.name} › ${gname}` : `${source} › ${sec.name}`;
+          const e: SymEntry = { sym, lib: lib.path, source, company: lib.company, editable, where, own };
+          if (!sym.duplicate_id) {
+            byId.set(sym.id.toUpperCase(), e);
+            if (!sym.shadowed) all.push(e);
+          }
           return e;
         });
       if (sec.groups.length === 1) return { key: sk, label: sec.name, depth: d + 1, children: [], syms: entries(sec.groups[0].name === sec.groups[0].code ? "" : sec.groups[0].name, sec.groups[0].syms) };
       return { key: sk, label: sec.name, depth: d + 1, children: sec.groups.map((g) => ({ key: `${sk}/${g.code}`, label: g.name, depth: d + 2, children: [], syms: entries(g.name, g.syms) })), syms: [] };
     });
-    return { key: lk, label: lib.label, depth: d, lib: true, children: secs, syms: [] };
+    return { key: lk, label: source, hint: lib.path, depth: d, lib: true, children: secs, syms: [] };
   };
-  const store = tree.libs.map((l) => libSection(l, 1));
-  const label = new Map(tree.libs.map((l) => [l.path, l.label]));
+  const store = tree.libs.map((l) => libSection(l, view === "sources" ? 0 : 1));
+  if (view === "sources") return { roots: store, byId };
+  if (view === "classes") return { roots: deviceSections(all, tree.fach), byId };
+  const byFach = groupBy(all, (e) => e.sym.fach);
   // families (contactor -10/-11): one row in the subject groups, the variants below; the store shows all singly
   const roots: Section[] = tree.fach
     .map((f: FachInfo): Section => {
       // without foreign symbols that have an own version (settings > libraries): those appear only in the store
-      const mine = families(all.filter((e) => e.sym.fach === f.key && !e.sym.shadowed));
-      const others = new Map<string, SymEntry[]>();
-      for (const e of mine.filter((e) => !e.own)) others.set(e.lib, [...(others.get(e.lib) ?? []), e]);
+      const mine = families(byFach.get(f.key) ?? []);
+      const others = groupBy(mine.filter((e) => !e.own), (e) => e.lib);
       const fk = `F:${f.key}`;
       return {
         key: fk,
@@ -82,7 +138,7 @@ export function sections(tree: SymTree): { roots: Section[]; byId: Map<string, S
         depth: 0,
         lib: true,
         syms: mine.filter((e) => e.own),
-        children: [...others].map(([lib, es]) => ({ key: `${fk}|${lib}`, label: label.get(lib) ?? lib, depth: 1, children: [], syms: es })),
+        children: [...others].map(([lib, es]) => ({ key: `${fk}|${lib}`, label: es[0].source, depth: 1, children: [], syms: es })),
       };
     })
     .filter((s) => s.syms.length || s.children.length);
@@ -120,6 +176,10 @@ export function families(es: SymEntry[]): SymEntry[] {
 
 /** Rows of a symbol: a family with an arrow (variants below when open), otherwise one row. */
 export function symRows(rows: Row[], key: string, parent: string, depth: number, e: SymEntry, open: (k: string) => boolean) {
+  if (e.sym.duplicate_id) {
+    rows.push({ t: "info", key, parent, depth, text: `${e.sym.id} · Kennung belegt · ${e.sym.name}` });
+    return;
+  }
   if (!e.fam) {
     rows.push({ t: "sym", key, parent, depth, e });
     return;
@@ -148,7 +208,7 @@ export function fitsWorkspace(e: SymEntry, ws: string): boolean {
 /** Rows of the search: own hits by subject group (in the order of their best hit), then foreign ones per library, then
  * other sheet kinds and cabinet views. Foreign ones are collapsed while own hits exist. `toggled`: nodes the user opened
  * or closed against their default. `want`: only symbols of this sheet kind (funnel), otherwise `null`. */
-export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null, arts: ArtHit[]): Row[] {
+export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach: Map<string, FachInfo>, toggled: Set<string>, want: boolean | null, arts: ArtHit[], view: ExplorerView = "trades"): Row[] {
   // a hit with variants stands for its family; opening shows the variants (closed by default)
   const entry = (h: SymFound): SymEntry => {
     const e = byId.get(h.id.toUpperCase())!;
@@ -165,9 +225,18 @@ export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach:
     if (!open) return;
     for (const h of hs) symRows(rows, `${key}|${h.id}`, key, 1, entry(h), (k) => toggled.has(k));
   };
-  const byFach = new Map<string, SymFound[]>();
-  for (const h of own) byFach.set(h.fach, [...(byFach.get(h.fach) ?? []), h]);
-  for (const [f, hs] of byFach) node(`Q:${f}`, fach.get(f)?.title ?? f, hs, true, fach.get(f)?.hint);
+  const fromTree = (h: SymFound) => byId.get(h.id.toUpperCase())!;
+  if (view === "classes") {
+    for (const [k, hs] of groupBy(keep, (h) => fromTree(h).sym.meaning.device_class)) {
+      node(`Q:D:${k}`, fromTree(hs[0]).sym.meaning.title, hs, !hs[0].aside || !rows.length);
+    }
+  } else if (view === "sources") {
+    for (const [lib, hs] of groupBy(keep, (h) => fromTree(h).lib)) {
+      node(`Q:L:${lib}`, fromTree(hs[0]).source, hs, !hs[0].aside || !rows.length, lib);
+    }
+  } else {
+    for (const [f, hs] of groupBy(own, (h) => h.fach)) node(`Q:${f}`, fach.get(f)?.title ?? f, hs, true, fach.get(f)?.hint);
+  }
   // articles (article master, article data): a click places their symbol with type and pin names
   if (arts.length) {
     const key = "Q:art";
@@ -175,8 +244,8 @@ export function searchRows(found: SymFound[], byId: Map<string, SymEntry>, fach:
     rows.push({ t: "node", key, parent: "", depth: 0, label: "Artikel", count: arts.length, open, lib: true, def: true, hint: "Artikelstamm und Artikeldaten: Klick setzt das Symbol mit Typ und Anschlussnamen" });
     if (open) for (const a of arts) rows.push({ t: "article", key: `${key}|${a.source}|${a.typ}`, parent: key, depth: 1, a });
   }
-  const byLib = new Map<string, SymFound[]>();
-  for (const h of keep.filter((h) => !h.own && !h.aside)) byLib.set(h.library, [...(byLib.get(h.library) ?? []), h]);
+  if (view !== "trades") return rows;
+  const byLib = groupBy(keep.filter((h) => !h.own && !h.aside), (h) => h.library);
   for (const [lib, hs] of byLib) node(`Q:lib:${lib}`, `Weitere aus ${lib}`, hs, own.length === 0);
   const aside = keep.filter((h) => h.aside);
   const other = aside.filter((h) => fach.get(h.fach)?.aside !== true);

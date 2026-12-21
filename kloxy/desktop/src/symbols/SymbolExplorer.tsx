@@ -1,8 +1,4 @@
-// Symbol explorer: the "Symbole" tab in the left column. On top favorites and recently used, then the subject groups
-// (motors and drives, protection …, `kxsdk::symgroups`): own libraries' symbols first, foreign ones (basic symbols …)
-// collapsed per library. At the bottom "Bibliotheken": the store (library > group > subgroup) for export and import.
-// The search field asks the core's search (`symbols_find`, the same as Insert, the picker and the AI): hits by subject
-// group, own first, foreign ones and other sheet kinds collapsed at the end.
+// Three views of the same index. Search uses the same ranking as the picker and the agents.
 // Click or Enter arms the symbol tool (like the symbol picker); dragging onto the sheet places the symbol there, using the
 // plan of the symbol tool (`tool.place`, `place_plan`), so the preview under the pointer is what gets placed.
 // The list is virtual (fixed row height); thumbnails are made only for visible rows and cached.
@@ -12,11 +8,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { symbolSet, useUi } from "../state";
-import { SymEntry, sections, fitsWorkspace, searchRows, words, buildRows } from "./explorerRows";
+import { type ExplorerView, SymEntry, sections, fitsWorkspace, searchRows, words, buildRows } from "./explorerRows";
 import { articleTip, clampIndex, collapseOpen, collapseSearch, countHits, firstPick, flip, infoText, nodeDefault, scrollFor, openTo, toggleTo, visibleRange } from "./explorerState";
 import { arm, armArticle } from "./explorer/arm";
 import { FIT_KEY, ROW } from "./explorer/constants";
 import { ExplorerList } from "./explorer/ExplorerList";
+import { LibrarySelector, useLibraries } from "./explorer/LibrarySelector";
+import { personalTree } from "./personalLibraries";
 import { toggleFavorite } from "./explorer/favorites";
 import { releaseFocus, useFocusRequest } from "./explorer/focus";
 import { downOnSym } from "./explorer/dragPlace";
@@ -41,6 +39,15 @@ export { Marked } from "./explorer/Marked";
 export function SymbolExplorer() {
   const workspace = useUi(symbolSet);
   const [fitOn, setFitOn] = useState(() => localStorage.getItem(FIT_KEY) !== "0");
+  const [view, setView] = useState<ExplorerView>(() => {
+    try {
+      const v = localStorage.getItem("sg.symbols.view");
+      if (v === "sources" || v === "trades") return v;
+    } catch {
+      // Use the default when storage is unavailable.
+    }
+    return "classes";
+  });
   const [q, setQ] = useState(mem.query);
   const [open, setOpen] = useState<Set<string>>(() => mem.open ?? new Set());
   const { tree, error, lists, setLists } = useSymbolData(setOpen);
@@ -56,24 +63,36 @@ export function SymbolExplorer() {
   useFocusRequest(input);
   const height = useListHeight(list, tree);
 
-  const model = useMemo(() => (tree ? sections(tree) : null), [tree]);
+  const library = useLibraries((key) => {
+    hideHover();
+    changeQuery("");
+    setSel("");
+    if (key) setNode(key, true);
+  });
+  const active = library.active;
+  const model = useMemo(() => (tree ? sections(tree, view) : null), [tree, view]);
   const fachMap = useMemo(() => new Map((tree?.fach ?? []).map((f) => [f.key, f])), [tree]);
   const fit = useMemo(() => (fitOn ? (e: SymEntry) => fitsWorkspace(e, workspace) : null), [fitOn, workspace]);
   const searching = words(q).length > 0;
   const want = fitOn ? workspace === "prinzip" : null;
 
+  const personal = useMemo(() => active && model ? personalTree(active, model.byId, fit, q, found ?? []) : null, [active, model, fit, q, found]);
   const rows = useMemo(() => {
     if (!model) return [];
-    if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want, arts) : [];
+    if (personal) {
+      const expanded = searching ? new Set(personal.keys.filter((key) => !toggled.has(key))) : open;
+      return buildRows(personal.roots, model.byId, { favs: [], recent: [], rev: lists.rev }, expanded);
+    }
+    if (searching) return found ? searchRows(found, model.byId, fachMap, toggled, want, arts, view) : [];
     return buildRows(model.roots, model.byId, lists, open, fit);
-  }, [model, fachMap, lists, open, fit, searching, found, toggled, want, arts]);
+  }, [model, personal, fachMap, lists, open, fit, searching, found, toggled, want, arts, view]);
   const hits = useMemo(() => (!searching || !model ? -1 : countHits(found, model.byId, want)), [searching, found, model, want]);
 
   // new hits: the first one is selected, Enter takes it
   useEffect(() => {
     if (!found) return;
     setSel(firstPick(rows));
-  }, [found, arts]);
+  }, [found, arts, view, want, personal]);
   const selIdx = rows.findIndex((r) => r.key === sel);
 
   mem.query = q;
@@ -97,6 +116,20 @@ export function SymbolExplorer() {
     setToggled(new Set());
     if (list.current) list.current.scrollTop = 0;
     if (!words(v).length) setSel("");
+  };
+
+  const changeView = (next: ExplorerView) => {
+    if (next === view) return;
+    hideHover();
+    setView(next);
+    setSel("");
+    setToggled(new Set());
+    if (list.current) list.current.scrollTop = 0;
+    try {
+      localStorage.setItem("sg.symbols.view", next);
+    } catch {
+      // The current tab still works without persistent storage.
+    }
   };
 
   const setNode = (key: string, to: boolean) => {
@@ -162,16 +195,21 @@ export function SymbolExplorer() {
   const dragCtx = { dragging, hideHover, setSel, pick };
 
   const [start, end] = visibleRange(scroll, height, ROW, rows.length);
-  const info = infoText({ loaded: !!tree, total: tree?.total ?? 0, searching, answered: !!found, hits, arts: arts.length });
+  const info = personal ? `${personal.count} ${searching ? "Treffer" : "Symbole"}` : infoText({ loaded: !!tree, total: tree?.total ?? 0, searching, answered: !!found, hits, arts: arts.length });
 
   return (
     <div className="se" onKeyDown={(e) => onExplorerKey(e, { rows, selIdx, q, height, input, select, toggleFam, setNode, pick, placeArticle, changeQuery })}>
-      <SearchBar input={input} q={q} info={info} fitOn={fitOn} workspace={workspace} onQuery={changeQuery} onToggleFit={toggleFit} onCollapseAll={collapseAll} />
+      <LibrarySelector library={library} tree={tree} />
+      <SearchBar view={active ? null : view} onView={changeView} input={input} q={q} info={info} fitOn={fitOn} workspace={workspace} onQuery={changeQuery} onToggleFit={toggleFit} onCollapseAll={collapseAll} />
+      {personal && personal.missing > 0 && <div className="se-notice">Fehlende Quellen für {personal.missing} Verweise. Bibliothek bearbeiten oder Quelle aktivieren.</div>}
+      {active && !active.children.length && !active.symbols.length && (
+        <button type="button" className="sg-btn" onClick={() => library.start(active.key)}>Ordner und Symbole hinzufügen …</button>
+      )}
       {error ? (
         <div className="sg-muted se-empty">Die Symbolbibliotheken lassen sich nicht lesen: {error}</div>
       ) : !tree ? (
         <div className="sg-muted se-empty">Symbole werden gelesen …</div>
-      ) : tree.total === 0 ? (
+      ) : tree.total === 0 && !active ? (
         <div className="sg-muted se-empty">Keine Symbolbibliothek gefunden. Einstellungen › Ordner › Symbolbibliotheken.</div>
       ) : (
         <ExplorerList
@@ -195,7 +233,12 @@ export function SymbolExplorer() {
           placeArticle={placeArticle}
           downOnSym={(e, r) => downOnSym(e, r, dragCtx)}
           menuOnSym={(e, r) => menuOnSym(e, r, menuCtx)}
-          menuOnNode={(e, r) => menuOnNode(e, r, tree, menuCtx)}
+          menuOnNode={(e, r) => {
+            if (!active) return menuOnNode(e, r, tree, menuCtx);
+            e.preventDefault();
+            hideHover();
+            library.start(r.key);
+          }}
           enterRow={enterRow}
           hideHover={hideHover}
         />

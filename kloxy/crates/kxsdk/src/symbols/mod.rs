@@ -6,6 +6,7 @@ pub mod groups;
 pub mod kinds;
 pub mod labels;
 pub mod libs;
+pub mod meaning;
 pub mod roles;
 pub mod style;
 

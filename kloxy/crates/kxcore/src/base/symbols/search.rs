@@ -94,6 +94,7 @@ impl SymbolBook {
             id: s.id.clone(),
             name: s.name.clone(),
             group: s.group.clone(),
+            meaning: p.meaning,
             principle: p.principle,
             device: s.device,
             label: label.into(),

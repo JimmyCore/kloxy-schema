@@ -53,6 +53,12 @@ The [Siemens hydraulics guide, §§1.4.1–1.4.7](https://sid.siemens.com/api/kh
 [Belimo circuit comparison](https://www.belimo.com/mam/europe/Web/pics_images/belimo_auswahltabelle-hyd_grundschaltungen_a4_DE_de-ch.pdf) distinguish mixing, throttling and injection.
 [IKZ's illustrated comparison](https://www.ikz.de/ikz-praxis-archiv/p0502/050204.php) is a secondary explanation for training.
 
+For the H01 pump keep the hydraulic component and its motor explicitly related in the job.
+Use the [symbol library views](../decisions/2026-12-21-symbol-classes-and-library-views.md) to find the drive
+across sources. Keep motor protection separate. A pump symbol without a device class supplies
+no evidence for a motor connection. Leave the supply and terminal mapping open until documented.
+When the same motor appears twice, verify both placements refer to the intended device ID.
+
 For L01 trace the outside air path to supply and the extract path to exhaust separately.
 Represent recovery as a transfer between paths. Record the bypass route. Require the approved
 operating sequence before deriving enable conditions. Use [Siemens BT 0096, chapters 4, 6 and 7](https://sid.siemens.com/api/khub/documents/Jn5pg2eh5e4HQ~fVpeLO0g/content#page=35)

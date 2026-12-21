@@ -2,13 +2,15 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LIBS, buildRows, families, fitsWorkspace, scopeOfKey, searchRows, sections, symRows, words, type Row, type SymEntry } from "../src/symbols/explorerRows.ts";
+import { LIBS, buildRows, families, fitsWorkspace, representation, scopeOfKey, symbolCaption, searchRows, sections, symRows, words, type Row, type SymEntry } from "../src/symbols/explorerRows.ts";
 import type { FachInfo, SymFound, SymTree, TreeSym } from "../src/symbols/ipc.ts";
 
 const sym = (id: string, o: Partial<TreeSym> = {}): TreeSym => ({
   id,
   name: id,
   kind: "MGer",
+  meaning: { device_class: "equipment", title: "Weitere Geräte", role: "main", view: "electrical" },
+  duplicate_id: false,
   letter: "",
   art: "",
   device: true,
@@ -128,7 +130,7 @@ test("sections: without any company library every library counts as own", () => 
 });
 
 test("families merge variants at the place of the first one, sorted by id", () => {
-  const e = (id: string, family: string, lib = "L"): SymEntry => ({ sym: sym(id, { family }), lib, editable: false, where: "", own: true });
+  const e = (id: string, family: string, lib = "L"): SymEntry => ({ sym: sym(id, { family }), lib, source: "L", company: true, editable: false, where: "", own: true });
   const out = families([e("K11", "K"), e("X1", ""), e("K10", "K"), e("K10", "K", "M")]);
   assert.deepEqual(out.map((x) => x.sym.id), ["K10", "X1", "K10"], "the head takes the first variant by id; the other library has its own family");
   assert.deepEqual(out[0].fam?.map((x) => x.sym.id), ["K10", "K11"]);
@@ -137,7 +139,7 @@ test("families merge variants at the place of the first one, sorted by id", () =
 });
 
 test("symRows: a family is one row with a count, its variants appear when open", () => {
-  const fam = families(["K10", "K11"].map((id) => ({ sym: sym(id, { family: "K" }), lib: "L", editable: false, where: "", own: true }) as SymEntry))[0];
+  const fam = families(["K10", "K11"].map((id) => ({ sym: sym(id, { family: "K" }), lib: "L", source: "L", company: true, editable: false, where: "", own: true }) as SymEntry))[0];
   const closed: Row[] = [];
   symRows(closed, "k", "p", 1, fam, () => false);
   assert.equal(closed.length, 1);
@@ -146,7 +148,7 @@ test("symRows: a family is one row with a count, its variants appear when open",
   symRows(open, "k", "p", 1, fam, (k) => k === "V:L|K10");
   assert.deepEqual(open.map((r) => [r.key, r.depth, r.parent, r.t === "sym" && !!r.variant]), [["k", 1, "p", false], ["k|K10", 2, "k", true], ["k|K11", 2, "k", true]]);
   const single: Row[] = [];
-  symRows(single, "s", "p", 1, { sym: sym("A"), lib: "L", editable: false, where: "", own: true }, () => true);
+  symRows(single, "s", "p", 1, { sym: sym("A"), lib: "L", source: "L", company: true, editable: false, where: "", own: true }, () => true);
   assert.equal(single.length, 1);
   assert.equal(single[0].t === "sym" && single[0].fam, undefined);
 });
@@ -178,7 +180,7 @@ test("buildRows with a filter hides symbols and empty sections", () => {
   assert.ok(!rows.some((r) => r.key === "F:schutz"), "a section without a fitting symbol disappears");
 });
 
-const hit = (id: string, o: Partial<SymFound> = {}): SymFound => ({ id, name: id, principle: false, device: true, fach: "antriebe", own: true, library: "Firma Elektro", via: "", aside: false, family: "", variants: [], ...o });
+const hit = (id: string, o: Partial<SymFound> = {}): SymFound => ({ id, name: id, meaning: sym(id).meaning, principle: false, device: true, fach: "antriebe", own: true, library: "Firma Elektro", via: "", aside: false, family: "", variants: [], ...o });
 
 test("searchRows: own hits by subject group, foreign ones closed while own exist", () => {
   const { byId } = sections(tree);
@@ -232,4 +234,59 @@ test("searchRows: a hit with variants stands for its family and opens to the var
   assert.equal(rows.length, 2, "variants stay hidden by default");
   const open = searchRows(found, byId, fachMap, new Set(["V:C:/lib/firma.ewl|FE10"]), null, []);
   assert.deepEqual(open.map((r) => r.key), ["Q:schutz", "Q:schutz|FE10", "Q:schutz|FE10|FE10", "Q:schutz|FE10|FE2"]);
+});
+
+test("one class spans sources and views, with local variants and an independent protection device", () => {
+  const example = structuredClone(tree);
+  const motor: TreeSym["meaning"] = { device_class: "motor", title: "Motoren", role: "main", view: "electrical" };
+  const local = example.libs[0].sectors[0].groups;
+  local[0].syms = [
+    sym("M1", { name: "Motor 1~", meaning: motor, family: "M1", variant: "1~", pins: 2 }),
+    sym("M2", { name: "Motor 3~", meaning: motor, family: "M1", variant: "3~", pins: 3 }),
+  ];
+  local[1].syms = [sym("Q", { name: "Motor", meaning: { ...motor, device_class: "protection", title: "Schutzgeräte" } })];
+  example.libs[1].sectors[0].groups[0].syms = [
+    sym("X1", { name: "Zuluft", meaning: motor, fach: "leer", family: "M1" }),
+    sym("X2", { name: "Pumpe", meaning: { ...motor, view: "principle", role: "linked" }, principle: true }),
+    sym("X3", { name: "Motor", meaning: motor, shadowed: "M2" }),
+  ];
+  const { roots, byId } = sections(example, "classes");
+  assert.deepEqual(roots.map((s) => s.label), ["Motoren", "Schutzgeräte"]);
+  assert.deepEqual(roots[0].syms.map((e) => [e.source, e.sym.id]), [["Firma Elektro", "M1"], ["Grundsymbole", "X1"], ["Grundsymbole", "X2"]]);
+  assert.deepEqual(roots[0].syms[0].fam?.map((v) => v.sym.pins), [2, 3]);
+  assert.equal(representation(byId.get("X2")!.sym), "Prinzip · Verknüpfte Ansicht");
+  const principle = buildRows(roots, byId, lists, new Set(["D:motor"]), (e) => fitsWorkspace(e, "prinzip"));
+  assert.deepEqual(principle.map((r) => r.key), ["D:motor", "D:motor|X2"]);
+  const hits = [hit("M2"), hit("X1", { own: false }), hit("Q")];
+  const search = searchRows(hits, byId, new Map(), new Set(), null, [], "classes");
+  assert.deepEqual(search.map((r) => r.key), ["Q:D:motor", "Q:D:motor|M2", "Q:D:motor|X1", "Q:D:protection", "Q:D:protection|Q"]);
+  assert.equal(symbolCaption("D:motor|X2", byId.get("X2")!), "Grundsymbole · Prinzip");
+  assert.equal(symbolCaption("L:grund.ewl/G|X2", byId.get("X2")!), "X2 · Prinzip");
+  const source = sections(example, "sources");
+  assert.equal(source.roots[1].children[0].syms[2].sym.id, "X3");
+  assert.equal(source.roots[1].depth, 0);
+});
+
+test("generic classes stay browsable by trade without assigning a class from a display name", () => {
+  const { roots } = sections(tree, "classes");
+  assert.deepEqual(roots.map((r) => r.key), ["D:equipment"]);
+  assert.deepEqual(roots[0].children.map((c) => c.label), ["Motoren und Antriebe", "Schutz"]);
+  assert.equal(roots[0].children[0].syms[0].sym.name, "Motor");
+});
+
+test("the source view keeps collisions visible without making the wrong symbol selectable", () => {
+  const example = structuredClone(tree);
+  example.libs[0].company = false;
+  example.libs[0].label = example.libs[1].label;
+  example.libs[0].sectors[0].groups[0].syms = [sym("gs1", { duplicate_id: true, name: "Kollision" })];
+  const { roots, byId } = sections(example, "sources");
+  assert.equal(byId.get("GS1")?.lib, example.libs[1].path, "the id resolver wins even when the display order changes");
+  assert.equal(byId.get("GS1")?.company, false, "no company folder does not turn a third-party symbol into a company symbol");
+  assert.notEqual(roots[0].label, roots[1].label);
+  const [first] = roots;
+  const rows = buildRows(roots, byId, lists, new Set([first.key, first.children[0].key, first.children[0].children[0].key]));
+  assert.ok(rows.some((r) => r.t === "info" && r.text.includes("Kennung belegt")));
+  assert.ok(!rows.some((r) => r.t === "sym" && r.e.sym.name === "Kollision"));
+  const search = searchRows([hit("FE10"), hit("GS1")], byId, new Map(), new Set(), null, [], "sources");
+  assert.deepEqual(search.filter((r) => r.t === "node").map((r) => r.label), roots.map((s) => s.label));
 });

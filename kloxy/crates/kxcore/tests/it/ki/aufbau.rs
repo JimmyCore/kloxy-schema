@@ -131,7 +131,11 @@ fn the_drawing_tools_keep_to_the_layout_whatever_height_the_model_names() {
     assert!(field < terminals, "Feld unter der Klemmenlinie");
     // a motor the model wants far up in the sheet ends up at the height of the field devices
     let (hits, _) = w.ai_tool(z, "search_symbols", &json!({"query": "MGer_M"})).unwrap();
-    let motor = hits.as_array().unwrap().iter().find(|s| s["kind"].as_str().is_some_and(|k| k.trim() == "MGer_M")).expect("ein Motor")["id"].as_str().unwrap().to_string();
+    let hit = hits.as_array().unwrap().iter().find(|s| s["kind"].as_str().is_some_and(|k| k.trim() == "MGer_M")).expect("ein Motor");
+    assert_eq!(hit["meaning"]["device_class"], "motor");
+    assert_eq!(hit["meaning"]["role"], "main");
+    assert!(!hit["library"].as_str().unwrap().is_empty());
+    let motor = hit["id"].as_str().unwrap().to_string();
     let wrong = ((top - 250.0) / 10.0).round() * 10.0;
     assert!(wrong > terminals + 100.0);
     let (v, line) = w.ai_tool(z, "place_symbol", &json!({"symbol_id": motor, "x": 700, "y": wrong})).unwrap();

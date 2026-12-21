@@ -1,0 +1,25 @@
+.se-library { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.se-library select { flex: 1; min-width: 0; height: 24px; color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line); font: inherit; padding: 0 5px; }
+.se-editor { width: min(760px, 92vw); padding: 0; border: 1px solid var(--line-strong); background: var(--surface-raised); color: var(--ink); font-size: 13px; }
+.se-editor::backdrop { background: rgb(0 0 0 / 40%); }
+.se-editor header, .se-editor footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; }
+.se-editor header { border-bottom: 1px solid var(--line); }
+.se-editor header span, .se-editor small { color: var(--ink-muted); font-size: 12px; }
+.se-editor footer { border-top: 1px solid var(--line); }
+.se-editor footer span { flex: 1; overflow-wrap: anywhere; }
+.se-editor :is(input:not([type=checkbox]), select, button) { font: inherit; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); padding: 4px 8px; min-height: 28px; }
+.se-editor input:not([type=checkbox]), .se-editor select { display: block; width: 100%; box-sizing: border-box; }
+.se-editor :is(button, input, select):focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
+.se-editor button:hover, .se-editor .se-check:hover { background: var(--select-soft); }
+.se-editor button:disabled { opacity: 0.5; }
+.se-editor button[aria-pressed=true], .se-editor .se-save { background: var(--selected-surface); color: var(--selected-ink); font-weight: 600; }
+.se-editor .se-save { border-color: var(--select); }
+.se-notice, .se-editor [role=alert] { padding: 6px 12px; color: var(--ink); background: var(--select-soft); }
+.se-columns { display: grid; grid-template-columns: 35% 1fr; height: clamp(320px, 60vh, 580px); }
+.se-folders, .se-members { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-width: 0; min-height: 0; }
+.se-folders { border-right: 1px solid var(--line); }
+.se-folder-list, .se-choices { flex: 1; overflow: auto; min-height: 0; }
+.se-folder-list button { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; text-align: left; }
+.se-folder-list span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.se-editor .se-check { display: flex; align-items: center; gap: 8px; padding: 3px 4px; overflow-wrap: anywhere; }
+.se-choices small { display: block; }

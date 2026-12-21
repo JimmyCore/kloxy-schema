@@ -10,6 +10,7 @@ pub struct SymHit {
     pub id: String,
     pub name: String,
     pub group: String,
+    pub meaning: kxsdk::api::symbols::meaning::Meaning,
     /// principle symbol (HVAC) or electrical symbol
     pub principle: bool,
     pub device: bool,
