@@ -13,8 +13,7 @@ takes priority over expanding Studio.
 
 ## One plant, several ways to work
 
-The [PLANT plan](../plans/plant-reasoning.md) starts with schematic evidence and a
-[scoped JSON view](plant-context.md) for the agent. The explorer starts with plants and equipment.
+The [plant context](plant-context.md) gives the agent schematic evidence and a scoped JSON view. The explorer starts with plants and equipment.
 Switching between a diagram, code, HMI preview and test keeps
 the selection. Project-wide views let a specialist review every I/O assignment or every alarm together.
 An agent can work on the same selection, explain its evidence and show unresolved choices.
@@ -81,7 +80,7 @@ ordinary language. Present a reviewable set of typed functions, conflicting sour
 before generating software. Keep the [text-only workflow](../decisions/2026-12-11-function-descriptions-without-function-model.md)
 available. Unresolved prose remains documentation.
 
-The [deferred Studio packages](../plans/studio.md#stages) define the implementation sequence and evidence.
+The [deferred Studio packages](../plans/checked-draft.md#deferred) define the implementation sequence and evidence.
 Once the behaviour has an independent test, the controller and HMI teams can work in parallel against
 the same point bindings and recorded inputs. Bring both results together on one revision.
 

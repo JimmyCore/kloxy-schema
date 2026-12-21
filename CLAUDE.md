@@ -1,9 +1,8 @@
 # kloxy.ai: rules for every session
 
-Start with the [schematic blueprint](docs/reference/architecture.md) and its
-[work package map](docs/reference/architecture.md#work-packages). Check [current stages](docs/STATUS.md)
-and [documentation rules](docs/README.md). The [shared scenario](docs/reference/schematic-integration.md)
-covers integration across all schematic plans. Code lives in `kloxy/`.
+Start with the [schematic blueprint](docs/reference/architecture.md) and the
+[work plan for both agents](docs/plans/checked-draft.md). Use the [shared scenarios](docs/reference/schematic-integration.md)
+and [documentation rules](docs/README.md). Code lives in `kloxy/`.
 
 ## Language
 
@@ -19,12 +18,12 @@ covers integration across all schematic plans. Code lives in `kloxy/`.
 
 ## Docs
 
-- git is the log. Plans in `docs/plans/` (one per initiative, stage table, no progress notes), decisions in
-  `docs/decisions/` (one file each, never edited except to mark them superseded), guides and reference next to them.
-- Write only to the plan of your own branch; add decisions as new files. After changing plans or decisions run
-  `node kloxy/tools/docs.mjs --write` (regenerates `docs/STATUS.md`).
-- When a plan is done, set `status: done` and `git mv` it to `docs/archive/` with the merge. Do not read the archive
-  unless a plan or decision links to it.
+- Both agents use `docs/plans/checked-draft.md`. Edit only your own rows. Keep the IDs stable.
+  Read the latest plan on main before merging. Preserve the other agent's updates.
+- After changing the plan or decisions, run `node kloxy/tools/docs.mjs --write` to regenerate
+  `docs/STATUS.md`. Resolve plan changes before regenerating a conflicting summary.
+- Git records history. Keep guides and reference current. Add new decisions in `docs/decisions/`.
+  An accepted decision changes only to record its successor. Read archived material only when linked.
 
 ## Git
 

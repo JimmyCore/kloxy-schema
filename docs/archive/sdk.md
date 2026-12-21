@@ -36,6 +36,6 @@ Target, top to bottom: clients (UI, built-in agents, their scripts) →
 - For most planners the agent is the way to automations; the editor in the app is for reading and small changes,
   the external editor for those who program.
 - Saved macros (a selection kept as `.ewd` in the company folder) become typicals without placeholders in the format
-  of [GEN](../plans/generation.md); old macros can still be inserted.
+  of [GEN](../reference/plant-context.md#equipment-selection); old macros can still be inserted.
 - Python bindings come after SDK-8 and are generated from the same registry, like the TypeScript types.
 - Sharing extensions between companies (catalogue, signatures) is out of scope; see the decision.

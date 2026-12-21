@@ -12,7 +12,7 @@ draws for the planner (field feeders, cables, kits under the rails, macros, elec
 diagrams, new sheets and new projects from the company template) writes only through the operations of the model
 (`kxmodel::edit::Edit` on `Store::apply`) and does not know which store is below. The store keeps what it can: kloxy
 everything, EWF what EWF can, and the builder reports what was left out. This is the ground the schema plan builder
-([AGENT-Z4](ai-schema-builder.md)) and the generator ([GEN](../plans/generation.md)) are built on, so they are format-free from
+([AGENT-Z4](ai-schema-builder.md)) and the generator ([GEN](../reference/plant-context.md#equipment-selection)) are built on, so they are format-free from
 the start.
 
 Each stage keeps the EWF bytes the builder wrote before and gives the same model on the kloxy store (parity test, as

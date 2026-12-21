@@ -84,7 +84,7 @@ Rules for the window (layout rules of the app apply: stable, fixed heights, noth
 
 - The company scope goes behind the repositories of [DATA](../archive/master-data.md) like other company data (folder or SQL
   Server).
-- [GEN](../plans/generation.md) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
+- [GEN](../reference/plant-context.md#equipment-selection) reads every generator rule from here; its typicals, plant types and bus kinds are master data.
 - List definitions and the list grid are [LIST](../archive/lists.md), sheet layouts are [FORM](../archive/forms.md); both are master
   data the window links to (areas "Lists and output" and "Sheets and forms").
 - The background on standards is in [schema norms](../reference/schema-norms.md).
