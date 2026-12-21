@@ -265,6 +265,8 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         }
     }
     if let Some(s) = w.ai.sessions.iter().find(|s| s.id == sid) {
+        s.draft.report(&mut o.effort);
+        o.effort.elapsed_ms = Some(started.elapsed().as_millis() as u64);
         o.model = s.used_model.clone();
         r.report = s.msgs.iter().rev().find(|m| m.who == Who::Agent && !m.text.trim().is_empty()).map(|m| m.text.trim().to_string()).unwrap_or_default();
         let open = w.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == sid);

@@ -94,6 +94,7 @@ impl Workspace {
         s.sys_page = f.sys_page;
         s.brief = f.brief;
         s.intent = f.intent;
+        s.draft = f.draft;
         s.repair_attempts = f.repair_attempts;
         s.used_model = f.used_model;
         s.mode = f.mode;

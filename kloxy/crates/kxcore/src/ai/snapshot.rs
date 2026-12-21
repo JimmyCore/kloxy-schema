@@ -195,6 +195,12 @@ impl Workspace {
                 plan: s.plan.iter().enumerate().map(|(k, (t, d))| PlanStepInfo { text: t.clone(), done: *d, page: s.plan_pages.get(k).copied().flatten() }).collect(),
             })
             .collect();
+        if let Some(i) = self.doc.proposal.current.as_ref().and_then(|p| self.session_index(p.session_id)) {
+            if self.ai.sessions[i].draft.needs_display() {
+                let ok = self.gate_state().is_ok();
+                self.ai.sessions[i].draft.display(ok);
+            }
+        }
         let proposal = self.doc.proposal.current.as_ref().map(|p| {
             let c = self.doc.proposal_count(p);
             ProposalInfo {

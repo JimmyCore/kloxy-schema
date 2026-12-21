@@ -51,6 +51,7 @@ impl Workspace {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
         }
         self.ai_tool(task, "engineering_cells_set", &input)?;
+        self.ai.sessions[i].draft.repair();
         Ok(self.verify_requirements(&intent.clauses))
     }
 }

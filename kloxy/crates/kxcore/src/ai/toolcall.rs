@@ -51,6 +51,13 @@ impl Workspace {
             let owner = self.owner_of(si);
             self.doc.tool_record(mark, owner, by);
         }
+        if name == "engineering_generate" && input["preview"] != true {
+            let owner = self.owner_of(si);
+            if let Some(i) = self.session_index(owner) {
+                let ok = r.is_ok() && self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == owner) && self.gate_state().is_ok();
+                self.ai.sessions[i].draft.submit(ok);
+            }
+        }
         r
     }
 

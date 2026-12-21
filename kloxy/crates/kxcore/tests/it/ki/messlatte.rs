@@ -111,6 +111,11 @@ fn engineering_capture_survives_reopening_and_checks_contracts_without_redrawing
     assert_eq!(w.doc.page_nums(), pages);
     assert!(w.proposal_open());
     w.gate_state().unwrap();
+    let mut effort = kxagents::effort::Effort::default();
+    w.ai_snapshot();
+    w.ai.sessions.iter().find(|s| s.id == sid).unwrap().draft.report(&mut effort);
+    assert_eq!((effort.first_submitted_ok, effort.first_shown_ok, effort.reviewed_ok), (Some(false), Some(true), None));
+    assert_eq!(effort.retries, Some(1));
 
     // Keep the drawing and counts unchanged. An independent, wrong destination must block the same proposal.
     let m = w.doc.model(104).unwrap();
