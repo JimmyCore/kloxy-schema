@@ -126,7 +126,13 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// follow-up runs (`plant::follow`): linked texts the command left wrong follow in the same step. A pending follow-up
 /// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
-    w.settle_follow();
+    // Explicit refresh owns the pending references and reports them as a separate
+    // undo step. Its regular post-command follow-up settles dependent labels.
+    if id == "sheet.refresh" {
+        w.follow_device_scopes();
+    } else {
+        w.settle_follow();
+    }
     let mut out = exec_core(w, id, arg);
     let f = w.follow_after();
     if !f.pages.is_empty() {
