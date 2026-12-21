@@ -1,0 +1,12 @@
+{
+  "target": "brief",
+  "rows": [
+    {"id":"H02","kind":"plant","name":"Wärmeversorgung Lüftung","key":"medium","value":"Heizwasser","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/1","author":"Kloxy"},
+    {"id":"H02.PU001","kind":"pump","name":"Registerpumpe","parent":"H02","key":"communication","value":"bus","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/2","author":"Kloxy"},
+    {"id":"H02.V01","kind":"valve","name":"Registerventil","parent":"H02","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/3","author":"Kloxy"},
+    {"id":"H02.T01","kind":"sensor","name":"Wasservorlauf","parent":"H02","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/4","author":"Kloxy"},
+    {"id":"L02","kind":"plant","name":"Zuluft mit Heizregister","key":"medium","value":"Luft","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/5","author":"Kloxy"},
+    {"id":"L02.F01","kind":"fan","name":"Zuluftventilator","parent":"L02","key":"communication","value":"wired","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/6","author":"Kloxy"},
+    {"id":"L02.T01","kind":"sensor","name":"Zuluft nach Heizregister","parent":"L02","input":"brief","document":"Kloxy CH combined","version":"1","location":"combined/7","author":"Kloxy"}
+  ]
+}

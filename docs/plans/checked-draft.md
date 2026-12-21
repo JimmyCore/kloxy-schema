@@ -16,6 +16,10 @@ Use this file on `main` for ownership, prerequisites, acceptance criteria and st
 | [Agent 1](#agent-1) | Use the DRAFT-8 H01 replay. Share the valid circuit and its faulty counterpart for SCHEMA-1. | Verify real connections, repairs, page quality, exchange and delivery. |
 | [Agent 2](#agent-2) | Publish equipment interfaces and expected quantities with SCHEMA-2. Use the H01 pair for integration. | Build the catalogue, plant variants, generator and desktop workflow. |
 
+Start now with the [Swiss public baseline](../reference/schema-norms.md). No customer files,
+external partner or live installation are needed to develop, run offline tests or prepare
+model comparisons. Use the two synthetic office profiles and independently authored variants.
+
 ## Handoff for parallel work
 
 Take the first unfinished row in your section whose inputs are available. Keep ongoing work with
@@ -27,6 +31,9 @@ and targeted repairs. The [offline comparison](../benchmarks/2026-12-21_checked-
 includes the [H01 replay](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs) for DRAFT-8.
 It checks the principle connection, PLC assignment and relay contacts as separate requirements.
 
+- Agent 1 owns independent expected paths, fault mutations and comparisons. Agent 2 owns
+  editable drawings and template bindings for the [five briefs](../reference/schema-norms.md#five-original-briefs).
+  Keep expected answers outside the generator. Never import public test cases as blind inputs.
 - Agent 1 owns proposal checks, repair and replay. Agent 2 owns planning and generation.
   Update the command registry and generated declarations with the operation that changes them.
 - Agree on object IDs, expected endpoints and evidence for the H01 pair. Agent 1 uses the
@@ -61,7 +68,7 @@ the replay and the coverage matrix. Derive expected results independently of the
 | SCHEMA-15 | Repair related findings without weakening the brief | After DRAFT-6, DRAFT-7 and SCHEMA-11 through SCHEMA-14 add bounded proposals for a missing required component, incompatible article, cross-sheet endpoint and displaced group. Reuse the existing repair budget and the original obligations. Recheck electrical, process, layout and neighbouring work after every step. Stop on ambiguity, protected work, uncertain sizing, repeated failure or loss of permission. Compare a cold rebuild. | open (code) |
 | SCHEMA-18 | Reconcile every workshop and handover output | After SCHEMA-11 through SCHEMA-14 extend existing release comparisons across drawing PDF, cabinet, materials, cables, terminals, I/O, registers, EDE, function descriptions, test records and revision changes. Trace each supported row to a source and revision. Flag missing, stale, extra and unverified outputs. Exercise the approved NORM profile, a legitimate recorded exception and an invalid forced issue. A bypass never earns a verified result. | open (code) |
 | SCHEMA-19 | Recover interrupted changes and exchange existing projects | After SCHEMA-14 and SCHEMA-18 exercise native, standalone and linked EWF copies through the shipping registry. Cover takeover, a missing symbol, conflicting external edits, interrupted writes, recovery, version upgrade, unrepresentable data and fallback to the previous issue. Verify unrelated bytes, hand edits, identity mapping and loss reports. Run the same supported operations through the test adapter. Fix uncovered recovery paths without a second writer. | open (code) |
-| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19 and DRAFT-8. Drive the desktop and built-in agent operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and each [release decision](#release-decision). Test that a skipped case, stale report or false success prevents closure. | open (code) |
+| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19, SCHEMA-21 and DRAFT-8. Drive the desktop and built-in agent operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and each [release decision](#release-decision). Test that a skipped case, stale report or false success prevents closure. | open (code) |
 
 ### Agent 2
 
@@ -76,23 +83,26 @@ the H01 replay. Give Agent 1 a usable output fixture early.
 | SCHEMA-5 | Trace functional requirements to schematic evidence | After SCHEMA-2 extend [feedback roles](../../kloxy/crates/kxproject/src/feedback.rs) to documented enable conditions, interlocks, operating states, setpoints, alarms and dependent signals for the reference jobs. Retain text-only descriptions. Show missing, conflicting and unsupported clauses. Changing only a documented delay updates affected records and test obligations without moving wires. Never report controller behaviour as tested from text. | done |
 | SCHEMA-7 | Explain and validate engineering selections | After SCHEMA-2 and SCHEMA-3 extend [equipment selection](../reference/plant-context.md#equipment-selection) with reviewed project inputs, units and bounded calculation or lookup methods for the supported pump, valve, feeder, protection, switching and cable choices. Show inputs, source version, applicable range, alternatives and uncovered checks. Exercise boundary values, conflicting tables, missing load or cable data and a changed rating against independent results. No extrapolation or automatic safety approval. | done |
 | SCHEMA-8 | Plan station, cabinet and network capacity | After SCHEMA-2 extend [assignment](../../kloxy/crates/kxplc/src/assign.rs) from individual demands to a provisional station, module, cabinet, terminal, supply and bus plan. Use explicit profile limits and reserves. Compare wired and bus variants. Preserve locked assignments, detect overload, duplicate addresses, incompatible channels and unavailable capacity. Report remaining demand and show the changed parts list. | done |
-| SCHEMA-9 | Compose a complete plant without an exact typical | After SCHEMA-4 through SCHEMA-8 and DRAFT-4 extend the [generator](../../kloxy/crates/kxsdk/src/plant/generate.rs) to connect compatible reviewed subassemblies by role and interface across plants and sheets. Test an unseen combination with no exact match. Reject a visually similar incompatible group. Missing evidence stops only dependent work and is visible in coverage. Reordered inputs yield the same identities, connections and origin records. | open (code) |
+| SCHEMA-9 | Compose a complete plant without an exact typical | After SCHEMA-4 through SCHEMA-8 and DRAFT-4 extend the [generator](../../kloxy/crates/kxsdk/src/plant/generate.rs) to connect compatible reviewed subassemblies by role and interface across plants and sheets. Test an unseen combination with no exact match. Reject a visually similar incompatible group, including a signal range or direction mismatch. Missing evidence stops only dependent work and is visible in coverage. Reordered inputs yield the same identities, connections and origin records. | open (code) |
 | SCHEMA-10 | Generate conductor and terminal detail across boundaries | After SCHEMA-8 and SCHEMA-9 complete supported panel, field and bus paths from device pin through conductor, terminal, jumper and continuation to the specified destination. Bind cores, reserves, shields, references and ports where documented. Keep an unverified bundled link distinct from known individual pin assignments. Compare drawings, terminal and cable lists for a shared return, repeated local tag and cross-cabinet connection. | open (code) |
+| SCHEMA-21 | Ship editable Swiss starter templates | Start from the [public briefs and sheet presets](../reference/schema-norms.md#start-a-project). Use existing KXS drawings, catalogue bindings and profile selection. Build original principle and electrical examples for the five jobs. Preserve exact source ranges through planning, including the [2–10 V case](../reference/schema-norms.md#from-brief-to-drawing). Offer a copy for local changes, show conflicts and keep older projects pinned. Integrate SCHEMA-9, SCHEMA-10 and SCHEMA-12. Verify both presets, reopen, an unsupported interface and a repeat without duplicate objects. | open (code) |
 | SCHEMA-14 | Preserve authored work through plant revisions | After SCHEMA-9 and SCHEMA-10 extend [regeneration](../../kloxy/crates/kxsdk/src/plant/regenerate.rs) across device substitutions, wired-to-bus changes, deleted branches, readdressing and revised company templates. Preview old, proposed and protected values. Retain moved terminals, deleted parts and unaffected overrides. Reject stale inputs. Verify cancellation, one local undo, redo, reopen and zero additional changes on repeat. | open (code) |
 | SCHEMA-16 | Reuse reviewed corrections with explicit consent | After SCHEMA-1 and DRAFT-1 connect [corrections](../../kloxy/crates/kxagents/src/corrections.rs) to desktop review. Preview a redacted before and after example, save it locally on request, match by compatible roles and versions, explain reuse and support deletion after restart. Promotion to a company library needs separate approval. Test revoked rights, obsolete templates, cross-client isolation, exclusion of blind tasks and no implicit model training. | open (code) |
 | SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. | open (code) |
 
 ### Engineering inputs
 
-Arrange these inputs with the project and trade owners early. Use synthetic cases for development.
+Start from the [published sources](../reference/schema-norms.md#public-source-register) and original fixtures.
+Run available cases immediately. Freeze an independent reference before scoring that case.
+Collect only missing evidence. Company-specific inputs are optional for this baseline.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| GEN-13 | Supply the company catalogue and reference model | Provide the approved hand-drawn sample, independent model, company typicals, device profiles, equipment ranges and expected pin groups. Pin versions and list uncovered variants before comparing generated results. | open (data) |
-| PLANT-D | Supply reviewed pilot inputs | Reuse GEN-13. Supply an authorised reference plant, equipment variants, sources with one contradiction, owner decisions, an independent expected point and connection list, protected edits and the allowed scope. Separate development and blind projects before retrieval. | open (data) |
-| PLAN-D | Prepare independent reference inputs | Reuse PLANT-D and GEN-13. Supply an authorised schedule, company defaults, pump and valve choices, one conflicting revision and a reference list of expected questions, overrides, quantities and blocked outputs. Keep blind evaluation projects out of examples. | open (data) |
-| NORM-1 | Provide licensed sources and applicable editions | The trade owner confirms access, scope and editions for IEC 81346-1 and -2, IEC 61082-1, IEC 61355-1, IEC 60617, EN 60204-1, IEC 60445, NIV/SN 411000 and VDI 3814 where applicable. Record the agreed document classification, including the DCC to ICC transition. | open (data) |
-| NORM-1a | Map rule IDs to verified clauses | After NORM-1, prepare `docs/reference/norm-rules.md` with edition, clause, method, scope and default severity per rule. Resolve discrepancies with secondary sources and mark unverified coverage explicitly. Keep licensed text outside the repository. | open (data) |
+| GEN-13 | Build the public catalogue and reference model | Use the five briefs, public data sheets and two isolated profiles. Hand-author a reference drawing and separate model with device roles, variants, ranges, ports and expected pin groups. Identify unknowns and pin source revisions before comparison. Reuse original template bindings. Keep future customer overlays optional. | open (data) |
+| PLANT-D | Freeze independent pilot inputs | Reuse GEN-13 and the H01 replay. Add a conflicting source, protected hand edit, permitted scope and expected point and connection lists authored outside the generator. A second reviewer checks the baseline. Split evaluation families before retrieval. | open (data) |
+| PLAN-D | Complete the school schedule and expected decisions | Extend the public R01 schedule and H01 group with 20 matched rooms, four imported rooms, an excluded cooling service, two source revisions and unresolved pump and valve choices. Record expected questions, quantities and blocked outputs independently. Keep unseen variants separate. | open (data) |
+| NORM-1 | Confirm applicable editions for the declared scope | Start with the [edition register](../reference/schema-norms.md#edition-and-scope-register). Verify the applicable Swiss versions, amendments and contractual scope, including NIV, NIN, cabinet and machinery boundaries. Record access for each normative claim. Continue public checks independently of clause access. | open (data) |
+| NORM-1a | Map verified clauses and distinguish Kloxy rules | Extend the [rule evidence](../reference/schema-norms.md#rule-evidence) with reviewed edition, exact clause reference, method, scope and severity for each claimed rule. Check DCC to ICC migration and existing designation profiles. Leave unavailable clauses unverified. Keep licensed text outside the repository. | open (data) |
 | SCHEMA-D | Complete the independent reference set | Reuse GEN-13, PLAN-D, PLANT-D and DELIVERY-0. Supply only missing authorised inputs, expected results, acceptance limits and independent variants for the [reference jobs](../reference/schematic-integration.md#reference-jobs). Pin versions, reviewers, critical faults, sample sizes and manual baselines before comparison. Keep private files out of the repository. | open (data) |
 
 ### Automated verification
@@ -116,23 +126,25 @@ An authorised reviewer signs each result. Start with the baseline and references
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| DELIVERY-0 | Approve the pilot baseline | A planner signs the expected changes on sheets 100, 102 and 104, protected edits and exceptions for Mehrzweckhalle Nord, a legacy copy and two contrasting profiles. A second planner repeats the baseline and records time, corrections and export differences. | open (review) |
+| DELIVERY-0 | Review the public baseline with both profiles | Use disposable sample copies and the two public sheet presets. A planner records expected changes, protected edits and exceptions on the reference sheets. An independent reviewer repeats the baseline and records time, corrections and export differences. No affiliation with a customer is required. | open (review) |
 | AI-10 | Review benchmark references | An independent engineer checks the expected result, seeded fault, valid counterpart and allowed questions per task, including the three-plant PDF case. Record reviewer and version before setting any review flag. | open (review) |
 | INT-6b | Review the blind cases independently | An engineer reviews the starting files, expected endpoints, protected edits, questions and seeded faults for all three families. Freeze the reviewed versions and fingerprints before any provider comparison. | open (review) |
 | PLAN-R | Have a planner validate the workflow | After PLAN-V a planner enters a partial brief, defers a choice, imports the room list and verifies the impact of a late change. Record wrong assumptions, repeated questions, time to first useful draft, correction minutes and time to acceptance against the same manual input. Share the report with PLANT-R. | open (review) |
 | PLANT-R | Review the first delivered schematic independently | With PLANT-D and PLANT-V, have a planner review both views and the I/O list against the original sources. Record missed requirements, wrong assumptions, layout corrections and actual minutes before approval. Reuse GEN-14 and DELIVERY evidence where the revision and scope match. | open (review) |
-| GEN-14 | Review physical wiring and project differences | An electrical planner reviews GEN-7, GEN-10 and GEN-12 differences against the original installation, including routes between plants, conductor pin assignments and equipment suitability. Record accepted exceptions and send reproducible defects to the owner. | open (review) |
+| GEN-14 | Review expected wiring and project differences | An electrical planner compares GEN-7, GEN-10 and GEN-12 with independent reference drawings and published device data, including routes between plants, conductor pins and suitability for the specified scenario. Record discrepancies and send defects to implementation. Reserve physical verification for the actual installation. | open (review) |
 | NORM-9 | Review the reference project and release findings | After NORM-1a an experienced electrical planner reviews the drawing, valid exceptions and false positives. Record object IDs, corrections and the clean rerun. Route confirmed rule defects to implementation with a failing example before sign-off. | open (review) |
 | DELIVERY-2 | Run the profile pilot in the desktop app | After DELIVERY-0 the planner finds a rule and its source, previews exact objects, resolves a locked value, applies, undoes and reopens. Compare the drawing and settings with the approved baseline. | open (review) |
 | DELIVERY-3 | Approve workshop output and MacSchema exchange | With an agreed rule set, confirm the faulty case blocks issue and the authorised exception is recorded. A panel builder compares lists, sheets and revision report. Reopen the native project and verify the exchange copy in MacSchema. Record losses. | open (review) |
-| DELIVERY-4 | Accept the company ventilation typical | With GEN-13, add a sensor, move a terminal and regenerate twice. Check both views, I/O, cables, terminals, the preserved hand edit and deliberate conflict. Repeat gives zero edits. Check the bus variant and workshop release. | open (review) |
-| DELIVERY-6 | Verify target import, commissioning and as-built revision | After workshop and plant review, the integrator imports EDE and follows a field point through terminals, channel, BACnet, function description, HMI binding and test. Correct and retest on site. Approve the new issue and reopen both revisions. | open (review) |
-| DELIVERY-7 | Repeat setup with a second company | Time setup against the 15-minute limit. Reproduce the reference issue, interrupt a save and reconcile an offline change after reopen. Compare effort and corrections with DELIVERY-0. | open (review) |
+| DELIVERY-4 | Review the public ventilation typical | With the L01 example and GEN-13, add a sensor, move a terminal and regenerate twice. Check both views, I/O, cables, terminals, the preserved hand edit and deliberate conflict. Repeat gives zero edits. Check the bus variant and workshop release. | open (review) |
+| DELIVERY-6 | Verify target import and the as-built revision on a test system | After workshop and plant review, import EDE into an independent test target and trace the reference point through terminals, channel, BACnet, function description, display binding and test. Introduce a correction, retest and reopen both revisions. Identify simulated links. On-site commissioning requires separate field evidence for each actual deployment. | open (review) |
+| DELIVERY-7 | Repeat setup with the second office profile | Use a fresh isolated configuration and compact preset. Time setup against the 15-minute limit. Reproduce the reference issue, interrupt a save and reconcile an offline change after reopen. Compare effort and corrections with DELIVERY-0. Report a profile comparison without claiming two real company deployments. | open (review) |
 | SCHEMA-R | Decide schematic release against all evidence | After SCHEMA-V and SCHEMA-L reconcile all rows in the [release decision](#release-decision). A planner and the relevant trade reviewers inspect outstanding differences, verify corrections and record the signed scope against the exact candidate. Any missing mandatory evidence or unresolved blocker keeps this row open. | open (review) |
 
 ### Live model evaluation
 
-Run only with explicit authorisation, reviewed fixtures and permitted accounts. No subscription automation.
+Prepare paired runs and exercise offline references now. For live runs use authorised providers and
+reviewed tasks. No company account is required. Keep public development runs, independent blind
+comparisons and real field evidence distinct. No subscription automation.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
@@ -262,14 +274,19 @@ results explicit. Report results for each family separately.
 
 ## Release decision
 
+Report the public engineering baseline separately from a client installation. A company pilot
+is optional for the product comparison. Source checks, offline regressions, hardware measurements
+and authorised model trials can use the public baseline. A named customer, physical field or
+commissioning claim needs evidence from that installation and its responsible reviewers.
+
 Close the schematic scope only when both implementation sections and every required evidence row
 except SCHEMA-R itself are accepted for the same candidate. SCHEMA-R is the final independent decision.
 Keep editor and built-in agent results separate. A successful offline run establishes only the
-tested operations. It cannot replace live evaluation, workshop approval or field checks.
+tested operations. Record live evaluation, workshop review and actual field checks separately.
 
 - Every supported valid case passes after reopen. Each seeded fault fails for its intended reason.
   No protected edit is lost. Repeating the request adds nothing. Exchange losses are reported.
-- Check the workshop package in MacSchema, the corrected field revision and both company profiles.
+- Check the workshop package in MacSchema, the corrected test revision and both office profiles.
   Include rule coverage, resource measurements and first-pass results against the agreed targets.
 - Identify the build, fixture, catalogue, rule and profile revisions, expected and actual outcomes,
   reviewer and limitations. Reuse matching evidence. Rerun affected checks after a change.

@@ -7,6 +7,8 @@ and take the next ready row in your section.
 - [Agent 1](docs/plans/checked-draft.md#agent-1) owns verification, repairs, drawing quality and delivery.
 - [Agent 2](docs/plans/checked-draft.md#agent-2) owns planning, catalogue, generation and the desktop workflow.
 
+Use the [public Swiss baseline and original templates](docs/reference/schema-norms.md) for development
+and offline checks without customer data. Keep unseen cases separate.
 Use the [shared scenarios](docs/reference/schematic-integration.md) and [plant context](docs/reference/plant-context.md).
 Check the [generated summary](docs/STATUS.md) and your row before editing. In an older worktree compare
 your branch with `main` and read `git show main:docs/plans/checked-draft.md` and

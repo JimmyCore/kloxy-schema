@@ -1,0 +1,9 @@
+{
+  "target": "brief",
+  "rows": [
+    {"id":"K01","kind":"plant","name":"Kaltwasserregister","key":"medium","value":"Kaltwasser","input":"brief","document":"Kloxy CH cooling","version":"1","location":"cooling/1","author":"Kloxy"},
+    {"id":"K01.V01","kind":"valve","name":"Durchgangsventil Kühlregister","parent":"K01","input":"brief","document":"Kloxy CH cooling","version":"1","location":"cooling/2","author":"Kloxy"},
+    {"id":"K01.T01","kind":"sensor","name":"Vorlauf Register","parent":"K01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH cooling","version":"1","location":"cooling/3","author":"Kloxy"},
+    {"id":"K01.T02","kind":"sensor","name":"Rücklauf Register","parent":"K01","key":"communication","value":"wired","input":"brief","document":"Kloxy CH cooling","version":"1","location":"cooling/4","author":"Kloxy"}
+  ]
+}
