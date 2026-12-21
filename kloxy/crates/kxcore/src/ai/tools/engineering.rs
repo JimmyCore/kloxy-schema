@@ -417,6 +417,9 @@ impl Workspace {
                 if let Some(revision) = revision {
                     entry["planning_revision"] = json!(revision);
                 }
+                if let Some(intent) = &self.ai.sessions[si].intent {
+                    entry["requirements"] = json!(intent.clauses);
+                }
                 answer.items.push(entry);
             }
             work.push((code, row.parts > 0, row.plant));

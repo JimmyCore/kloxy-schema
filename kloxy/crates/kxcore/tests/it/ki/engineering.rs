@@ -477,3 +477,69 @@ fn planning_capture_never_confirms_source_content() {
     assert_eq!(tool(&mut w, t, name, json!({}))["total"], 1);
     assert!(w.ai_tool(t, name, &input).is_err());
 }
+
+#[test]
+fn reviewed_bus_repair_is_scoped_reversible_and_idempotent() {
+    use kxagents::intent::{Clause, Origin, Requirement};
+    use kxproject::ObjectId;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("reviewed-binding");
+    w.doc.engineering_plant_make(&made("bus", "H01")).unwrap();
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let objects = w.doc.project.as_ref().unwrap().project.objects();
+    let (pid, p) = objects.data_points.iter().find(|(_, p)| p.device.is_some() && objects.plants.get(p.plant).unwrap().code == "H01").expect("bus point");
+    let point = ObjectId::from(pid);
+    let clause = Clause {
+        reference: "pump map".into(),
+        origin: Origin::Request,
+        requirement: Requirement::Binding { point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
+    };
+    let requirements = vec![clause];
+    let original = model(&w);
+    for discard in [true, false] {
+        w.freeze_requirements(task, ["H01".into()].into(), requirements.clone()).unwrap();
+        let revision = w.doc.project_revision();
+        assert!(w.repair_binding(task, "pump map", revision + 1).is_err());
+        assert_eq!(model(&w), original);
+        let failed = w.verify_requirements(&requirements);
+        assert_eq!(failed.len(), 1);
+        w.ai_set_mode(task, "fragen").unwrap();
+        assert!(w.repair_binding(task, "pump map", revision).is_err());
+        assert_eq!(model(&w), original);
+        w.ai_set_mode(task, "freigabe").unwrap();
+        let remaining = w.repair_binding(task, "pump map", revision).unwrap();
+        assert!(remaining.is_empty(), "{remaining:?}");
+        let changed = w.doc.project_revision();
+        assert!(w.repair_binding(task, "pump map", changed).unwrap().is_empty());
+        assert_eq!(changed, w.doc.project_revision());
+        if discard {
+            w.discard_proposal().unwrap();
+            assert!(w.repair_binding(task, "pump map", w.doc.project_revision()).is_err());
+        } else {
+            w.accept_proposal().unwrap();
+            assert!(w.undo());
+        }
+        assert_eq!(model(&w), original);
+    }
+}
+
+#[test]
+fn generator_cannot_omit_a_reviewed_connection() {
+    use kxagents::intent::{Clause, Origin, Requirement};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("reviewed-intent");
+    w.doc.engineering_plant_make(&made("wired", "H01")).unwrap();
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let device = serde_json::from_value(json!({"source":"drawing","page":105,"tag":"K1","symbol":"coil","links":{"A1":[{"page":105,"tag":"S3","pin":"2"}]}})).unwrap();
+    let requirements = vec![Clause { reference: "drawing".into(), origin: Origin::Request, requirement: Requirement::Circuit(device) }];
+    w.freeze_requirements(task, ["H01".into()].into(), requirements.clone()).unwrap();
+    let input = json!({"codes":["H01"],"preview":true});
+    let preview = tool(&mut w, task, "engineering_generate", input.clone());
+    assert_eq!(preview["items"][0]["requirements"][0]["requirement"]["circuit"]["links"]["A1"][0]["tag"], "S3");
+    assert!(!w.verify_requirements(&requirements).is_empty());
+    w.doc.engineering_plant_make(&made("wired", "H02")).unwrap();
+    assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("Quellen"));
+    assert!(!w.proposal_open());
+}

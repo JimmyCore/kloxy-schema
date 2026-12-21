@@ -239,7 +239,26 @@ fn check_trace(code: &str) {
     let task = w.ai_new_task(1).unwrap();
     w.ai_set_mode(task, "fragen").unwrap();
     let reply = w.ai_tool(task, "read_project", &serde_json::json!({"what":"equipment","of":point.code()})).unwrap();
-    assert!(format!("{reply:?}").contains("TF11"));
+    assert_eq!(reply.0["items"][0]["aggregate"], "TF11");
+    assert_eq!(reply.0["items"][0]["version"], 1);
+    assert!(reply.0["revision"]["sheets"].as_array().is_some_and(|s| s.len() == 2));
+    let port = details.iter().find(|p| p["kind"] == "port" && p["peers"][0].is_number()).unwrap();
+    let mut clause = kxagents::intent::Clause {
+        reference: "Hydraulic drawing".into(),
+        origin: kxagents::intent::Origin::Clause,
+        requirement: kxagents::intent::Requirement::Medium {
+            aggregate: agg,
+            page: PAGE,
+            port: port["pin"].as_u64().unwrap() as u32,
+            peer: port["peers"][0].as_u64().unwrap() as u32,
+            medium: port["media"][0].as_str().unwrap().into(),
+        },
+    };
+    assert!(w.verify_requirements(std::slice::from_ref(&clause)).is_empty());
+    if let kxagents::intent::Requirement::Medium { peer, .. } = &mut clause.requirement {
+        *peer = u32::MAX;
+    }
+    assert_eq!(w.verify_requirements(&[clause]).len(), 1);
     assert!(!w.proposal_open());
 }
 

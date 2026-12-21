@@ -20,7 +20,7 @@ impl Workspace {
     pub(crate) fn requirement_revision(&self, clauses: &[Clause]) -> Result<String, String> {
         let project = self.doc.objects_project().ok_or("Projekt fehlt.")?;
         let mut state = vec![fnv_hex(&project.to_text()), self.doc.catalog_revision().to_string(), self.doc.rules_revision().to_string(), self.doc.settings_revision().to_string()];
-        let pages = clauses
+        let mut pages = clauses
             .iter()
             .filter_map(|clause| match &clause.requirement {
                 Requirement::Placement(d) | Requirement::Circuit(d) => Some(d.page),
@@ -28,8 +28,13 @@ impl Workspace {
                 _ => None,
             })
             .collect::<BTreeSet<_>>();
+        for clause in clauses {
+            if let Requirement::Circuit(d) | Requirement::Placement(d) = &clause.requirement {
+                pages.extend(d.links.values().chain(d.forbidden.values()).flatten().map(|e| e.page));
+            }
+        }
         for page in pages {
-            let devices = self.doc.model(page).map(|m| fnv_hex(&format!("{:?}", m.devices)));
+            let devices = self.doc.model(page).map(|m| fnv_hex(&format!("{:?}", (&m.devices, &m.locked_devices, &m.nets, &m.wires))));
             state.push(format!("{page}:{devices:?}"));
         }
         Ok(fnv_hex(&state.join("|")))

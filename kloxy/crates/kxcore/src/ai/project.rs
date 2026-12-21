@@ -142,7 +142,7 @@ impl Workspace {
     pub(crate) fn ai_read_project(&self, a: ReadProject) -> Result<(Value, String), String> {
         if a.what.trim().eq_ignore_ascii_case("equipment") {
             let source = ObjectId::from_code(a.of.trim()).ok_or("Aggregat- oder Datenpunkt-ID fehlt.")?;
-            return Ok((self.equipment_context(source, a.cursor.as_deref())?, "Aggregat gelesen".into()));
+            return Ok((json!(self.equipment_answer(source, a.cursor.as_deref())?), "Aggregat gelesen".into()));
         }
         self.project_here()?;
         let what = a.what.trim().to_lowercase();

@@ -59,17 +59,17 @@ pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) 
                 findings.push(format!("Blatt {page} · Beschriftung {} überdeckt Text {}.", label.as_u32(), id.as_u32()));
             }
         }
-        for device in sheet.devices.iter().chain(&sheet.locked_devices) {
-            let kind = if device.class == Class::Terminal {
-                "Klemme"
-            } else if sheet.kind.value == kxmodel::SheetKind::Principle {
-                "Prozessanschluss"
-            } else {
-                continue;
-            };
+        if sheet.kind.value == kxmodel::SheetKind::Principle {
+            for (port, at, _) in kxsdk::api::principle::ports::points_of(sheet) {
+                if port != label && target.contains(at) {
+                    findings.push(format!("Blatt {page} · Beschriftung {} verdeckt Prozessanschluss {}.", label.as_u32(), port.as_u32()));
+                }
+            }
+        }
+        for device in sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.class == Class::Terminal) {
             for pin in &device.pins {
                 if pin.id != label && target.contains(pin.at) {
-                    findings.push(format!("Blatt {page} · Beschriftung {} verdeckt {kind} {} ({}).", label.as_u32(), device.tag(), pin.id.as_u32()));
+                    findings.push(format!("Blatt {page} · Beschriftung {} verdeckt Klemme {} ({}).", label.as_u32(), device.tag(), pin.id.as_u32()));
                 }
             }
         }
@@ -95,4 +95,35 @@ fn rotated_labels_cross_but_touching_edges_are_readable() {
         assert!(!a.overlaps(&nearby));
     }
     assert!(Bounds::new([0., 0.], [0., 3.], 45.).is_none());
+}
+
+#[test]
+fn rendered_process_port_and_label_are_identified_individually() {
+    use kxmodel::{draw::Color, DevText, Field, Known, SheetKind};
+    let id = ElementId::from_u32;
+    let mut sheet = Sheet { kind: Known::set(SheetKind::Principle), ..Default::default() };
+    sheet.loose_texts.push(DevText { id: id(3), field: Field::Point, at: Some([9., 14.]), text: String::new(), font: String::new(), bold: false, size: 1., align: None, placement: None });
+    let text = |n, x| Item {
+        obj: Some(id(n)),
+        prim: Prim::Text {
+            origin: [x, 10.],
+            w: 6.,
+            h: 2.,
+            text: "X1".into(),
+            size: 2.,
+            just: 0,
+            bold: false,
+            italic: false,
+            line: 1.,
+            rotate: 90.,
+            color: Color(0, 0, 0),
+            font: String::new(),
+            kern: 0.,
+        },
+    };
+    let issues = check(&sheet, 1, &[text(1, 10.), text(2, 11.), text(4, 12.)], id(1));
+    assert_eq!(issues.len(), 2, "{issues:?}");
+    assert!(issues.iter().any(|msg| msg.contains("Prozessanschluss 3")));
+    assert!(issues.iter().any(|msg| msg.contains("Text 2")));
+    assert_eq!(check(&sheet, 1, &[], id(1)).len(), 1);
 }

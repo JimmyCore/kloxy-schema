@@ -41,11 +41,13 @@ impl Workspace {
             }
             p.address.clone()
         };
+        let input = json!({"base":revision,"cells":[{"object":point.code(),"key":"address","was":old,"text":address}]});
+        self.may_call(i, "engineering_cells_set", &input)?;
         let attempts = &mut self.ai.sessions[i].repair_attempts;
         if attempts.len() >= 3 || !attempts.insert(reference.to_owned()) {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
         }
-        self.ai_tool(task, "engineering_cells_set", &json!({"base":revision,"cells":[{"object":point.code(),"key":"address","was":old,"text":address}]}))?;
+        self.ai_tool(task, "engineering_cells_set", &input)?;
         Ok(self.verify_requirements(&intent.clauses))
     }
 }

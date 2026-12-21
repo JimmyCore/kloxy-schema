@@ -1,20 +1,32 @@
 //! Bound optional evidence independently of the required equipment summary.
 use crate::docs::trace::{Evidence, Trace};
 use crate::workspace::Workspace;
+use kxagents::answer::{Answer, Boundary, BoundaryKind, Ref};
 use kxproject::ObjectId;
 use serde_json::{json, Value};
 
 impl Workspace {
     pub fn equipment_context(&self, source: ObjectId, cursor: Option<&str>) -> Result<Value, String> {
+        let mut answer = self.equipment_answer(source, cursor)?;
+        let mut item = answer.items.pop().ok_or("Aggregat fehlt.")?;
+        item["revision"] = json!(answer.revision);
+        Ok(item)
+    }
+
+    pub(crate) fn equipment_answer(&self, source: ObjectId, cursor: Option<&str>) -> Result<Answer<Value>, String> {
         let trace = self.equipment_trace(source)?;
         let pages = trace.pages.iter().copied().collect::<Vec<_>>();
         let revision = self.doc.revision_of(&pages);
         let state = serde_json::to_string(&(source.code(), &revision, self.doc.settings_revision(), &trace)).map_err(|e| e.to_string())?;
         let stamp = kxsdk::api::plant::regenerate::fnv_hex(&state);
-        project(&trace, &stamp, cursor, 16).map(|mut v| {
-            v["revision"] = json!(revision);
-            v
-        })
+        let mut answer = Answer::new(revision);
+        answer.open.extend(trace.gaps.iter().map(|gap| Boundary { at: Ref::Object(source), what: gap.clone(), kind: BoundaryKind::Missing }));
+        let mut item = project(&trace, &stamp, cursor, 16)?;
+        if let Some(link) = self.doc.project.as_ref() {
+            item["schematic"] = json!(ObjectId::from(link.schematic).code());
+        }
+        answer.items.push(item);
+        Ok(answer)
     }
 }
 
