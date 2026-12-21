@@ -18,6 +18,8 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 3 |
+| [Complete schematic engineering from a partial brief to a reviewed workshop issue](plans/schematic-completion.md) (SCHEMA) | ready |  | 24 |
+| [Use a planner's own assistant for scoped schematic work over local MCP](plans/mcp.md) (MCP) | idea |  | 19 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
 ## Implementation
@@ -30,6 +32,26 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [DRAFT-6](plans/checked-draft.md#stages) · open · Correct one unambiguous feedback connection
 - [DRAFT-7](plans/checked-draft.md#stages) · open · Correct a covered reference without changing connectivity
 - [DRAFT-8](plans/checked-draft.md#stages) · open · Automate the complete task through production entry points
+- [SCHEMA-1](plans/schematic-completion.md#stages) · open · Define executable coverage for complete plants
+- [SCHEMA-2](plans/schematic-completion.md#stages) · open · Describe reusable equipment and its interfaces
+- [SCHEMA-3](plans/schematic-completion.md#stages) · open · Carry partial briefs through to every pilot equipment type
+- [SCHEMA-4](plans/schematic-completion.md#stages) · open · Derive plant alternatives from room requirements
+- [SCHEMA-5](plans/schematic-completion.md#stages) · open · Trace functional requirements to schematic evidence
+- [SCHEMA-6](plans/schematic-completion.md#stages) · open · Verify water and air paths through complete branches
+- [SCHEMA-7](plans/schematic-completion.md#stages) · open · Explain and validate engineering selections
+- [SCHEMA-8](plans/schematic-completion.md#stages) · open · Plan station, cabinet and network capacity
+- [SCHEMA-9](plans/schematic-completion.md#stages) · open · Compose a complete plant without an exact typical
+- [SCHEMA-10](plans/schematic-completion.md#stages) · open · Generate conductor and terminal detail across boundaries
+- [SCHEMA-11](plans/schematic-completion.md#stages) · open · Check physical continuity independently of the generator
+- [SCHEMA-12](plans/schematic-completion.md#stages) · open · Lay out and route complete drawing sets
+- [SCHEMA-13](plans/schematic-completion.md#stages) · open · Verify readability in the editor and on issued pages
+- [SCHEMA-14](plans/schematic-completion.md#stages) · open · Preserve authored work through plant revisions
+- [SCHEMA-15](plans/schematic-completion.md#stages) · open · Repair related findings without weakening the brief
+- [SCHEMA-16](plans/schematic-completion.md#stages) · open · Reuse reviewed corrections with explicit consent
+- [SCHEMA-17](plans/schematic-completion.md#stages) · open · Guide a planner through a whole project change
+- [SCHEMA-18](plans/schematic-completion.md#stages) · open · Reconcile every workshop and handover output
+- [SCHEMA-19](plans/schematic-completion.md#stages) · open · Recover interrupted changes and exchange existing projects
+- [SCHEMA-20](plans/schematic-completion.md#stages) · open · Automate the complete release comparison
 
 ## Automated verification
 
@@ -40,6 +62,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
 - [PLAN-V](plans/preplanning.md#stages) · open · Replay the planning pilot offline
+- [SCHEMA-V](plans/schematic-completion.md#stages) · open · Verify the integrated release candidate
 
 ## Engineering inputs
 
@@ -48,6 +71,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [NORM-1](plans/norm.md#stages) · open · Provide licensed sources and applicable editions
 - [NORM-1a](plans/norm.md#stages) · open · Map rule IDs to verified clauses
 - [PLAN-D](plans/preplanning.md#stages) · open · Prepare independent reference inputs
+- [SCHEMA-D](plans/schematic-completion.md#stages) · open · Complete the independent reference set
 
 ## Manual acceptance
 
@@ -63,6 +87,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [INT-6b](plans/schematic-intelligence.md#stages) · open · Review the blind cases independently
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
 - [PLAN-R](plans/preplanning.md#stages) · open · Have a planner validate the workflow
+- [SCHEMA-R](plans/schematic-completion.md#stages) · open · Decide schematic release against all evidence
 
 ## Live model evaluation
 
@@ -70,6 +95,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [AI-10a](plans/ai-engineering.md#stages) · open · Repeat the reviewed baseline and candidate
 - [GEN-11](plans/generation.md#stages) · open · Measure document capture on the three-plant PDF task
 - [INT-6](plans/schematic-intelligence.md#stages) · open · Compare reviewed blind tasks by family
+- [SCHEMA-L](plans/schematic-completion.md#stages) · open · Measure first drafts on additional unseen families
 
 ## Release measurements
 
@@ -82,6 +108,25 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Ideas
 
+- [MCP-1](plans/mcp.md#stages) · idea · Define the external contract and threat tests
+- [MCP-2](plans/mcp.md#stages) · idea · Build the local stdio server
+- [MCP-3](plans/mcp.md#stages) · idea · Authenticate the connection to the desktop
+- [MCP-4](plans/mcp.md#stages) · idea · Add local consent and enforce scope
+- [MCP-5](plans/mcp.md#stages) · idea · Limit disclosure and record access
+- [MCP-6](plans/mcp.md#stages) · idea · Explain the selected equipment and open decisions
+- [MCP-7](plans/mcp.md#stages) · idea · Compare assemblies and preview a planning change
+- [MCP-8](plans/mcp.md#stages) · idea · Isolate proposed changes from live documents
+- [MCP-9](plans/mcp.md#stages) · idea · Accept incomplete facts for planner review
+- [MCP-10](plans/mcp.md#stages) · idea · Generate a checked draft from approved choices
+- [MCP-11](plans/mcp.md#stages) · idea · Repair only supported findings
+- [MCP-12](plans/mcp.md#stages) · idea · Apply an approved revision once from the desktop
+- [MCP-13](plans/mcp.md#stages) · idea · Package and configure the supported clients
+- [MCP-14](plans/mcp.md#stages) · idea · Bound resource use and cancellation
+- [MCP-15](plans/mcp.md#stages) · idea · Automate security and engineering regression cases
+- [MCP-V](plans/mcp.md#stages) · idea · Run the offline release comparison
+- [MCP-P](plans/mcp.md#stages) · idea · Establish permitted use for each client
+- [MCP-R](plans/mcp.md#stages) · idea · Review the security and installation boundary
+- [MCP-L](plans/mcp.md#stages) · idea · Verify subscription operation and useful results
 - [STUDIO-1](plans/studio.md#stages) · idea · Translate reviewed intent into executable functions
 - [STUDIO-2](plans/studio.md#stages) · idea · Generate and check one controller target
 - [STUDIO-3](plans/studio.md#stages) · idea · Generate a web HMI from typed bindings
@@ -93,4 +138,4 @@ None.
 
 ## Decisions
 
-116 accepted, 0 open, 19 superseded, 2 rejected, in [decisions/](decisions/).
+116 accepted, 0 open, 20 superseded, 2 rejected, in [decisions/](decisions/).

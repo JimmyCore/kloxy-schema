@@ -1,6 +1,8 @@
 # Schematic integration and acceptance
 
 The [schematic blueprint](architecture.md#work-packages) maps all work packages and their handoffs.
+Use this H01 case as the first job in the [complete schematic matrix](../plans/schematic-completion.md#reference-jobs).
+The [release decision](../plans/schematic-completion.md#release-decision) identifies the owners of the remaining evidence.
 Use [STATUS](../STATUS.md) to find the current stages. This page describes the shared test.
 
 ## Who provides the evidence
@@ -15,6 +17,7 @@ Use [STATUS](../STATUS.md) to find the current stages. This page describes the s
 | Independent circuit expectations and blind cases outside H01 | INT |
 | Process path, frozen functional requirements and independent checks across views | [PLANT pilot](../plans/plant-reasoning.md#pilot) |
 | Desktop approval, variant choice, bounded repairs and evidence for the first displayed draft | [DRAFT acceptance cases](../plans/checked-draft.md#acceptance-cases) |
+| Deferred external assistant integration | The [MCP plan](../plans/mcp.md#scope) is on hold and does not gate schematic acceptance. |
 | Applicable rule profile and findings tied to specific objects | NORM |
 | Interactive latency, resource baseline and repeatable workload | TEMPO and EFF |
 | Release measurements on the reference machine | PERF |

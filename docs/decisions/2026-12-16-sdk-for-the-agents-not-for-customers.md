@@ -1,6 +1,7 @@
 ---
 title: SDK for the built-in agents, none for customers yet
-status: accepted
+status: superseded
+superseded-by: 2026-12-21-local-mcp-for-schematics.md
 ---
 
 ## Context
