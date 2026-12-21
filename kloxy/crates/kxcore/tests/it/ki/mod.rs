@@ -25,6 +25,7 @@ mod projekt;
 mod protokoll;
 mod queries;
 mod replay;
+pub(crate) use replay::user_note;
 mod revisions;
 mod rights;
 mod skripte;

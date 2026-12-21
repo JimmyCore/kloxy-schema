@@ -61,7 +61,14 @@ impl Workspace {
             let owner = self.owner_of(si);
             self.doc.tool_record(mark, owner, by);
         }
-        if name == "engineering_generate" && input["preview"] != true {
+        let direct_draft = current
+            && self.ai.sessions[si].intent.as_ref().is_some_and(|intent| {
+                intent.clauses.iter().any(|c| {
+                    c.origin == kxagents::intent::Origin::Request
+                        && matches!((&c.requirement, name), (kxagents::intent::Requirement::Circuit(_), "draw_wire") | (kxagents::intent::Requirement::Placement(_), "place_symbol"))
+                })
+            });
+        if direct_draft || name == "engineering_generate" && input["preview"] != true {
             let owner = self.owner_of(si);
             if let Some(i) = self.session_index(owner) {
                 let ok = r.is_ok() && self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == owner) && self.gate_state().is_ok();

@@ -445,7 +445,7 @@ fn task(w: &mut Workspace, id: u64) -> &mut ChatSession {
 }
 
 /// The user places a text with the mouse in the top left of the drawing frame (an undo step of its own).
-fn user_note(w: &mut Workspace, page: i64, text: &str) -> Result<ElementId, String> {
+pub(crate) fn user_note(w: &mut Workspace, page: i64, text: &str) -> Result<ElementId, String> {
     let frame = w.doc.model(page).ok_or("sheet gone")?.header.frame;
     ensure(exec(w, "tool.text").ok, || "text tool".into())?;
     w.input(InputEv { kind: "down".into(), page, x: frame[0] + 20.0, y: frame[1] + 20.0, tol: 3.0, shift: false, alt: false, ctrl: false });
