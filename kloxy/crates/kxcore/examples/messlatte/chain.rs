@@ -17,7 +17,8 @@ pub(super) fn inspect(sheet: &Sheet) -> Result<(), String> {
         let tag = device.tag().trim_start_matches('-').to_owned();
         let [a, b] = device.pins.as_slice() else { return Err(format!("{tag}: expected two pins")) };
         let net = |pin| sheet.net_of(pin).ok_or_else(|| format!("{tag}: disconnected pin {pin:?}"));
-        parts.push(Part { tag, class: device.class, ends: [net(a.id)?, net(b.id)?] });
+        let ends = [net(a.id)?, net(b.id)?];
+        parts.push(Part { tag, class: device.class, ends });
     }
     let breaks = sheet.break_potentials();
     let mut supply = Vec::new();

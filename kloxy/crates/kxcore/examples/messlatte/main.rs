@@ -140,8 +140,6 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     let mut r = Run { id: t.id.into(), prompt: t.prompt.into(), outcome: reference::outcome(t.id), ..Default::default() };
     let attachment = if let Some((_, source, _)) = aufgaben::document(t.id) {
         source.as_bytes()
-    } else if t.id == "sicherheitskette" {
-        "stand-3:series-v3"
     } else if t.id == "anlagenliste" {
         include_bytes!("pumpe.pdf").as_slice()
     } else {
@@ -151,6 +149,8 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         concat!(include_str!("extra.rs"), include_str!("../../tests/it/ki/held_out.json"))
     } else if t.id == "anlagenliste" {
         "stand-3:v4"
+    } else if t.id == "sicherheitskette" {
+        "stand-3:series-v3"
     } else {
         "stand-3:v2"
     };
