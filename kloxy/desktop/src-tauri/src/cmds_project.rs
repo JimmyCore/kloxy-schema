@@ -983,3 +983,8 @@ pub fn ga_return(previous: Protocol, text: String) -> Result<Protocol, String> {
     previous.reconcile(returned.clone())?;
     Ok(returned)
 }
+
+#[tauri::command]
+pub async fn planning(core: State<'_, CoreHandle>, input: serde_json::Value, token: Option<String>) -> Result<serde_json::Value, String> {
+    core.call_r(move |c| c.planning(input, token)).await
+}

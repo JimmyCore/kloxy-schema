@@ -16,7 +16,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
-| [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 13 |
+| [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 5 |
 | [Smooth on large schematics](plans/tempo.md) (TEMPO) | ready |  | 5 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
@@ -33,14 +33,6 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [PLANT-10](plans/plant-reasoning.md#stages) · open · Measure first-pass quality and total effort
 - [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
 - [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
-- [PLAN-1](plans/preplanning.md#stages) · open · Preserve field decisions and provenance
-- [PLAN-2](plans/preplanning.md#stages) · open · Save incomplete plants and equipment
-- [PLAN-3](plans/preplanning.md#stages) · open · Plan room types, services and quantities
-- [PLAN-4](plans/preplanning.md#stages) · open · Edit plants and the room schedule together
-- [PLAN-5](plans/preplanning.md#stages) · open · Capture partial information from language and documents
-- [PLAN-6](plans/preplanning.md#stages) · open · Compare suggestions without applying them
-- [PLAN-7](plans/preplanning.md#stages) · open · Group and prioritise open decisions
-- [PLAN-8](plans/preplanning.md#stages) · open · Determine readiness for each deliverable
 - [PLAN-9](plans/preplanning.md#stages) · open · Preview the effects of a planning change
 - [PLAN-10](plans/preplanning.md#stages) · open · Connect preplanning to agent context and generation
 - [TEMPO-P6](plans/tempo.md#stages) · open · Complete background saves for Save As and standalone forms

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 /// Extension of a project file.
 pub const EXTENSION: &str = "kxp";
 /// Version of the file format this build writes and reads.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// Why a project file could not be read. German, for the user.
 #[derive(Debug)]
@@ -41,6 +41,8 @@ impl std::error::Error for FileError {}
 #[derive(Serialize)]
 struct FileOut<'a> {
     format: u32,
+    #[serde(skip_serializing_if = "crate::planning::Planning::empty")]
+    planning: &'a crate::planning::Planning,
     head: &'a Head,
     objects: &'a Tables,
     values: Vec<ValueOut<'a>>,
@@ -56,6 +58,8 @@ struct ValueOut<'a> {
 #[derive(Deserialize)]
 struct FileIn {
     format: u32,
+    #[serde(default)]
+    planning: crate::planning::Planning,
     #[serde(default)]
     head: Head,
     #[serde(default)]
@@ -75,7 +79,7 @@ impl Project {
     /// The project as the text of its file.
     pub fn to_text(&self) -> String {
         let values = self.values().map(|(on, attribute, value)| ValueOut { on, attribute, value }).collect();
-        let file = FileOut { format: FORMAT, head: self.head(), objects: self.objects(), values };
+        let file = FileOut { format: if self.planning.empty() { 1 } else { FORMAT }, planning: &self.planning, head: self.head(), objects: self.objects(), values };
         let mut text = serde_json::to_string_pretty(&file).expect("a project always serializes");
         text.push('\n');
         text
@@ -91,7 +95,11 @@ impl Project {
         let file: FileIn = serde_json::from_value(probe).map_err(|e| FileError::Text(e.to_string()))?;
         debug_assert!(file.format <= FORMAT);
         let values = file.values.into_iter().map(|v| ((v.on, v.attribute), v.value)).collect();
-        let p = Project::from_parts(file.head, file.objects, values);
+        if file.format < 2 && !file.planning.empty() {
+            return Err(FileError::Text("Planung benötigt Projektformat 2.".into()));
+        }
+        let mut p = Project::from_parts(file.head, file.objects, values);
+        p.planning = file.planning;
         invariants::check(&p).map_err(FileError::Broken)?;
         Ok(p)
     }

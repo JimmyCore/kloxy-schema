@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 /// A whole project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Project {
+    pub(crate) planning: crate::planning::Planning,
     head: Head,
     objects: Tables,
     /// company attribute values, owned by the project or the object that holds them
@@ -30,7 +31,7 @@ impl Project {
 
     /// A project from what a file holds; the reader checks the invariants.
     pub(crate) fn from_parts(head: Head, objects: Tables, values: BTreeMap<(Holder, Id<AttributeDef>), Value>) -> Project {
-        Project { head, objects, values }
+        Project { head, objects, values, planning: Default::default() }
     }
 
     pub fn head(&self) -> &Head {
@@ -159,6 +160,19 @@ impl Project {
             } else {
                 m.kept += 1;
             }
+        }
+        for (id, (before, after)) in &delta.planning {
+            let (from, to) = pick(forward, before, after);
+            if m.kept > 0 || self.planning.items.get(id) != from.as_ref() {
+                *self = saved;
+                return Err(EditError::Broken(format!("{id}: Planung oder zugeordnete Objekte inzwischen geändert.")));
+            }
+            if let Some(item) = to {
+                self.planning.items.insert(id.clone(), item.clone());
+            } else {
+                self.planning.items.remove(id);
+            }
+            m.applied += 1;
         }
         if let Some((before, after)) = &delta.head {
             let (from, to) = pick(forward, before, after);

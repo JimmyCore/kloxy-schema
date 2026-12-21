@@ -165,6 +165,9 @@ impl Capture {
 pub(crate) struct Generate {
     /// Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
     pub codes: Vec<String>,
+    /// Bei verknüpfter Planung je Anlage die planning_revision der Vorschau mitgeben.
+    #[serde(default)]
+    pub planning: BTreeMap<String, String>,
     #[serde(default)]
     /// Signalvorgaben nach Anlage, Aggregat-ID und Teilschlüssel aus der Vorschau.
     pub choices: Vec<kxagents::evidence::Choice>,
@@ -269,7 +272,7 @@ fn missing(m: MissingOut) -> Boundary {
     Boundary { at: Ref::Object(m.object), what: m.text, kind: BoundaryKind::Missing }
 }
 
-fn answered<T: Serialize>(a: &Answer<T>, line: String) -> ToolResult {
+pub(super) fn answered<T: Serialize>(a: &Answer<T>, line: String) -> ToolResult {
     Ok((serde_json::to_value(a).map_err(|e| e.to_string())?, line))
 }
 
@@ -363,6 +366,18 @@ impl Workspace {
             }
             answer.open.extend(self.doc.engineering_missing(row.plant)?.into_iter().map(missing));
             let keep = if row.parts > 0 { self.generated_numbers() } else { Vec::new() };
+            let ObjectId::Plant(owner) = row.plant else { return Err("Anlage fehlt.".into()) };
+            let revision = match self.doc.objects_project().ok_or("Projekt fehlt.")?.requirement_revision(owner) {
+                Ok(revision) => revision,
+                Err(reason) if input.preview => {
+                    answer.items.push(json!({"plant":row.plant,"code":code,"skipped":reason}));
+                    continue;
+                }
+                Err(reason) => return Err(reason),
+            };
+            if !input.preview && input.planning.get(code) != revision.as_ref() {
+                return Err(format!("{code}: Anlagenplanung erneut prüfen und Stand aus der Vorschau angeben."));
+            }
             let script = self.doc.engineering_script_with(code, &keep)?;
             for ((plant, id, part), wanted) in &choices {
                 if *plant != code {
@@ -395,7 +410,11 @@ impl Workspace {
             );
             if input.preview {
                 let review = self.doc.generation_review(row.plant, code, None);
-                answer.items.push(json!({"plant":row.plant,"code":code,"script":script,"review":review}));
+                let mut entry = json!({"plant":row.plant,"code":code,"script":script,"review":review});
+                if let Some(revision) = revision {
+                    entry["planning_revision"] = json!(revision);
+                }
+                answer.items.push(entry);
             }
             work.push((code, row.parts > 0, row.plant));
         }

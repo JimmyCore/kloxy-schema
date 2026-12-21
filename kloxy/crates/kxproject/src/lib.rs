@@ -62,6 +62,7 @@ pub mod ifc;
 pub mod invariants;
 mod kinds;
 mod parties;
+pub mod planning;
 mod plant_copy;
 mod plants;
 pub mod points;

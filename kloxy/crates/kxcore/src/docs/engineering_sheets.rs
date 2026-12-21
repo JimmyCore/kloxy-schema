@@ -67,6 +67,7 @@ impl Document {
         let cat = kxcatalog::store::company(&catalog_dir());
         let plant = plant.trim().trim_start_matches('=');
         let owner = self.generation_owner(&project, plant)?;
+        project.generation_requirements(owner)?;
         let mut gaps = std::collections::BTreeMap::new();
         let typicals: Vec<Typical> = super::engineering_typicals::with_recipes(&cat, &company_files_dir(), |kind, connection, msg| {
             gaps.insert((kind.to_owned(), connection.to_owned()), msg);

@@ -1,0 +1,9 @@
+.sg-planning { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.sg-planning .sg-plan-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sg-planning input:not([type=checkbox]) { width: 145px; }
+.sg-planning textarea, .sg-planning pre { font: 13px/1.45 monospace; overflow: auto; max-height: 280px; min-width: 0; }
+.sg-planning section { background: color-mix(in srgb, currentColor 5%, transparent); padding: 10px; margin: 5px 0; }
+.sg-planning summary { cursor: pointer; }
+.sg-planning table { width: 100%; border-collapse: collapse; }
+.sg-planning td, .sg-planning th { text-align: left; padding: 7px; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); vertical-align: top; }
+.sg-planning p { margin: 5px 0; }

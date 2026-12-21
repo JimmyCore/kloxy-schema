@@ -393,7 +393,7 @@ impl Document {
 
 /// The commands of the tables as the UI calls them: the answer carries the state after the change.
 impl Workspace {
-    fn engineering_answer(&self, done: Result<String, String>) -> CommandOut {
+    pub(crate) fn engineering_answer(&self, done: Result<String, String>) -> CommandOut {
         match done {
             Ok(message) => out(self, true, message, vec![]),
             Err(e) => out(self, false, e, vec![]),

@@ -19,6 +19,7 @@ import type { CellIn, ImportRead, MissingOut, ModelTable, NewPlantIn, PlantTypeO
 interface RevEdit { title?: string; date?: string; author?: string; entries?: ChangeRec[] }
 
 const invoke = desktopClient<{
+  "serde_json :: Value": unknown;
   "Attribute": Attribute;
   "Fact": Fact;
   "Choice": Choice;
@@ -89,7 +90,7 @@ const invoke = desktopClient<{
   "kxcore :: engineering_tables :: ImportRead": ImportRead;
   "kxcore :: engineering_plants :: PlantTypeOut": PlantTypeOut;
   "kxcore :: engineering_plants :: MissingOut": MissingOut;
-}>();
+}, { planning: import("./planning").Reply }>();
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */
 export interface Stamp {
@@ -538,6 +539,7 @@ export const proj = {
 
   engineeringTables: () => invoke("engineering_tables"),
   engineeringTable: (kind: string) => invoke("engineering_table", { kind }),
+  planning: (input: unknown, token?: string) => invoke("planning", { input, token }),
   engineeringCells: (cells: CellIn[]) => invoke("engineering_cells", { cells }),
   engineeringRows: (kind: string, rows: Array<Array<[string, string]>>) => invoke("engineering_rows", { kind, rows }),
   engineeringRemove: (ids: string[]) => invoke("engineering_remove", { ids }),

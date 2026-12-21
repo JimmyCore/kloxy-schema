@@ -289,6 +289,13 @@ impl crate::Project {
     pub fn take_objects(&mut self, own: &crate::Project, schematic: Id<crate::Schematic>) -> Result<TakenObjects, crate::EditError> {
         use crate::{Edit, Object};
         let mut out = TakenObjects { left: own.clone(), ..TakenObjects::default() };
+        if !own.planning.empty() {
+            let delta = self.adopt_planning(own)?;
+            out.left.planning = Default::default();
+            if !delta.is_empty() {
+                out.deltas.push(delta);
+            }
+        }
         let t = own.objects();
         let mut plants: std::collections::HashMap<Id<Plant>, Id<Plant>> = std::collections::HashMap::new();
         let mut plant_here = |p: &mut crate::Project, deltas: &mut Vec<crate::Delta>, id: Id<Plant>| -> Result<Option<Id<Plant>>, crate::EditError> {

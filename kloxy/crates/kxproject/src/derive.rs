@@ -163,6 +163,16 @@ impl Project {
     /// Makes a plant of the plant type `type_id` with its options: the plant, its aggregates, and what follows from
     /// them. All or none.
     pub fn make_plant(&mut self, cat: &dyn EngineeringCatalog, new: &NewPlant, rules: &DeriveRules) -> Result<(PlantMade, Vec<Delta>), String> {
+        self.make_plant_with(cat, new, rules, |_| Ok(()))
+    }
+
+    pub(crate) fn make_plant_with(
+        &mut self,
+        cat: &dyn EngineeringCatalog,
+        new: &NewPlant,
+        rules: &DeriveRules,
+        configure: impl Fn(&mut Aggregate) -> Result<(), String>,
+    ) -> Result<(PlantMade, Vec<Delta>), String> {
         let NewPlant { schematic, plant_type: type_id, code, name, options } = *new;
         let ty = cat.plant_type(type_id).ok_or_else(|| format!("Den Anlagentyp «{type_id}» gibt es im Katalog nicht."))?;
         let code = code.trim().trim_start_matches('=').trim();
@@ -195,7 +205,7 @@ impl Project {
             deltas.push(applied.delta);
             for p in &planned {
                 let type_name = cat.aggregate_type(&p.aggregate_type).map(|t| (t.name.clone(), t.meta.version));
-                let aggregate = Aggregate {
+                let mut aggregate = Aggregate {
                     plant,
                     code: p.code.clone(),
                     number: p.number.clone(),
@@ -208,6 +218,7 @@ impl Project {
                     connection: if p.connection == "bus" { Connection::Bus } else { Connection::Wired },
                     ..Aggregate::default()
                 };
+                configure(&mut aggregate)?;
                 deltas.push(self.apply(&Edit::Add(Object::Aggregate(aggregate))).map_err(|e| e.to_string())?.delta);
             }
             let derived = self.derive_plant(cat, plant, rules)?;

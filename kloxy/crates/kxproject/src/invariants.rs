@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 /// The first broken rule.
 pub fn check(p: &Project) -> Result<(), EditError> {
+    p.planning.validate(p).map_err(EditError::Broken)?;
     for r in p.head().refs() {
         if !p.objects().contains(r) {
             return Err(EditError::Dangling { from: "Der Projektkopf".into(), to: r });

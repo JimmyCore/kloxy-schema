@@ -33,6 +33,7 @@ pub mod output;
 pub mod own_objects;
 pub mod parties;
 pub(crate) mod pathguard;
+mod planning;
 mod plant_scope;
 pub mod projdata;
 pub mod projecttree;
