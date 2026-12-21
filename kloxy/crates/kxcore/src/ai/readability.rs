@@ -113,6 +113,95 @@ pub(super) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId)
     None
 }
 
+/// Warnings on the actual page primitives used by the PDF writer. No manual edit is blocked.
+pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64) -> Vec<String> {
+    let [left, bottom, right, top] = sheet.header.paper;
+    if !scale.is_finite() || scale <= 0. || right <= left || top <= bottom {
+        return vec!["Papierformat oder Massstab fehlt.".into()];
+    }
+    let mut warnings = std::collections::BTreeSet::new();
+    let mut labels = vec![];
+    let mut shapes = vec![];
+    for item in items {
+        let id = item.obj.map(|v| v.as_u32().to_string()).unwrap_or_else(|| "Rahmen".into());
+        match &item.prim {
+            Prim::Text { font, size, text, .. } if !text.trim().is_empty() => {
+                if font.trim().is_empty() {
+                    warnings.insert(format!("{id}: Schrift nicht angegeben"));
+                }
+                if !size.is_finite() || size * scale < min_pt {
+                    warnings.insert(format!("{id}: Schrift im Ausdruck zu klein"));
+                }
+                let Some(rect) = bounds(item) else {
+                    warnings.insert(format!("{id}: Textausdehnung fehlt"));
+                    continue;
+                };
+                let dx = rect.radius([1., 0.]);
+                let dy = rect.radius([0., 1.]);
+                let [x, y] = rect.center;
+                if x - dx < left - 1e-6 || x + dx > right + 1e-6 || y - dy < bottom - 1e-6 || y + dy > top + 1e-6 {
+                    warnings.insert(format!("{id}: Text beschnitten"));
+                }
+                labels.push((x - dx, x + dx, id, rect));
+            }
+            Prim::Placeholder { .. } => {
+                warnings.insert(format!("{id}: Ersatzdarstellung"));
+            }
+            _ => {}
+        }
+    }
+    for d in sheet.devices.iter().chain(&sheet.locked_devices) {
+        if let Some([x, y, r, t]) = d.frame.or(d.bbox) {
+            if let Some(b) = Bounds::new([x, y], [r - x, t - y], 0.) {
+                shapes.push((d, b))
+            }
+        }
+    }
+    labels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (i, (_, end, id, b)) in labels.iter().enumerate() {
+        for (_, _, other, c) in labels[i + 1..].iter().take_while(|v| v.0 < *end) {
+            if b.overlaps(c) {
+                warnings.insert(format!("{id}: Text überschneidet {other}"));
+            }
+        }
+        for (device, rect) in &shapes {
+            if b.overlaps(rect) && !device.texts.iter().any(|t| t.id.as_u32().to_string() == *id) {
+                warnings.insert(format!("{id}: Text über Symbol {}", device.tag()));
+            }
+        }
+    }
+    let dots: std::collections::BTreeSet<_> = sheet.junctions.iter().map(|d| kxmodel::graph::key(d.at)).collect();
+    let mut wires: Vec<_> = sheet.wires.iter().collect();
+    wires.sort_by(|a, b| a.a[0].min(a.b[0]).total_cmp(&b.a[0].min(b.b[0])));
+    for (i, a) in wires.iter().enumerate() {
+        for b in wires[i + 1..].iter().take_while(|b| b.a[0].min(b.b[0]) <= a.a[0].max(a.b[0])) {
+            if let Some(p) = crossing(a.a, a.b, b.a, b.b) {
+                if !dots.contains(&kxmodel::graph::key(p)) {
+                    warnings.insert(format!("Kreuzung ohne Knoten {} / {}", a.id.as_u32(), b.id.as_u32()));
+                }
+            }
+        }
+    }
+    warnings.into_iter().collect()
+}
+fn crossing(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<[f64; 2]> {
+    let sub = |p: [f64; 2], q: [f64; 2]| [p[0] - q[0], p[1] - q[1]];
+    let cross = |p: [f64; 2], q: [f64; 2]| p[0] * q[1] - p[1] * q[0];
+    let (x, y, z) = (sub(b, a), sub(d, c), sub(c, a));
+    let den = cross(x, y);
+    if den.abs() < 1e-9 {
+        return None;
+    }
+    let (t, u) = (cross(z, y) / den, cross(z, x) / den);
+    (t > 0. && t < 1. && u > 0. && u < 1.).then_some([a[0] + x[0] * t, a[1] + x[1] * t])
+}
+#[test]
+fn crossings_exclude_tees_and_near_misses() {
+    let at = |x| crossing([0., 0.], [10., 0.], [x, -1.], [x, 1.]);
+    assert_eq!(at(4.), Some([4., 0.]));
+    assert_eq!(at(10.), None);
+    assert_eq!(at(10.01), None);
+}
 #[test]
 fn rotated_labels_cross_but_touching_edges_are_readable() {
     let a = Bounds::new([10., 10.], [6., 2.], 90.).unwrap();
@@ -161,5 +250,8 @@ fn rendered_process_port_and_label_are_identified_individually() {
     sheet.header.paper = [0., 0., 100., 100.];
     assert!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)).is_some());
     sheet.header.paper = [7., 9., 12., 17.];
+    let warnings = print_warnings(&sheet, &[text(1, 14.)], 0.01, 4.);
+    assert!(warnings.iter().any(|s| s.contains("klein")));
+    assert!(warnings.iter().any(|s| s.contains("beschnitten")));
     assert_eq!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)), None);
 }

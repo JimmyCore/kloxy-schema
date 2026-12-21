@@ -6,7 +6,7 @@ use crate::out::{no, out};
 use crate::workspace::{Document, Workspace};
 use kxmodel::edit::{Edit, Turn};
 use kxsdk::api::geom::same;
-use kxsdk::api::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, ConnUnit, ConnectIssue, End};
+use kxsdk::api::wiring::autolayout::{connect_path, connect_units, plan_arrange_devices, plan_connections, route_selection, ConnUnit, ConnectIssue, End};
 use kxsdk::api::wiring::linemode::LineMode;
 use std::collections::BTreeSet;
 
@@ -191,7 +191,15 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     } else {
         vec![]
     };
-    let paths: Vec<Vec<P>> = pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect();
+    let paths: Vec<Vec<P>> = if mode == LineMode::Auto {
+        let Some(sheet) = w.doc.model(page) else { return no(w, "Blatt fehlt.") };
+        match route_selection(&sheet, &pairs, &obstacles, grid) {
+            Ok(v) => v,
+            Err(reason) => return no(w, reason),
+        }
+    } else {
+        pairs.iter().map(|(a, b)| connect_path(mode, grid, *a, *b, &obstacles)).collect()
+    };
     let pieces: Vec<(P, P)> = paths.iter().flat_map(|path| path.windows(2).filter(|seg| !same(seg[0], seg[1])).map(|seg| (seg[0], seg[1]))).collect();
     // the pieces come first, the junction dots after them
     let mut new = match w.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires(s, page, &pieces, None, true))) {

@@ -313,6 +313,21 @@ impl Document {
 
     /// The rules of the pipe network. Media and the connection table come from the company folder.
     pub(super) fn pipes_run(&mut self) -> Result<Run, String> {
+        let mut empty = true;
+        let plant = self.plant_model();
+        let mut findings: Vec<Found> = Vec::new();
+        self.visit_process_graphs(|g| {
+            empty = false;
+            let page = g.page;
+            let model = plant.as_deref().map(|p| kxsdk::api::principle::graph::check_model(&g, p)).unwrap_or_default();
+            findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(page)));
+            Ok(())
+        })?;
+        let note = if empty { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
+        Ok(Run { gen: self.gen, findings, note })
+    }
+
+    fn visit_process_graphs(&self, mut visit: impl FnMut(kxsdk::api::principle::graph::PGraph) -> Result<(), String>) -> Result<(), String> {
         use kxsdk::api::principle::media::MediaTable;
         use kxsdk::api::principle::ports::PortTable;
         let company = crate::docs::projdata::company_dir();
@@ -325,18 +340,18 @@ impl Document {
         }
         let pages = self.principle_pages();
         let devs = self.devices();
-        let plant = self.plant_model();
-        let mut findings: Vec<Found> = Vec::new();
-        for page in &pages {
-            let Some(sheet) = self.model(*page) else { continue };
-            let g = kxsdk::api::principle::graph::build_from(*page, &sheet, &devs, &self.appearances(*page), &table, &ports, &find);
-            let model = plant.as_deref().map(|p| kxsdk::api::principle::graph::check_model(&g, p)).unwrap_or_default();
-            findings.extend(g.findings.iter().chain(&model).map(|f| f.finding(*page)));
-        }
-        let note = if pages.is_empty() { "Kein Prinzipblatt im Schema.".to_string() } else { String::new() };
-        Ok(Run { gen: self.gen, findings, note })
-    }
 
+        for page in pages {
+            let sheet = self.model(page).ok_or_else(|| format!("Prinzipblatt {page} fehlt."))?;
+            visit(kxsdk::api::principle::graph::build_from(page, &sheet, &devs, &self.appearances(page), &table, &ports, &find))?;
+        }
+        Ok(())
+    }
+    pub fn process_network(&self) -> Result<kxsdk::api::principle::graph::branches::Network, String> {
+        let mut network = kxsdk::api::principle::graph::branches::Network::default();
+        self.visit_process_graphs(|g| network.replace(g))?;
+        Ok(network)
+    }
     /// The wiring rules over all sheets: connections of the devices against what their types say.
     fn wiring_check(&self) -> Vec<kxsdk::api::rules::wiring::WiringFinding> {
         if !self.has_project() {

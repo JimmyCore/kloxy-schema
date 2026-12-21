@@ -413,6 +413,10 @@ impl Workspace {
                     let Some(&net) = graph.net_of_obj.get(&pin.id) else { continue };
                     let Some(potential) = pots.of_net.get(&(e.page, net)) else { continue };
                     let mut peers = Vec::new();
+                    let physical = e.links.get(&key).is_some_and(|ends| !ends.is_empty());
+                    if physical && (pin.name.trim().is_empty() || graph.nets.get(net).is_none_or(|n| n.wires.is_empty())) {
+                        out.push(format!("{} · Blatt {} {} · Anschluss {} ohne benannten Leiteranschluss.", e.source, e.page, e.tag, key));
+                    }
                     for (page, index) in &networks[potential] {
                         let Some(other) = pots.graphs.get(page).and_then(|g| g.nets.get(*index)) else {
                             measurable = false;
@@ -422,6 +426,9 @@ impl Workspace {
                         for dest in &other.pins {
                             if *page == e.page && dest.sym == sym && dest.obj == pin.id {
                                 continue;
+                            }
+                            if physical && (dest.name.trim().is_empty() || other.wires.is_empty()) {
+                                out.push(format!("{} · Blatt {page} · Ziel an {key} ohne Leiter oder Anschlussnamen.", e.source))
                             }
                             let tag = tags.entry((*page, dest.sym)).or_insert_with(|| self.doc.tag_of(dest.sym, *page)).clone();
                             if tag.trim().is_empty() || tag == format!("Sym {}", dest.sym.as_i64()) {

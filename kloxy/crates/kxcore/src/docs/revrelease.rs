@@ -133,7 +133,7 @@ fn require_issue_check(check: Option<&kxmodel::pipeline::Report>) -> Result<(), 
     if !report.steps.iter().any(|s| s.status == StepStatus::Ran) || report.steps.iter().any(|s| s.status == StepStatus::NotRun) {
         return Err("Die Freigabeprüfung konnte nicht vollständig ausgeführt werden.".into());
     }
-    if report.red && (report.overridden.is_none() || !crate::users::may(crate::users::Role::Standard) || crate::docs::projdata::ai_origin()) {
+    if report.red && (report.overridden.as_ref().is_none_or(|r| r.trim().is_empty()) || !crate::users::may(crate::users::Role::Standard) || crate::docs::projdata::ai_origin()) {
         return Err("Werkstattausnahmen erfordern die Standardverwaltung und eine Begründung.".into());
     }
     Ok(())
@@ -152,16 +152,33 @@ impl Workspace {
             files.push((format!("{kind}.csv"), kxdocs::lists::csv_text(&data).into_bytes()));
         }
         let mut pages = Vec::new();
-        for number in self.doc.page_nums() {
+        let numbers = self.doc.page_nums();
+        files.push(("Schema.pdf".into(), self.doc.pdf_bytes(&numbers)?));
+        files.push(("Schaltschrank.json".into(), serde_json::to_vec(&self.doc.cabinet_overview()).map_err(|e| e.to_string())?));
+        if let Some(project) = self.doc.objects_project() {
+            let (ede, gaps) = super::engineering_bus::ede_tables(&project, None)?;
+            files.push(("EDE.csv".into(), ede.into_bytes()));
+            files.push(("EDE-Offen.csv".into(), gaps.into_bytes()));
+            files.push(("Register.json".into(), serde_json::to_vec(&self.doc.engineering_value_list(None)?).map_err(|e| e.to_string())?));
+            for (id, plant) in project.objects().plants.iter() {
+                let folder = format!("Anlagen/{}", id.as_u32());
+                files.push((format!("{folder}/Funktionen.json"), serde_json::to_vec(&plant.description).map_err(|e| e.to_string())?));
+                files.push((format!("{folder}/Pruefungen.json"), serde_json::to_vec(&self.ga_board(id)?).map_err(|e| e.to_string())?));
+            }
+        }
+        for number in numbers {
             let id = self.doc.sheet_id(number).ok_or("Blatt-ID fehlt.")?;
             let paper = self.doc.header(number).ok_or("Blattrahmen fehlt.")?.paper;
             let name = format!("Blaetter/{number}.svg");
             let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(number).iter().cloned());
-            pages.push(serde_json::json!({"id":id.as_u32(),"number":number,"file":name}));
+            let sheet = self.doc.model(number).ok_or("Blatt fehlt")?;
+            let warnings = crate::ai::readability::print_warnings(&sheet, &self.doc.page_items(number), 1., 4.);
+            pages.push(serde_json::json!({"print_warnings":warnings,"id":id.as_u32(),"number":number,"file":name}));
             files.push((name, svg.into_bytes()));
         }
         let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
-        let manifest = serde_json::json!({"format":1,"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+        let outputs: Vec<_> = files.iter().map(|(name, data)| serde_json::json!({"file":name,"digest":kxdocs::versions::digest(data),"revision":revision.id})).collect();
+        let manifest = serde_json::json!({"format":2,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
             "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
         files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
         Ok(kxcatalog::zip::write(&files))

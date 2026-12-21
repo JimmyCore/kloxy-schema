@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 mod folder;
+pub mod issue;
 pub mod kloxy;
 mod schematic;
 

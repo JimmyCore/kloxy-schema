@@ -124,7 +124,8 @@ fn run(linked: bool, school: bool) {
     assert!(w.accept_proposal().is_err());
     call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":review["revision"]}));
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
-    verified(&inspect(&mut w, task));
+    let repaired = inspect(&mut w, task);
+    verified(&repaired);
     let mut effort = kxagents::effort::Effort::default();
     w.ai.sessions.iter().find(|s| s.id == task).unwrap().draft.report(&mut effort);
     assert_eq!((effort.first_submitted_ok, effort.first_shown_ok, effort.repairs_before_display, effort.retries, effort.reviewed_ok), (Some(false), Some(false), Some(0), Some(0), None));
@@ -132,11 +133,25 @@ fn run(linked: bool, school: bool) {
     assert!(w.undo());
     assert!(w.redo());
     w.save().unwrap();
+    let saved = inspect(&mut w, task);
+    verified(&saved);
     drop(w);
     let mut w = Workspace::open(&path);
     let task = approve(&mut w, &brief);
     let checked = call(&mut w, task, "engineering_review", json!({}));
     verified(&checked["findings"]);
+    let stages = [&review["findings"], &repaired, &saved, &checked["findings"]];
+    for rows in stages {
+        assert_eq!(rows.as_array().unwrap().len(), brief["clauses"].as_array().unwrap().len() + 2);
+        assert_eq!(rows[2]["reference"], brief["binding"]["source"]);
+        assert_eq!(rows[3]["reference"], format!("Blatt 102 · {} · {}", moved.tag(), moved.id.as_u32()));
+        for (clause, row) in brief["clauses"].as_array().unwrap().iter().zip(rows.as_array().unwrap()) {
+            assert_eq!(clause["reference"], row["reference"]);
+            assert!(!row["observed"].is_null());
+        }
+    }
+    assert_eq!(saved, repaired, "Saving must retain the reviewed evidence");
+    assert_eq!(checked["findings"], saved, "A cold read must agree with the saved checks");
     let result = call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":checked["revision"]}));
     assert_eq!(result["changed"], false);
     assert!(!w.proposal_open());

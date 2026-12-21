@@ -142,3 +142,26 @@ fn text_with_numbers_is_in_natural_order() {
     codes.sort_by_key(|c| natural_key(c));
     assert_eq!(codes, ["H1", "H2", "H12", "L1"]);
 }
+
+#[test]
+fn pages_keep_groups_aligned_and_reject_overflow() {
+    let p = project(&catalog(4), &["H30"]);
+    let mut st = SheetStructure::default();
+    st.paths.first_x = 121.;
+    st.paths.right = 340.;
+    let mut typical = pump_typical();
+    let mut part = typical.parts[1].clone();
+    part.key = "second".into();
+    typical.parts.push(part);
+    let plan = plan_sheets(&p, &[typical], &st, &[], &|_| 50.).unwrap();
+    let pages: Vec<_> = plan.sheets.iter().filter(|s| s.role == SheetRole::Field).collect();
+    assert_eq!(pages.len(), 4);
+    for page in pages {
+        assert_eq!(page.slots.len(), 2);
+        assert_eq!(page.slots[0].aggregate, page.slots[1].aggregate);
+        assert_eq!(page.slots[0].x, 130.);
+    }
+    for width in [211., 0., f64::NAN] {
+        assert!(plan_sheets(&p, &[pump_typical()], &st, &[], &|_| width).is_err())
+    }
+}

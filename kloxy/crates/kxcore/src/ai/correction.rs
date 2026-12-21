@@ -21,6 +21,7 @@ pub(super) struct Repair {
 enum Change {
     Wire(ElementId, P, P),
     Label(ElementId, P),
+    Group(ElementId, P),
 }
 
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Result<T, String> {
@@ -103,7 +104,19 @@ impl Workspace {
         let proposal = self.doc.proposal.current.as_ref().filter(|p| p.session_id == task).ok_or("Eigener Vorschlag fehlt.")?;
         let new: HashSet<_> = self.doc.proposal_new_ids(proposal, page).into_iter().collect();
         let sheet = self.doc.model(page).ok_or("Blatt fehlt.")?;
-        let change = if e.label.is_some() && e.links.is_empty() {
+        let displaced = e.at.and_then(|want| sheet.devices.iter().find(|d| d.tag() == e.tag).map(|d| [want[0] - d.at[0], want[1] - d.at[1]])).filter(|by| by.iter().any(|v| v.abs() > 0.01));
+        let change = if let Some(by) = displaced {
+            let device = unique(sheet.devices.iter().filter(|d| d.tag() == e.tag))?;
+            let locked = self.doc.locked_set(page);
+            if device.symbol_name != e.symbol
+                || device.members.is_empty()
+                || device.members.iter().any(|id| !new.contains(id) || locked.contains(id))
+                || device.pins.iter().any(|pin| sheet.net_index.get(&pin.id).and_then(|i| sheet.nets.get(*i)).is_some_and(|n| !n.wires.is_empty() || n.pins.len() > 1))
+            {
+                return Err("Gruppe geschützt, verbunden oder uneindeutig.".into());
+            }
+            Change::Group(device.id, by)
+        } else if e.label.is_some() && e.links.is_empty() {
             let device = unique(sheet.devices.iter().filter(|d| d.tag() == e.tag))?;
             let label = unique(device.texts.iter().filter(|t| Some(&t.text) == e.label.as_ref()))?;
             let items = self.doc.page_items(page);
@@ -113,7 +126,7 @@ impl Workspace {
             reroute(&sheet, e)?
         };
         let id = match change {
-            Change::Label(id, _) | Change::Wire(id, _, _) => id,
+            Change::Group(id, _) | Change::Label(id, _) | Change::Wire(id, _, _) => id,
         };
         if intent.clauses.iter().any(|other| matches!((&other.origin, &other.requirement), (Origin::Protected,Requirement::Circuit(d)|Requirement::Placement(d)) if d.page == page && (d.tag == e.tag || e.links.values().flatten().any(|t| t.tag == d.tag)))) {
             return Err("Geschütztes Gerät.".into());
@@ -137,6 +150,7 @@ impl Workspace {
             return Err("Nur neue, ungeschützte Elemente des Vorschlags dürfen korrigiert werden.".into());
         }
         let original = sheet;
+        let previous = super::readability::print_warnings(&original, &self.doc.page_items(page), 1., 4.);
         let attempts = &mut self.ai.sessions[si].repair_attempts;
         if attempts.len() >= 3 || !attempts.insert(a.reference.clone()) {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
@@ -146,6 +160,7 @@ impl Workspace {
                 .edit_proposal_geometry(page, |s| {
                     kxsdk::api::ops::apply(s, page, |sheet| match change {
                         Change::Wire(id, a, b) => Edit::Rewire { sheet, plan: kxmodel::follow::WireEdit { change: vec![(id, [a[0], a[1], b[0], b[1]])], ..Default::default() }, junctions: false },
+                        Change::Group(id, by) => Edit::MoveParts { sheet, ids: original.devices.iter().find(|d| d.id == id).expect("checked group").members.clone(), by, wires: Wires::Stay },
                         Change::Label(id, by) => Edit::MoveParts { sheet, ids: vec![id], by, wires: Wires::Stay },
                     })
                 })
@@ -153,6 +168,9 @@ impl Workspace {
             let now = w.doc.model(page).ok_or("Blatt fehlt.")?;
             if !same_neighbours(&original, &now, &change) {
                 return Err("Nachbarobjekte würden verändert.".into());
+            }
+            if super::readability::print_warnings(&now, &w.doc.page_items(page), 1., 4.).iter().any(|warning| previous.binary_search(warning).is_err()) {
+                return Err("Neue Layoutwarnung nach Korrektur.".into());
             }
             let after = w.check_clauses(&intent.clauses);
             for (old, row) in before.iter().zip(&after) {
@@ -192,6 +210,13 @@ fn same_neighbours(old: &Sheet, new: &Sheet, change: &Change) -> bool {
     }
     match change {
         Change::Wire(id, _, _) => new.net_index.get(id).and_then(|i| new.nets.get(*i)).is_some_and(|n| n.pins.len() == 2 && n.wires.len() == 1 && n.junctions.is_empty()),
+        Change::Group(id, _) => {
+            old.wires == new.wires
+                && old.locked_devices == new.locked_devices
+                && old.texts == new.texts
+                && old.loose_texts == new.loose_texts
+                && old.devices.iter().filter(|v| v.id != *id).eq(new.devices.iter().filter(|v| v.id != *id))
+        }
         Change::Label(id, _) => {
             old.wires == new.wires
                 && old.locked_devices == new.locked_devices

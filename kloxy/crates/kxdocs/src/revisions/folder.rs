@@ -46,7 +46,20 @@ impl RevisionFolder {
         if revision.workshop_digest.as_ref().is_some_and(|expected| *expected != crate::versions::digest(&bytes)) {
             return Err("Werkstattpaket beschädigt oder ausgetauscht. Archiv aus der Sicherung wiederherstellen.".into());
         }
+        super::issue::verify(&bytes, revision)?;
         Ok(bytes)
+    }
+
+    /// Only suggest an older intact package. The caller must explicitly select that revision.
+    pub fn previous_workshop(&self, id: &str) -> Result<Option<String>, String> {
+        let st = self.store()?;
+        let end = st.revisions.iter().position(|r| r.id == id).ok_or("Revision fehlt")?;
+        for r in st.revisions[..end].iter().rev() {
+            if r.frozen && r.workshop_digest.is_some() && r.check.as_ref().is_some_and(|c| !c.red && c.overridden.is_none()) && self.workshop(&r.id).is_ok() {
+                return Ok(Some(r.id.clone()));
+            }
+        }
+        Ok(None)
     }
 
     fn snapshots(&self) -> PathBuf {
