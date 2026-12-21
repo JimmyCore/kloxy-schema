@@ -71,3 +71,14 @@ function quantity(raw: string) {
   if (!/^\d+$/.test(raw)) throw Error("Anzahl fehlt oder ungültig");
   return Number(raw);
 }
+
+/** Keep deferred decisions available while putting active blockers and the selected equipment first. */
+export function decisionOrder<T extends Pick<Question,"id"|"blocker"|"deferred"|"affected">>(
+  rows: readonly T[], selected?: string, items: Record<string,{binding:string|null}> = {}
+): T[] {
+  const priority=(q:T)=>{
+    const related=selected && [q.id,...q.affected].some(id=>id===selected || items[id]?.binding===selected);
+    return (q.deferred?4:0)+(q.blocker?0:2)+(related?0:1);
+  };
+  return [...rows].sort((a,b)=>priority(a)-priority(b)||a.id.localeCompare(b.id,"de-CH"));
+}

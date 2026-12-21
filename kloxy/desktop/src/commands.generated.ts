@@ -222,6 +222,7 @@ export interface Commands<T> {
   engineering_rows: [args: { kind: string, rows: Array<Array<[string, string]>> }, result: Named<T, "CommandOut">];
   engineering_table: [args: { kind: string }, result: Named<T, "kxcore :: engineering_tables :: TableOut">];
   engineering_tables: [args: undefined, result: Array<Named<T, "kxcore :: engineering_tables :: TableKind">>];
+  engineering_trace: [args: { source: Input<T, "ObjectId"> }, result: Named<T, "serde_json :: Value">];
   erp_read_customers: [args: undefined, result: Named<T, "BookOut">];
   erp_write_orders: [args: undefined, result: string];
   exec: [args: { id: string }, result: Named<T, "CommandOut">];

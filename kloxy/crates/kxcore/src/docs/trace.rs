@@ -40,6 +40,37 @@ pub(super) struct TraceInputs {
     channels: std::collections::BTreeMap<Id<Plant>, std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>>>,
 }
 impl Workspace {
+    /// Resolve navigation targets at read time. A placement id is local to its drawing.
+    pub fn desktop_equipment_trace(&self, source: ObjectId) -> Result<serde_json::Value, String> {
+        let trace = self.equipment_trace(source)?;
+        let mut response = serde_json::to_value(&trace).map_err(|e| e.to_string())?;
+        let mut by_page = std::collections::BTreeMap::new();
+        for (i, fact) in trace.facts.iter().enumerate() {
+            let (page, id, pin) = match fact {
+                Evidence::Pin { page, placement, pin, .. } | Evidence::Port { page, placement, pin, .. } => (*page, *placement, *pin),
+                Evidence::Point { .. } => continue,
+            };
+            let targets = by_page.entry(page).or_insert_with(|| {
+                let mut targets = std::collections::BTreeMap::new();
+                if let Some(m) = self.doc.model(page) {
+                    for d in m.devices.iter().chain(&m.locked_devices) {
+                        if let Some(placement) = d.placement {
+                            targets.insert((placement.as_i64(), None), d.at);
+                            for p in &d.pins {
+                                targets.insert((placement.as_i64(), Some(p.id.as_u32())), p.at);
+                            }
+                        }
+                    }
+                }
+                targets
+            });
+            if let Some(at) = targets.get(&(id, Some(pin))).or_else(|| targets.get(&(id, None))) {
+                response["facts"][i]["at"] = serde_json::json!(at);
+            }
+        }
+        Ok(response)
+    }
+
     pub fn equipment_trace(&self, source: ObjectId) -> Result<Trace, String> {
         let project = self.doc.objects_project().ok_or("Kein Projekt.")?;
         self.trace_in(&project, source, &mut TraceInputs::default())

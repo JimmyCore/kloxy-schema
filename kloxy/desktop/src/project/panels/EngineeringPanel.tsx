@@ -3,10 +3,12 @@
 // it, and the tables go to Excel or CSV and back (the columns of a file are remembered). Every change is one undo step.
 
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { guessMapping, parsePaste, pasteInto, type ImportRead, type MissingOut, type ModelTable, type NewPlantIn, type PlantTypeOut, type SheetRead, type TableColumn, type TableKind } from "../engineering";
+import { EquipmentTrace } from "./EquipmentTrace";
+import { kindOf, onFocus, takeFocus } from "../focus";
 import { PlanningPanel } from "./PlanningPanel";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
@@ -59,6 +61,7 @@ export function EngineeringPanel() {
   const [kinds, setKinds] = useState<TableKind[]>([]);
   const [kind, setKind] = useState("plant");
   const [t, setT] = useState<ModelTable | null>(null);
+  const [inspected,inspect]=useState<string>();
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [copy, setCopy] = useState<{ code: string; name: string } | null>(null);
@@ -68,13 +71,16 @@ export function EngineeringPanel() {
   const [note, setNote] = useState("");
   const { err, setErr, busy, run } = useAction();
 
+  const counter = useRef(0);
   const load = async (k = kind) => {
-    setT(await proj.engineeringTable(k));
+    const ticket=++counter.current;
+    const result=await proj.engineeringTable(k);
+    if(ticket===counter.current)setT(result);
   };
   useEffect(() => {
     void run(async () => {
-      setKinds(await proj.engineeringTables());
-      await load();
+      const [tables]=await Promise.all([proj.engineeringTables(),load()]);
+      setKinds(tables);
     });
     const again = () => void load().catch(() => undefined);
     window.addEventListener("kloxy-project", again);
@@ -82,6 +88,8 @@ export function EngineeringPanel() {
   }, [kind]);
 
   const pick = (k: string) => {
+    if(k!==kind){++counter.current;setT(null);}
+    inspect(undefined);
     setKind(k);
     setMarked(new Set());
     setDraft(null);
@@ -91,6 +99,26 @@ export function EngineeringPanel() {
     setNote("");
     setErr("");
   };
+
+  function choose(id:string) {
+    const next=kindOf(id);
+    if(!["data_point","aggregate"].includes(next))return;
+    setPlanning(false);
+    showGeneration(false);
+    pick(next);
+    inspect(id);
+  }
+  useEffect(()=>{
+    if(draft||copy||maker||imp||planning||generation||busy)return;
+    const keys=["aggregate","data_point"];
+    const id=takeFocus(keys);
+    if(id)choose(id);
+    return onFocus(keys,choose);
+  },[draft,copy,maker,imp,planning,generation,busy,kind]);
+  const selected=inspected ?? (marked.size===1 && ["aggregate","data_point"].includes(kind) ? [...marked][0] : undefined);
+  useEffect(()=>{
+    if(selected)document.getElementById("equipment-"+selected)?.scrollIntoView({block:"nearest"});
+  },[t,selected]);
 
   /** Runs a change of the project, shows its message and reads the table again. */
   const change = (f: () => Promise<CommandOut>) =>
@@ -273,13 +301,14 @@ export function EngineeringPanel() {
 
   const cols = t?.columns ?? [];
   const toggle = (id: string) => {
+    inspect(undefined);
     const m = new Set(marked);
     if (!m.delete(id)) m.add(id);
     setMarked(m);
   };
 
   if (generation) return <Generation back={()=>showGeneration(false)} />;
-  if (planning) return <PlanningPanel back={() => setPlanning(false)} />;
+  if (planning) return <PlanningPanel back={() => setPlanning(false)} selected={selected} choose={choose} />;
   return (
     <Win
       title="Anlagenmodell"
@@ -301,6 +330,7 @@ export function EngineeringPanel() {
       }
     >
       <div className="sg-eng">
+        {!busy && !draft && !copy && !maker && !imp && selected && t?.rows.some(r=>r.id===selected) && <EquipmentTrace key={selected} id={selected} choose={choose} />}
         <div className="sg-eng-tabs" role="tablist">
           {kinds.map((k) => (
             <button key={k.kind} type="button" role="tab" aria-selected={k.kind === kind} className={`sg-btn ${k.kind === kind ? "sg-btn--primary" : "sg-btn--secondary"}`} onClick={() => pick(k.kind)}>
@@ -391,7 +421,7 @@ export function EngineeringPanel() {
               </thead>
               <tbody>
                 {t.rows.map((r, i) => (
-                  <tr key={r.id} className={marked.has(r.id) ? "is-on" : undefined}>
+                  <tr id={"equipment-"+r.id} key={r.id} aria-current={inspected===r.id || undefined} className={marked.has(r.id)||inspected===r.id ? "is-on" : undefined}>
                     <td className="is-mark">
                       <input type="checkbox" aria-label="Zeile wählen" checked={marked.has(r.id)} onChange={() => toggle(r.id)} />
                     </td>

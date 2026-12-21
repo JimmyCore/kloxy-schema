@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PlantTypeOut } from "../engineering";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Win } from "../projectUi";
-import { fields, kinds, parsePlanning, statuses, targets, type Action, type View } from "../planning";
+import { decisionOrder, fields, kinds, parsePlanning, statuses, targets, type Action, type View } from "../planning";
 import "./planning.css";
 
 const example = "K;Raumtyp;Klassenzimmer;24\nK;Kühlung;Ja;Bestätigt\nK;Sensor;CO₂;Bestätigt\nH;Anlage;Heizgruppe\nP;Pumpe;Umwälzpumpe;H\nP;Leistung;1,5;Vorgeschlagen";
@@ -63,7 +63,7 @@ function Study(){
   </details>;
 }
 
-export function PlanningPanel({ back }: { back: () => void }) {
+export function PlanningPanel({ back, selected, choose }: { back: () => void; selected?: string; choose?:(id:string)=>void }) {
   const [view, show] = useState<View>();
   const [pending, preview] = useState<Action[]>([]);
   const [text, write] = useState("");
@@ -77,7 +77,7 @@ export function PlanningPanel({ back }: { back: () => void }) {
   const [limit, expand] = useState(50);
   const [revision, base] = useState("");
   const snapshot = view?.snapshot;
-  const questions = snapshot?.readiness.questions ?? [];
+  const questions = decisionOrder(snapshot?.readiness.questions ?? [],selected,snapshot?.items);
   const frozen = pending.length > 0;
   const match = (s: unknown) => JSON.stringify(s).toLowerCase().includes(query.toLowerCase());
 
@@ -159,13 +159,29 @@ export function PlanningPanel({ back }: { back: () => void }) {
       </>}
       {!!view?.functions.length && <details><summary>Funktionsnachweise · Steuerungsverhalten ungeprüft</summary><pre>{JSON.stringify(view.functions,null,2)}</pre></details>}
       {Object.entries(snapshot?.counts ?? {}).map(([id,c])=><p key={id}><b>{id}</b> · {c.assigned} von {c.planned} zugeordnet · {c.remaining} verbleibend · {c.excess} über Soll</p>)}
-      <details open={blocking}><summary>Offene Entscheidungen ({open.length})</summary>
-        {open.slice(0,limit).map((q,i)=><section key={i}>
+      <details open={blocking || !!selected}><summary>Offene Entscheidungen ({open.length})</summary>
+        {open.slice(0,limit).map((q,i)=><section key={[q.id,q.key,i].join("-")} tabIndex={0}
+          aria-label={q.id+" "+q.action}
+          onKeyDown={event=>{
+            if(event.currentTarget!==event.target)return;
+            const next=event.key==="ArrowDown"?event.currentTarget.nextElementSibling:event.key==="ArrowUp"?event.currentTarget.previousElementSibling:null;
+            if(next instanceof HTMLElement && next.tagName==="SECTION"){
+              event.preventDefault();
+              next.focus();
+            }
+          }}>
           <strong>{q.blocker?"Blockiert · ":""}{q.id} {q.key && label(q.key)} · {q.action}</strong> {q.deferred && " · Zurückgestellt"} · {q.source.document} {q.source.version} · {q.affected.length} betroffen
+          <div>{[...new Set([q.id,...q.affected])].map(id=>{
+            const bound=snapshot?.items[id]?.binding ?? id;
+            return choose && /^(aggregate|data_point):/.test(bound)
+              ? <Btn key={id} disabled={busy||frozen||!!text.trim()} onClick={()=>choose(bound)}>{id} · {bound}</Btn>
+              : <span key={id}> {id} </span>;
+          })}</div>
           {q.choices.map(c=><div key={c.value}>{c.value} · {c.consequence} · Ausschlussgrund · {c.reject_if}
             {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && write([q.id,label(q.key),c.value,"Vorgeschlagen"].join(";"))}>Vergleichen</Btn>}</div>)}
           {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : write(q.id+";"+label(q.key)+";;Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
         </section>)}
+        {open.length>limit && <Btn onClick={()=>expand(limit+50)}>Weitere Entscheidungen</Btn>}
       </details>
       {!rows.length && <Note>Keine passenden Einträge.</Note>}
       <table><thead><tr>{["Kennung","Feld","Wert","Status","Quelle","Entscheid"].map(h=><th key={h}>{h}</th>)}</tr></thead>

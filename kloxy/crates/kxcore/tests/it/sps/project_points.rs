@@ -216,6 +216,8 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     assert_eq!(examples(&mut w, reopened, json!({"delete":{"id":token}}))["ids"], json!([]));
     assert_eq!(point(&w), Some((id, "PU003".into())));
     assert!(bound(&w, "PU003"));
+    let selected = w.desktop_equipment_trace(id).unwrap();
+    assert!(selected["facts"].as_array().unwrap().iter().any(|fact| fact["id"] == id.code() && fact["channels"][0]["channel"] == "E2"));
     assert!(w.doc.corrections.development(proposal_revision).is_none());
 }
 

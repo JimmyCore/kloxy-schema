@@ -772,6 +772,11 @@ pub async fn list_write(core: State<'_, CoreHandle>, kind: String) -> Result<Out
 
 /// The tables of the engineering objects (plants, aggregates, data points, bus segments, bus devices, stations).
 #[tauri::command]
+pub async fn engineering_trace(core: State<'_, CoreHandle>, source: ObjectId) -> Result<serde_json::Value, String> {
+    core.call_r(move |c| c.desktop_equipment_trace(source)).await
+}
+
+#[tauri::command]
 pub async fn engineering_tables(core: State<'_, CoreHandle>) -> Result<Vec<kxcore::engineering_tables::TableKind>, String> {
     core.call(|c| c.doc.engineering_tables()).await
 }
