@@ -162,6 +162,7 @@ export interface ChannelChoice {
 
 /** The selected PLC symbol in the sheet. */
 export interface PlcSelection {
+  target: string;
   role: "station" | "karte" | "kanal";
   page: number;
   tag: string;

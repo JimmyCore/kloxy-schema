@@ -105,15 +105,15 @@ export function channelTitle(c: ChannelView): string {
 
 /** What a channel row is when a channel box is selected: the channel of the box itself, and whether a click assigns it
  * (the shape fits, it is free and not the current one). */
-export function channelRole(c: ChannelView, tag: string, box: PlcSelection | null): { current: boolean; fits: boolean; take: boolean } {
-  const current = !!box && box.tag === tag && box.channel === c.name;
-  const fits = !!box && box.choices.some((x) => x.fits && x.card === tag && x.channel === c.name);
+export function channelRole(c: ChannelView, station: number, slot: number, box: PlcSelection | null): { current: boolean; fits: boolean; take: boolean } {
+  const current = !!box && box.station === station && box.slot === slot && box.channel === c.name;
+  const fits = !!box && box.choices.some((x) => x.fits && x.station === station && x.slot === slot && x.channel === c.name);
   return { current, fits, take: !!box && fits && !current && !c.drawn };
 }
 
 /** Argument for assigning a channel to the selected box. */
-export function linkArg(stationId: number, slot: number, channel: string): string {
-  return `station=${stationId};steckplatz=${slot};kanal=${argVal(channel)}`;
+export function linkArg(stationId: number, slot: number, channel: string, target: string): string {
+  return `station=${stationId};steckplatz=${slot};kanal=${argVal(channel)};ziel=${target}`;
 }
 
 /** A required setting without value and default is missing. */

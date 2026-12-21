@@ -345,11 +345,11 @@ impl Workspace {
                 c.dp.clone()
             };
             let label = format!("{}{}   Kl {}   {what}", if c.current { "✓ " } else { "" }, c.channel, c.terminals);
-            MenuItem::with_arg(label.trim_end(), "plc.link", format!("station={};steckplatz={};kanal={}", c.station, c.slot, c.channel)).off_if(c.current || !c.drawn.is_empty())
+            MenuItem::with_arg(label.trim_end(), "plc.link", format!("station={};steckplatz={};kanal={};ziel={}", c.station, c.slot, c.channel, sel.target)).off_if(c.current || !c.drawn.is_empty())
         };
         let mut cards: Vec<(String, Vec<MenuItem>)> = Vec::new();
         for c in &fit {
-            let head = format!("{} {}", c.card, c.typ);
+            let head = format!("{} {} · AS{} / {}", c.card, c.typ, c.station, c.slot);
             match cards.iter_mut().find(|(h, _)| *h == head) {
                 Some((_, list)) => list.push(item(c)),
                 None => cards.push((head, vec![item(c)])),
@@ -364,7 +364,7 @@ impl Workspace {
             _ => v.push(MenuItem::sub("Kanal", cards.into_iter().map(|(h, l)| MenuItem::sub(h, l)).collect())),
         }
         if !sel.channel.is_empty() {
-            v.push(MenuItem::with_arg("Kanal lösen", "plc.unlink", ""));
+            v.push(MenuItem::with_arg("Kanal lösen", "plc.unlink", format!("ziel={}", sel.target)));
         }
         v
     }

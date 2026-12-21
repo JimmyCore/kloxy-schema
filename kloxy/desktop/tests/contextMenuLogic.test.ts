@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { menuAction, parts, stepCursor, usableIndexes, usableSubIndexes } from "../src/shell/contextMenuLogic.ts";
+import { menuAction, menuRows, parts, stepCursor, usableIndexes, usableSubIndexes } from "../src/shell/contextMenuLogic.ts";
 import type { MenuItem } from "../src/settings/ipc.ts";
 
 const item = (cmd: string, arg: string | null = null, o: Partial<MenuItem> = {}): MenuItem => ({ kind: "item", label: cmd, cmd, arg, keys: "", enabled: true, items: [], prompt: null, ...o });
@@ -49,4 +49,19 @@ test("stepCursor wraps around and starts at the ends", () => {
   assert.equal(stepCursor(list, 5, 1), 0);
   assert.equal(stepCursor(list, 0, -1), 5);
   assert.equal(stepCursor(list, 2, 1), 0);
+});
+
+test("PLC card groups expose selectable channels with their own station and slot", () => {
+  const first = item("plc.link", "station=S1;steckplatz=1;kanal=AI0", { label: "AI0" });
+  const second = item("plc.link", "station=S2;steckplatz=2;kanal=AI0", { label: "AI0" });
+  const cards = [
+    item("A", null, { kind: "sub", items: [first, { ...first, enabled: false }] }),
+    item("B", null, { kind: "sub", items: [second] }),
+    item("C", null, { kind: "sub", items: [first], enabled: false }),
+  ];
+  const [menu] = menuRows([item("Kanal", null, { kind: "sub", items: cards })]);
+  assert.deepEqual(menu.items.map(i => i.kind), ["note", "item", "item", "note", "item", "note", "item"]);
+  assert.deepEqual(usableSubIndexes(menu.items), [1, 4]);
+  assert.deepEqual(menuAction(menu.items[4]), { kind: "kernel", cmd: "plc.link", arg: second.arg });
+  assert.equal(cards[2].items[0].enabled, true);
 });

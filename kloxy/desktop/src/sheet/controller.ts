@@ -25,7 +25,7 @@ import type { SnapKind } from "./snapKind";
 import { drawOverlay as paintOverlay } from "./overlay";
 import { PageCache, ResidentPages } from "./pageCache";
 import { releasePages, clearCacheView, loadPage, noteGenView, refreshView } from "./pageLoader";
-import { applyInput, attachPointer, clickAt, repeatPointer } from "./pointer";
+import { applyInput, attachPointer, clearDwell, clickAt, repeatPointer } from "./pointer";
 import type { Look } from "./render";
 import { LEITWARTE, lookOf, resolveSheetTheme, type SheetPalette, type SheetTheme } from "./sheetTheme";
 import { SimLayer } from "./simLayer";
@@ -607,20 +607,37 @@ export class SheetController {
     return placeGhostItemsOf(this);
   }
 
+  /** Clear transient feedback immediately, even if the previous click is still in flight. */
+  clearLinePreview() {
+    clearDwell(this);
+    this.preview = [];
+    this.lineMarks = [];
+    this.snapPt = null;
+    this.snapKind = null;
+    this.guides = [];
+    this.tracks = [];
+    this.acquired = [];
+    this.hoverMarks = [];
+    this.hoverText = "";
+    this.hint = "";
+    this.offSheet = false;
+    this.overDirty = true;
+    this.kick();
+  }
+
   /** Esc or right click: cancels the running operation. */
-  cancel() {
+  cancel(kind: "cancel" | "escape" = "cancel") {
     this.cabinet.cancel();
     this.autoLinks = [];
     this.rubber = null;
-    this.preview = [];
-    this.lineMarks = [];
+    this.clearLinePreview();
     this.drag = null;
     this.dragPage = -1;
     this.hiddenKey = "";
     this.downPage = -1;
     this.dirty = true;
     this.overDirty = true;
-    void this.send({ kind: "cancel", page: this.overlayPage, x: 0, y: 0, tol: 1 });
+    void this.send({ kind, page: this.overlayPage, x: 0, y: 0, tol: 1 });
     this.kick();
   }
 
@@ -631,6 +648,7 @@ export class SheetController {
 
   /** Enter or right click with shapes: finishes a polygon or curve. */
   finish() {
+    if (this.tool === "line") this.clearLinePreview();
     void this.send({ kind: "finish", page: this.overlayPage, x: 0, y: 0, tol: 1 });
   }
 

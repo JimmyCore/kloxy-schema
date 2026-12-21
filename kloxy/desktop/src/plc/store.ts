@@ -1,5 +1,4 @@
-// Gemeinsamer Stand der SPS-Reiter: Übersicht des Kerns, gewählte Station, aufgeklappte Steckplätze, laufendes Ziehen.
-// Alle vier Reiter (Steuerung, SPS-Katalog, SPS-Datenpunkte, SPS-Prüfung) lesen von hier; geändert wird nur über den Kern.
+// Shared PLC state for the controller, catalogue, data points and checks.
 
 import { useSyncExternalStore } from "react";
 import { execKernel } from "../commands/registry";
@@ -8,11 +7,11 @@ import { plc, type IoClass, type PlcOverview } from "./ipc";
 interface PlcState {
   ov: PlcOverview | null;
   error: string;
-  /** gewählte Station (Ziel für „Stecken“ aus dem Katalog und „Automatisch belegen“) */
+  // Selected station for insertion and allocation.
   sel: number | null;
-  /** aufgeklappte Module: `station:slot` */
+  // Expanded modules by station and slot.
   open: Set<string>;
-  /** zuletzt gemeldete Antwort des Kerns (für die Zeile unter dem Baum) */
+  // Last response displayed below the tree.
   note: { ok: boolean; text: string } | null;
 }
 
@@ -40,24 +39,35 @@ export function usePlc<T>(pick: (s: PlcState) => T): T {
 }
 
 let loading: Promise<void> | null = null;
+let requested = 0;
 
-/** Übersicht neu holen (mehrere gleichzeitige Aufrufe teilen sich eine Anfrage). */
+/** If selection changes during a read, discard that snapshot and serve the latest request. */
 export function refresh(): Promise<void> {
-  if (loading) return loading;
-  loading = plc
-    .overview()
-    .then((ov) => {
-      const sel = state.sel != null && ov.stations.some((s) => s.id === state.sel) ? state.sel : (ov.stations[0]?.id ?? null);
-      plcStore.set({ ov, error: "", sel });
-    })
-    .catch((e) => plcStore.set({ error: String(e) }))
-    .finally(() => {
-      loading = null;
-    });
+  requested++;
+  if (!loading) loading = readOverview();
   return loading;
 }
 
-/** Befehl `plc.*` ausführen, Antwort merken, Übersicht neu holen. */
+async function readOverview(): Promise<void> {
+  try {
+    let current: number;
+    do {
+      current = requested;
+      try {
+        const ov = await plc.overview();
+        if (current !== requested) continue;
+        const sel = state.sel != null && ov.stations.some((s) => s.id === state.sel) ? state.sel : (ov.stations[0]?.id ?? null);
+        plcStore.set({ ov, error: "", sel });
+      } catch (e) {
+        if (current === requested) plcStore.set({ ov: null, error: String(e) });
+      }
+    } while (current !== requested);
+  } finally {
+    loading = null;
+  }
+}
+
+// Run the command and refresh the overview.
 export async function run(id: string, arg: string): Promise<boolean> {
   try {
     const r = await execKernel(id, arg);
@@ -77,7 +87,7 @@ export function toggleOpen(key: string) {
   plcStore.set({ open });
 }
 
-/** Kanalart des Herstellers bedient Datenpunktklasse (wie `kxplc::Kind::serves`). */
+// Match a manufacturer channel kind to a data point class.
 export function serves(kind: string, cls: IoClass): boolean {
   switch (kind) {
     case "DI":

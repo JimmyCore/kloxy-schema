@@ -138,11 +138,19 @@ pub fn selection(w: &Workspace) -> Option<PlcSelection> {
     draw::selection(&w.doc.devices(), &cat, d.as_ref(), page, sym)
 }
 
+/// Older callers operate on the live selection. A menu or picker binds its own snapshot.
+fn changed_target(args: &[(String, String)], page: i64, placement: kxmodel::PlacementId) -> bool {
+    get(args, &["ziel"]).is_some_and(|expected| expected != draw::box_target(page, placement))
+}
+
 /// `plc.link` for a box: link with the channel row `station=1;steckplatz=5;kanal=AI0`. If the channel needs another
 /// terminal count, a box of the own library is swapped for the fitting one (top/bottom stays).
 pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let Some((page, bx)) = selected_box(w) else { return out(w, false, "Erst eine SPS-Box im Blatt wählen.", vec![]) };
+    if changed_target(&args, page, bx) {
+        return out(w, false, "Auswahl geändert. Bitte die SPS-Box erneut wählen.", vec![]);
+    }
     let cat = plc_catalog();
     let Some(d) = derived(w, &cat) else { return out(w, false, "Im Schema ist noch keine SPS-Karte gezeichnet (Karte setzen erzeugt das Kartenblatt).", vec![]) };
     let station = match station_arg(Some(&d), &args) {
@@ -209,8 +217,11 @@ pub(crate) fn convert_old_boxes(w: &mut Workspace) -> usize {
 }
 
 /// `plc.unlink` for a box or channel row: unlink both sides.
-pub fn unlink(w: &mut Workspace) -> CommandOut {
+pub fn unlink(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let Some((page, sym)) = selected(w) else { return out(w, false, "Erst eine SPS-Box oder Kanalzeile wählen.", vec![]) };
+    if changed_target(&parse_args(arg), page, sym) {
+        return out(w, false, "Auswahl geändert. Bitte die SPS-Box erneut wählen.", vec![]);
+    }
     if w.doc.devices().placement(sym).and_then(|p| p.master).is_none() {
         return out(w, false, "Nicht verknüpft.", vec![]);
     }

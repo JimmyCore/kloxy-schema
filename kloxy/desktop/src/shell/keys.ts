@@ -1,11 +1,10 @@
-// Tastatur über dem Blatt: Kürzel → Befehl und die Tasten der Werkzeuge (Esc, Pfeile, Ziffern, Enter, Tab). Gilt im
-// Hauptfenster und in einem gelösten Blatt-Tab (dort ohne Befehlszeile; Befehle gehen über die Brücke ans Hauptfenster).
+// Sheet shortcuts in main and detached windows.
 
 import { nudge } from "../commands/edit";
 import { runCommand } from "../commands/registry";
 import { store, view } from "../state";
 
-/** Tastenkürzel → Befehl. Buchstaben ohne Strg gehen in die Befehlszeile (AutoCAD). Gelöste Fenster nutzen dieselben Kürzel. */
+// Unmodified letters open the command line.
 export const KEYS: Record<string, string> = {
   "Ctrl+F1": "view.ribbon",
   "Ctrl+B": "view.left",
@@ -62,7 +61,7 @@ export const KEYS: Record<string, string> = {
   F11: "view.track",
 };
 
-/** Elemente, die ihre Tasten selbst brauchen: der globale Handler lässt Pfeile, Enter, Leertaste und Buchstaben dort in Ruhe. */
+// Widgets handle navigation, Enter, Space and letters locally.
 const WIDGETS = 'button, select, a[href], summary, [role="button"], [role="tree"], [role="treeitem"], [role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [role="tab"], [role="tablist"]';
 
 export function keyName(e: KeyboardEvent): string {
@@ -71,25 +70,24 @@ export function keyName(e: KeyboardEvent): string {
 }
 
 export interface SheetKeyOptions {
-  /** Befehlszeile fokussieren, mit dem ersten Zeichen (nur im Hauptfenster) */
+  // Focus the command line with an optional initial character.
   commandLine?: (key?: string) => void;
-  /** Befehl ausführen (Vorgabe: `runCommand`) */
+  // Override command dispatch for detached windows.
   run?: (id: string) => void;
 }
 
-/** Tastendruck im Fenster mit Blatt; nimmt nur, was dem Blatt gehört (Eingabefelder, Dialoge und Bedienelemente behalten ihre Tasten). */
+// Handle shortcuts belonging to the sheet.
 export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
   const run = o.run ?? runCommand;
-  // Ereignisse ohne Element als Ziel (Fenster, Dokument) zaehlen wie die Seite selbst
+  // Window and document events count as sheet events.
   const t = e.target instanceof Element ? (e.target as HTMLElement) : null;
   if (t?.closest?.("input, textarea, [contenteditable]")) return;
-  // Bedienelemente behalten ihre Tasten (Pfeile im Gerätebaum, Enter und Leertaste auf einem Knopf, Auswahllisten);
-  // nur Kürzel mit Strg, Alt oder Funktionstaste laufen weiter, sonst ginge Strg+Z nach jedem Klick auf einen Knopf verloren
+  // Allow global shortcuts such as Ctrl+Z even if a button still has focus.
   const chord = e.ctrlKey || e.altKey || e.metaKey || /^F\d{1,2}$/.test(e.key);
   if (t?.closest?.(WIDGETS)) {
     if (!chord) return;
   } else if (!chord && t && t !== document.body && t !== document.documentElement && !t.closest(".sheet-host")) {
-    // sonst nur bei Fokus auf Seite, Blattbereich oder Leinwand
+    // Require sheet focus for unmodified keys.
     return;
   }
   // open dialogs and panels keep their keys (Enter, Delete, Ctrl+Z ... must not reach the document behind them)
@@ -106,7 +104,7 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
     run(id);
     return;
   }
-  // Pfeiltasten verschieben die Auswahl um einen Rasterschritt, mit Umschalt um fünf
+  // Move by one grid step or five with Shift.
   if (e.key.startsWith("Arrow") && !e.ctrlKey && !e.altKey && !e.metaKey && store.get().tool === "select" && store.get().selection > 0) {
     e.preventDefault();
     const n = e.shiftKey ? 5 : 1;
@@ -114,18 +112,19 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
     return;
   }
   if (e.key === "Escape") {
-    view.sheet?.cancel();
-    if (store.get().tool !== "select") run("tool.select");
+    e.preventDefault();
+    if (e.repeat) return;
+    view.sheet?.cancel("escape");
     store.set({ message: "*Abbruch*" });
     return;
   }
-  // Symbol-Werkzeug: R dreht das schwebende Symbol, Umschalt+R spiegelt
+  // Rotate the floating symbol or mirror with Shift.
   if (store.get().tool === "place" && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "r") {
     e.preventDefault();
     run(e.shiftKey ? "tool.place.mirror" : "tool.place.rotate");
     return;
   }
-  // Tab: nächste Variante der Familie (Schütz -10 → -11), Umschalt+Tab die vorige
+  // Cycle through variants.
   if (store.get().tool === "place" && e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
     e.preventDefault();
     run(e.shiftKey ? "tool.place.variant.back" : "tool.place.variant");
@@ -136,14 +135,14 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
     view.sheet?.flip();
     return;
   }
-  // Autoconnect: Enter zieht die vorgeschlagenen Leitungen
+  // Accept suggested connections.
   if (e.key === "Enter" && view.sheet?.autoLinks.length) {
     e.preventDefault();
     run("auto.accept");
     return;
   }
   if (store.get().tool === "line") {
-    // Länge tippen: Ziffern, Komma oder Punkt, Rückschritt; Enter zeichnet oder beendet
+    // Enter applies a typed length or ends the wire.
     if (/^\d$/.test(e.key) || e.key === "." || e.key === "," || e.key === "Backspace") {
       e.preventDefault();
       view.sheet?.digit(e.key === "Backspace" ? 11 : e.key === "." || e.key === "," ? 10 : parseInt(e.key, 10));
@@ -165,13 +164,13 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
     view.sheet?.finish();
     return;
   }
-  // Enter oder Leertaste wiederholt den letzten Befehl (AutoCAD)
+  // Repeat the last command.
   if ((e.key === "Enter" || e.key === " ") && store.get().lastCommand) {
     e.preventDefault();
     run(store.get().lastCommand!);
     return;
   }
-  // Tippen ohne Strg startet die Befehlszeile (wie AutoCAD)
+  // Start typing in the command line.
   if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /[\p{L}\d]/u.test(e.key)) {
     e.preventDefault();
     o.commandLine?.(e.key);

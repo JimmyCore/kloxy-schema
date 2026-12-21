@@ -126,6 +126,10 @@ pub fn exec(w: &mut Workspace, id: &str) -> CommandOut {
 /// follow-up runs (`plant::follow`): linked texts the command left wrong follow in the same step. A pending follow-up
 /// of an input runs before and stays in that input's step.
 pub fn exec_arg(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
+    // These two switches only reset tool state. Leave pending work with the preceding edit.
+    if matches!(id, "tool.line" | "tool.select") && matches!(w.tool(), Tool::Line | Tool::Select) && !w.tool.dragging() {
+        return exec_core(w, id, arg);
+    }
     w.settle_follow();
     let mut out = exec_core(w, id, arg);
     let f = w.follow_after();

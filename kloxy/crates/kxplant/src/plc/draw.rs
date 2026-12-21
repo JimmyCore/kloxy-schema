@@ -268,5 +268,10 @@ pub fn selection(devs: &Devices, cat: &Catalog, d: Option<&Derived>, page: i64, 
             }
         }
     }
-    Some(PlcSelection { role: "kanal".into(), page, tag, channel, station, slot, linked: row_of_box.is_some(), shape: String::new(), choices })
+    Some(PlcSelection { target: box_target(page, bx), role: "kanal".into(), page, tag, channel, station, slot, linked: row_of_box.is_some(), shape: String::new(), choices })
+}
+
+/// Bind a menu action to a specific placement without sending a 64-bit ID as a JS number.
+pub fn box_target(page: i64, placement: PlacementId) -> String {
+    format!("{page}/{}", placement.as_i64())
 }

@@ -341,9 +341,7 @@ impl Workspace {
         };
         let round = |v: f64| (v * 1000.0).round() / 1000.0;
         let end = [round(a[0] + len * ang.cos()), round(a[1] + len * ang.sin())];
-        let like = self.tool.line_like;
-        let dots = crate::base::settings::auto_dots();
-        if let Err(e) = self.doc.edit(page, |s| Ok(kxsdk::api::ops::add_wires_like(s, page, &[(a, end)], like, dots))) {
+        if let Err(e) = self.draw_wire(page, vec![(a, end)]) {
             self.set_message(e.to_string());
             return;
         }

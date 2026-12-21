@@ -410,3 +410,54 @@ fn hover_on_several_devices_counts_them() {
     let (_, text) = w.hover_info(PAGE, &ids);
     assert!(text.as_ref().is_some_and(|t| t.starts_with("2 Geräte, ")), "{text:?}");
 }
+
+#[test]
+fn release_end_and_restart_do_not_join_wires_or_force_a_project_refresh() {
+    for end in ["cancel", "finish", "escape"] {
+        let (mut w, _p) = line_tool(&format!("restart-{end}"));
+        let n = count(&w);
+        w.input_answer(ev("down", 6000., 6000.));
+        assert!(w.input_answer(ev("down", 6100., 6000.)).committed.is_some());
+        assert!(w.follow_due());
+        w.input_answer(ev("up", 6100., 6000.));
+        assert!(w.follow_due());
+        if end == "escape" {
+            let cancelled = w.input_answer(ev("escape", 0., 0.));
+            assert_eq!(cancelled.flags.unwrap().tool, Tool::Select);
+            assert!(cancelled.preview.is_empty() && cancelled.line_marks.is_empty());
+            assert!(exec(&mut w, "tool.line").ok);
+        } else {
+            w.input_answer(ev(end, 0., 0.));
+        }
+        assert!(w.tool.line_from.is_none());
+        assert!(w.tool.snap_hold.get().is_none());
+        let restart = w.input_answer(ev("down", 6200., 6100.));
+        assert!(restart.committed.is_none());
+        assert!(w.follow_due());
+        assert_eq!(w.tool.line_from, Some((PAGE, [6200., 6100.])));
+        assert_eq!(count(&w), n + 1);
+        assert!(w.input_answer(ev("down", 6300., 6100.)).committed.is_some());
+        assert_eq!(count(&w), n + 2);
+        w.input_answer(ev("finish", 0., 0.));
+        assert!(exec(&mut w, "edit.undo").ok);
+        assert_eq!(count(&w), n + 1);
+        assert!(exec(&mut w, "edit.redo").ok);
+        assert_eq!(count(&w), n + 2);
+    }
+}
+
+#[test]
+fn a_refused_route_does_not_advance_or_silently_change_style() {
+    let (mut w, _p) = line_tool("refused-route");
+    down(&mut w, 6000., 6000.);
+    let before = count(&w);
+    let step = w.doc.step_mark();
+    w.tool.line_like = Some(kxmodel::ElementId::from_u32(u32::MAX));
+    let refused = down(&mut w, 6100., 6100.);
+    assert!(refused.committed.is_none());
+    assert!(!refused.message.is_empty());
+    assert!(w.tool.line_trail.is_empty());
+    assert_eq!(w.tool.line_from, Some((PAGE, [6000., 6000.])));
+    assert_eq!(w.doc.step_mark(), step);
+    assert_eq!(count(&w), before);
+}

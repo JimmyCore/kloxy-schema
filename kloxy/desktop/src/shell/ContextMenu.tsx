@@ -2,7 +2,7 @@
 // only the pop-up at the pointer: arrows, Enter, Esc, submenus, input field for entries with a question. An entry calls
 // the command of the registry (without argument) or the core command with argument; entries `ui.…` are actions of the UI.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { command, execKernel, runCommand } from "../commands/registry";
 import { showPotentialAt } from "../commands/check";
 import { type ContextMenu, type MenuItem, type Prompt } from "../settings/ipc";
@@ -12,7 +12,7 @@ import { editSymbolInEditor, saveSelectionAsSymbol } from "../symbols/SymbolEdit
 import { openTypical } from "../settings/SettingsPanels";
 import { openQuickInsert } from "../symbols/QuickInsert";
 import { openSheetTab, openWindowAtCursor } from "./sheetTabs";
-import { menuAction, stepCursor, usableIndexes, usableSubIndexes } from "./contextMenuLogic";
+import { menuAction, menuRows, stepCursor, usableIndexes, usableSubIndexes } from "./contextMenuLogic";
 
 // ---------------------------------------------------------------- State (one menu at a time)
 
@@ -118,10 +118,21 @@ function runMenuItem(item: MenuItem) {
 const MENU_W = 236;
 
 function Entry({ item, active, onHover, onRun, sub, openSub, flip, subCur = -1, onSubHover }: { item: MenuItem; active: boolean; onHover: () => void; onRun: () => void; sub: boolean; openSub: boolean; flip: boolean; subCur?: number; onSubHover?: (i: number) => void }) {
+  const flyout = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = flyout.current;
+    if (!menu) return;
+    const rect = menu.getBoundingClientRect();
+    const top = Math.max(4, Math.min(rect.top, window.innerHeight - rect.height - 4));
+    menu.style.top = (menu.offsetTop + top - rect.top) + "px";
+  }, [openSub, item]);
+  useLayoutEffect(() => {
+    if (subCur >= 0) flyout.current?.children[subCur]?.scrollIntoView({ block: "nearest" });
+  }, [subCur]);
   if (item.kind === "sep") return <div className="sg-msep" role="separator" />;
   if (item.kind === "note")
     return (
-      <div className="sg-muted" role="presentation" style={{ padding: "5px 12px", fontSize: 11, lineHeight: "14px", userSelect: "none" }}>
+      <div className="sg-muted" role="presentation" style={{ padding: "5px 12px", fontSize: 11, lineHeight: "14px", userSelect: "none", position: "sticky", top: -4, background: "var(--menu-surface)", zIndex: 1 }}>
         {item.label}
       </div>
     );
@@ -140,10 +151,10 @@ function Entry({ item, active, onHover, onRun, sub, openSub, flip, subCur = -1, 
         if (!off) onRun();
       }}
     >
-      <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.label}</span>
+      <span title={item.label} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.label}</span>
       <span className="sg-muted" style={{ fontSize: 11 }}>{sub ? "›" : item.keys}</span>
       {sub && openSub && (
-        <div className="sg-menu" role="menu" style={{ position: "absolute", top: -5, ...(flip ? { right: "100%" } : { left: "100%" }), width: MENU_W + 20, maxHeight: "min(60vh, 380px)", overflowY: "auto", zIndex: 2 }}>
+        <div ref={flyout} className="sg-menu" role="menu" onClick={e => e.stopPropagation()} style={{ position: "absolute", top: -5, ...(flip ? { right: "100%" } : { left: "100%" }), width: MENU_W + 20, scrollPaddingTop: 32, maxHeight: "min(60vh, 380px)", overflowY: "auto", zIndex: 2 }}>
           {item.items.map((c, i) => (
             <Entry key={i} item={c} active={subCur === i} onHover={() => onSubHover?.(i)} onRun={() => { closeContextMenu(); runMenuItem(c); }} sub={false} openSub={false} flip={flip} />
           ))}
@@ -162,7 +173,7 @@ function Menu({ open }: { open: Open }) {
   const pointerSubRow = useRef(-1);
   const [subOpen, setSubOpen] = useState(-1);
   const [subCur, setSubCur] = useState(-1);
-  const items = open.menu.items;
+  const items = useMemo(() => menuRows(open.menu.items), [open.menu.items]);
   const usable = usableIndexes(items);
   // push into the window
   useLayoutEffect(() => {
@@ -236,12 +247,12 @@ function Menu({ open }: { open: Open }) {
           } else if (e.key === "ArrowUp") {
             stop();
             move(-1);
-          } else if (e.key === "Home") {
+          } else if (e.key === "Home" || e.key === "End") {
             stop();
-            setCur(usable[0] ?? -1);
-          } else if (e.key === "End") {
-            stop();
-            setCur(usable[usable.length - 1] ?? -1);
+            const list = subOpen >= 0 ? usableSubIndexes(items[subOpen].items) : usable;
+            const next = list.at(e.key === "Home" ? 0 : -1) ?? -1;
+            if (subOpen >= 0) setSubCur(next);
+            else setCur(next);
           } else if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
             stop();
             if (subOpen >= 0 && e.key !== "ArrowRight") {

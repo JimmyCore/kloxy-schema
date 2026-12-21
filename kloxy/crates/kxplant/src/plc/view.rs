@@ -434,6 +434,8 @@ pub fn overview(devs: &kxmodel::Devices, on_principle: Vec<i64>, d: &Derived, de
 /// The selected PLC symbol (for the link row in the "Steuerung" tab).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct PlcSelection {
+    /// Opaque placement identity for commands issued from this snapshot.
+    pub target: String,
     /// "station", "karte", "kanal"
     pub role: String,
     pub page: i64,

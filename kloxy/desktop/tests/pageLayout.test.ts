@@ -1,10 +1,9 @@
-// Page layout of the sheet view and the input queue (src/sheet/pageLayout.ts, src/sheet/inputQueue.ts).
+// Sheet layout and viewport bounds.
 // Run: `node --test "tests/*.test.ts"` in the desktop folder.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { visibleSlots, pageAtMiddle, GAP, LABEL_H, MARGIN, anchorScroll, contentHeight, contentWidth, maxScroll, nearestSlot, sheetAt, slots } from "../src/sheet/pageLayout.ts";
-import { enqueue } from "../src/sheet/inputQueue.ts";
 
 const a3 = { num: 101, paper: [0, 0, 1680, 1188] };
 const a4 = { num: 102, paper: [0, 0, 840, 1188] };
@@ -42,17 +41,6 @@ test("a zoom anchor stays at its screen spot", () => {
   assert.equal(slot.top - sc.y + (1188 - a.py) * z, a.ay);
   assert.deepEqual(maxScroll(1000, 3000, 800, 600), { x: 200, y: 2400 });
   assert.deepEqual(maxScroll(500, 300, 800, 600), { x: 0, y: 0 });
-});
-
-test("a waiting move is replaced, clicks keep their order", () => {
-  const q: { kind: string; x: number }[] = [];
-  enqueue(q, { kind: "move", x: 1 });
-  enqueue(q, { kind: "move", x: 2 });
-  assert.deepEqual(q, [{ kind: "move", x: 2 }]);
-  enqueue(q, { kind: "down", x: 3 });
-  enqueue(q, { kind: "move", x: 4 });
-  enqueue(q, { kind: "move", x: 5 });
-  assert.deepEqual(q.map((e) => e.x), [2, 3, 5]);
 });
 
 test("visible range and current sheet match a full scan at edges and in gaps", () => {

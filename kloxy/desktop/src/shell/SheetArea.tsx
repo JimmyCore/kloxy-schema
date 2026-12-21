@@ -1,7 +1,5 @@
-// Blattfläche mit Tabs: oben die Tab-Leiste, darunter je Tab eine eigene Blattansicht. Der erste Tab
-// zeigt alle Blätter, jeder weitere ein Blatt. Sichtbar ist nur der aktive Tab; er ist `view.sheet`, auf ihn beziehen
-// sich Befehle. Was für alle gilt (geänderte Blätter, Blattliste, Auswahl, Vorlage), geht an `view.all`. Ein gelöster
-// Tab steht nicht in der Leiste; ihn vertritt in `view.all` die Ansicht seines Fensters (shell/sheetWindows.ts).
+// The active sheet view receives commands. All tabs share the selection and page revisions.
+// The first tab contains all pages. Detached windows keep their own views.
 
 import { X } from "@phosphor-icons/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -24,7 +22,7 @@ import { HScroll } from "./HScroll";
 import { syncPage } from "../project/projectUi";
 import { activateSheetTab, closeSheetTab, detachAtCursor, duplicateSheetTab, moveSheetTab, retargetSheetTab, sheetTabs, useSheetTabs } from "./sheetTabs";
 
-/** Formularfeld direkt auf dem Blatt bearbeiten (Eingabe über der Ansicht, Ergebnis über den Kernbefehl `form.field`). */
+// Edit a form field in place via form.field.
 export const fieldEditor = (c: SheetController) => (f: Parameters<SheetController["onEditField"]>[0], page: number) =>
   openFieldEditor(
     c,
@@ -37,7 +35,7 @@ export const fieldEditor = (c: SheetController) => (f: Parameters<SheetControlle
     (cmd) => runCommand(cmd),
   );
 
-/** Rückrufe einer Ansicht an die Oberfläche. Was den Zustand der Oberfläche setzt, gilt nur für die aktive Ansicht. */
+// Only the active view may publish its viewport state.
 export function wireSheet(c: SheetController, tabId: string) {
   const active = () => view.sheet === c;
   c.onChange = () => active() && store.set({ zoom: c.zoom });
@@ -51,8 +49,7 @@ export function wireSheet(c: SheetController, tabId: string) {
   c.onEditField = fieldEditor(c);
   c.onEditText = (idx, text) => store.set({ dialog: "text-edit", editText: { idx, text } });
   c.onGoto = applyGoto;
-  // das Blatt, auf dem rechts geklickt wurde, ist ab jetzt das aktuelle (Befehle ohne Auswahl wirken dort); in «Alle
-  // Blätter» lässt es sich auch in einem eigenen Tab öffnen
+  // Make the page under the menu current for commands without a selection.
   c.onContext = (m, at) => {
     store.set({ page: m.page });
     const item = (label: string, cmd: string) => ({ kind: "item" as const, label, cmd, arg: String(m.page), keys: "", enabled: true, items: [], prompt: null });
@@ -60,10 +57,14 @@ export function wireSheet(c: SheetController, tabId: string) {
     openContextMenu({ ...m, items: [...m.items, ...tab] }, at);
   };
   c.onNavButton = (back) => runCommand(back ? "nav.back" : "nav.forward");
-  // die Auswahl gibt es einmal (Kern): auch die anderen Tabs zeigen sie
+  // Share one selection across all tabs.
   c.onSelection = (n, page) => {
     store.set({ selection: n, selectionPage: page });
-    for (const o of view.all) if (o !== c) o.setSelection([...c.selection], page);
+    for (const o of view.all) {
+      if (o === c) continue;
+      if (o.selPage === page && o.selection.size === n && [...c.selection].every(id => o.selection.has(id))) continue;
+      o.setSelection([...c.selection], page);
+    }
   };
   c.onKernel = (message, flags) => {
     if (message) store.set({ message });
@@ -71,7 +72,8 @@ export function wireSheet(c: SheetController, tabId: string) {
       applyFlags(flags);
       for (const o of view.all) {
         if (o.tool !== flags.tool) {
-          // Spurpunkte, Hilfslinien, Feldabgang und Anschlussmarken gehören zum alten Werkzeug
+          // Guides and pin markers belong to the previous tool.
+          if (o.tool === "line") o.clearLinePreview();
           o.acquired = [];
           o.guides = [];
           o.feederPlan = null;
@@ -89,7 +91,7 @@ export function wireSheet(c: SheetController, tabId: string) {
   };
 }
 
-/** Eine Ansicht wird aktiv: Befehle wirken dort, Statusleiste und Kern folgen ihrem Blatt. */
+// Activate a view and synchronise its page.
 export function activate(c: SheetController) {
   view.sheet = c;
   c.onPage(c.currentPage());
@@ -100,11 +102,10 @@ export function activate(c: SheetController) {
   c.kick();
 }
 
-/** Ansichten der Tabs im Hauptfenster (Kennung → Ansicht). */
+// Main window views by tab ID.
 const panes = new Map<string, SheetController>();
 
-/** Ansicht eines Tabs. `boot`: einmal nach dem Anlegen (Start des Programms, nur «Alle Blätter»); `wire`: Rückrufe
- *  (Vorgabe: die des Hauptfensters; ein gelöstes Blattfenster gibt eigene). */
+// Detached tabs install their own callbacks. Only the initial all-pages tab boots the project.
 export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: boolean; boot?: (c: SheetController) => () => void; wire?: (c: SheetController) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLCanvasElement>(null);
@@ -163,7 +164,7 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
       ctl.current = null;
     };
   }, []);
-  // der Tab zeigt ein anderes Blatt (gemerkte Tabs eines anderen Projekts mit derselben Kennung)
+  // A saved tab ID may refer to a different project.
   useEffect(() => {
     const c = ctl.current;
     if (c && c.only !== tab.page) c.showOnly(tab.page);
@@ -195,7 +196,7 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     };
   }, [active]);
   return (
-    <div ref={host} className="sheet-host" role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>
+    <div ref={host} className="sheet-host" tabIndex={-1} role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>
       <canvas ref={base} />
       <canvas ref={over} className="over" />
     </div>
@@ -210,19 +211,18 @@ export function showFromList(page: number, sym: number) {
   requestAnimationFrame(() => requestAnimationFrame(() => void showSymbol(page, sym)));
 }
 
-/** Die Ansicht des aktiven Tabs der Leiste wieder aktiv machen (das Hauptfenster hat den Fokus zurück). */
+// Restore the active tab when the main window regains focus.
 export function activateDocked() {
   const c = panes.get(sheetTabs.get().active);
   if (c && view.sheet !== c) activate(c);
 }
 
-/** Weiter als so viele Pixel über oder unter der Leiste losgelassen, kommt ein Tab in ein eigenes Fenster. */
+// Vertical drag distance to detach a tab.
 const OUT = 40;
-/** Erst ab so vielen Pixeln seitwärts ist es ein Verschieben (sonst ein Klick). */
+// Horizontal drag threshold.
 const SLOP = 4;
 
-/** Wohin ein Tab in der Leiste käme, wenn er bei `x` losgelassen würde: vor welchen Tab (`null` = ans Ende) und wo der
- *  Strich steht; `null`, wenn er dort schon steht. */
+// Return the insertion marker and next tab, or null if the position is unchanged.
 function dropAt(bar: HTMLElement, id: string, x: number): { before: string | null; x: number } | null {
   const els = [...bar.querySelectorAll<HTMLElement>("[data-sheet-tab]")].filter((el) => el.dataset.sheetTab !== ALL_ID);
   const i = els.findIndex((el) => {
@@ -236,7 +236,7 @@ function dropAt(bar: HTMLElement, id: string, x: number): { before: string | nul
   return r ? { before, x: i < 0 ? r.right : r.left } : null;
 }
 
-/** Tab ziehen: in der Leiste umordnen (Strich zeigt die Stelle), weit darüber oder darunter losgelassen lösen. */
+// Reorder within the tab bar or drag outside to detach.
 function dragTab(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
   if (tab.id === ALL_ID) return;
   const r = bar.getBoundingClientRect();
@@ -271,7 +271,7 @@ function dragTab(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
   e.preventDefault();
 }
 
-/** Die Blattfläche: Tab-Leiste und die Ansichten der Tabs (ohne die gelösten). */
+// Tab bar and attached views.
 export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }) {
   const t = useSheetTabs();
   const pages = useUi((s) => s.pages);
@@ -283,8 +283,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
     const p = pages.find((q) => q.num === tab.page);
     return p?.title ? `${tab.page} ${p.title}` : `Blatt ${tab.page}`;
   };
-  // das Hauptfenster wird wieder bedient oder hat den Fokus zurück (vorher ein gelöster Blatt-Tab): Befehle wirken
-  // wieder im aktiven Tab
+  // Route commands back to this tab when the main window regains focus.
   useEffect(() => {
     let off: (() => void) | undefined;
     let alive = true;

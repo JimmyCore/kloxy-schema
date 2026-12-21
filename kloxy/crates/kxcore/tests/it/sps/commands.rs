@@ -344,3 +344,27 @@ fn the_plc_data_stay_with_their_symbols_when_the_path_rule_renames() {
     assert_same(&state(&w, &pages), &start, "after undo");
     assert_eq!(tags(&w), before);
 }
+
+#[test]
+fn a_stale_channel_choice_cannot_reassign_another_box() {
+    let (mut w, _p, _firm, _form, page, first) = built("stale-box");
+    let menu = w.context_items(page, [800., 400.], 10.);
+    let channels = menu.items.iter().find(|item| item.label == "Kanal").expect("channel menu on the box");
+    assert_eq!(channels.items.len(), 2);
+    let link = channels
+        .items
+        .iter()
+        .flat_map(|card| &card.items)
+        .find(|item| item.enabled && item.cmd == "plc.link" && item.arg.as_deref().is_some_and(|a| a.starts_with("station=1;steckplatz=0;kanal=E1;")))
+        .expect("free input on the first module");
+    let arg = link.arg.as_deref().unwrap();
+    let second = put_on(&mut w, page, kxsdk::api::library::plc::BOX_ONE, 900.0, 400.0);
+    select_placement(&mut w, page, second);
+    let before = state(&w, &[page, 990]);
+    assert!(!exec_arg(&mut w, "plc.link", Some(arg)).ok);
+    assert_same(&before, &state(&w, &[page, 990]), "stale channel choice");
+    select_placement(&mut w, page, first);
+    let linked = exec_arg(&mut w, "plc.link", Some(arg));
+    assert!(linked.ok, "{}", linked.message);
+    assert_eq!(kxcore::plc::overview(&w).selected.unwrap().channel, "E1");
+}

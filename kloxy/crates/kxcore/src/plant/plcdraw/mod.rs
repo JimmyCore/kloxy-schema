@@ -63,8 +63,8 @@ pub fn link(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
 }
 
 /// `plc.unlink`: unlink the selected box or channel row from its channel.
-pub fn unlink_selected(w: &mut Workspace, _arg: Option<&str>) -> CommandOut {
-    nat::unlink(w)
+pub fn unlink_selected(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    nat::unlink(w, arg)
 }
 
 /// Double click: if a box is under the pointer it is selected and `true` returned (the UI then opens the channel

@@ -150,16 +150,16 @@ export interface Flags {
   tag_rule: boolean;
   /** pattern of the path rule, e.g. "{blatt}{bk}{pfad}" */
   tag_pattern: string;
-  /** Ergebnis des letzten Prüflaufs, der mit dem Projekt liegt */
+  // Last check saved with the project.
   check: CheckState | null;
 }
 
-/** Was die Statusleiste vom letzten Prüflauf zeigt. */
+// Check summary shown in the status bar.
 export interface CheckState {
   pipeline: string;
   trigger: "manual" | "save" | "pdf" | "print" | "release" | "write_back";
   red: boolean;
-  /** Begründung, mit der ein rotes Tor trotzdem passiert wurde */
+  // Override reason for a failed gate.
   overridden: string | null;
   counts: { error: number; warning: number; info: number };
   at: number;
@@ -171,9 +171,9 @@ export interface Workspace {
   gen: number;
   open_ms: number;
   error: string | null;
-  /** was zum Öffnen zu sagen ist, kein Fehler (z. B. das EWF-Schema wurde ausserhalb geändert) */
+  // Information on opening, such as external changes.
   notice: string | null;
-  /** Blätter, die in MacSchema und in KXS geändert wurden und auf eine Wahl warten (`twin.resolve`) */
+  // Conflicting pages waiting for twin.resolve.
   twin_conflicts: number;
   flags: Flags;
 }
@@ -220,7 +220,7 @@ export interface Inspect {
 }
 
 export interface InputEv {
-  kind: "move" | "down" | "up" | "double" | "follow" | "finish" | "digit" | "cancel" | "flip" | "leave" | "dwell";
+  kind: "move" | "down" | "up" | "double" | "follow" | "finish" | "digit" | "escape" | "cancel" | "flip" | "leave" | "dwell";
   page: number;
   x: number;
   y: number;

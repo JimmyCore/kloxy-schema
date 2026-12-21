@@ -363,7 +363,7 @@ pub(crate) struct Drag {
 
 #[derive(Deserialize, Debug)]
 pub struct InputEv {
-    /// "move", "down", "up", "cancel", "flip"
+    /// "escape" cancels and selects in one event. "cancel" keeps the current tool.
     pub kind: String,
     pub page: i64,
     pub x: f64,
@@ -591,10 +591,20 @@ impl Workspace {
 
     /// One pointer input without a follow-up: the answer to the release does not wait for
     /// linked texts and references, the core thread catches up on them (`plant::follow`). If a follow-up is pending, it runs
-    /// before every input except moves. `core_us` counts everything up to the answer.
+    /// before the next possible edit. `core_us` counts everything up to the answer.
     pub fn input_answer(&mut self, ev: InputEv) -> InputOut {
         let t = Instant::now();
-        if !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
+        // A wire is committed on down. Releasing, cancelling or starting the next wire must not
+        // synchronously rebuild project references. Settle before edits, including length and undo.
+        let line_state_only = self.tool.tool == Tool::Line
+            && match ev.kind.as_str() {
+                "up" | "cancel" | "escape" | "flip" => true,
+                "down" => !self.tool.wire_running(),
+                "finish" => self.tool.line_len.is_empty(),
+                "digit" => (ev.x as u8) <= 10 || !self.tool.line_len.is_empty(),
+                _ => false,
+            };
+        if !line_state_only && !matches!(ev.kind.as_str(), "move" | "leave" | "dwell") {
             self.settle_follow();
         }
         let mut out = self.input_core(ev);
@@ -626,7 +636,10 @@ impl Workspace {
         }
         self.prune_acquired();
         // "dwell": the pointer rests (UI, after about 300 ms). The point below is acquired as a tracking point, else like "move".
-        let ev = if ev.kind == "dwell" {
+        let escape = ev.kind == "escape";
+        let ev = if escape {
+            InputEv { kind: "cancel".into(), ..ev }
+        } else if ev.kind == "dwell" {
             self.tool.snap_free.set(ev.alt);
             if self.tool.tool == Tool::Place {
                 self.tool.place_settled = true;
@@ -658,6 +671,9 @@ impl Workspace {
                 self.input_multi(&ev, &mut out);
                 out.marks = self.tool.multi.clone();
             }
+        }
+        if escape && self.tool.tool != Tool::Select {
+            self.set_tool(Tool::Select);
         }
         self.tool.snap_free.set(false);
         self.tool.place_settled = false;

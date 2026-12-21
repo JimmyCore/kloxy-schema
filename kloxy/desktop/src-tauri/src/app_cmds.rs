@@ -397,7 +397,7 @@ pub async fn page(core: State<'_, CoreHandle>, num: i64) -> Result<Response, Str
 /// Result of the last follow-up (after the "follow" event).
 #[tauri::command]
 pub async fn take_follow(core: State<'_, CoreHandle>) -> Result<Option<kxcore::FollowOut>, String> {
-    core.call(|c| c.doc.take_followed()).await
+    core.call(|c| c.take_follow_update()).await
 }
 
 /// What the write-back into the EWF project had to say (after the "written" event); empty when it went through silently.

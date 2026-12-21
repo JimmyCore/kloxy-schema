@@ -1,6 +1,7 @@
 // Command register: ribbon, command line, keys and the AI call the same commands.
 // The register lives in the frontend; commands the core runs go through `core.exec` (same ids).
 
+import { drawingQueue } from "../sheet/inputQueue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view } from "../state";
@@ -430,24 +431,30 @@ const inflight = new Map<string, Promise<CommandOut>>();
  * Editing commands count every call: two quick undos, deletes, pastes, moves or page changes are two
  * steps and share no promise. Everything else (dialogs, files, selection, references) merges equal calls.
  */
-const NO_COALESCE = /^(edit\.|mod\.|nav\.|align\.|view\.|sheet\.(next|prev|first|last)$|tool\.(?!text\.commit$))/;
+const NO_COALESCE = /^(plc\.|edit\.|mod\.|nav\.|align\.|view\.|sheet\.(next|prev|first|last)$|tool\.(?!text\.commit$))/;
 
 /** Same command with the same argument while it runs: the same result (double click, click plus Enter). */
 export function execKernel(id: string, arg?: string): Promise<CommandOut> {
   // in a detached window the main window runs it: only there is the page view the result needs
   if (IS_PANEL) return remote ? remote.call<CommandOut>("exec", id, arg ?? null) : Promise.reject(new Error("Noch nicht mit dem Hauptfenster verbunden."));
-  if (NO_COALESCE.test(id)) return execKernelNow(id, arg);
-  const key = `${id}|${arg ?? ""}`;
+  const page = store.get().page || store.get().pages[0]?.num || 0;
+  const execute = () => drawingQueue.run(async () => {
+    if (page) await core.setPage(page);
+    // Start the save in order, then let the core write its snapshot in the background.
+    const result = execKernelNow(id, arg);
+    if (id !== "file.save" && id !== "file.saveas") await result;
+    return { result };
+  }).then(({ result }) => result);
+  if (NO_COALESCE.test(id)) return execute();
+  const key = `${page}|${id}|${arg ?? ""}`;
   const running = inflight.get(key);
   if (running) return running;
-  const p = execKernelNow(id, arg).finally(() => inflight.delete(key));
+  const p = execute().finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
 }
 
 async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
-  const pg = store.get().page || store.get().pages[0]?.num || 0;
-  if (pg) await core.setPage(pg);
   const r = arg === undefined ? await core.exec(id) : await core.execArg(id, arg);
   applyFlags(r.flags);
   // tool change from ribbon or command line: the page view clears ghost, trail and snap mark of the old
@@ -455,7 +462,7 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
   if (view.sheet && r.flags && view.sheet.tool !== r.flags.tool) view.sheet.onKernel("", r.flags);
   // file dialogs, locks and pulling proposals are not repeated with Enter or space
   // nor undo, redo, delete, cut and paste: an accidental Enter must not trigger them again
-  const repeatable = !/^(file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
+  const repeatable = !/^(plc\.|file\.|mod\.(un)?lock|mod\.protect|mod\.delete|auto\.accept|check\.|sheet\.refresh|proj\.number|edit\.(nudge|find|replace|undo|redo|cut|paste)|xlink\.|nav\.)/.test(id);
   store.set({ message: plainGate(r.message), ...(repeatable ? { lastCommand: id } : {}) });
   // saving held back the write-back into the EWF project at a red gate: ask for the reason and save again with it
   if (id === "file.save" && arg === undefined && r.message.includes(GATE_MARK)) askGate(r.message.slice(r.message.indexOf(GATE_MARK)), async (reason) => void (await execKernel("file.save", reason)));

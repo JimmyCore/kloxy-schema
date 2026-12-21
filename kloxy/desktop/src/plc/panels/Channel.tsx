@@ -5,12 +5,14 @@ import { Drawn } from "./Drawn";
 import { placeSymbol } from "./plcActions";
 import { SevIcon } from "./SevIcon";
 
-export function Channel({ st, slot, tag, c, box }: { st: StationView; slot: number; tag: string; c: ChannelView; box: PlcSelection | null }) {
+export function Channel({ st, slot, c, box }: { st: StationView; slot: number; c: ChannelView; box: PlcSelection | null }) {
   const u = c.uses[0];
   const terms = c.terminals.map((t) => t.id).join(", ");
   // only channels that fit the selected box (DI to inputs, DO to outputs) and are still free
-  const { current, take } = channelRole(c, tag, box);
-  const assign = () => void run("plc.link", linkArg(st.id, slot, c.name));
+  const { current, take } = channelRole(c, st.id, slot, box);
+  const assign = () => {
+    if (take && box) void run("plc.link", linkArg(st.id, slot, c.name, box.target));
+  };
   return (
     <div
       className={`sps-ch${current ? " is-current" : ""}${take ? " is-target" : ""}`}

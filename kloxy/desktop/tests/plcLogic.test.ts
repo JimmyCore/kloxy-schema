@@ -107,7 +107,7 @@ test("the argument builders", () => {
   assert.equal(settingArg(1, 2, "mode;x", "a\nb"), "station=1;steckplatz=2;name=mode x;wert=a b");
   assert.equal(fieldArg(1, 2, "DI1", "dp", "AHU.T1"), "aktion=aendern;station=1;steckplatz=2;kanal=DI1;feld=dp;wert=AHU.T1");
   assert.equal(insertArg(4, "PCD2.A400"), "aktion=stecken;station=4;typ=PCD2.A400");
-  assert.equal(linkArg(1, 2, "DO1"), "station=1;steckplatz=2;kanal=DO1");
+  assert.equal(linkArg(1, 2, "DO1", "25/7"), "station=1;steckplatz=2;kanal=DO1;ziel=25/7");
   assert.equal(autoArg(3, " 2; "), "station=3;frei=2");
   assert.equal(autoArg(3, ""), "station=3", "empty: the setting applies");
 });
@@ -159,12 +159,12 @@ test("channel title lists kind, terminals, address and use text", () => {
 });
 
 test("channel role while a channel box is selected", () => {
-  const box = (o: Partial<PlcSelection> = {}): PlcSelection => ({ role: "kanal", page: 1, tag: "-A1.1", channel: "DI1", station: 1, slot: 0, linked: false, shape: "", choices: [{ station: 1, slot: 0, card: "-A1.1", typ: "", channel: "DI2", kind: "DI", terminals: "", address: null, dp: "", drawn: "", fits: true, current: false }], ...o });
-  assert.deepEqual(channelRole(ch("DI2"), "-A1.1", box()), { current: false, fits: true, take: true });
-  assert.deepEqual(channelRole(ch("DI1"), "-A1.1", box()), { current: true, fits: false, take: false }, "the box's own channel");
-  assert.equal(channelRole(ch("DI2", { drawn: "5.1" }), "-A1.1", box()).take, false, "already drawn");
-  assert.equal(channelRole(ch("DI2"), "-A2.1", box()).fits, false, "another card");
-  assert.deepEqual(channelRole(ch("DI2"), "-A1.1", null), { current: false, fits: false, take: false });
+  const box = (o: Partial<PlcSelection> = {}): PlcSelection => ({ role: "kanal", target: "1/2", page: 1, tag: "-A1.1", channel: "DI1", station: 1, slot: 0, linked: false, shape: "", choices: [{ station: 1, slot: 0, card: "-A1.1", typ: "", channel: "DI2", kind: "DI", terminals: "", address: null, dp: "", drawn: "", fits: true, current: false }], ...o });
+  assert.deepEqual(channelRole(ch("DI2"), 1, 0, box()), { current: false, fits: true, take: true });
+  assert.deepEqual(channelRole(ch("DI1"), 1, 0, box()), { current: true, fits: false, take: false }, "the box's own channel");
+  assert.equal(channelRole(ch("DI2", { drawn: "5.1" }), 1, 0, box()).take, false, "already drawn");
+  assert.equal(channelRole(ch("DI2"), 2, 0, box()).fits, false, "another card");
+  assert.deepEqual(channelRole(ch("DI2"), 1, 0, null), { current: false, fits: false, take: false });
 });
 
 test("module extras", () => {

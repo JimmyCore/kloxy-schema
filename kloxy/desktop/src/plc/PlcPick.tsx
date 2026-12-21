@@ -6,6 +6,7 @@ import { X } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { argVal, plc, type ChannelChoice, type ModuleSummary } from "./ipc";
+import { linkArg } from "./plcLogic";
 import { refresh, run, usePlc } from "./store";
 import "./plc.css";
 
@@ -52,10 +53,10 @@ function Pick({ at, onClose }: { at: { x: number; y: number }; onClose: () => vo
   }, [onClose]);
   useEffect(() => setHi(0), [q]);
   const take = async (c: ChannelChoice) => {
-    if (c.drawn || c.current) return;
+    if (!sel || c.drawn || c.current) return;
     onClose();
     // the core's answer shows in the command line and in the PLC tab
-    await run("plc.link", `station=${c.station};steckplatz=${c.slot};kanal=${argVal(c.channel)}`);
+    await run("plc.link", linkArg(c.station, c.slot, c.channel, sel.target));
   };
   const key = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") onClose();
@@ -82,15 +83,16 @@ function Pick({ at, onClose }: { at: { x: number; y: number }; onClose: () => vo
           </div>
           <div className="sps-pick-list" role="listbox">
             {rows.map((c) => {
-              const head = c.card !== lastCard;
-              lastCard = c.card;
+              const card = `${c.station}:${c.slot}`;
+              const head = card !== lastCard;
+              lastCard = card;
               const busy = !!c.drawn || c.current;
               const k = pickable.indexOf(c);
               return (
-                <div key={`${c.card}:${c.channel}`}>
+                <div key={`${card}:${c.channel}`}>
                   {head && (
                     <div className="sps-pick-card">
-                      <span className="sg-mono">{c.card}</span> <span className="sg-muted">{c.typ}</span>
+                      <span className="sg-mono">{c.card}</span> <span className="sg-muted">{c.typ} · AS{c.station} / {c.slot}</span>
                     </div>
                   )}
                   <div

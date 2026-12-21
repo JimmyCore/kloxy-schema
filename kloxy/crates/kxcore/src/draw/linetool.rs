@@ -140,6 +140,8 @@ impl Workspace {
     /// The running wire is finished (without discarding anything): start, track and style go.
     pub(crate) fn end_line(&mut self) {
         self.tool.line_from = None;
+        self.tool.line_len.clear();
+        self.tool.snap_hold.set(None);
         self.tool.line_begin = None;
         self.tool.line_like = None;
         self.tool.line_trail.clear();
@@ -205,6 +207,20 @@ impl Workspace {
             vec![]
         };
         linemode::route(mode, self.tool.flip, a, c, &obstacles, grid)
+    }
+
+    /// Apply the entire preview in one edit. Refusal must leave both the wire and its undo trail intact.
+    pub(super) fn draw_wire(&mut self, page: i64, pieces: Vec<(P, P)>) -> Result<(), kxmodel::edit::EditError> {
+        use kxmodel::edit::Edit;
+        let like = self.tool.line_like;
+        let junctions = crate::base::settings::auto_dots();
+        self.doc.edit(page, |s| {
+            kxsdk::api::ops::apply(s, page, |sheet| match like {
+                Some(like) => Edit::AddWiresLike { sheet, pieces, like, junctions },
+                None => Edit::AddWires { sheet, pieces, stroke: None, junctions },
+            })
+        })?;
+        Ok(())
     }
 
     pub(super) fn input_line(&mut self, ev: &InputEv, out: &mut InputOut) {
@@ -283,7 +299,6 @@ impl Workspace {
             "double" => {
                 if let Some((page, _)) = self.tool.line_from {
                     out.page = page;
-                    self.tool.line_len.clear();
                     self.drop_double_piece(ev.tol, out);
                     self.end_line();
                     self.set_message("Leitung beendet");
@@ -315,16 +330,9 @@ impl Workspace {
                             self.note_down(raw, 0);
                             return;
                         }
-                        // a continuation at the end or branch of an existing wire has its style
-                        let like = self.tool.line_like;
-                        let dots = crate::base::settings::auto_dots();
-                        let drawn = self.doc.edit(page, |s| {
-                            for seg in &segs {
-                                kxsdk::api::ops::add_wires_like(s, page, &[([seg[0], seg[1]], [seg[2], seg[3]])], like, dots);
-                            }
-                            Ok(())
-                        });
-                        if drawn.is_err() {
+                        let pieces = segs.iter().map(|seg| ([seg[0], seg[1]], [seg[2], seg[3]])).collect();
+                        if let Err(e) = self.draw_wire(page, pieces) {
+                            self.set_message(e.to_string());
                             self.note_down(raw, 0);
                             return;
                         }
@@ -344,6 +352,8 @@ impl Workspace {
                     _ => {
                         self.tool.line_from = Some((ev.page, c));
                         self.tool.line_begin = Some((ev.page, c));
+                        self.tool.line_cursor = c;
+                        self.tool.line_len.clear();
                         self.tool.line_like = self.doc.wire_at(ev.page, c, kind);
                         self.tool.line_trail.clear();
                         self.tool.line_downs.clear();
@@ -354,7 +364,6 @@ impl Workspace {
                 out.snap = Some(c);
             }
             "cancel" => {
-                self.tool.line_len.clear();
                 self.end_line();
                 self.set_message("*Abbruch*");
             }

@@ -384,6 +384,13 @@ fn follow_articles(cat: Option<&(dyn kxcatalog::repository::CatalogView + Send +
 }
 
 impl Workspace {
+    /// Only the changed pages and message belong to the deferred notification. Tool, undo state
+    /// and document revision may already have changed since the core posted it.
+    pub fn take_follow_update(&mut self) -> Option<FollowOut> {
+        let pending = self.doc.take_followed()?;
+        Some(FollowOut { flags: self.flags(), gen: self.doc.gen, ..pending })
+    }
+
     /// Follow-up after an input or a command (see the module description). Changes only when a change (no undo/redo)
     /// happened since the last run.
     pub fn follow_after(&mut self) -> Followed {

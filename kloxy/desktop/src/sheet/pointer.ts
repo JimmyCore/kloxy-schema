@@ -1,28 +1,28 @@
-// Eingabe der Blattansicht: Zeiger, Mausrad und Rechtsklick auf der Overlay-Ebene sowie die Antwort des Kerns auf eine Eingabe.
+// Sheet events and input replies from the core.
 
+import { drawingQueue } from "./inputQueue";
 import type { InputEv, InputOut } from "../ipc";
 import { settingsIpc } from "../settings/ipc";
 import type { SheetController } from "./controller";
 import { clamp, reducedMotion } from "./motion";
 
-/** Rad-Rasten (grosse Schritte) zoomen und scrollen mit Annäherung, feine Schritte (Touchpad) sofort */
+// Smooth wheel notches, apply touchpad deltas directly.
 const NOTCH = 30;
-/** Zoom je Pixel Raddelta: eine Raste (100) = Faktor 1,16 */
+// Zoom factor per pixel, 1.16 per notch.
 const WHEEL_ZOOM = 0.0015;
-/** Zwicken am Touchpad meldet kleine Deltas mit Strg; hier feiner als ein Mausrad */
+// Touchpad pinches send small Ctrl deltas.
 const PINCH_ZOOM = 0.006;
 
-/** Hängt die Zeigerereignisse an die Overlay-Ebene. */
+// Listen on the overlay canvas.
 export function attachPointer(c: SheetController) {
   const over = c.over;
-  // `pointerrawupdate` kommt sofort bei jeder Bewegung der Maus, nicht erst zum nächsten Bild: die Anfrage an den Kern startet früher
-  // und die Antwort liegt zum Zeichnen bereit. `pointermove` gilt weiter (Touch, Stift, Skripte); der Ort, den `pointerrawupdate`
-  // schon gemeldet hat, geht nicht noch einmal an den Kern.
+  // Raw mouse updates let the core start before the next frame.
+  // Keep pointermove for pens and touch, and suppress duplicate mouse positions.
   const raw = "onpointerrawupdate" in over;
   const onMove = (e: PointerEvent, fromRaw: boolean) => {
     if (!fromRaw && raw && c.lastClient && c.lastClient.x === e.clientX && c.lastClient.y === e.clientY && e.pointerType === "mouse") return;
     c.inside = true;
-    // der letzte zusammengefasste Punkt zählt (Chromium liefert ohnehin eines je Bild, Mäuse mit 1000 Hz stecken darin)
+    // Use the last coalesced sample.
     const co = !fromRaw ? e.getCoalescedEvents?.() : undefined;
     handlePointer(c, "move", co && co.length ? co[co.length - 1] : e, e.timeStamp);
   };
@@ -39,32 +39,33 @@ export function attachPointer(c: SheetController) {
   over.addEventListener("pointerenter", () => (c.inside = true));
   attachAlt(c);
   over.addEventListener("pointerdown", (e) => {
-    // mittlere Taste: Ansicht verschieben (wie AutoCAD), mit leichtem Auslaufen beim Loslassen
+    // Pan with the middle button and coast on release.
     if (e.button === 1) {
       e.preventDefault();
       startPan(c, e);
       return;
     }
     if (e.button === 2) {
-      // im Auswahl-Werkzeug öffnet das `contextmenu`-Ereignis das Menü; ein laufendes Ziehen bricht der Rechtsklick ab
+      // A right click during a drag cancels it. Otherwise the select tool opens its menu on contextmenu.
       if (c.tool === "select" && !c.sim.active && c.downPage < 0 && !c.rubber && !c.drag) return;
       if (c.tool === "shape") c.finish();
       else c.cancel();
       return;
     }
-    // Maus-Seitentasten: Verlauf zurück und vor (wie Alt+←/→)
+    // Navigate with the side buttons.
     if (e.button === 3 || e.button === 4) {
       e.preventDefault();
       c.onNavButton(e.button === 3);
       return;
     }
     if (e.button !== 0) return;
-    // Schema eingeschaltet: Klick bedient ein Gerät oder wählt ein Potential (Alt erzwingt den Kontakt)
+    over.closest<HTMLElement>(".sheet-host")?.focus({ preventScroll: true });
+    // In simulation, operate a device or select a potential.
     if (c.sim.active) {
       simClick(c, e);
       return;
     }
-    // Strg+Klick im Auswahl-Werkzeug folgt dem Verweis des Geräts (sonst wie ein gewöhnlicher Klick)
+    // Ctrl+click follows a device reference.
     if (e.ctrlKey && c.tool === "select") {
       handlePointer(c, "follow", e);
       return;
@@ -72,7 +73,7 @@ export function attachPointer(c: SheetController) {
     over.setPointerCapture(e.pointerId);
     handlePointer(c, "down", e);
   });
-  // bei eingeschaltetem Schema bedient nur der Klick (pointerdown); Doppelklick und Loslassen erreichen das Werkzeug nicht
+  // Only pointerdown operates the simulation.
   over.addEventListener("dblclick", (e) => {
     if (!c.sim.active) handlePointer(c, "double", e);
   });
@@ -80,21 +81,24 @@ export function attachPointer(c: SheetController) {
     e.preventDefault();
     if (c.tool === "select" && !c.sim.active) void openContext(c, e);
   });
-  // der Browser springt bei den Seitentasten sonst in seinem eigenen Verlauf
+  // Prevent browser history navigation.
   over.addEventListener("mouseup", (e) => (e.button === 3 || e.button === 4) && e.preventDefault());
   over.addEventListener("auxclick", (e) => (e.button === 1 || e.button === 3 || e.button === 4) && e.preventDefault());
   over.addEventListener("pointerup", (e) => {
     if (e.button === 1) return endPan(c, e);
     if (e.button === 0 && !c.sim.active) handlePointer(c, "up", e);
   });
-  over.addEventListener("pointercancel", (e) => endPan(c, e));
-  // Mitteltaste: der Browser startet sonst das Autoscrollen
+  over.addEventListener("pointercancel", (e) => {
+    endPan(c, e);
+    if (c.downPage >= 0) c.cancel();
+  });
+  // Prevent browser autoscroll.
   over.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
   over.addEventListener("pointerleave", () => {
     c.inside = false;
     c.overPage = -1;
     clearDwell(c);
-    // das Fadenkreuz geht mit dem Zeiger; der Windows-Zeiger kommt wieder
+    // Restore the native cursor when the pointer leaves.
     c.hover.clear();
     c.hoverMarks = [];
     c.hoverText = "";
@@ -110,16 +114,16 @@ function onWheel(c: SheetController, e: WheelEvent) {
   const r = c.over.getBoundingClientRect();
   const ax = e.clientX - r.left;
   const ay = e.clientY - r.top;
-  // Zeilen und Seiten in Pixel umrechnen
+  // Convert lines and pages to pixels.
   const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? c.vh : 1;
   const dx = e.deltaX * unit;
   const dy = e.deltaY * unit;
   if (e.ctrlKey) {
-    // Strg+Rad zoomt zum Zeiger; Rasten gleiten, das Zwicken am Touchpad wirkt direkt
+    // Zoom at the pointer.
     if (Math.abs(dy) >= NOTCH) c.zoomBy(Math.exp(-clamp(dy, -150, 150) * WHEEL_ZOOM), { x: ax, y: ay });
     else c.pinchZoom(Math.exp(-dy * PINCH_ZOOM), { x: ax, y: ay });
   } else if (c.pageScroll) {
-    // blattweise: ein Rasten (oder eine Wischbewegung) geht ein Blatt weiter; das Nachlaufen des Rads zählt nicht mit
+    // Ignore wheel momentum in single-page mode.
     const now = performance.now();
     if (now - c.pageWheel.t < 320) return;
     c.pageWheel.acc += dy;
@@ -128,11 +132,11 @@ function onWheel(c: SheetController, e: WheelEvent) {
       c.pageWheel = { acc: 0, t: now };
     }
   } else {
-    // Umschalt+Rad geht seitwärts (nur bei Blättern, die breiter sind als die Ansicht)
+    // Shift+wheel scrolls horizontally.
     const sideways = e.shiftKey && dx === 0;
     const mx = sideways ? dy : dx;
     const my = sideways ? 0 : dy;
-    // grosse Schritte, die vereinzelt kommen, sind Rad-Rasten und gleiten; ein dichter Strom (Touchpad, Auslauf) wirkt direkt
+    // Smooth isolated wheel notches only.
     const gap = e.timeStamp - c.wheelT;
     c.wheelT = e.timeStamp;
     c.scrollBy(mx, my, Math.max(Math.abs(mx), Math.abs(my)) >= NOTCH && gap > 22);
@@ -140,7 +144,7 @@ function onWheel(c: SheetController, e: WheelEvent) {
   }
 }
 
-// ---------- Verschieben mit der mittleren Taste ----------
+// Middle-button pan
 
 function startPan(c: SheetController, e: PointerEvent) {
   c.cam.takeOver();
@@ -174,9 +178,9 @@ function endPan(c: SheetController, e: PointerEvent) {
   try {
     c.over.releasePointerCapture(e.pointerId);
   } catch {
-    // schon freigegeben
+    // Capture was already released.
   }
-  // Auslaufen nur, wenn die Hand noch in Bewegung war (letzte Probe jünger als 70 ms) und der Nutzer keine Bewegung abgeschaltet hat
+  // Coast only on a recent sample and when motion is allowed.
   const a = pan.s[0];
   const b = pan.s[pan.s.length - 1];
   const k = b.t > a.t ? 1 / (b.t - a.t) : 0;
@@ -190,10 +194,10 @@ function endPan(c: SheetController, e: PointerEvent) {
   c.kick();
 }
 
-/** Zeiger ruht (Zeichenwerkzeug mit Spur): nach `DWELL_MS` meldet die Oberfläche die Stelle, der Kern erwirbt den Punkt darunter. */
+// After a short dwell, acquire the point under the pointer for tracking.
 const DWELL_MS = 300;
 
-function clearDwell(c: SheetController) {
+export function clearDwell(c: SheetController) {
   if (c.dwellTimer) window.clearTimeout(c.dwellTimer);
   c.dwellTimer = 0;
 }
@@ -208,10 +212,7 @@ function armDwell(c: SheetController, page: number, x: number, y: number) {
   }, DWELL_MS);
 }
 
-/**
- * Alt gehalten = Fang aus. Der Zustand folgt den Tasten (auch ohne Mausbewegung wird die Stelle neu gemeldet, damit Fangpunkt
- * und Marke sofort umschalten); über dem Blatt in einem Zeichenwerkzeug löst ein einzelnes Alt keine Menüleiste aus.
- */
+ // Alt suspends snapping even with a stationary pointer.
 function attachAlt(c: SheetController) {
   if (c.altAttached) return;
   c.altAttached = true;
@@ -227,7 +228,7 @@ function attachAlt(c: SheetController) {
     if (down === c.altDown) return;
     c.altDown = down;
     if (c.inside) {
-      // auch im Auswahl-Werkzeug (Alt beim Ziehen = freier Versatz): ein einzelnes Alt soll nie die Menüleiste des Fensters fokussieren
+      // Keep Alt from focusing the menu while dragging.
       e.preventDefault();
       if (c.tool !== "select") {
         c.overDirty = true;
@@ -251,20 +252,17 @@ function handlePointer(c: SheetController, kind: "move" | "down" | "up" | "doubl
   dispatch(c, kind, e.clientX, e.clientY, e.shiftKey, stamp ?? e.timeStamp, e.altKey, e.ctrlKey);
 }
 
-/** Nach dem Zoomen oder Verschieben: dieselbe Zeigerstelle noch einmal melden, damit Hover und Vorschau zum neuen Bild passen. */
+// Replay the pointer after zooming or panning to update hover and preview.
 export function repeatPointer(c: SheetController) {
   if (!c.inside || !c.lastClient || c.downPage >= 0 || c.panning || c.sim.active) return;
   dispatch(c, "move", c.lastClient.x, c.lastClient.y, false, performance.now(), c.altDown);
 }
 
-/**
- * Ein Klick von aussen (Ziehen eines Symbols aus dem Symbol-Wähler aufs Blatt): „down“ und „up“ an der Fensterstelle, als hätte man dort
- * geklickt. `true`, wenn die Stelle über einem Blatt liegt.
- */
+ // Simulate a click when dropping a symbol from the picker onto the sheet.
 export function clickAt(c: SheetController, clientX: number, clientY: number, alt = false): boolean {
   const r = c.over.getBoundingClientRect();
   if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom || !c.pageAt(clientX - r.left, clientY - r.top)) return false;
-  // über dem Blatt, aber unter einer Leiste oder einem Fenster (Loslassen darauf): nicht setzen
+  // Ignore drops onto floating windows or toolbars.
   const top = document.elementFromPoint(clientX, clientY);
   if (top && top !== c.over) return false;
   dispatch(c, "down", clientX, clientY, false, performance.now(), alt);
@@ -278,26 +276,27 @@ function dispatch(c: SheetController, kind: "move" | "down" | "up" | "double" | 
   const y = clientY - r.top;
   c.lastClient = { x: clientX, y: clientY };
   if (kind === "move") {
-    // Geschwindigkeit des Zeigers (px/ms, geglättet): schnelle Bewegung blendet die Beschriftungen am Zeiger aus
+    // Smoothed speed in pixels per millisecond controls label visibility.
     const q = c.ptrPx;
     if (q && stamp > q.t) c.ptrSpeed = c.ptrSpeed * 0.6 + (Math.hypot(x - q.x, y - q.y) / (stamp - q.t)) * 0.4;
     c.ptrPx = { x, y, t: stamp };
     c.ptrT = performance.now();
-    // das Zeigerereignis sagt, ob Alt gehalten ist (gilt auch, wenn das Tastenereignis fehlte)
+    // Recover Alt state even if a key event was lost.
     c.altDown = alt;
-    // das Fadenkreuz folgt dem Zeiger schon vor der Antwort des Kerns (Bild neu, auch wenn die Antwort noch aussteht)
+    // Draw the crosshair before the core responds.
     if (c.tool !== "select" && c.crosshair !== "aus") {
       c.overDirty = true;
       c.kick();
     }
   }
-  // bei gedrückter Taste immer in Koordinaten des Blatts, auf dem das Ziehen begann
+  // Stay in the starting page coordinates during a drag.
   let page = c.downPage;
   if (page < 0) page = c.pageAt(x, y)?.num ?? -1;
   c.overPage = page;
   if (page < 0) {
+    clearDwell(c);
     c.reportPointer(null);
-    // neben jeder Seite: keine Vorschau, die gesperrt wäre; der Zeiger sagt «kein Platz» (siehe `updateCursor`)
+    // No sheet under the pointer.
     c.offSheet = false;
     if (c.tool !== "select") {
       c.overDirty = true;
@@ -325,14 +324,15 @@ function dispatch(c: SheetController, kind: "move" | "down" | "up" | "double" | 
   void c.send({ kind, page, x: px, y: py, tol: 5 / c.zoom, shift, alt, ctrl }, stamp);
 }
 
-/** Rechtsklick: der Kern wählt, was unter dem Zeiger liegt, und nennt die Einträge des Menüs. */
+// The core selects the target and supplies its actions.
 async function openContext(c: SheetController, e: MouseEvent) {
   const r = c.over.getBoundingClientRect();
   const at = c.pageAt(e.clientX - r.left, e.clientY - r.top);
   c.lastClient = { x: e.clientX, y: e.clientY };
   if (!at) return;
   try {
-    const m = await settingsIpc.context(at.num, at.x, at.y, 5 / c.zoom);
+    const tol = 5 / c.zoom;
+    const m = await drawingQueue.run(() => settingsIpc.context(at.num, at.x, at.y, tol));
     c.selection = new Set(m.selection);
     c.selPage = m.page;
     c.hover.clear();
@@ -341,18 +341,18 @@ async function openContext(c: SheetController, e: MouseEvent) {
     c.onSelection(c.selection.size, m.page);
     c.onContext(m, { x: e.clientX, y: e.clientY });
   } catch {
-    // ohne Antwort des Kerns gibt es kein Menü
+    // No menu without a response.
   }
 }
 
-/** Klick bei eingeschaltetem Schema: Blatt und Blattpunkt unter dem Zeiger an die Oberfläche melden. */
+// Report a click in simulation mode.
 function simClick(c: SheetController, e: MouseEvent) {
   const r = c.over.getBoundingClientRect();
   const at = c.pageAt(e.clientX - r.left, e.clientY - r.top);
   if (at) c.onSimClick(at.num, at.x, at.y, 5 / c.zoom, e.altKey);
 }
 
-/** Antwort des Kerns auf eine Eingabe übernehmen (Auswahl, Vorschau, Ziehen, Änderungen). */
+// Apply the selection, preview and edits returned by the core.
 export async function applyInput(c: SheetController, ev: InputEv, out: InputOut) {
   c.hover = new Set(out.hover);
   c.hoverPage = ev.page;
@@ -387,7 +387,7 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
   if (out.open_cmd) c.onOpenCommand(out.open_cmd);
   if (out.edit_field) c.onEditField(out.edit_field, out.page);
   c.gripHover = out.grip_hover ?? null;
-  // Zeiger im Auswahl-Werkzeug: zeigt, was ein Klick täte (ziehen, Griff packen, gesperrt)
+  // Show the operation available at the cursor.
   if (c.tool === "select") {
     const map: Record<string, string> = { move: "move", grip: "crosshair", "slide-x": "ew-resize", "slide-y": "ns-resize", link: "pointer", locked: "not-allowed" };
     c.setBaseCursor((out.cursor && map[out.cursor]) || "default");
@@ -404,16 +404,21 @@ export async function applyInput(c: SheetController, ev: InputEv, out: InputOut)
     }
     c.drag = out.drag;
   }
-  // Änderung (Verschieben, Leitung, Punkt): neuen Stand des Blatts holen, die Vorschau erst danach löschen
+  // A committed wire no longer needs a ghost. Reload independently of the next input.
   if (out.committed != null) {
     c.noteGen([out.page], out.committed);
     const p = c.pages.find((q) => q.info.num === out.page);
     if (p) {
       p.info = { ...p.info, gen: out.committed };
-      await c.load(out.page, true);
+      const reload = c.load(out.page, true).catch(error => {
+        console.error("reload after edit", error);
+        c.onKernel("Blatt konnte nach der Änderung nicht neu geladen werden.", null);
+      });
+      // Dragging hides the originals until their replacements have loaded.
+      if (c.tool !== "line") await reload;
     }
     c.onRefreshed([out.page], out.committed);
-    // was der Nachlauf danach nachführt (Verweise, Beschriftung im Prinzip), meldet der Kern mit dem Ereignis „follow“
+    // Later changes from derived references arrive via follow.
     c.preview = [];
     c.onCommitted();
   }

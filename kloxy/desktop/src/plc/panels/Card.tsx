@@ -36,7 +36,7 @@ export function Card({ st, s, box }: { st: StationView; s: SlotView | undefined;
         <span />
       </div>
       {open && !box && <ModuleExtras st={st} slot={s.slot} m={m} />}
-      {open && m.channels.map((c) => <Channel key={c.name} st={st} slot={s.slot} tag={m.tag} c={c} box={box} />)}
+      {open && m.channels.map((c) => <Channel key={c.name} st={st} slot={s.slot} c={c} box={box} />)}
     </>
   );
 }

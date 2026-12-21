@@ -3,7 +3,7 @@
 
 import { core, type InputEv, type InputOut } from "../ipc";
 import type { SheetController } from "./controller";
-import { enqueue } from "./inputQueue";
+import { drawingQueue } from "./inputQueue";
 import { pushCapped } from "./types";
 
 /** If the core does not answer a move for this long, the Windows pointer comes back (ms) */
@@ -15,9 +15,7 @@ export function coreStale(c: SheetController, now: number): boolean {
 }
 
 export class InputLink {
-  private queue: InputEv[] = [];
-  private inflight = false;
-  private stamps = new WeakMap<InputEv, number>();
+  private generation = 0;
   private seqs = new WeakMap<InputEv, number>();
   private staleTimer = 0;
 
@@ -28,42 +26,38 @@ export class InputLink {
    * `stamp` is the time of the pointer event (for measuring pointer → overlay).
    */
   send(ev: InputEv, stamp?: number): Promise<void> {
-    if (stamp !== undefined) this.stamps.set(ev, stamp);
-    if (ev.kind === "move") this.noteMove(ev);
-    enqueue(this.queue, ev);
-    return this.pump();
+    if (ev.kind === "escape" || ev.kind === "cancel" || ev.kind === "finish" || ev.kind === "double") this.generation++;
+    const generation = this.generation;
+    const run = () => this.deliver(ev, generation, stamp);
+    if (ev.kind !== "move") return drawingQueue.run(run);
+    this.noteMove(ev);
+    return drawingQueue.move(this, run);
   }
 
-  private async pump(): Promise<void> {
+  private async deliver(ev: InputEv, generation: number, stamp = 0): Promise<void> {
     const c = this.c;
-    if (this.inflight) return;
-    this.inflight = true;
+    const t = performance.now();
+    c.perf.countIpc(t);
+    let out: InputOut;
     try {
-      while (this.queue.length) {
-        const ev = this.queue.shift()!;
-        const t = performance.now();
-        c.perf.countIpc(t);
-        let out: InputOut;
-        try {
-          out = await core.input(ev);
-        } catch (e) {
-          // an error of the core must not block the queue for good
-          console.error("input", e);
-          continue;
-        }
-        pushCapped(c.metrics.rtt, performance.now() - t);
-        pushCapped(c.metrics.coreUs, out.core_us);
-        this.noteAnswer(ev);
-        c.pendingStamp = this.stamps.get(ev) ?? 0;
-        try {
-          await c.apply(ev, out);
-        } catch (e) {
-          // an error while taking the answer (e.g. reloading) does not leave the other inputs lying
-          console.error("apply", e);
-        }
-      }
+      out = await core.input(ev);
+    } catch (e) {
+      console.error("input", e);
+      return;
     } finally {
-      this.inflight = false;
+      this.noteAnswer(ev);
+    }
+    pushCapped(c.metrics.rtt, performance.now() - t);
+    pushCapped(c.metrics.coreUs, out.core_us);
+    // A late preview must never resurrect a cancelled gesture. Keep actual edits and their revision.
+    if (generation !== this.generation && (ev.kind === "move" || ev.kind === "dwell") && out.committed == null) return;
+    c.pendingStamp = stamp;
+    try {
+      await c.apply(ev, out);
+    } catch (e) {
+      console.error("apply", e);
+    } finally {
+      if (generation !== this.generation && c.tool === "line") c.clearLinePreview();
     }
   }
 

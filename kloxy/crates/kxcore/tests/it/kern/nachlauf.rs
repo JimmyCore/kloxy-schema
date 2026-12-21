@@ -1,6 +1,4 @@
-//! Nachlauf nach dem Loslassen: die Antwort auf das Loslassen kommt ohne Nachlauf,
-//! der Kern holt ihn nach. Steht er noch aus, läuft er vor dem nächsten Klick oder Befehl, nicht vor Bewegungen, und
-//! bleibt im Rückgängig-Schritt seiner Änderung. Am Beispielprojekt: Kennzeichen nach Pfad, -101Q1 wandert in Pfad 2.
+//! Deferred references after a drag belong to the original undo step.
 
 use kxcore::{exec, InputEv, Workspace};
 
@@ -29,7 +27,7 @@ fn tag(w: &Workspace) -> String {
     d.tag()
 }
 
-/// Gerät um 200 nach rechts ziehen (Pfad 1 → 2), wie die Oberfläche: Antworten ohne Nachlauf.
+/// Drag the device one column to the right using the desktop input path.
 fn drag(w: &mut Workspace) -> Option<u64> {
     w.input_answer(ev("down", AT[0], AT[1]));
     w.input_answer(ev("move", AT[0] + 200.0, AT[1]));
@@ -45,7 +43,7 @@ fn release_answers_first_and_the_follow_comes_after() {
     // the new tag belongs to the step of the move itself; the texts and references that show it follow later
     assert_eq!(tag(&w), "-101Q2");
     assert!(w.follow_due(), "the answer to the release does not wait for the follow-up");
-    // Bewegungen holen ihn nicht nach
+    // Moves do not settle pending references.
     w.input_answer(ev("move", 800.0, 300.0));
     assert!(w.follow_due());
     // der Kern-Thread, wenn er frei ist
@@ -73,9 +71,23 @@ fn a_pending_follow_stays_in_the_step_of_its_change() {
     let (mut w, _p) = open("schritt");
     drag(&mut w);
     assert_eq!(tag(&w), "-101Q2");
-    // Rückgängig gleich nach dem Loslassen: der Nachlauf läuft vorher und gehört zum Schritt des Ziehens
+    // Undo settles references before reverting the drag.
     assert!(exec(&mut w, "edit.undo").ok);
     assert_eq!(tag(&w), "-101Q1");
     assert!(exec(&mut w, "edit.redo").ok);
     assert_eq!(tag(&w), "-101Q2", "Wiederholen bringt das Kennzeichen mit, das der Nachlauf gesetzt hat");
+}
+
+#[test]
+fn delayed_follow_does_not_restore_the_tool_after_escape() {
+    let (mut w, _p) = open("late-escape");
+    drag(&mut w);
+    assert!(exec(&mut w, "tool.line").ok);
+    assert!(w.follow_pending());
+    let cancelled = w.input_answer(ev("escape", 0., 0.)).flags.unwrap();
+    let update = w.take_follow_update().unwrap();
+    assert_eq!(update.flags.tool, cancelled.tool);
+    assert_eq!(update.gen, w.doc.gen);
+    assert!(update.changed.contains(&PAGE));
+    assert!(w.take_follow_update().is_none());
 }

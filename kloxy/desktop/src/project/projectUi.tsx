@@ -1,5 +1,6 @@
-// Gemeinsame Bausteine der Projekt-Fenster: Rahmen mit Fusszeile, Nachführen der Oberfläche nach einer Änderung.
+// Shared project dialogs and UI updates after project edits.
 
+import { drawingQueue } from "../sheet/inputQueue";
 import { ClockCounterClockwise, GearSix, ListBullets, X } from "@phosphor-icons/react";
 import { listen } from "@tauri-apps/api/event";
 import { useState, type ReactNode } from "react";
@@ -11,13 +12,11 @@ import { applyFlags, refreshSheets, store } from "../state";
 import { ICONS } from "../shell/icons";
 import { useEscape } from "../shell/panels/layer";
 
-// Symbole der neuen Befehle (die Tabelle in icons.tsx kennt sie nicht)
+// Icons used only by these dialogs.
 Object.assign(ICONS, { "proj.settings": GearSix, "proj.revisions": ClockCounterClockwise, "lists.manage": ListBullets });
 
-/**
- * Fenster mit Kopf, Inhalt (feste Höhe, scrollt) und Fusszeile. Ein Klick daneben schliesst nicht: es gibt Eingaben.
- * `bare`: der Inhalt füllt den Bereich ohne Formular-Abstände (geteiltes Fenster mit Kategorienspalte).
- */
+ // Keep the dialog open on outside clicks to protect user input.
+ // Bare dialogs control their own layout.
 export function Win({ title, icon, width = 640, height, room = 220, hint, error, children, footer, onClose, bare }: { title: string; icon?: ReactNode; width?: number; height?: number; room?: number; hint?: ReactNode; error?: string; children: ReactNode; footer: ReactNode; onClose: () => void; bare?: boolean }) {
   useEscape(onClose);
   // `room`: the height left free above and below the window, with its title and footer
@@ -43,7 +42,7 @@ export const Btn = ({ children, onClick, primary, disabled, danger, title }: { c
   <button type="button" className={`sg-btn ${primary ? "sg-btn--primary" : danger ? "sg-btn--danger" : "sg-btn--secondary"}`} disabled={disabled} title={title} onClick={onClick}>{children}</button>
 );
 
-/** Zeile mit mehrzeiligem Inhalt (Textfeld, Auswahlfelder): Höhe folgt dem Inhalt, Beschriftung oben bündig. */
+// Multiline row with a top-aligned label.
 export const RowAuto = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="sg-field" style={{ alignItems: "start" }}>
     <label style={{ lineHeight: "var(--form-row)" }}>{label}</label>
@@ -51,13 +50,13 @@ export const RowAuto = ({ label, children }: { label: string; children: ReactNod
   </div>
 );
 
-/** Überschrift eines Abschnitts: Titel mit Linie bis zum Rand (wie JetBrains). */
+// Section heading.
 export const Section = ({ children }: { children: ReactNode }) => <div className="sg-section">{children}</div>;
 
-/** Hinweistext im Inhalt; `under`: steht unter dem Bedienelement einer Zeile (Spalte der Felder). */
+// Optional help text below a control.
 export const Note = ({ children, under, check }: { children: ReactNode; under?: boolean; check?: boolean }) => <div className={`sg-note${under ? " is-under" : check ? " is-check" : ""}`}>{children}</div>;
 
-/** Fehler und Beschäftigt-Zustand einer Aktion; Fehler des Kerns stehen im Fenster, nichts ändert sich dann. */
+// Expose busy state and report errors in the dialog.
 export function useAction() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,7 +74,7 @@ export function useAction() {
   return { err, setErr, busy, run };
 }
 
-/** Oberfläche nach einer Änderung am Schema nachführen: Flags, Meldung, geänderte Blätter, ggf. neue Blattliste. */
+// Update the document state and detect changes to the page list.
 export async function afterChange(r: { message?: string; changed: number[]; gen: number; flags: Flags }) {
   applyFlags(r.flags);
   // the project tree and other readers of the project file read again
@@ -93,10 +92,18 @@ export async function afterChange(r: { message?: string; changed: number[]; gen:
   }
 }
 
-/** Der Kern hat nach einem Auftrag verknüpfte Texte nachgeführt (Ereignis „follow“): Blätter neu laden, Meldung zeigen. */
+// Follow-up only changes linked text on existing sheets.
 export async function startFollowSync() {
   await listen("follow", () => {
-    void core.takeFollow().then((r) => (r ? afterChange(r) : undefined)).catch(() => undefined);
+    void drawingQueue.run(async () => {
+      const r = await core.takeFollow();
+      if (!r) return;
+      applyFlags(r.flags);
+      if (r.message) store.set({ message: r.message });
+      window.dispatchEvent(new Event("kloxy-project"));
+      refreshSheets(r.changed, r.gen);
+      refreshProject();
+    }).catch(error => console.error("follow", error));
   });
 }
 
@@ -110,7 +117,7 @@ export async function startWrittenSync() {
   });
 }
 
-/** Das Blatt, auf das sich Befehle ohne Auswahl beziehen, dem Kern melden (Projektdaten: freie Felder dieses Blatts). */
+// Set the default page for commands without a selection.
 export async function syncPage() {
   const pg = store.get().page || store.get().pages[0]?.num || 0;
   if (pg) await core.setPage(pg);
@@ -118,7 +125,7 @@ export async function syncPage() {
 
 export const sameRect = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 0.5);
 
-/** Gewählter Firmenordner: steht in den Einstellungen (Datei im Nutzerordner) und gilt gleich im Kern. Leer = Vorgabe. */
+// Selected company folder or the default.
 export const savedCompanyDir = (): string => getSettings()?.paths.company_dir ?? "";
 export const saveCompanyDir = (dir: string) => {
   void changeSettings({ paths: { company_dir: dir } }).catch(() => undefined);

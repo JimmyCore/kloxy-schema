@@ -48,3 +48,21 @@ export function stepCursor(list: number[], cur: number, d: number): number {
   const at = list.indexOf(cur);
   return list[at < 0 ? (d > 0 ? 0 : list.length - 1) : (at + d + list.length) % list.length];
 }
+
+/** Keep one flyout per command. Deeper groups (e.g. PLC cards) are headings, never actions.
+ * Preserve the core's full arguments and the disabled state of every ancestor. */
+export function menuRows(items: MenuItem[]): MenuItem[] {
+  function rows(children: MenuItem[], enabled: boolean): MenuItem[] {
+    const result: MenuItem[] = [];
+    for (const child of children) {
+      if (child.kind === "sub") {
+        result.push({ ...child, kind: "note", enabled: false, items: [] });
+        result.push(...rows(child.items, enabled && child.enabled));
+      } else {
+        result.push(enabled ? child : { ...child, enabled: false });
+      }
+    }
+    return result;
+  }
+  return items.map(item => item.kind === "sub" ? { ...item, items: rows(item.items, item.enabled) } : item);
+}
