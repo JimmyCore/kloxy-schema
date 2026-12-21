@@ -2,7 +2,8 @@
 
 **Start here for the schematic editor.** Follow a requirement from the plant model to a checked drawing,
 then use the [work packages](#work-packages) to find the owner and the [status index](../STATUS.md) for
-the current stage. The [integration test](schematic-integration.md) ties the work together.
+the current stage. Follow the [integration order](#integration-order) to coordinate agents.
+The [integration test](schematic-integration.md) ties the work together.
 
 [Finish schematics first](../decisions/2026-12-18-schematics-first.md). Keep one local workspace and independently
 testable modules. The [Studio vision](studio.md) covers future PLC software, web HMI and simulation.
@@ -18,7 +19,9 @@ Planner in the editor          Agent with task, sources and allowed tools
                  Workspace and proposal
               rights, revision, history
                              |
-     Plant, equipment, points and company rules
+     Rooms, plants, equipment and company rules
+                             |
+      Resolve choices for the requested output
                              |
        Freeze source requirements and scope
          Select compatible company typicals
@@ -36,7 +39,8 @@ Planner in the editor          Agent with task, sources and allowed tools
               EWF adapter for linked files
 ```
 
-This is the intended workflow. The [PLANT plan](../plans/plant-reasoning.md) adds checks that connect
+This is the intended workflow. [PLAN](../plans/preplanning.md) supports partial briefs before the first
+drawing. The [PLANT plan](../plans/plant-reasoning.md) adds checks that connect
 the [process, electrical and functional views](plant-context.md) to the original requirements.
 An engineer can also draw directly in a standalone schematic.
 Project edits can be persisted while a proposal is open. They need reversible deltas.
@@ -56,9 +60,10 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 | Everyday editing | [DAY](../archive/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
 | Native files and exchange | [NAT](../archive/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
 | Edits across a drawing and project | [ARC](../archive/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
+| Preplanning | [PLAN](../plans/preplanning.md) owns partial plant data, room types and quantities, field decisions and readiness | Share effective values and unresolved choices with GEN and PLANT. Use the [parallel handoff](../plans/preplanning.md#handoff-for-parallel-work). |
 | Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |
 | Agent foundation | [AI](../plans/ai-engineering.md) owns task state, scoped tools, evidence, proposal checks and baseline evaluations | Reuse the same fixtures, permissions and benchmark protocol for INT. |
-| Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Connect unseen drawing tasks to the benchmark. Keep answers outside retrieval and freeze expectations before GEN runs. |
+| Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Keep blind answers outside retrieval. Distinguish tests of annotations from checks of actual electrical continuity. |
 | Plant reasoning | [PLANT](../plans/plant-reasoning.md) connects the process path, schematic, point, functional requirement and independent checks | Start with the [parallel handoff](../plans/plant-reasoning.md#handoff-for-parallel-work). Extend GEN and INT without creating another model or generator. |
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../plans/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
@@ -67,16 +72,23 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 
 ### Integration order
 
-1. **Develop in parallel.** GEN owns document capture and takeover. INT owns blind evaluation.
-   PLANT builds on their contracts with a scoped equipment trace, requirements and stricter tests.
-   EFF instruments editor workloads and TEMPO owns latency, save and UI changes. Coordinate shared files
-   with the current owner. Use the [generated index](../STATUS.md) for outstanding work.
-2. **Check the integrated result.** Use the [shared scenario](schematic-integration.md) for the H01 point edit
-   on KXS and linked EWF, including interruption, recovery and undo. Keep the blind families separate.
-   Supply approved company data for full-project comparisons and verified sources for rule review.
-3. **Collect independent evidence.** DELIVERY coordinates planner, MacSchema and field pilots.
-   Run reviewed model comparisons only on explicit request. PERF records the combined release workload
-   once on the reference hardware. Keep uncovered cases visible in their owning plan.
+Use this sequence for the next schematic work. [STATUS](../STATUS.md) lists open items by type.
+The numbers below describe dependencies. Each plan owns its acceptance criteria.
+
+| Deliverable | Start and dependencies | Evidence before advancing |
+|---|---|---|
+| 1. Save a partial brief | Start PLAN-1. In parallel run PLANT-1 on a wrong circuit and PLANT-2 on the existing H01 drawing. | Reopen a draft and distinguish confirmed values, inherited defaults and deliberate unknowns. The circuit test rejects an incorrect path with the correct device count. |
+| 2. Plan a building | PLAN-2 and PLAN-3 share the field contract. Add PLAN-4, PLAN-5 and PLAN-8. PLANT-3 and PLANT-4 can start on fixtures and must consume the same facts and scope. | Complete the [school pilot](../plans/preplanning.md#school-and-heating-group-pilot) through room reconciliation. The agent can read the project before a sheet exists. |
+| 3. Resolve consequential choices | Use PLAN-6, PLAN-9 and PLAN-7 for variants, impact and grouped questions. PLANT-5 models point roles. PLAN-10 joins resolved work to GEN and the PLANT-3 and PLANT-4 contracts. | Resolve a single choice, see exactly which outputs change and retain unrelated work. Prevent draft assumptions from reaching automatic acceptance. |
+| 4. Deliver a checked schematic | GEN generates and regenerates. PLANT-6 through PLANT-9 verify, select, repair and check layout. Start PLANT-10 measurement with the baseline. | Run the [shared scenario](schematic-integration.md) on KXS and linked EWF. Compare with frozen expectations after reopen. Record manual corrections and elapsed time to acceptance. |
+| 5. Validate the product | Reuse PLAN and PLANT evidence. AI and INT own reviewed provider trials. NORM and DELIVERY own rule review and real pilots. EFF and TEMPO work throughout. PERF measures the release. | Separate automated checks, authorised live comparisons, reference hardware measurements, MacSchema exchange and engineer sign-off. |
+| Later. Extend Studio | [STUDIO](../plans/studio.md) remains deferred until schematic acceptance. | Reuse the same plant identity for control behaviour, a verified controller target, web HMI and integrated tests. |
+
+For three parallel sessions, assign one to the [project model](../plans/preplanning.md#field-contract),
+one to [equipment traces](../plans/plant-reasoning.md#handoff-for-parallel-work) and one to
+[verification](../plans/plant-reasoning.md#measures). Follow the [PLAN handoff](../plans/preplanning.md#handoff-for-parallel-work)
+when focusing all three sessions on preplanning. Coordinate changes to shared files before editing.
+Work on existing schematics remains possible while the preplanning UI is built.
 
 ## Ownership and boundaries
 

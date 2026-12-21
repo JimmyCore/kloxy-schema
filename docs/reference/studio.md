@@ -81,12 +81,9 @@ ordinary language. Present a reviewable set of typed functions, conflicting sour
 before generating software. Keep the [text-only workflow](../decisions/2026-12-11-function-descriptions-without-function-model.md)
 available. Unresolved prose remains documentation.
 
-| Future step | Deliverable | Evidence to progress |
-|---|---|---|
-| 1. Executable control behaviour | A versioned, target-independent description of inputs, units, command and feedback roles, operating modes, transitions, priorities, timers and reset behaviour | With a virtual clock, test normal feedback, late or missing feedback, invalid input, mode changes and restart against independent expected traces. Each requirement has a test or an explicit gap. |
-| 2. Controller target | Map a supported subset to a single real target behind `ControlTarget`. A Structured Text prototype for CODESYS and a Saia PG5/Fupla feasibility study are candidates. | Pin toolchain and library versions. Prove import, compilation and observable behaviour on the selected target. Report unsupported semantics and preserve hand-written extensions. No promise of vendor project round trips. |
-| 3. Web HMI | Extend the [GA bindings](../../kloxy/crates/kxcore/src/docs/ga.rs) into typed read models and permitted commands. Generate equipment views, units, alarms and feedback indications. Keep the screen layout editable. | Run the same traces against the HMI. Show invalid or stale data explicitly. Reject unauthorised commands at the service. An HMI request never substitutes for observed feedback. |
-| 4. Integrated verification | Pair controller, process simulation, HMI and commissioning evidence by revision. Keep simulated signals separate from live connections. | Replay faults, compare actual traces with the original requirements, test rollback of local edits and require separate approval for deployment and field acceptance. |
+The [deferred Studio packages](../plans/studio.md#stages) define the implementation sequence and evidence.
+Once the behaviour has an independent test, the controller and HMI teams can work in parallel against
+the same point bindings and recorded inputs. Bring both results together on one revision.
 
 A controller adapter owns target-specific scheduling, data representations, library mappings and build
 diagnostics. A graphical editor can display the reviewed logic when its semantics are representable.
