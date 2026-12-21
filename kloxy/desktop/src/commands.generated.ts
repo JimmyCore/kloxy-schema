@@ -247,6 +247,7 @@ export interface Commands<T> {
   pipeline_save: [args: { scope: Input<T, "Layer">, edit: Input<T, "PipelineEdit"> }, result: Named<T, "PipelineView">];
   pipeline_trial: [args: { scope: Input<T, "Layer"> }, result: Named<T, "Report">];
   pipeline_view: [args: { scope: Input<T, "Layer"> }, result: Named<T, "PipelineView">];
+  planning: [args: { input: Input<T, "serde_json :: Value">, token?: string | null }, result: Named<T, "serde_json :: Value">];
   plant_change: [args: { from: number, to: number, anl?: string | null, ort?: string | null }, result: Named<T, "StructOut">];
   plant_new: [args: { plant: Input<T, "PlantNew"> }, result: Named<T, "StructOut">];
   plc_catalog: [args: { query: string, family?: string | null, kind?: string | null, class?: string | null, signal?: string | null, withOld?: boolean | null }, result: Array<Named<T, "ModuleSummary">>];

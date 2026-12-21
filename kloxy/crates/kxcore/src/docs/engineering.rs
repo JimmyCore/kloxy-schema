@@ -415,7 +415,7 @@ pub(crate) fn own_text(p: &Project) -> String {
         || t.networks.iter().next().is_some()
         || t.consumers.iter().next().is_some()
         || t.field_cables.iter().next().is_some();
-    if t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() && !automation {
+    if p.planning().empty() && t.articles.is_empty() && t.data_points.is_empty() && t.aggregates.is_empty() && !automation {
         String::new()
     } else {
         p.to_text()

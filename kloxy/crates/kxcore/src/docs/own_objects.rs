@@ -30,7 +30,7 @@ impl Document {
             return Ok((Vec::new(), String::new()));
         }
         let own = self.own_objects()?;
-        if own.objects().articles.is_empty() && own.objects().data_points.is_empty() {
+        if own.planning().empty() && own.objects().articles.is_empty() && own.objects().data_points.is_empty() {
             return Ok((Vec::new(), String::new()));
         }
         let link = self.project.as_ref().ok_or("Das Schema gehört zu keinem Projekt.")?;
@@ -43,6 +43,9 @@ impl Document {
             l.project = project;
         }
         let mut parts = Vec::new();
+        if !own.planning().empty() {
+            parts.push("Anlagenplanung".into());
+        }
         if taken.articles > 0 {
             parts.push(format!("{} Projektartikel", taken.articles));
         }

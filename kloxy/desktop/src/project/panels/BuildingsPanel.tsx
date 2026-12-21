@@ -10,6 +10,7 @@ import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { childKind, emptyAddress, mayLieIn, parentChoices, partyFor, plantIn, plantOut, plantProblem, PROGRESS, SPACE_KINDS, spaceIn, spaceLabel, spaceProblem, tree, withParty, type DevicePair, type PlantIn, type Progress, type SpaceIn, type SpaceKind, type StructureOut } from "../buildings";
 import { AttributeValues } from "../AttributeValues";
+import { PlanningPanel } from "./PlanningPanel";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../buildings.css";
@@ -20,6 +21,7 @@ type Tab = "spaces" | "plants";
 type Edit = { what: "space"; id: string | null; v: SpaceIn } | { what: "plant"; id: string | null; v: PlantIn };
 
 export function BuildingsPanel() {
+  const [planning, setPlanning] = useState(false);
   const [st, setSt] = useState<StructureOut | null>(null);
   const [tab, setTab] = useState<Tab>("spaces");
   const [cur, setCur] = useState<Edit | null>(null);
@@ -297,6 +299,7 @@ export function BuildingsPanel() {
     setMarked(m);
   };
 
+  if (planning) return <PlanningPanel back={() => setPlanning(false)} />;
   return (
     <Win
       title="Gebäude und Anlagen"
@@ -308,6 +311,7 @@ export function BuildingsPanel() {
       onClose={closePanel}
       footer={
         <>
+          <Btn disabled={busy} onClick={() => setPlanning(true)}>Anlagenplanung</Btn>
           {tab === "spaces" && (
             <>
               <Btn disabled={busy || !st?.has_project} title="Areal, Gebäude, Geschosse, Räume und Zonen aus einem IFC-Modell; ein zweites Einlesen führt nach" onClick={() => void importIfc()}>

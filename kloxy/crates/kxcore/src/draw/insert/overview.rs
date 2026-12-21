@@ -85,6 +85,10 @@ impl Document {
                 .collect::<Vec<_>>();
             serde_json::to_string(&(project.head(), &inputs, attributes)).ok()?
         };
+        let facts = project.generation_requirements(plant).ok()?;
+        if !legacy && !facts.is_empty() {
+            state.push_str(&serde_json::to_string(&facts).ok()?);
+        }
         let keep: Vec<_> = self.page_nums().into_iter().filter(|page| k.sheet_numbered(*page).is_some_and(|id| g.sheets.contains(&id.as_u32()))).collect();
         let script = self.engineering_script_with(code, &keep).ok()?;
         if !script.gaps.is_empty() {

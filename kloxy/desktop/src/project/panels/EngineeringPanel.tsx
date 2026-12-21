@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { CommandOut } from "../../ipc";
 import { closePanel } from "../../shell/panels/index";
 import { guessMapping, parsePaste, pasteInto, type ImportRead, type MissingOut, type ModelTable, type NewPlantIn, type PlantTypeOut, type SheetRead, type TableColumn, type TableKind } from "../engineering";
+import { PlanningPanel } from "./PlanningPanel";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Section, useAction, Win } from "../projectUi";
 import "../engineering.css";
@@ -53,6 +54,7 @@ function CellEdit({ column, value, onCommit, onPaste, label }: { column: TableCo
 type Draft = Record<string, string>;
 
 export function EngineeringPanel() {
+  const [planning, setPlanning] = useState(false);
   const [generation,showGeneration]=useState(false);
   const [kinds, setKinds] = useState<TableKind[]>([]);
   const [kind, setKind] = useState("plant");
@@ -277,6 +279,7 @@ export function EngineeringPanel() {
   };
 
   if (generation) return <Generation back={()=>showGeneration(false)} />;
+  if (planning) return <PlanningPanel back={() => setPlanning(false)} />;
   return (
     <Win
       title="Anlagenmodell"
@@ -288,6 +291,7 @@ export function EngineeringPanel() {
       onClose={closePanel}
       footer={
         <>
+          <Btn disabled={busy} onClick={() => setPlanning(true)}>Anlagenplanung</Btn>
           <Btn onClick={()=>showGeneration(true)}>Generierung und Bausteine</Btn>
           <Btn disabled={busy} title="Alle Tabellen in eine Excel-Mappe schreiben" onClick={() => void exportTo(false)}>Excel …</Btn>
           <Btn disabled={busy} title="Nur diese Tabelle als CSV schreiben" onClick={() => void exportTo(true)}>CSV …</Btn>

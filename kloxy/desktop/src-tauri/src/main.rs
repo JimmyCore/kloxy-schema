@@ -372,6 +372,7 @@ fn main() {
             cmds_project::generation_capture,
             cmds_project::engineering_tables,
             cmds_project::engineering_table,
+            cmds_project::planning,
             cmds_project::engineering_cells,
             cmds_project::engineering_rows,
             cmds_project::engineering_remove,

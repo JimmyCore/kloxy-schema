@@ -36,6 +36,7 @@ pub struct Applied {
 /// left it, so changes made since by someone else stay.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Delta {
+    pub(crate) planning: crate::planning::Changes,
     pub(crate) objects: Vec<(ObjectId, Option<Object>, Option<Object>)>,
     pub(crate) head: Option<(Head, Head)>,
     pub(crate) values: Vec<(ValueKey, Option<Value>, Option<Value>)>,
@@ -46,7 +47,7 @@ pub(crate) type ValueKey = (Holder, Id<AttributeDef>);
 
 impl Delta {
     pub fn is_empty(&self) -> bool {
-        self.objects.is_empty() && self.head.is_none() && self.values.is_empty()
+        self.planning.is_empty() && self.objects.is_empty() && self.head.is_none() && self.values.is_empty()
     }
 
     /// The objects it touches, each once.
@@ -64,6 +65,9 @@ impl Delta {
                 Some(slot) => slot.2 = after,
                 None => self.objects.push((id, before, after)),
             }
+        }
+        for (id, (before, after)) in next.planning {
+            self.planning.entry(id).or_insert_with(|| (before, None)).1 = after;
         }
         self.head = match (self.head, next.head) {
             (Some((a, _)), Some((_, b))) => Some((a, b)),

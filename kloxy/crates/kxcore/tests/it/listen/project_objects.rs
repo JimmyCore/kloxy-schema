@@ -250,3 +250,35 @@ fn a_project_article_and_a_data_point_have_a_form_with_every_field() {
     assert_eq!(f.fields.iter().find(|x| x.field == ListField::Bacnet).unwrap().value, "Binary Input");
     assert!(w.doc.project_object_form(kxproject::ObjectId::from_code("plant:1").unwrap()).is_err());
 }
+
+#[test]
+fn planning_preview_cancellation_and_standalone_handoff() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("planning-handoff");
+    let mut w = Workspace::open(p.path());
+    let read = |w: &mut Workspace| w.planning(json!({"revision":"","actions":[]}), None).unwrap()["snapshot"].clone();
+    let before = read(&mut w);
+    let input = json!({"revision":before["revision"],"actions":[{"op":"add","id":"K","kind":"room_type","name":"Klasse","quantity":24,"source":{"document":"Brief","author":"A","version":"1","location":"1"}}]});
+    let preview = w.planning(input.clone(), None).unwrap();
+    assert_eq!(read(&mut w), before);
+    let token = preview["token"].as_str().unwrap().to_string();
+    let mut changed = input.clone();
+    changed["actions"][0]["quantity"] = json!(30);
+    assert!(w.planning(changed, Some(token.clone())).is_err());
+    w.planning(input, Some(token)).unwrap();
+    assert_eq!(read(&mut w)["counts"]["K"]["planned"], 24);
+    assert!(w.undo());
+    assert_eq!(read(&mut w), before);
+    assert!(w.redo());
+    w.save().unwrap();
+    drop(w);
+    let mut w = Workspace::open(p.path());
+    assert_eq!(read(&mut w)["counts"]["K"]["remaining"], 24);
+    assert!(w.project_create().ok);
+    let file = p.path().with_extension("kxp");
+    assert_eq!(Project::read(&file).unwrap().planning().items().len(), 1);
+    w.save().unwrap();
+    drop(w);
+    let mut w = Workspace::open(p.path());
+    assert_eq!(read(&mut w)["counts"]["K"]["assigned"], 0);
+}

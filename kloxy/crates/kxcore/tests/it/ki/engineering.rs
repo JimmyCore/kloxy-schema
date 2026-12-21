@@ -456,3 +456,24 @@ fn settings_from_a_script_remain_reviewable_and_cannot_override_a_later_change()
     w.discard_proposal().unwrap();
     assert_eq!(w.settings(key).unwrap()[0]["value"], before);
 }
+
+#[test]
+fn planning_capture_never_confirms_source_content() {
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("ai-plan");
+    let t = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
+    let name = "engineering_planning";
+    let initial = tool(&mut w, t, name, json!({}));
+    let mut input = json!({"revision":initial["planning_revision"],"rows":[{"id":"h","kind":"plant","name":"H01","key":"medium","value":"Water","input":"brief","document":"Input","version":"v1","location":"1","author":"Test"}]});
+    let preview = tool(&mut w, t, name, input.clone());
+    assert_eq!(preview["items"][0]["item"]["fields"]["medium"]["status"], "proposed");
+    assert_eq!(tool(&mut w, t, name, json!({}))["total"], 0);
+    input["token"] = preview["token"].clone();
+    input["rows"][0]["status"] = json!("confirmed");
+    assert!(w.ai_tool(t, name, &input).is_err());
+    input["rows"][0].as_object_mut().unwrap().remove("status");
+    tool(&mut w, t, name, input.clone());
+    assert_eq!(tool(&mut w, t, name, json!({}))["total"], 1);
+    assert!(w.ai_tool(t, name, &input).is_err());
+}
