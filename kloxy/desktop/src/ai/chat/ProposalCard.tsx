@@ -1,3 +1,4 @@
+import { EvidenceValue } from "./EvidenceValue";
 // The AI proposal of a task as a card: counts, accept, discard, jump to the sheet.
 
 import type { AiProposal } from "../../ipc";
@@ -8,6 +9,22 @@ export function ProposalCard({ proposal, blocked, working, decide }: { proposal:
   const drawing = proposal.new_objects + proposal.removed + proposal.modified > 0;
   return (
     <div className="sg-proposal">
+      {!!proposal.findings?.length && (
+        <details>
+          <summary>Prüfnachweise ({proposal.findings.length})</summary>
+          {proposal.findings.map((f, i) => (
+            <details key={i}>
+              <summary>{f.status === "verified" ? "Geprüft" : f.status === "failed" ? "Fehlerhaft" : "Ungeprüft"} · {f.reference}</summary>
+              <div>{f.objects.join(" · ")}</div>
+              {f.reasons.map((reason, j) => <p key={j}>{reason}</p>)}
+              <div style={{ overflowWrap: "anywhere" }}>Soll <EvidenceValue value={f.expected} /></div>
+              <div style={{ overflowWrap: "anywhere" }}>Ist {f.observed == null ? "Nachweis fehlt" : <EvidenceValue value={f.observed} />}</div>
+              {f.action === "request_repair" && <p>Agent kann eine Korrektur prüfen</p>}
+              {f.action === "review" && <p>Manuell prüfen</p>}
+            </details>
+          ))}
+        </details>
+      )}
       <div className="head">{settings.length ? "Projekteinstellungen prüfen" : `Vorschlag für Blatt ${proposal.page}`}</div>
       <ul>
         {settings.map(change => (

@@ -183,3 +183,8 @@ pub async fn ai_tool_dev(core: State<'_, CoreHandle>, dev: State<'_, DevMode>, s
     })
     .await
 }
+
+#[tauri::command]
+pub async fn ai_draft_review(core: State<'_, CoreHandle>, session: u64, brief: String, approval: Option<String>) -> Result<String, String> {
+    core.call_r(move |c| c.ai_draft_review(session, &brief, approval)).await
+}

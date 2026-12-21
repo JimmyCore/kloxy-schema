@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Effort {
+    pub overridden: bool,
     pub first_submitted_ok: Option<bool>,
     pub first_shown_ok: Option<bool>,
     pub reviewed_ok: Option<bool>,
@@ -113,6 +114,7 @@ fn repairs_and_missing_readings_are_not_first_passes() {
 #[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DraftHistory {
+    overridden: bool,
     submitted: Option<bool>,
     shown: Option<bool>,
     repairs: u32,
@@ -120,6 +122,14 @@ pub struct DraftHistory {
 }
 
 impl DraftHistory {
+    pub fn overridden(&self) -> bool {
+        self.overridden
+    }
+
+    pub fn override_gate(&mut self) {
+        self.overridden = true;
+    }
+
     pub fn submit(&mut self, ok: bool) {
         if self.submitted.is_some() {
             self.retries = self.retries.saturating_add(1);
@@ -145,6 +155,7 @@ impl DraftHistory {
     }
 
     pub fn report(&self, effort: &mut Effort) {
+        effort.overridden = self.overridden;
         effort.first_submitted_ok = self.submitted;
         effort.first_shown_ok = self.shown;
         effort.repairs_before_display = self.shown.map(|_| self.repairs);

@@ -40,6 +40,7 @@ pub struct MsgInfo {
 
 #[derive(Serialize)]
 pub struct SessionInfo {
+    pub overridden: bool,
     pub id: u64,
     pub agent: u64,
     pub title: String,
@@ -87,6 +88,7 @@ pub struct PlanStepInfo {
 
 #[derive(Serialize)]
 pub struct ProposalInfo {
+    pub findings: Vec<super::evidence::Finding>,
     pub session: u64,
     pub agent: String,
     pub page: i64,
@@ -159,6 +161,7 @@ impl Workspace {
                 id: s.id,
                 agent: s.agent,
                 title: s.title.clone(),
+                overridden: s.draft.overridden(),
                 status: status_name(s.status),
                 msgs: s
                     .msgs
@@ -201,9 +204,19 @@ impl Workspace {
                 self.ai.sessions[i].draft.display(ok);
             }
         }
+        let findings = self
+            .doc
+            .proposal
+            .current
+            .as_ref()
+            .map(|p| p.session_id)
+            .filter(|id| self.ai.sessions.iter().any(|s| s.id == *id && s.status != Status::Running && s.intent.is_some()))
+            .map(|task| self.reviewed_evidence(task))
+            .unwrap_or_default();
         let proposal = self.doc.proposal.current.as_ref().map(|p| {
             let c = self.doc.proposal_count(p);
             ProposalInfo {
+                findings,
                 session: p.session_id,
                 agent: p.agent.clone(),
                 page: p.page,

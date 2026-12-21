@@ -2,7 +2,7 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-#[derive(Deserialize, JsonSchema, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, serde::Serialize, Deserialize, JsonSchema, PartialEq, Eq, PartialOrd, Ord, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Basis {
     Explicit,
@@ -10,7 +10,7 @@ pub enum Basis {
     Inferred,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Clone, serde::Serialize, Deserialize, JsonSchema, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Evidence {
     pub basis: Basis,
@@ -18,7 +18,7 @@ pub struct Evidence {
     pub signal: String,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Clone, serde::Serialize, Deserialize, JsonSchema, PartialEq, Eq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Choice {
     pub code: String,

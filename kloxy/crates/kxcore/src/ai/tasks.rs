@@ -95,6 +95,9 @@ impl Workspace {
         s.brief = f.brief;
         s.intent = f.intent;
         s.draft = f.draft;
+        s.signal_choices = f.signal_choices;
+        s.selected_example = f.selected_example;
+        s.repair_revision = f.repair_revision;
         s.repair_attempts = f.repair_attempts;
         s.used_model = f.used_model;
         s.mode = f.mode;

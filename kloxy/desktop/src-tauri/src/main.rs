@@ -464,6 +464,7 @@ fn main() {
             ai_cmds::ai_notify,
             ai_cmds::ai_queue_remove,
             ai_cmds::ai_answer,
+            ai_cmds::ai_draft_review,
             ai_cmds::ai_send,
             ai_cmds::ai_stop,
             ai_cmds::ai_reset,

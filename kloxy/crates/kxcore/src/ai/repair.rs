@@ -7,6 +7,10 @@ use serde_json::json;
 impl Workspace {
     /// Only a unique failed bus address is safe to correct without rerouting a drawing.
     pub fn repair_binding(&mut self, task: u64, reference: &str, revision: u64) -> Result<Vec<String>, String> {
+        self.repair_binding_inner(task, reference, revision, false)
+    }
+
+    pub(super) fn repair_binding_inner(&mut self, task: u64, reference: &str, revision: u64, nested: bool) -> Result<Vec<String>, String> {
         let i = self.session_index(task).ok_or("Auftrag fehlt.")?;
         let intent = self.ai.sessions[i].intent.clone().ok_or("Anforderungen fehlen.")?;
         if self.doc.project_revision() != revision || self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id != task) {
@@ -19,7 +23,8 @@ impl Workspace {
         if self.verify_requirements(std::slice::from_ref(clause)).is_empty() {
             return Ok(vec![]);
         }
-        if self.requirement_revision(&intent.clauses)? != intent.revision {
+        let approved = self.ai.sessions[i].repair_revision.as_ref().unwrap_or(&intent.revision);
+        if self.requirement_revision(&intent.clauses)? != *approved {
             return Err("Quellen geändert. Auftrag erneut prüfen.".into());
         }
         if clause.origin == Origin::Protected
@@ -50,7 +55,32 @@ impl Workspace {
         if attempts.len() >= 3 || !attempts.insert(reference.to_owned()) {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
         }
-        self.ai_tool(task, "engineering_cells_set", &input)?;
+        let before = self.check_clauses(&intent.clauses);
+        let fresh = !self.proposal_open();
+        let mark = self.doc.tool_mark().ok_or("Schema fehlt.")?;
+        if nested {
+            self.run_tool(i, "engineering_cells_set", &input)?;
+        } else {
+            self.ai_tool(task, "engineering_cells_set", &input)?;
+        }
+        let after = self.check_clauses(&intent.clauses);
+        let valid = before.iter().zip(&after).all(
+            |(old, row)| {
+                if row.reference == reference {
+                    row.status == super::evidence::Status::Verified
+                } else {
+                    old.status == row.status && old.observed == row.observed
+                }
+            },
+        );
+        if !valid {
+            self.doc.tool_rollback(mark);
+            if fresh {
+                self.doc.proposal.current = None;
+            }
+            return Err("Zuordnung oder Nachbarprüfung nicht bestätigt.".into());
+        }
+        self.ai.sessions[i].repair_revision = self.requirement_revision(&intent.clauses).ok();
         self.ai.sessions[i].draft.repair();
         Ok(self.verify_requirements(&intent.clauses))
     }

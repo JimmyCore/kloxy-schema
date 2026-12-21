@@ -12,7 +12,9 @@ impl Workspace {
         }
         let i = self.session_index(task).ok_or("Auftrag fehlt.")?;
         let revision = self.requirement_revision(&clauses)?;
-        self.ai.sessions[i].repair_attempts.clear();
+        self.ai.sessions[i].signal_choices.clear();
+        self.ai.sessions[i].selected_example = None;
+        self.ai.sessions[i].repair_revision = None;
         self.ai.sessions[i].intent = Some(Intent { plants, clauses, revision });
         Ok(())
     }

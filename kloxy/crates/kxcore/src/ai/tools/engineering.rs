@@ -163,6 +163,9 @@ impl Capture {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Generate {
+    /// Variante aus engineering_comparable. Bei Übernahme den Token der Vorschau angeben.
+    #[serde(default)]
+    pub example: Option<crate::ai::variants::Selection>,
     /// Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
     pub codes: Vec<String>,
     /// Bei verknüpfter Planung je Anlage die planning_revision der Vorschau mitgeben.
@@ -337,9 +340,17 @@ impl Workspace {
     }
 
     pub(crate) fn ai_generate(&mut self, si: usize, mut input: Generate) -> ToolResult {
+        let owner = self.owner_of(si);
+        if owner != self.ai.sessions[si].id && self.ai.sessions.iter().any(|s| s.id == owner && s.intent.is_some()) {
+            return Err("Freigegebenen Auftrag im Hauptgespräch ausführen.".into());
+        }
         if let Some(intent) = &self.ai.sessions[si].intent {
             intent.reconcile(&input.codes, &self.requirement_revision(&intent.clauses)?, &mut input.expected)?;
         }
+        if !input.preview && self.ai.sessions[si].selected_example.as_ref() != input.example.as_ref().and_then(|e| e.token.as_ref()) {
+            return Err("Variante aus der letzten Vorschau angeben.".into());
+        }
+        let selected = input.example.as_ref().map(|v| self.generation_example(si, v, input.preview)).transpose()?;
         let rows = self.doc.engineering_plant_states();
         let mut seen = std::collections::BTreeSet::new();
         if input.codes.is_empty() || input.codes.len() > 100 {
@@ -351,6 +362,23 @@ impl Workspace {
         let mut frozen = BTreeMap::new();
         for expected in &input.expected {
             expected.validate()?;
+        }
+        // A later call cannot bypass a conflict by omitting or substituting its evidence.
+        if self.ai.sessions[si].intent.is_some() {
+            let mut retained = self.ai.sessions[si].signal_choices.clone();
+            for choice in &input.choices {
+                if !input.codes.contains(&choice.code) {
+                    return Err(format!("Anlage {} ausserhalb des Auftrags.", choice.code));
+                }
+                let same = |c: &&kxagents::evidence::Choice| c.code == choice.code && c.aggregate == choice.aggregate && c.part == choice.part;
+                match retained.iter().find(same) {
+                    Some(previous) if previous != choice => return Err("Signalquellen geändert. Auftrag erneut prüfen.".into()),
+                    Some(_) => {}
+                    None => retained.push(choice.clone()),
+                }
+            }
+            self.ai.sessions[si].signal_choices.clone_from(&retained);
+            input.choices = retained;
         }
         let mut choices = BTreeMap::new();
         for c in &input.choices {
@@ -460,7 +488,18 @@ impl Workspace {
             }
         }
         let line = if input.preview { "Blattplan" } else { "Anlagen erzeugt" };
-        answered(&answer, format!("{line}: {}", input.codes.join(", ")))
+        let (mut value, line) = answered(&answer, format!("{line}: {}", input.codes.join(", ")))?;
+        if input.preview {
+            if let Some(example) = &selected {
+                self.ai.sessions[si].selected_example = example["token"].as_str().map(str::to_owned);
+            }
+        } else if let Some(intent) = &self.ai.sessions[si].intent {
+            self.ai.sessions[si].repair_revision = self.requirement_revision(&intent.clauses).ok();
+        }
+        if let Some(example) = selected {
+            value["example"] = example;
+        }
+        Ok((value, line))
     }
 
     fn plant_answer(&mut self, plant: ObjectId, source: String, message: String) -> ToolResult {
@@ -583,6 +622,11 @@ impl Workspace {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Comparable {
+    /// Quellenverweis einer geprüften Punktzuordnung für den Vergleich von Anbindungen.
+    #[serde(default)]
+    pub reference: Option<String>,
+    #[serde(default)]
+    pub offset: usize,
     pub page: i64,
     /// Funktionsklasse des Geräts oder sein exakter Symbolname.
     pub role: String,
@@ -630,7 +674,13 @@ mod comparable_tests {
 }
 
 impl Workspace {
-    pub(crate) fn ai_comparable(&mut self, a: Comparable) -> ToolResult {
+    pub(crate) fn ai_comparable(&mut self, si: usize, a: Comparable) -> ToolResult {
+        if let Some(reference) = &a.reference {
+            let rows = self.point_examples(si, reference)?;
+            let total = rows.len();
+            let items = rows.into_iter().skip(a.offset).take(20).collect::<Vec<_>>();
+            return Ok((json!({"items":items,"total":total}), format!("{total} Anbindungen")));
+        }
         let role = a.role.trim();
         let signal = a.signal.trim();
         if (!a.signal.is_empty() && signal.is_empty()) || (!a.article.is_empty() && a.article.trim().is_empty()) || a.pins.iter().any(|s| s.trim().is_empty()) {
@@ -733,7 +783,7 @@ impl Workspace {
         }
         rows.sort_by_key(|r| (r.0, r.1));
         let count = rows.len();
-        let items: Vec<_> = rows.into_iter().take(20).map(|r| r.2).collect();
+        let items: Vec<_> = rows.into_iter().skip(a.offset).take(20).map(|r| r.2).collect();
         Ok((json!({"revision":revision,"items":items,"total":count,"excluded":excluded}), format!("{count} passende Vorlagen")))
     }
 }

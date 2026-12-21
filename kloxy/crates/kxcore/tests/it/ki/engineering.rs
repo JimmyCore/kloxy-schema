@@ -498,6 +498,8 @@ fn reviewed_bus_repair_is_scoped_reversible_and_idempotent() {
     let requirements = vec![clause];
     let original = model(&w);
     for discard in [true, false] {
+        let task = w.ai_new_task(DRAFTER).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
         w.freeze_requirements(task, ["H01".into()].into(), requirements.clone()).unwrap();
         let revision = w.doc.project_revision();
         assert!(w.repair_binding(task, "pump map", revision + 1).is_err());
@@ -508,8 +510,15 @@ fn reviewed_bus_repair_is_scoped_reversible_and_idempotent() {
         assert!(w.repair_binding(task, "pump map", revision).is_err());
         assert_eq!(model(&w), original);
         w.ai_set_mode(task, "freigabe").unwrap();
-        let remaining = w.repair_binding(task, "pump map", revision).unwrap();
-        assert!(remaining.is_empty(), "{remaining:?}");
+        let review = tool(&mut w, task, "engineering_review", json!({}));
+        assert_eq!(review["findings"][0]["status"], "failed");
+        assert_eq!(review["findings"][0]["reference"], "pump map");
+        assert_eq!(review["findings"][0]["action"], "request_repair");
+        let repaired = tool(&mut w, task, "engineering_repair", json!({"revision":review["revision"],"reference":"pump map"}));
+        assert_eq!(repaired["remaining"], json!([]));
+        let checked = tool(&mut w, task, "engineering_review", json!({}));
+        assert_eq!(checked["findings"][0]["status"], "verified");
+        assert_eq!(tool(&mut w, task, "engineering_repair", json!({"revision":checked["revision"],"reference":"pump map"}))["changed"], false);
         let changed = w.doc.project_revision();
         assert!(w.repair_binding(task, "pump map", changed).unwrap().is_empty());
         assert_eq!(changed, w.doc.project_revision());
@@ -534,7 +543,12 @@ fn generator_cannot_omit_a_reviewed_connection() {
     w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
     let device = serde_json::from_value(json!({"source":"drawing","page":105,"tag":"K1","symbol":"coil","links":{"A1":[{"page":105,"tag":"S3","pin":"2"}]}})).unwrap();
     let requirements = vec![Clause { reference: "drawing".into(), origin: Origin::Request, requirement: Requirement::Circuit(device) }];
-    w.freeze_requirements(task, ["H01".into()].into(), requirements.clone()).unwrap();
+    let brief = json!({"plants":["H01"],"clauses":requirements}).to_string();
+    let preview: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    let token = preview["token"].as_str().unwrap().to_owned();
+    assert!(w.ai_draft_review(task, &brief.replace("S3", "S4"), Some(token.clone())).is_err());
+    assert!(w.ai_tool(task, "ai_draft_review", &json!({"brief":brief,"approval":token})).is_err());
+    w.ai_draft_review(task, &brief, Some(token)).unwrap();
     let tasks = kxtest::Temp::new("frozen-intent");
     w.ai.tasks_dir = Some(tasks.join("tasks"));
     assert!(w.ai_persist().is_empty());
@@ -545,7 +559,141 @@ fn generator_cannot_omit_a_reviewed_connection() {
     let preview = tool(&mut w, task, "engineering_generate", input.clone());
     assert_eq!(preview["items"][0]["requirements"][0]["requirement"]["circuit"]["links"]["A1"][0]["tag"], "S3");
     assert!(!w.verify_requirements(&requirements).is_empty());
+    let mut conflict = input.clone();
+    conflict["choices"] = json!([{"code":"H01","aggregate":"aggregate:1","part":"feedback","evidence":[
+        {"basis":"explicit","source":"A","signal":"DI"},{"basis":"explicit","source":"B","signal":"AI"}]}]);
+    assert!(w.ai_tool(task, "engineering_generate", &conflict).unwrap_err().contains("Welches Signal"));
+    assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("Welches Signal"));
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().push(kxagents::agents::Who::User, "H01 aggregate:1 feedback = DI", vec![]);
+    assert!(w.ai_persist().is_empty());
+    w.ai.sessions.retain(|session| session.id != task);
+    w.ai_open_task(task).unwrap();
+    assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("fehlt im Plan"));
     w.doc.engineering_plant_make(&made("wired", "H02")).unwrap();
     assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("Quellen"));
     assert!(!w.proposal_open());
+}
+
+#[test]
+fn engineering_examples_come_from_the_project_and_bind_the_preview_to_the_target() {
+    use kxagents::intent::{Clause, Origin, Requirement};
+    use kxproject::ObjectId;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("point-examples");
+    for code in ["H01", "H02"] {
+        w.doc.engineering_plant_make(&made("bus", code)).unwrap();
+    }
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let objects = w.doc.project.as_ref().unwrap().project.objects();
+    let (pid, p) = objects.data_points.iter().find(|(_, p)| p.device.is_some() && objects.plants.get(p.plant).unwrap().code == "H01").unwrap();
+    let point = ObjectId::from(pid);
+    let clause = Clause {
+        reference: "feedback".into(),
+        origin: Origin::Request,
+        requirement: Requirement::Binding { point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
+    };
+    let brief = json!({"plants":["H01"],"clauses":[clause]}).to_string();
+    let preview: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(preview["token"].as_str().unwrap().into())).unwrap();
+    let query = json!({"page":102,"role":"feedback","reference":"feedback"});
+    let options = tool(&mut w, task, "engineering_comparable", query);
+    let source = &options["items"][0];
+    assert_eq!(source["transport"], "bus", "{options}");
+    assert_eq!(source["impact"]["point"], point.code());
+    assert_eq!(source["blocked"], json!([]));
+    let mut input = json!({"codes":["H01"],"preview":true,"example":{"reference":"feedback","source":source["source"]}});
+    let proposal = tool(&mut w, task, "engineering_generate", input.clone());
+    assert!(proposal["example"]["token"].is_string());
+    input["preview"] = json!(false);
+    assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("Variante"));
+    input["example"]["token"] = proposal["example"]["token"].clone();
+    input["example"]["source"] = json!("project:other");
+    assert!(w.ai_tool(task, "engineering_generate", &input).unwrap_err().contains("Vorlage"));
+    assert!(!w.proposal_open());
+}
+
+#[test]
+fn engineering_feedback_repairs_only_the_new_wire_and_discard_restores_the_sheet() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("reviewed-wire");
+    w.doc.engineering_plant_make(&made("wired", "H01")).unwrap();
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    for (x, tag) in [(300, "K701"), (500, "K702"), (700, "K703")] {
+        tool(&mut w, task, "place_symbol", json!({"symbol_id":sym,"x":x,"y":400,"tag":tag,"free":true}));
+    }
+    w.accept_proposal_with(true).unwrap();
+    let sheet = w.doc.model(102).unwrap();
+    let device = |tag: &str| sheet.devices.iter().find(|d| d.tag().ends_with(tag)).unwrap_or_else(|| panic!("{tag} {:?}", sheet.devices.iter().map(|d| d.tag()).collect::<Vec<_>>()));
+    let (left, middle, right) = (device("K2"), device("K3"), device("K4"));
+    let pin = middle.pins.iter().find(|p| !p.name.is_empty()).unwrap();
+    let other = |d: &kxmodel::Placement| d.pins.iter().find(|p| p.name == pin.name).unwrap().at;
+    let brief = json!({"plants":["H01"],"clauses":[{"origin":"request","reference":"return","requirement":{"circuit":{
+        "source":"return","page":102,"symbol":middle.symbol_name,"tag":middle.tag(),"links":{(pin.name.clone()):[{"page":102,"tag":right.tag(),"pin":pin.name}]}
+    }}}]})
+    .to_string();
+    let view: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(view["token"].as_str().unwrap().to_owned())).unwrap();
+    tool(&mut w, task, "draw_wire", json!({"points":[pin.at,other(left)]}));
+    let first = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(first["findings"][0]["status"], "failed", "{first}");
+    let repair = |result: &Value| json!({"reference":"return","revision":result["revision"]});
+    let result = tool(&mut w, task, "engineering_repair", repair(&first));
+    assert_eq!(result["changed"], true);
+    let after = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(after["findings"][0]["status"], "verified");
+    assert_eq!(tool(&mut w, task, "engineering_repair", repair(&after))["changed"], false);
+    w.discard_proposal().unwrap();
+    let restored = w.doc.model(102).unwrap();
+    assert_eq!(restored.wires, sheet.wires);
+    assert_eq!(restored.devices, sheet.devices);
+}
+
+#[test]
+fn engineering_covered_tag_moves_without_moving_the_device_or_manual_text() {
+    use kxmodel::{draw::Prim, Field};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("covered-reference");
+    w.doc.engineering_plant_make(&made("wired", "H01")).unwrap();
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let place = json!({"symbol_id":sym,"x":300,"y":400,"free":true});
+    tool(&mut w, task, "place_symbol", place.clone());
+    let sheet = w.doc.model(102).unwrap();
+    let device = sheet.devices.last().unwrap();
+    let tag = device.text(&Field::Tag).unwrap();
+    let [x, y] = w
+        .doc
+        .page_items(102)
+        .iter()
+        .find_map(|item| match item.prim {
+            Prim::Text { origin, .. } if item.obj == Some(tag.id) => Some(origin),
+            _ => None,
+        })
+        .unwrap();
+    w.discard_proposal().unwrap();
+    tool(&mut w, task, "add_text", json!({"x":x,"y":y,"text":"Handnotiz"}));
+    w.accept_proposal_with(true).unwrap();
+    let original = w.doc.model(102).unwrap();
+    let brief = json!({"plants":["H01"],"clauses":[{"origin":"request","reference":"reference","requirement":{"placement":{
+        "source":"reference","page":102,"symbol":device.symbol_name,"tag":device.tag(),"label":tag.text,"at":device.at
+    }}}]})
+    .to_string();
+    let view: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(view["token"].as_str().unwrap().to_owned())).unwrap();
+    tool(&mut w, task, "place_symbol", place);
+    let first = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(first["findings"][0]["status"], "failed", "{first}");
+    assert!(first.to_string().contains("überdeckt"), "{first}");
+    tool(&mut w, task, "engineering_repair", json!({"reference":"reference","revision":first["revision"]}));
+    let after = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(after["findings"][0]["status"], "verified", "{after}");
+    let now = w.doc.model(102).unwrap();
+    assert_eq!(now.texts, original.texts);
+    assert_eq!(now.wires, original.wires);
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.model(102).unwrap().devices, original.devices);
 }
