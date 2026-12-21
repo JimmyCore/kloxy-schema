@@ -53,8 +53,8 @@ the replay and the coverage matrix. Derive expected results independently of the
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | DRAFT-8 | Join the drawing and persistence cases in one H01 replay | Extend the [school and retrofit runs](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs) for both starts on native KXS and linked EWF copies. Drive approval via the desktop command and the agent via registered tools. Exercise the [acceptance cases](../reference/schematic-integration.md#acceptance-cases), including interrupted work, save, reopen and a repeat. Fail the test if a helper supplies the reviewed intent, candidate list, repair or passing verdict in place of the production path. | done |
-| SCHEMA-1 | Define executable coverage for complete plants | Extend the existing [integration cases](../reference/schematic-integration.md) with a versioned test matrix for the [reference jobs](../reference/schematic-integration.md#reference-jobs). Record each required role, connection, permissible open end, protected edit, output and expected refusal independently of generation. Fail the test on a missing case, hidden skip or duplicate identity. Keep the development and blind inputs separate. | open (code) |
-| SCHEMA-6 | Verify water and air paths through complete branches | After SCHEMA-1 and SCHEMA-2 extend the [principle graph](../../kloxy/crates/kxsdk/src/principle/graph.rs) across equipment and sheet continuations. Follow ports, branches, flow evidence, mixing and isolation states where defined. Identify the affected branch and source on wrong-side sensors, reversed ports, crossed media, disconnected sections and ambiguous direction. Preserve intentional open ends. Compare fresh and incremental traces after a change. | open (code) |
+| SCHEMA-1 | Define executable coverage for complete plants | Extend the existing [integration cases](../reference/schematic-integration.md) with a versioned test matrix for the [reference jobs](../reference/schematic-integration.md#reference-jobs). Record each required role, connection, permissible open end, protected edit, output and expected refusal independently of generation. Fail the test on a missing case, hidden skip or duplicate identity. Keep the development and blind inputs separate. | done |
+| SCHEMA-6 | Verify water and air paths through complete branches | After SCHEMA-1 and SCHEMA-2 extend the [principle graph](../../kloxy/crates/kxsdk/src/principle/graph.rs) across equipment and sheet continuations. Follow ports, branches, flow evidence, mixing and isolation states where defined. Identify the affected branch and source on wrong-side sensors, reversed ports, crossed media, disconnected sections and ambiguous direction. Preserve intentional open ends. Compare fresh and incremental traces after a change. | done |
 | SCHEMA-12 | Lay out and route complete drawing sets | After SCHEMA-1 extend [sheet planning](../../kloxy/crates/kxsdk/src/plant/sheet_plan.rs) and [routing](../../kloxy/crates/kxsdk/src/wiring/autolayout.rs) for grouped equipment, page breaks, spare areas, potential rails, continuation references, labels and company layouts. Integrate SCHEMA-9 and SCHEMA-10. Test dense and rotated examples on both sheet kinds. Compare deterministic routes, crossings and page use. Preserve manual anchors and report unsatisfied constraints. | open (code) |
 | SCHEMA-11 | Check physical continuity independently of the generator | Start with SCHEMA-1 and the existing requirement checks. After SCHEMA-10 compare actual named pins, required and forbidden paths, point identities and channel or bus assignments in a reopened copy against independent expectations. Link findings to sheet, object and source. Reject a bypass, swapped equal-type destinations, missing conductor, wrong station and a label-only connection despite matching counts. Preserve the supported switching checks. | open (code) |
 | SCHEMA-13 | Verify readability in the editor and on issued pages | After DRAFT-7 and SCHEMA-12 extend [readability checks](../../kloxy/crates/kxcore/src/ai/readability.rs) to printed PDF scale, clipping, text and symbol collisions, ambiguous line crossings, terminal labels, references and title blocks. Test intentional junctions, valid near misses, long names and missing fonts. Compare object geometry and rendered pages. Preserve the [warning policy](../decisions/2026-12-08-layout-rules-warn.md) for manual drawing. | open (code) |
@@ -201,6 +201,30 @@ verification and field acceptance when scheduled. See the [Studio design](../ref
 | STUDIO-4 | Verify the complete plant workflow | After STUDIO-2 and STUDIO-3, pair controller, process simulation, HMI and commissioning evidence by revision. Run the [end-to-end example](../reference/studio.md#first-end-to-end-example). Test a delay-only change, signal failure, recovery and rollback of local edits. Keep simulation separate from live connections, deployment permission and field sign-off. | idea |
 
 </details>
+
+## Verification handoff
+
+The [public development matrix](../../kloxy/crates/kxcore/tests/it/listen/reference_jobs.json)
+pins five families, four scenarios, three storage contexts and two clients. Its
+[coverage check](../../kloxy/crates/kxcore/tests/it/listen/reference_jobs.rs) checks the 120
+identities before replay. Only a completed replay counts towards acceptance. Keep independent
+and blind inputs outside these public fixtures.
+
+Use [process branches](../../kloxy/crates/kxsdk/src/principle/graph/branches.rs) with
+`Document::process_network`. Port identity includes the sheet. Supply observed directed
+equipment passages and continuation pairs from the reviewed interfaces separately from expected
+steps. Replace an edited sheet and rebind affected observations. Without flow evidence or a
+known passage the result stays unresolved. A sensor tap checks membership of the specified net.
+
+The [H01 runs](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs) compare the failed proposal,
+repair, saved evidence and cold read. The [workshop checks](../../kloxy/crates/kxcore/tests/it/projekt/gates.rs)
+cover altered packages, missing and extra outputs, explicit fallback and a recorded exception.
+File integrity alone cannot establish independent engineering correctness.
+
+Agent 1 still needs the generated assemblies and conductor paths for the full layout, physical
+and printed comparison. Use the revision workflow for protected substitutions, recovery and
+handover checks. The complete release comparison also needs the desktop change workflow.
+Keep the corresponding implementation rows open until these integrated cases pass.
 
 ## Catalogue and planning handoff
 

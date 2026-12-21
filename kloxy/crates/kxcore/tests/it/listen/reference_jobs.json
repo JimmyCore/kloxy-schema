@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "partition": "development",
+  "jobs": [
+    [
+      "heating",
+      {
+        "roles": [
+          "H01.pump",
+          "H01.contact",
+          "H01.coil",
+          "H01.plc",
+          "H01.alarm",
+          "H01.neighbour"
+        ],
+        "required": [
+          [
+            "H01.contact.14",
+            "H01.coil.A1"
+          ],
+          [
+            "H01.pump.feedback",
+            "H01.plc.DI1"
+          ],
+          [
+            "H01.plc.DO1",
+            "H01.contact.13"
+          ],
+          [
+            "H01.plc.fault",
+            "H01.alarm.input"
+          ]
+        ],
+        "forbidden": [
+          [
+            "H01.contact.13",
+            "H01.coil.A1"
+          ],
+          [
+            "H01.neighbour.feedback",
+            "H01.plc.DI1"
+          ]
+        ],
+        "open": [
+          "H01.pump.spare"
+        ],
+        "protected": [
+          "manual protection"
+        ],
+        "outputs": [
+          "io",
+          "alarm",
+          "tests"
+        ],
+        "cases": {
+          "normal": "H01 feedback and delayed alarm",
+          "partial": "no sizing without rating",
+          "conflict": "reject bypass or neighbouring pump",
+          "unseen": "H30 changed rating with H31 bus profile"
+        }
+      }
+    ],
+    [
+      "ventilation",
+      {
+        "roles": [
+          "L30.fan",
+          "L30.damper",
+          "L30.supply",
+          "L30.return",
+          "L30.plc"
+        ],
+        "required": [
+          [
+            "L30.fan.out",
+            "L30.damper.in"
+          ],
+          [
+            "L30.damper.out",
+            "L30.supply.sensor"
+          ],
+          [
+            "L30.supply.value",
+            "L30.plc.AI1"
+          ]
+        ],
+        "forbidden": [
+          [
+            "L30.return.value",
+            "L30.plc.AI1"
+          ],
+          [
+            "L30.fan.command",
+            "L30.plc.feedback"
+          ]
+        ],
+        "open": [
+          "L30.return.spare"
+        ],
+        "protected": [
+          "moved terminal"
+        ],
+        "outputs": [
+          "terminals",
+          "io"
+        ],
+        "cases": {
+          "normal": "supply temperature",
+          "partial": "hold missing air direction",
+          "conflict": "reject return on supply input",
+          "unseen": "add second sensor on return"
+        }
+      }
+    ],
+    [
+      "cooling",
+      {
+        "roles": [
+          "K01.mixer",
+          "K01.supply",
+          "K01.return",
+          "K02.return",
+          "K01.sensor"
+        ],
+        "required": [
+          [
+            "K01.supply.out",
+            "K01.mixer.A"
+          ],
+          [
+            "K01.return.out",
+            "K01.mixer.B"
+          ],
+          [
+            "K01.return.sensor",
+            "K01.sensor.in"
+          ]
+        ],
+        "forbidden": [
+          [
+            "K02.return.out",
+            "K01.mixer.B"
+          ]
+        ],
+        "open": [
+          "K01.mixer.service"
+        ],
+        "protected": [
+          "shared inlet"
+        ],
+        "outputs": [
+          "materials",
+          "points"
+        ],
+        "cases": {
+          "normal": "mixed circuit with return sensor",
+          "partial": "hold unknown valve variant",
+          "conflict": "reject crossed returns or conflicting ratings",
+          "unseen": "shared source with new valve"
+        }
+      }
+    ],
+    [
+      "rooms",
+      {
+        "roles": [
+          "school.rooms",
+          "school.zone",
+          "school.excluded"
+        ],
+        "required": [
+          [
+            "school.rooms.cooling",
+            "school.zone.cooling"
+          ],
+          [
+            "school.rooms.heating",
+            "school.zone.heating"
+          ],
+          [
+            "school.rooms.co2",
+            "school.zone.ventilation"
+          ]
+        ],
+        "forbidden": [
+          [
+            "school.excluded.cooling",
+            "school.zone.cooling"
+          ]
+        ],
+        "open": [
+          "school.excluded.coolingSpare"
+        ],
+        "protected": [
+          "excluded room GUID"
+        ],
+        "outputs": [
+          "rooms",
+          "quantities"
+        ],
+        "cases": {
+          "normal": "24 assigned 23 cooled",
+          "partial": "20 named rooms before IFC matching",
+          "conflict": "reject duplicate GUID or excess membership",
+          "unseen": "renumber excluded room after four IFC matches"
+        }
+      }
+    ],
+    [
+      "combined",
+      {
+        "roles": [
+          "H01.pump",
+          "A1.X1",
+          "A2.X1",
+          "A2.station",
+          "A1.station"
+        ],
+        "required": [
+          [
+            "H01.pump.feedback",
+            "A1.X1.1"
+          ],
+          [
+            "A1.X1.1",
+            "A2.X1.1"
+          ],
+          [
+            "A2.X1.1",
+            "A2.station.DI1"
+          ]
+        ],
+        "forbidden": [
+          [
+            "A2.X1.1",
+            "A1.station.DI1"
+          ]
+        ],
+        "open": [
+          "A2.X1.spare"
+        ],
+        "protected": [
+          "field correction"
+        ],
+        "outputs": [
+          "pdf",
+          "cabinet",
+          "materials",
+          "cables",
+          "terminals",
+          "io",
+          "registers",
+          "ede",
+          "functions",
+          "tests",
+          "revisions"
+        ],
+        "cases": {
+          "normal": "cross cabinet transfer",
+          "partial": "hold missing destination",
+          "conflict": "reject stale issue or changed client profile",
+          "unseen": "reissue independently drawn installation"
+        }
+      }
+    ]
+  ]
+}
