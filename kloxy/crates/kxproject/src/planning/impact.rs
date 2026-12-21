@@ -144,6 +144,13 @@ impl Project {
         format!("{:016x}", h.finish())
     }
     pub fn planning_snapshot(&self, target: Target) -> Snapshot {
+        let mut names = BTreeMap::new();
+        let mut counts = BTreeMap::new();
+        let readiness = self.planning_readiness(target, |_| true, &mut names, &mut counts);
+        Snapshot { revision: self.planning_revision(), items: self.planning.items.clone(), names, counts, readiness }
+    }
+
+    pub(super) fn planning_readiness(&self, target: Target, include: impl Fn(&str) -> bool, names: &mut BTreeMap<String, String>, counts: &mut BTreeMap<String, Count>) -> Readiness {
         let items = &self.planning.items;
         let mut children: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for (id, x) in items {
@@ -151,10 +158,11 @@ impl Project {
                 children.entry(parent).or_default().push(id.clone())
             }
         }
-        let mut names = BTreeMap::new();
-        let mut counts = BTreeMap::new();
         let mut questions = vec![];
         for (id, item) in items {
+            if !include(id) {
+                continue;
+            }
             let members = children.get(id.as_str()).map_or(&[][..], Vec::as_slice);
             if let Some(o) = item.binding {
                 names.insert(id.clone(), self.label(o));
@@ -210,7 +218,7 @@ impl Project {
             }
         }
         questions.sort_by_key(|q| (!q.blocker, q.deferred, std::cmp::Reverse(q.affected.len()), q.choices.is_empty()));
-        Snapshot { revision: self.planning_revision(), items: items.clone(), names, counts, readiness: Readiness { target, questions } }
+        Readiness { target, questions }
     }
     pub fn planning_preview(&self, after: &Self, target: Target) -> Preview {
         let mut impact = Impact::default();
@@ -254,6 +262,10 @@ impl Project {
         let mut tags = BTreeSet::new();
         for (id, x) in items {
             if impact.affected.contains(id) || plants.contains(id) || x.parent.as_ref().is_some_and(|p| plants.contains(p)) {
+                if let Some(old) = self.planning.items.get(id) {
+                    impact.objects.extend(old.binding);
+                    impact.objects.extend(&old.zones);
+                }
                 impact.objects.extend(x.binding);
                 impact.objects.extend(&x.zones);
                 if let Some(ObjectId::Aggregate(a)) = x.binding {

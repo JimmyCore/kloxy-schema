@@ -32,7 +32,42 @@ impl Item {
     }
 }
 
+/// Planning evidence for the selected plant. Unresolved fields remain visible to readers.
+#[derive(Serialize)]
+pub struct PlanningContext<'a> {
+    pub facts: BTreeMap<&'a str, &'a Item>,
+    pub questions: Vec<Question>,
+    pub revision: Option<String>,
+    pub blocked: Option<String>,
+}
+
 impl Project {
+    pub fn planning_context(&self, plant: Id<Plant>, equipment: Option<ObjectId>) -> Option<PlanningContext<'_>> {
+        let items = self.planning.items();
+        let (key, root) = items.iter().find(|(_, x)| x.binding == Some(ObjectId::Plant(plant)))?;
+        let mut facts = BTreeMap::from([(key.as_str(), root)]);
+        let types: BTreeSet<_> = items.iter().filter(|(_, x)| x.kind == Kind::RoomType && x.served_by.contains(key)).map(|(id, _)| id).collect();
+        for (id, x) in items {
+            let device = x.parent.as_ref() == Some(key) && equipment.is_none_or(|e| x.binding == Some(e));
+            let room = equipment.is_none() && (x.served_by.contains(key) || x.parent.as_ref().is_some_and(|p| types.contains(p)));
+            if device || room {
+                facts.insert(id.as_str(), x);
+                if let Some(p) = &x.parent {
+                    facts.insert(p.as_str(), &items[p]);
+                }
+            }
+        }
+        let mut questions = self.planning_readiness(Target::Electrical, |id| facts.contains_key(id), &mut BTreeMap::new(), &mut BTreeMap::new()).questions;
+        for q in &mut questions {
+            q.affected.retain(|id| facts.contains_key(id.as_str()));
+        }
+        let (revision, blocked) = match self.requirement_revision(plant) {
+            Ok(r) => (r, None),
+            Err(e) => (None, Some(e)),
+        };
+        Some(PlanningContext { facts, questions, revision, blocked })
+    }
+
     /// A proposal for one plant stays valid when a different plant is edited.
     pub fn requirement_revision(&self, plant: Id<Plant>) -> Result<Option<String>, String> {
         use std::hash::{DefaultHasher, Hash, Hasher};

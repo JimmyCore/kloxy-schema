@@ -13,7 +13,7 @@ type Question = { id: string; key: keyof typeof fields | null; affected: string[
 type Count = { planned: number; assigned: number; remaining: number; excess: number };
 type Snapshot = { revision: string; items: Record<string, Item>; names: Record<string,string>; counts: Record<string, Count>; readiness: { questions: Question[] } };
 type Impact = { changes: { id: string; before: Item | null; after: Item }[]; affected: string[]; preserved: string[]; objects: string[]; points: Record<string,string>; checks: string[] };
-export type View = { snapshot: Snapshot; impact: Impact; sheets: Record<string,string[]>; io: Record<string,string[]>; token: string };
+export type View = { snapshot: Snapshot; impact: Impact; sheets: Record<string,string[]>; io: Record<string,{key: string | null; channels: string[]; bus?: string | null; address?: string; gap?: string}>; lists: string[]; traces: Record<string,{plant: string; tag: string; pages: number[]; gaps: string[]; candidates: string[]}>; token: string };
 export type Reply = View | { result: CommandOut };
 export type Action = Record<string,unknown>;
 

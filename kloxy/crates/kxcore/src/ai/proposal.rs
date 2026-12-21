@@ -262,6 +262,14 @@ impl Workspace {
         let channels = self.doc.point_channels();
         let keep = self.generated_numbers();
         let Some(k) = self.doc.kloxy.as_ref() else { return vec!["Schema nicht prüfbar.".into()] };
+        if !p.planning.is_empty() {
+            let Some(project) = self.doc.objects_project() else { return vec!["Planungsgrundlage fehlt.".into()] };
+            for (code, (id, revision)) in &p.planning {
+                if self.doc.generation_owner(&project, code).ok() != Some(*id) || project.requirement_revision(*id).as_ref() != Ok(revision) {
+                    out.push(format!("{code} · Planungsgrundlage geändert. Erneut prüfen."));
+                }
+            }
+        }
         for (code, parts) in &p.required_parts {
             if parts.is_empty() {
                 out.push(format!("{code} · keine zeichnungsfähigen Teile."));

@@ -76,6 +76,9 @@ fn generated_sample(tag: &str) -> (kxtest::Projekt, kxcore::Workspace, kxcore::p
 }
 
 fn pump_sample(tag: &str, rated: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
+    pump_copy(tag, rated, false)
+}
+fn pump_copy(tag: &str, rated: bool, linked: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let catalog = p.firma().join("Katalog");
@@ -97,7 +100,7 @@ fn pump_sample(tag: &str, rated: bool) -> (kxtest::Projekt, kxcore::Workspace, k
     };
     t.parts.push(feeder);
     Catalog::open(&catalog).save_typical(t, None, &who, "").unwrap();
-    let mut w = crate::projekt::kxs_of(p.path());
+    let mut w = if linked { kxcore::Workspace::open(p.path()) } else { crate::projekt::kxs_of(p.path()) };
     w.doc.engineering_plant_make(&new_plant("H30", "wired")).unwrap();
     (p, w, firm)
 }
@@ -464,4 +467,90 @@ fn company_roles_generate_without_a_whole_pump_typical() {
     assert!(got.drawn.iter().all(|d| d.origin.typical == "assembled"));
     let again = w.engineering_regenerate("H30").unwrap();
     assert!(again.drawn.is_empty() && again.sheets.is_empty());
+}
+
+#[test]
+fn planning_trace_preview_and_frozen_generation_survive_reopen() {
+    use serde_json::{json, Value};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    for linked in [false, true] {
+        let (_p, mut w, _firm) = pump_copy(if linked { "planned-ewf" } else { "planned-kxs" }, false, linked);
+        assert_eq!(w.doc.twin.is_some(), linked);
+        let path = w.doc.project_path().unwrap().clone();
+        let owner = w.doc.engineering_plant_states().into_iter().find(|r| r.code == "H30").unwrap().plant;
+        let source = json!({"document":"Heizung","version":"1","location":"2","author":"Test"});
+        let read = |w: &mut kxcore::Workspace| w.planning(json!({"revision":"","actions":[]}), None).unwrap()["snapshot"]["revision"].clone();
+        let add = json!({"revision":read(&mut w),"actions":[{"op":"add","kind":"plant","name":"H30","id":"H","source":source},{"op":"bind","id":"H","object":owner}]});
+        let bind = w.planning(add.clone(), None).unwrap();
+        assert!(!bind["traces"].as_object().unwrap().is_empty());
+        let aggregate = kxproject::ObjectId::from_code(bind["traces"].as_object().unwrap().keys().next().unwrap()).unwrap();
+        assert!(!bind["io"].as_object().unwrap().is_empty());
+        assert_eq!(bind["traces"], w.planning(add.clone(), None).unwrap()["traces"]);
+        let token = |v: &Value| Some(v["token"].as_str().unwrap().to_owned());
+        w.planning(add, token(&bind)).unwrap();
+        let task = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+        let preview = |w: &mut kxcore::Workspace| w.ai_tool(task, "engineering_generate", &json!({"codes":["H30"],"preview":true})).unwrap().0["items"][0].clone();
+        assert!(preview(&mut w)["skipped"].is_string());
+        let context = w.equipment_context(aggregate, None).unwrap();
+        assert!(context["planning"]["blocked"].is_string());
+        assert_eq!(context["planning"]["questions"][0]["key"], "medium");
+        let confirm = json!({"revision":read(&mut w),"actions":[{"op":"set","id":"H","key":"medium","status":"confirmed","reason":"geprüft","evidence":{"value":"Water","source":source}}]});
+        let pages = w.doc.page_nums();
+        let unrelated = w.doc.sheet_revision(102).unwrap();
+        let view = w.planning(confirm.clone(), None).unwrap();
+        assert_eq!(pages, w.doc.page_nums());
+        w.planning(confirm.clone(), token(&view)).unwrap();
+        assert!(w.planning(confirm.clone(), token(&view)).is_err());
+        assert!(w.undo());
+        assert_eq!(read(&mut w), confirm["revision"]);
+        assert!(w.redo());
+        assert_eq!(w.doc.sheet_revision(102), Some(unrelated));
+        let frozen = preview(&mut w);
+        assert_eq!(frozen["planning"]["facts"]["H"]["origin"], source);
+        let rev = &frozen["planning_revision"];
+        assert!(rev.is_string());
+        assert!(w.ai_tool(task, "engineering_generate", &json!({"codes":["H30"],"planning":{"H30":"stale"}})).is_err());
+        assert!(!w.proposal_open());
+        let apply = json!({"codes":["H30"],"planning":{"H30":rev}});
+        let result = w.ai_tool(task, "engineering_generate", &apply).unwrap().0;
+        assert_eq!(result["items"][0]["planning_revision"], *rev);
+        assert!(!result["items"][0]["pending_checks"].as_array().unwrap().is_empty());
+        // New evidence inside the open proposal must invalidate the drawing it accompanies.
+        let mut conflict = json!({"revision":read(&mut w),"rows":[{"id":"H","key":"medium","value":"Glycol","input":"brief","document":"Update","version":"2","location":"3","author":"Test"}]});
+        let update = w.ai_tool(task, "engineering_planning", &conflict).unwrap().0;
+        conflict["token"] = update["token"].clone();
+        w.ai_tool(task, "engineering_planning", &conflict).unwrap();
+        let findings = w.gate_state().unwrap_err();
+        assert!(findings.iter().any(|s| s.contains("Planungsgrundlage")), "{findings:?}");
+        assert!(w.accept_proposal().is_err());
+        assert!(w.discard_proposal().is_some());
+        assert_eq!(w.doc.page_nums(), pages);
+        let made = w.engineering_generate("H30").unwrap();
+        assert!(!made.drawn.is_empty());
+        w.save().unwrap();
+        let change = |w: &mut kxcore::Workspace| {
+            let mut modified = confirm.clone();
+            modified["revision"] = read(w);
+            modified["actions"][0]["evidence"]["source"]["version"] = json!("2");
+            modified["actions"][0]["evidence"]["value"] = json!("Glycol");
+            w.planning(modified, None).unwrap()
+        };
+        let warm = change(&mut w);
+        for part in &made.drawn {
+            assert!(warm["sheets"][part.sheet.to_string()].as_array().unwrap().contains(&json!(part.origin.aggregate.code())));
+        }
+        drop(w);
+        let mut w = kxcore::Workspace::open(&path);
+        assert_eq!(w.doc.twin.is_some(), linked);
+        let context = w.equipment_context(aggregate, None).unwrap();
+        assert_eq!(context["planning"]["revision"], *rev);
+        assert_eq!(context["planning"]["facts"]["H"]["fields"]["medium"]["selected"]["source"], source);
+        let cold = change(&mut w);
+        for key in ["sheets", "traces", "io", "lists", "impact"] {
+            assert_eq!(warm[key], cold[key], "{key}");
+        }
+        let repeat = w.engineering_regenerate("H30").unwrap();
+        assert!(repeat.drawn.is_empty() && repeat.sheets.is_empty());
+    }
 }

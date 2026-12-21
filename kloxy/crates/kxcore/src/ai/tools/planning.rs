@@ -105,12 +105,12 @@ impl Workspace {
         }
         let target = serde_json::from_value(json!(input.target.as_deref().unwrap_or("brief"))).map_err(|e| e.to_string())?;
         let request = Request { actions, revision: input.revision, target };
-        let mut view = self.doc.planning_preview(&request, Authority::Proposal)?;
+        let mut view = self.planning_preview(&request, Authority::Proposal)?;
         let message = if let Some(token) = input.token {
             if request.actions.is_empty() {
                 return Err("Belege fehlen.".into());
             }
-            self.ai_in_proposal(si, "Anlagenplanung", |w| w.doc.planning_commit(&request, Authority::Proposal, &token))?
+            self.ai_in_proposal(si, "Anlagenplanung", |w| w.planning_commit(&request, Authority::Proposal, &token))?
         } else {
             "Anlagenplanung · Vorschau".into()
         };
@@ -145,7 +145,10 @@ impl Workspace {
         value["planning_revision"] = snapshot["revision"].clone();
         value["total"] = json!(total);
         value["blockers"] = json!(blockers);
-        value["sheets"] = view["sheets"].take();
+        for key in ["sheets", "io", "traces", "lists"] {
+            value[key] = view[key].take();
+        }
+        value["checks"] = view["impact"]["checks"].take();
         value["base"] = json!(request.revision);
         value["token"] = view["token"].take();
         Ok((value, line))

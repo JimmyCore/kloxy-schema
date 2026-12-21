@@ -17,11 +17,24 @@ impl Workspace {
         let trace = self.equipment_trace(source)?;
         let pages = trace.pages.iter().copied().collect::<Vec<_>>();
         let revision = self.doc.revision_of(&pages);
-        let state = serde_json::to_string(&(source.code(), &revision, self.doc.settings_revision(), &trace)).map_err(|e| e.to_string())?;
+        let model = self.doc.objects_project().ok_or("Projekt fehlt.")?;
+        let Some(ObjectId::Plant(plant)) = ObjectId::from_code(&trace.plant) else { return Err("Anlage fehlt.".into()) };
+        let aggregate = match trace.candidates.as_slice() {
+            [one] => ObjectId::from_code(one),
+            _ => None,
+        };
+        let planning = if trace.gaps.contains("schematic") { None } else { model.planning_context(plant, Some(aggregate.unwrap_or(source))) };
+        let state = serde_json::to_string(&(source.code(), &revision, self.doc.settings_revision(), &trace, &planning)).map_err(|e| e.to_string())?;
         let stamp = kxsdk::api::plant::regenerate::fnv_hex(&state);
         let mut answer = Answer::new(revision);
         answer.open.extend(trace.gaps.iter().map(|gap| Boundary { at: Ref::Object(source), what: gap.clone(), kind: BoundaryKind::Missing }));
         let mut item = project(&trace, &stamp, cursor, 16)?;
+        if let Some(scope) = planning {
+            if let Some(reason) = &scope.blocked {
+                answer.open.push(Boundary { at: Ref::Object(source), what: reason.clone(), kind: BoundaryKind::Missing });
+            }
+            item["planning"] = json!(scope);
+        }
         if let Some(link) = self.doc.project.as_ref() {
             item["schematic"] = json!(ObjectId::from(link.schematic).code());
         }

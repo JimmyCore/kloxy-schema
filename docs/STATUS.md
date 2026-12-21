@@ -17,7 +17,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
-| [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 5 |
+| [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 3 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
 ## Implementation
@@ -30,8 +30,6 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [DRAFT-6](plans/checked-draft.md#stages) · open · Correct one unambiguous feedback connection
 - [DRAFT-7](plans/checked-draft.md#stages) · open · Correct a covered reference without changing connectivity
 - [DRAFT-8](plans/checked-draft.md#stages) · open · Automate the complete task through production entry points
-- [PLAN-9](plans/preplanning.md#stages) · open · Preview the effects of a planning change
-- [PLAN-10](plans/preplanning.md#stages) · open · Connect preplanning to agent context and generation
 
 ## Automated verification
 

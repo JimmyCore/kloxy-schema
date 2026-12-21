@@ -348,6 +348,7 @@ impl Workspace {
         let mut answer: Answer<Value> = self.model_answer();
         let mut work = Vec::new();
         let mut required = BTreeMap::new();
+        let mut frozen = BTreeMap::new();
         for expected in &input.expected {
             expected.validate()?;
         }
@@ -370,17 +371,23 @@ impl Workspace {
             answer.open.extend(self.doc.engineering_missing(row.plant)?.into_iter().map(missing));
             let keep = if row.parts > 0 { self.generated_numbers() } else { Vec::new() };
             let ObjectId::Plant(owner) = row.plant else { return Err("Anlage fehlt.".into()) };
-            let revision = match self.doc.objects_project().ok_or("Projekt fehlt.")?.requirement_revision(owner) {
-                Ok(revision) => revision,
-                Err(reason) if input.preview => {
-                    answer.items.push(json!({"plant":row.plant,"code":code,"skipped":reason}));
-                    continue;
+            let project = self.doc.objects_project().ok_or("Projekt fehlt.")?;
+            if self.doc.generation_owner(&project, code)? != owner {
+                return Err("Anlagenzuordnung unklar.".into());
+            }
+            let scope = project.planning_context(owner, None);
+            if let Some(reason) = scope.as_ref().and_then(|p| p.blocked.as_ref()) {
+                if !input.preview {
+                    return Err(reason.clone());
                 }
-                Err(reason) => return Err(reason),
-            };
+                answer.items.push(json!({"plant":row.plant,"code":code,"skipped":reason,"planning":scope,"pending_checks":["Planung klären"]}));
+                continue;
+            }
+            let revision = scope.as_ref().and_then(|s| s.revision.clone());
             if !input.preview && input.planning.get(code) != revision.as_ref() {
                 return Err(format!("{code}: Anlagenplanung erneut prüfen und Stand aus der Vorschau angeben."));
             }
+            frozen.insert(code.clone(), (owner, revision.clone()));
             let script = self.doc.engineering_script_with(code, &keep)?;
             for ((plant, id, part), wanted) in &choices {
                 if *plant != code {
@@ -416,6 +423,8 @@ impl Workspace {
                 let mut entry = json!({"plant":row.plant,"code":code,"script":script,"review":review});
                 if let Some(revision) = revision {
                     entry["planning_revision"] = json!(revision);
+                    entry["planning"] = json!(scope);
+                    entry["pending_checks"] = json!(["Generierung", "Funktionsprüfung", "Freigabe"]);
                 }
                 if let Some(intent) = &self.ai.sessions[si].intent {
                     entry["requirements"] = json!(intent.clauses);
@@ -430,13 +439,19 @@ impl Workspace {
                 for (code, again, plant) in work {
                     let result = if again { w.engineering_regenerate(code)? } else { w.engineering_generate(code)? };
                     let review = w.doc.generation_review(plant, code, Some(&result));
-                    items.push(json!({"code":code,"plant":plant,"result":result,"review":review}));
+                    let mut entry = json!({"code":code,"plant":plant,"result":result,"review":review});
+                    if let Some((_, Some(rev))) = frozen.get(code) {
+                        entry["planning_revision"] = json!(rev);
+                        entry["pending_checks"] = json!(["Funktionsprüfung", "Freigabe"]);
+                    }
+                    items.push(entry);
                 }
                 Ok(items)
             })?;
         }
         if !input.preview {
             let proposal = self.doc.proposal.current.as_mut().ok_or("Kein Vorschlag.")?;
+            proposal.planning.extend(frozen);
             proposal.required_parts.extend(required);
             for e in input.expected {
                 if !proposal.expectations.contains(&e) {

@@ -219,6 +219,11 @@ fn heating_group_rejects_unverified_signals_and_compares_bus_to_wired() {
     assert!(p.objects().data_points.iter().any(|(_, x)| x.io == kxproject::IoKind::Bus));
     let (plant, _) = p.objects().plants.iter().next().unwrap();
     assert_eq!(p.generation_requirements(plant).unwrap().len(), 3);
+    let pump = p.planning().items()["P"].binding.unwrap();
+    let approved = p.planning_context(plant, Some(pump)).unwrap();
+    assert_eq!(approved.facts.keys().copied().collect::<Vec<_>>(), ["H", "P"]);
+    assert!(approved.questions.is_empty() && approved.revision.is_some() && approved.blocked.is_none());
+    let before = p.clone();
     let mut changed = source();
     changed.version = "2".into();
     batch(
@@ -233,6 +238,10 @@ fn heating_group_rejects_unverified_signals_and_compares_bus_to_wired() {
     )
     .unwrap();
     assert!(p.generation_requirements(plant).is_err());
+    let conflict = p.planning_context(plant, Some(pump)).unwrap();
+    assert!(conflict.revision.is_none() && conflict.blocked.is_some());
+    assert!(conflict.questions.iter().any(|q| q.id == "P" && q.blocker && q.key == Some(Property::Communication)));
+    assert_eq!(before.planning_preview(&p, Target::Electrical).impact.affected.into_iter().collect::<Vec<_>>(), ["P"]);
 }
 #[test]
 fn undo_preserves_unrelated_changes_and_refuses_stale_rows() {
