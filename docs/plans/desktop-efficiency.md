@@ -20,11 +20,11 @@ derived lists, P8 batched edits. Coordinate any shared change with those owners.
 
 | Id | Stage | Done when | Status |
 |---|---|---|---|
-| EFF-1 | Create a reproducible release profile on a reference office laptop. Capture the whole application including its WebView processes. | Record CPU model, cores, RAM, graphics, power mode, build and fixture. Measure at least three quiet runs of cold and warm open, idle, pan, edit, undo, agent replay, cancellation and save. Report median, tail latency with sample count, CPU seconds, peak private memory, bytes read and written and any available GPU or energy counters. Mark unavailable counters. | open |
-| EFF-2 | Identify background work while idle and after closing a project. Remove redundant polling, redraws, indexing and retries where measured. | During 60 seconds after settling, a stationary view without active jobs has no repeating render or model rebuild and averages below 1% total machine CPU for the app tree on the reference profile. After ten open and close cycles, worker and cache counts return to their expected bounds. | active |
-| EFF-3 | Bound worker queues, prioritise interactive input and coalesce superseded derived jobs by revision. Support cancellation and stale-result rejection. | During a scripted burst of 100 edits with an agent replay, report queue high-water mark, stale jobs dropped and input latency. The queue stays within its declared limit. A cancelled or old job publishes nothing. Save, undo and accepted edits are never dropped. | active |
-| EFF-4 | Profile the largest memory and CPU consumers. Target one measured bottleneck at a time with scoped immutable reads, delta invalidation or bounded caches. | Set explicit per-fixture memory and CPU-time ceilings from EFF-1 before optimisation. Show before and after for the same build profile and data. Editing a label on one sheet leaves unrelated sheet revisions intact. Eviction and a cold rebuild preserve results. A loop of 100 repeated edits and undo stays within the agreed ceiling. | active |
-| EFF-5 | Extend the existing isolated budget run with stable resource checks. Keep hardware-dependent readings in the release report. | A seeded extra rebuild or unbounded queue fails a deterministic check. Publish paired native KXS and linked EWF results for the same work, with and without an offline agent. Verify the existing TEMPO latency budgets, report remaining misses and separate initial conversion from everyday work. | open |
+| EFF-1 | Extend desktop replay for paired resource measurements | Reuse the desktop sampler. Script cold and warm open, pan, 100 edits and undo, save, cancellation and close with a fixed offline agent and without it. Run KXS and linked EWF from identical copies, include WebView children and report missing counters. PERF-1 owns the hardware runs. | open (code) |
+| EFF-2 | Add counters for idle activity and ten open and close cycles | Track render and model rebuilds after settling. Verify worker and cache counts return to their declared bounds across ten open and close cycles. Isolate recurring work before removing it. Measure CPU separately in PERF-2. | open (code) |
+| EFF-3 | Instrument a 100-edit burst during offline agent work | Extend the existing worker burst test to cover actual edits, cancellation and revision changes. Expose queue limit, peak, discarded jobs and input latency. Fail on stale publication, lost accepted edits, lost saves or broken undo. | open (code) |
+| EFF-4 | Check cache eviction and repeated undo | Run the EFF-1 replay. On a single-sheet label edit verify unrelated revisions remain intact. Compare cold and evicted results and verify the starting state after 100 edits and undo. Use PERF-4 for CPU and memory ceilings. | open (check) |
+| EFF-5 | Detect resource regressions deterministically | Add negative controls to the existing isolated checks. An extra rebuild and a queue above its declared bound must each fail. The unchanged replay passes. Keep machine-dependent timings in final verification. | open (code) |
 
 ## Notes
 
@@ -32,9 +32,7 @@ Queued list work checks the originating document between stages. Closing the doc
 remaining reads. Publication also checks the revision, plant and patterns. Local desktop saves hold
 a writer lease until the snapshot is acknowledged or dropped. Performance acceptance stays in PERF.
 
-Develop the worker, caches and UI first. Run the [release checks](performance-acceptance.md) together afterwards. Proposed reference profile is Windows, four CPU
-cores, 16 GB RAM, integrated graphics, SSD and balanced power. Record actual hardware and distinguish a proxy
-from a real run. Use the 53-sheet replay for quick checks, the 173-sheet reference and 500-sheet fixture for
-release measurements. Use a fixed local provider replay to isolate application costs from network wait.
-The idle target is provisional. Validate it on the reference profile before making it a release threshold.
+Reuse the bounded drawing and hit-grid caches, hidden-pane suspension and worker cancellation.
+The existing worker test exercises 100 submitted jobs. EFF-3 adds editor changes with an agent.
+Use [PERF](performance-acceptance.md) for the fixture matrix, hardware and release criteria.
 See the [integration scenario](../reference/schematic-integration.md).

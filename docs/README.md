@@ -6,7 +6,9 @@ Use [the archive](archive/) for completed plans.
 
 | Question | Source |
 |---|---|
-| What do I work on next? | [Current stages](STATUS.md) and the relevant plan under [plans](plans/) |
+| What should I implement? | [Implementation](STATUS.md#implementation) and the linked stage criteria |
+| What still needs evidence? | [Automated verification](STATUS.md#automated-verification), [engineering inputs](STATUS.md#engineering-inputs) and [manual acceptance](STATUS.md#manual-acceptance) |
+| Which trials need a provider or a reference computer? | [Live model evaluation](STATUS.md#live-model-evaluation) and [release measurements](STATUS.md#release-measurements) |
 | How do client requirements reach workshop issue and commissioning? | [Engineering delivery and pilot criteria](plans/engineering-delivery.md) |
 | When do we measure release performance? | [Final performance acceptance](plans/performance-acceptance.md) |
 | How do we know the editor works end to end? | [Shared H01 acceptance scenario](reference/schematic-integration.md) |
@@ -26,7 +28,7 @@ Four kinds of knowledge, each with one place and one lifetime. Write in English.
 | Plan | What are we building? | [`plans/`](plans/), one file per initiative | lives until done, then moves to [`archive/`](archive/) |
 | Guide, reference | How do we work, how is it? | [`guides/`](guides/), [`reference/`](reference/), `CLAUDE.md` | maintained in place, never appended to |
 
-[`STATUS.md`](STATUS.md) is generated from the front matter of plans and decisions (`node kloxy/tools/docs.mjs
+[`STATUS.md`](STATUS.md) is generated from plan stages and the front matter of plans and decisions (`node kloxy/tools/docs.mjs
 --write`). Never edit it by hand. `cargo xtask check` fails if it is out of date or if a rule below is broken.
 
 Publish a new plan and its work package link on main before implementation starts. Regenerate the
@@ -61,8 +63,23 @@ branch: e5-format  # branch working on it, if any
 ---
 ```
 
-Then `## Goal`, `## Stages` (table `| Id | Stage | Done when | Status |`, status `done`, `active`, `open`,
-`dropped` or `unclear`) and, if needed, `## Notes` with links to decisions.
+Then `## Goal`, `## Stages` with a table `| Id | Stage | Done when | Status |` and optional notes.
+Give each open stage a short plain-text action title. Put dependencies and evidence in **Done when**.
+Use `open`, `active` or `unclear` with one tag, for example `open (code)`. Split mixed work into
+separate rows so a pending pilot never reopens completed development.
+
+| Tag | Remaining work |
+|---|---|
+| `code` | Product code, instrumentation or missing test automation |
+| `check` | Run existing automated checks and compare results |
+| `data` | Supply approved engineering inputs, sources or reference data |
+| `review` | Obtain human review, field checks or external acceptance |
+| `live` | Run authorised model comparisons |
+| `hardware` | Measure a release on the agreed hardware |
+
+Use `done` or `dropped` to close a row. Use `idea` for optional stages. Unrecognised or missing
+tags on pending work appear under **Unclassified work**. Remove the branch and set the plan to
+`ready` when work is unassigned. The index is regenerated from these rows.
 
 Decision (`decisions/YYYY-MM-DD-<slug>.md`, date of the decision):
 

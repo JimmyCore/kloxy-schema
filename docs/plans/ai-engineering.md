@@ -22,8 +22,8 @@ schematic for that plant. Existing drawings remain editable while generator cove
   [GEN](generation.md) owns the engineering model, derivation, typicals, layout, generation and regeneration.
   Use its project objects as the only plant model, in line with [generation scope](../decisions/2026-12-09-generation-scope.md).
 - **Engineering handoff.** Wrap GEN-2 tables and GEN-3's `engineering_plant_types`, `engineering_plant_make`,
-  `engineering_plant_derive` and `engineering_missing` as soon as available. Ask the owning team for any missing
-  structured results. Agree on local port IDs, role bindings and versioned origins with GEN-4 before generation.
+  `engineering_plant_derive` and `engineering_missing` through typed results.
+  Use GEN-4 role bindings and versioned origins for generation.
   Reuse [typical bindings](../decisions/2026-12-10-typicals-are-drawings-bound-to-catalog-fields.md) and
   [hand-edit handling](../decisions/2026-12-09-generated-schematic-and-hand-changes.md).
 - **Platform handoff.** Read the neutral model, symbol definitions and project graphs. Use existing SDK operations,
@@ -48,9 +48,10 @@ schematic for that plant. Existing drawings remain editable while generator cove
 | AI-5 | Assemble a task-specific context from the target plant, applicable company rules, selected evidence, outstanding items and changes since the previous revision. | A follow-up after a manual edit sees the new value. Unchanged sheets and unrelated catalogues stay out of the next request. A resumed task recovers its outstanding items and citations. | done |
 | AI-6 | Select tools by task and permissions. Reuse verification results only while the proposal, baseline, project, catalogue and rule revisions match. | An engineering task omits unrelated commercial tools. Direct, script and delegated calls enforce the same rights. Repeated checks on an unchanged proposal reuse one evaluation. A changed dependency forces a fresh check. | done |
 | AI-7 | Find comparable assemblies by role, topology and compatible parameters. Offer a reference with differences and unmatched bindings. Reuse GEN-5 capture and GEN-12 import as available. | Adding a sensor like the existing ones on sheet 104 offers the correct reference, preserves the original and reports an unassigned channel. A visually similar incompatible device is excluded. | done |
-| AI-8 | Bring the model-facing slice of GEN-11 forward. Wrap GEN-2/3 plant and table operations with typed inputs, a base revision, stable IDs, source references and one proposal. | H01 can be created, inspected and changed through the same operations as the UI. Conventional and bus variants match the GEN-3 results, including missing values. A conflicting stale edit returns the affected fields. Discard restores the model. | done |
-| AI-9 | Call GEN-7 and later GEN-8/9. Compare expected functions, assignments, required and forbidden links, labels and layout against the resulting model. Use typed rule and object identities for finding differences. Limit repair to the authorised scope and stop on repeated failure without progress. | Swapped destinations with unchanged counts, an extra link, a lost label, an unavailable required check and a new violation replacing an old one on a different object all block automatic acceptance. A valid change passes after reopening. Regeneration preserves a moved terminal, reports conflicts and yields zero edits on an unchanged rerun. | done |
-| AI-10 | Extend the existing benchmark with reviewed reference outcomes, deliberately faulty variants and a fixed comparison protocol. Include GEN-11 capture from a plant list and data sheet when available. | Offline fixtures cover every preceding failure and a valid counterpart. Zero faulty cases are automatically accepted. Report false blocks, unnecessary questions, verified completions, rounds, tool errors, cached and uncached tokens, latency and cost per verified completion. Compare repeated runs on the same fixtures and model. | active |
+| AI-8 | Wrap GEN-2/3 plant and table operations with typed inputs, a base revision, stable IDs, source references and one proposal. | H01 can be created, inspected and changed through the same operations as the UI. Conventional and bus variants match the GEN-3 results, including missing values. A conflicting stale edit returns the affected fields. Discard restores the model. | done |
+| AI-9 | Call the generator for conventional plants, buses and revisions. Compare expected functions, assignments, required and forbidden links, labels and layout against the resulting model. Use typed rule and object identities for finding differences. Limit repair to the authorised scope and stop on repeated failure without progress. | Swapped destinations with unchanged counts, an extra link, a lost label, an unavailable required check and a new violation replacing an old one on a different object all block automatic acceptance. A valid change passes after reopening. Regeneration preserves a moved terminal, reports conflicts and yields zero edits on an unchanged rerun. | done |
+| AI-10 | Review benchmark references | An independent engineer checks the expected result, seeded fault, valid counterpart and allowed questions per task, including the three-plant PDF case. Record reviewer and version before setting any review flag. | open (review) |
+| AI-10a | Repeat the reviewed baseline and candidate | After AI-10, use matching fixture fingerprints, provider and model with at least two runs per task on each build. Report completions, false accepts and blocks, unnecessary questions, rounds, tool errors, cached and uncached tokens, latency and cost per verified result. Allow zero accepted seeded faults. Reuse the same capture runs for GEN-11. | open (live) |
 
 ## Implementation and acceptance
 
@@ -79,18 +80,14 @@ schematic for that plant. Existing drawings remain editable while generator cove
   attachment and protocol version. Increase the protocol version in the benchmark when changing setup or
   checks. Historical reports without fingerprints remain readable and are excluded from paired totals.
   Faulty acceptances never count as verified completions.
-- AI-10 awaits independent human review of the reference outcomes and repeated live provider trials on the
-  same model and fixtures. Keep the review flag false until a reviewer has checked each reference.
+- [Reference expectations](../../kloxy/crates/kxcore/examples/messlatte/reference.rs) remain unreviewed.
+  Keep the review flag false until each expected outcome has independent approval.
 
 ## Notes
 
-- Start AI-1 and the offline fixtures of AI-10 together. Follow with AI-2 and AI-3. Begin AI-4 and AI-8 when
-  GEN-3 lands. The first milestone needs AI-1 through AI-4 and AI-8. AI-5 and AI-6 use the same fixtures to
-  measure context savings without losing verified outcomes. AI-7 can proceed as typical coverage grows.
-- For AI-9, prepare expected outcomes independently of the generator. Begin with the conventional H01 case,
-  then add bus and regeneration cases as GEN-8 and GEN-9 land. Include a human-reviewed example where the
-  device count and layout are correct but the topology is wrong. Distinguish an intentional open boundary
-  from a missing required connection.
+- Keep the original benchmark and [INT blind evaluation](schematic-intelligence.md#handoff-for-parallel-work)
+  separate. Share comparison code and measurement units. A fault with the right device count but swapped
+  endpoints must fail. An explicitly approved open boundary must pass.
 - Use the [testing guide](../guides/testing.md) and extend the existing team, typical and benchmark scenarios.
   The [saved benchmark](../benchmarks/2026-12-08_0953_b95cdf5.md) is a historical baseline. Compare only
   common tasks and report new cases separately. Run paid model benchmarks only on explicit request.
