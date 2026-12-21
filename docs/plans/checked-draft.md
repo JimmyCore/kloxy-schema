@@ -233,10 +233,15 @@ repair, saved evidence and cold read. The [workshop checks](../../kloxy/crates/k
 cover altered packages, missing and extra outputs, explicit fallback and a recorded exception.
 File integrity alone cannot establish independent engineering correctness.
 
-Agent 1 still needs the generated assemblies and conductor paths for the full layout, physical
-and printed comparison. Use the revision workflow for protected substitutions, recovery and
-handover checks. The complete release comparison also needs the desktop change workflow.
-Keep the corresponding implementation rows open until these integrated cases pass.
+The [physical path check](../../kloxy/crates/kxcore/src/ai/evidence/path.rs) reads named pins
+from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/draw/insert/routes.rs)
+checks repeated local tags and reciprocal references. The H01 comparison emits a single
+KLOXY_H01 JSON record with --nocapture and reads the build identifier from
+KLOXY_CANDIDATE. Its scope remains four development runs.
+
+Repair can insert an explicitly requested, unambiguous symbol at its approved position
+or reposition an unwired group. Keep article selection and cross-sheet repair open.
+The remaining comparisons need the five generated drawings, revision and desktop workflows.
 
 ## Catalogue and planning handoff
 

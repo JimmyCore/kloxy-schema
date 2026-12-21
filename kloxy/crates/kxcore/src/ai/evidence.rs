@@ -3,6 +3,8 @@ mod path;
 use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;
 use kxagents::intent::{Clause, Requirement};
+#[cfg(test)]
+pub(crate) use path::inspect as inspect_path;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -121,7 +123,14 @@ impl Workspace {
                         let mut observed = Value::Null;
                         let assigned = channels.get_or_insert_with(|| self.doc.point_channels());
                         let errors = self.inspect_devices(std::slice::from_ref(e), assigned, Some(&mut observed));
-                        if observed.is_null() {
+                        if observed.is_null()
+                            && !errors.is_empty()
+                            && matches!(clause.requirement, Requirement::Placement(_))
+                            && e.at.is_some()
+                            && self.doc.model(e.page).is_some_and(|sheet| sheet.devices.iter().chain(&sheet.locked_devices).all(|d| d.tag() != e.tag))
+                        {
+                            row.measured(json!({"page":e.page,"tag":e.tag,"present":false}), errors);
+                        } else if observed.is_null() {
                             row.reasons = errors;
                         } else {
                             if let Some(id) = observed["element"].as_u64() {

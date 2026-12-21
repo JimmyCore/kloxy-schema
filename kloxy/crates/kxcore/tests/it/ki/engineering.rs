@@ -719,6 +719,17 @@ fn engineering_moves_only_the_new_unwired_group() {
     let original = w.doc.model(102).unwrap();
     let review: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
     w.ai_draft_review(task, &brief, Some(review["token"].as_str().unwrap().to_owned())).unwrap();
+    tool(&mut w, task, "draw_wire", json!({"points":[[100.,100.],[150.,100.]]}));
+    let absent = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(absent["findings"][0]["status"], "failed");
+    tool(&mut w, task, "engineering_repair", json!({"reference":"position","revision":absent["revision"]}));
+    assert_eq!(tool(&mut w, task, "engineering_review", json!({}))["findings"][0]["status"], "verified");
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.model(102).unwrap().devices, original.devices);
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let review: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(review["token"].as_str().unwrap().to_owned())).unwrap();
     let mut displaced = place;
     displaced["x"] = json!(350);
     tool(&mut w, task, "place_symbol", displaced);

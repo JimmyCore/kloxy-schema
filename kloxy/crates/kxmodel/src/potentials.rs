@@ -141,6 +141,32 @@ impl Potentials {
         v
     }
 
+    /// A single physical continuation between two specific wired sections.
+    /// Matching potential labels alone do not identify a counterpart.
+    pub fn continuation(&self, from: (i64, usize), to: (i64, usize)) -> Option<(PlacementId, PlacementId)> {
+        if from.0 == to.0 {
+            return None;
+        }
+        let left = self.graphs.get(&from.0)?.nets.get(from.1)?;
+        let right = self.graphs.get(&to.0)?.nets.get(to.1)?;
+        if left.wires.is_empty() || right.wires.is_empty() {
+            return None;
+        }
+        let mut matches = left.pins.iter().filter_map(|pin| {
+            let a = self.fact(pin.sym)?;
+            let other = a.master?;
+            let b = self.fact(other)?;
+            if !a.is_break() || !b.is_break() || b.master != Some(pin.sym) {
+                return None;
+            }
+            let [(_, _, name)] = self.sym_pins.get(&pin.sym)?.as_slice() else { return None };
+            let [(page, net, peer)] = self.sym_pins.get(&other)?.as_slice() else { return None };
+            ((*page, *net) == to && !name.trim().is_empty() && name == peer).then_some((pin.sym, other))
+        });
+        let pair = matches.next()?;
+        matches.next().is_none().then_some(pair)
+    }
+
     /// Pages that potential `pot` touches.
     pub fn pages_of(&self, pot: usize) -> BTreeSet<i64> {
         self.of_net.iter().filter(|(_, p)| **p == pot).map(|((pg, _), _)| *pg).collect()
@@ -195,6 +221,18 @@ mod tests {
 
     fn fact(class: Class, role: Role, master: Option<i64>) -> PlacementFacts {
         PlacementFacts { class, role, master: master.map(id), ..Default::default() }
+    }
+
+    #[test]
+    fn continuation_requires_two_wired_sections_and_reciprocal_references() {
+        let left = wire(pin(1, 1, "A1", [0., 0.]), pin(2, 2, "R01", [0., 50.]), 10);
+        let right = wire(pin(3, 3, "R01", [0., 0.]), pin(4, 4, "A2", [0., 50.]), 11);
+        for peer in [None, Some(2), Some(4)] {
+            let facts = HashMap::from([(id(2), fact(Class::Break, Role::Linked, Some(3))), (id(3), fact(Class::Break, Role::Linked, peer))]);
+            let p = Potentials::build(&[(1, left.clone()), (2, right.clone())], facts);
+            assert_eq!(p.continuation((1, 0), (2, 0)), (peer == Some(2)).then_some((id(2), id(3))));
+            assert_eq!(p.continuation((2, 0), (1, 0)), (peer == Some(2)).then_some((id(3), id(2))));
+        }
     }
 
     #[test]

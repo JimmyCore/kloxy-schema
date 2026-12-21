@@ -20,14 +20,14 @@ fn connected(p: &Potentials, a: &Contact, b: &Contact) -> bool {
     if a.page == b.page && a.net == b.net {
         return a.symbol != b.symbol;
     }
-    let (Some(x), Some(y)) = (p.fact(a.symbol), p.fact(b.symbol)) else { return false };
     if a.page == b.page {
-        return a.symbol == b.symbol && p.sym_pins.get(&a.symbol).is_some_and(|pins| x.conducts_through(pins.len()));
+        return a.symbol == b.symbol && p.fact(a.symbol).is_some_and(|x| p.sym_pins.get(&a.symbol).is_some_and(|pins| x.conducts_through(pins.len())));
     }
-    x.is_break() && y.is_break() && (x.master == Some(b.symbol) || y.master == Some(a.symbol))
+    let Some((left, right)) = p.continuation((a.page, a.net), (b.page, b.net)) else { return false };
+    [(a.symbol, left), (b.symbol, right)].iter().all(|&(sym, reference)| p.fact(sym).is_some_and(|f| !f.is_break() || sym == reference))
 }
 
-pub(super) fn inspect(w: &mut Workspace, pins: &[Endpoint], forbidden: bool) -> Result<(Value, Vec<String>), String> {
+pub(crate) fn inspect(w: &mut Workspace, pins: &[Endpoint], forbidden: bool) -> Result<(Value, Vec<String>), String> {
     if !(2..=128).contains(&pins.len()) || (forbidden && pins.len() != 2) || pins.iter().collect::<std::collections::BTreeSet<_>>().len() != pins.len() {
         return Err("Ungültiger Anschlusspfad".into());
     }
