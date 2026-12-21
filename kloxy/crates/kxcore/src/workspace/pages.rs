@@ -173,6 +173,38 @@ impl Document {
 mod tests {
     use super::*;
 
+    // Count actual cache misses across the same sequence. Inject one premature eviction
+    // without advancing the revision to prove that the guard catches redundant work.
+    fn check_drawing_reuse(doc: &mut Document, evict_at: Option<usize>) -> Result<(), usize> {
+        let mut builds = 0;
+        for read in 0..100 {
+            if evict_at == Some(read) {
+                doc.drawings.entries.remove(&1);
+            }
+            let out = doc.page_job(1).run();
+            builds += usize::from(out.built.is_some());
+            doc.take_page(&out);
+        }
+        if builds == 1 {
+            Ok(())
+        } else {
+            Err(builds)
+        }
+    }
+
+    #[test]
+    fn repeated_picture_requests_reject_an_extra_rebuild() {
+        let _settings = crate::settings::SettingsHere::enter();
+        let temp = kxtest::Temp::new("drawing-reuse");
+        let path = temp.path().join("Drawing.kxs");
+        kxkxp::store::Project::create_native(&path, "Drawing", "Test", None).unwrap();
+        let mut w = crate::Workspace::open_kxs(&path, &[]);
+        assert_eq!(w.doc.page_nums(), [1]);
+        check_drawing_reuse(&mut w.doc, None).unwrap();
+        w.doc.touch(1);
+        assert_eq!(check_drawing_reuse(&mut w.doc, Some(50)), Err(2));
+    }
+
     #[test]
     fn drawing_and_hit_grid_share_a_bounded_lifetime() {
         let mut doc = Document::default();

@@ -256,6 +256,7 @@ fn back(f: impl FnOnce(&mut Workspace) + Send + 'static) -> Job {
 
 /// Only derived data uses this slot. Input, saves and history always go through CoreHandle.
 /// A replacement invalidates both running work and results already on the way back to the core.
+const PENDING_LIMIT: usize = 1;
 type Pending = Arc<Mutex<Option<(Weak<()>, Work)>>>;
 
 struct Worker {
@@ -297,7 +298,7 @@ fn compute(ticket: Weak<()>, work: Work) -> Option<Job> {
 }
 
 fn spawn_worker(core: Sender<Job>) -> Worker {
-    let (wake, rx) = sync_channel(1);
+    let (wake, rx) = sync_channel(PENDING_LIMIT);
     let pending: Pending = Arc::default();
     let tasks = pending.clone();
     std::thread::Builder::new()
@@ -317,12 +318,15 @@ fn spawn_worker(core: Sender<Job>) -> Worker {
 }
 
 #[cfg(test)]
+mod burst;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn derived_burst_keeps_one_snapshot_and_cancellation_reaches_the_core() {
-        let (wake, rx) = sync_channel(1);
+        let (wake, rx) = sync_channel(PENDING_LIMIT);
         let mut worker = Worker { pending: Arc::default(), current: None, wake };
         let (tx, results) = channel();
         let snapshots = Arc::new(());

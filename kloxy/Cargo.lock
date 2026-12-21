@@ -2585,6 +2585,7 @@ dependencies = [
  "kxplc",
  "kxproject",
  "kxsdk",
+ "kxtest",
  "quote",
  "serde",
  "serde_json",

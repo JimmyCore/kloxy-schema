@@ -33,5 +33,6 @@ cpal = "0.18.2"
 webbrowser = "1"
 
 [dev-dependencies]
+kxtest = { path = "../../crates/kxtest" }
 syn = { version = "2", features = ["full"] }
 quote = "1"
