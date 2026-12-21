@@ -331,7 +331,7 @@ Grösse: **S** wenige Sitzungen · **M** etwa eine Woche · **L** mehrere Wochen
 - **`msga`** (neu, L2): kennt `mscatalog`, nicht `msformat`. GA-Modell, Validierung und EDE-Export sind ohne Schema testbar und für den HMI-Editor wiederverwendbar. Ein späterer SPS-Export würde hier andocken.
 - **`msoffice`** (neu, L1, ohne Fachwissen): `.xlsx` schreiben (`rust_xlsxwriter`) und lesen (`calamine`); `.docx` aus einer `.dotx`-Vorlage füllen, mit einem eigenen schmalen OOXML-Schreiber auf `zip` und Inhaltssteuerelementen für die Freitextblöcke.
 - **HMI-Paket** in `msproject`, weil es die Geometrie des Prinzip-`.ewf` braucht. `msga` bleibt ohne Geometrie.
-- `msproject` kennt `msformat`, `mscatalog`, `msga` und `msoffice`. Regel 1 in [ARCHITEKTUR.md](../kloxy-rs/ARCHITEKTUR.md) wird ergänzt: L2 ist in sich geschichtet (`msproject` → `msga`).
+- `msproject` kennt `msformat`, `mscatalog`, `msga` und `msoffice`. Regel 1 in `ARCHITEKTUR.md` (`git show 88c0f246:macschema-rs/ARCHITEKTUR.md`) wird ergänzt: L2 ist in sich geschichtet (`msproject` → `msga`).
 - Abgeleitet wird aus dem Schema, gespeichert wird nur Identität, wie heute in `plant.rs`. Jede Ableitung liefert Befunde statt stiller Korrekturen.
 
 ## 13. Übergang vom bestehenden Plan

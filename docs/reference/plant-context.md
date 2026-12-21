@@ -1,6 +1,6 @@
 # Plant context for schematic agents
 
-This is the proposed internal contract for [PLANT](../plans/plant-reasoning.md). The JSON example
+This is the internal contract for scoped engineering reads. The JSON example
 illustrates a planned read response.
 
 ## One plant, independent views
@@ -32,7 +32,7 @@ a bus may change I/O and test bindings while leaving the water circuit intact.
 
 ## Before the first drawing
 
-The [PLAN field contract](../plans/preplanning.md#field-contract) supplies decision status, source and
+The [field contract](#field-contract) supplies decision status, source and
 effective value independently. A project-only read can return rooms, counted groups, served spaces,
 equipment roles and unresolved fields without a schematic or sheet references. Return the project revision
 and an empty sheet list. An unplanned electrical binding is distinct from a required wire missing on a
@@ -40,7 +40,7 @@ drawn sheet. Never create a sheet or invent an object ID to satisfy a read.
 
 For a chosen deliverable, include the blocking fields, affected scope and available next actions.
 Keep candidate values distinct from confirmed facts. After a decision, return only the changed scope.
-PLAN-10 connects these inputs to PLANT-3 and PLANT-4. GEN owns the resulting drawing operations.
+Planning passes the approved facts to the host. The existing generator owns drawing operations.
 
 ## JSON at the agent boundary
 
@@ -114,7 +114,7 @@ Extend current operations first. Compose `function_book`, `find_point`, `enginee
 `engineering_generate` with the [existing GA view](../../kloxy/crates/kxcore/src/docs/ga.rs).
 Keep the [proposal gate](../../kloxy/crates/kxcore/src/ai/proposal.rs) authoritative. The caller's
 optional `expected` field in [Generate](../../kloxy/crates/kxcore/src/ai/tools/engineering.rs) can add
-checks. PLANT-4 requires the host to retain the original obligations even when this field is empty.
+checks. The host must retain the original obligations even when this field is empty.
 Use [switching simulation](../../kloxy/crates/kxmodel/src/sim.rs) for supported electrical states.
 Signal timing inside a future PLC remains a separate verification obligation.
 
@@ -132,3 +132,118 @@ Signal timing inside a future PLC remains a separate verification obligation.
   training, company-wide indexing or project export follows from opening a project.
 - The agent can request a change, never grant itself approval. Preserve existing restrictions on mixed edits.
   Hold unsupported combinations for review before mutation. Local undo cannot reverse external writes.
+
+
+## Field contract
+
+- Address a field by scoped object ID and typed property. Keep its typed value and unit, decision,
+  source reference and version, author or reviewer, and applicable scope separate. Retain provenance when
+  a proposal is confirmed. Use the existing project edit and history paths. Derive effective values on read.
+- Show **Offen**, **Vorgeschlagen**, **Vorgabe**, **Abgeleitet**, **Bestätigt**, **Widerspruch** and
+  **Nicht zutreffend**. A confirmed `false` means the service is explicitly absent. An unknown is unanswered.
+  Mark a field inapplicable only when the rule allows it and record why. A conflict preserves both sources.
+- Honour existing company locks and authorised exceptions. Offer defaults as visible candidates. An explicitly
+  open field stays open even when a default exists. A confirmed decision wins over a new suggestion.
+  Show changed evidence for review. The user can apply a standard, ask for alternatives or clear an override.
+- [Plant creation](../../kloxy/crates/kxproject/src/derive.rs) currently fills omitted options with defaults.
+  Preserve the distinction before that step. Keep old effective values with unknown provenance where prior
+  choices cannot be recovered. Never infer approval from equality with the catalogue. Test old and new KXP,
+  standalone `objects.kxp`, linking, save and reopen. Guard incompatible writes before storing new data.
+- Keep the host responsible for permissions, scope and revision checks. Reject unsupported mixed edits before
+  mutation. No additional AI context store. Use the [scoped read contract](#one-plant-independent-views).
+  Preserve [adapter boundaries](../decisions/2026-12-11-ewf-is-an-adapter.md) and report exchange losses.
+
+## Readiness by deliverable
+
+Use project and company rules for the actual requirements. These examples define the pilot behaviour.
+
+| Requested result | May proceed | Keep open or block |
+|---|---|---|
+| Brief and quantities | Store a total by room type, known services and confirmed exclusions. | Keep estimates separate from installed devices and firm order quantities. |
+| Principle draft | Use confirmed process roles and media. Show gaps explicitly. | Hold uncertain branches or flow direction. No automatic electrical choices. |
+| Point list and hardware | Derive supported point roles and compare variants. | Hold affected channel counts, equipment sizing or bus assignments until their inputs are resolved. |
+| Electrical proposal | Generate the resolved scope with origins. Preserve hand edits. | Unresolved required endpoints, conflicting evidence or missing checks prevent automatic acceptance of that scope. |
+| Workshop issue | Submit the revision and evidence for the [delivery review](schematic-integration.md#repeatable-delivery-review). | Keep release, exceptions and field approval in the existing authorised workflow. |
+
+## Equipment selection
+
+- The catalog editor validates plant types and device profiles. A planned station appears in the PLC view and
+  joins its drawn CPU by placement. Modules and channel assignments stay with the native PLC record.
+  **Als Baustein speichern** opens selection capture, placeholder review and coverage. Macro and net management
+  remain available from that window.
+- Equipment comes from explicit choices or the company aggregate parameter `equipment_table`. Each JSON row has
+  `min_kw` (exclusive), `max_kw` (inclusive), `voltage_v`, `start`, `protection`, `switching` and `cable`.
+  Exactly one range must match. The generator never extrapolates. Regeneration merges an equipment-only change
+  into a moved part if its affected articles are unchanged. Conflicting manual articles remain for review.
+  Parts retain the plant object id so removing an aggregate does not lose its origin.
+- Bus drawings show editable single-line connections, terminals, cable symbols, supply, termination, continuations
+  and independent Ethernet switch ports. They represent bundled connections. Individual conductor pin assignments
+  require device data. Project generation allocates missing serial addresses. Reordering and renumbering remain
+  explicit. The run and its assignments undo together.
+- The project command produces cabinet, station, network and segment overviews and plant sheets. The optional
+  export includes the workbook, BACnet rows, unmatched EDE keys, bus, register and IP lists and `Vergleich.txt`.
+  The comparison counts symbols, articles and groups of connected named pins by plant in both directions.
+  It flags unlabelled endpoints. Physical routes, inter-plant wiring and equipment suitability still need review.
+  Release checks the current script, retained parts and assigned channels.
+- Generation resolves the plant in the current schematic and cabinet before selecting sheets, recorded parts
+  and PLC demands. A saved approval must still pass the same checks as a new approval. The exported run
+  records plant states after generation. Ambiguous stations cannot establish plant ownership.
+- Takeover matches wired signals by plant, aggregate, function and channel class. Unmatched signals and ambiguous
+  stations remain visible. Station inference checks each unique binding against the current point class, signal,
+  module and channel settings. Missing modules and shared channels stay open. Offline tests cover an alarm on an
+  analogue input, correction, repeated takeover and preservation of the original assignment on refusal.
+- Document capture accepts a schedule and option evidence from additional documents in one `engineering_capture` call.
+  Each evidence item identifies a plant code, catalogue key, value and source. Preview validates the scope and
+  catalogue without opening a proposal. The review separates cited values from defaults and unspecified options.
+  Conflicting sources stop the batch before creation. Resolve the discrepancy with the planner and resubmit.
+  The tool records agent-supplied citations in its answer. It does not independently verify document contents.
+- The offline `anlagenliste` benchmark attaches a pump PDF and uses four reference calls for three plants.
+  It checks the rated power on each generated device on a sheet absent from the initial snapshot. A live model run is required to measure PDF interpretation.
+- Project generation exports the run as `Generierung.json` alongside the lists. Each plant has its entry state,
+  generated parts or a reason for skipping, and a review list with object IDs, actual sheets where known
+  and an indication of whether the planner needs to act. Studio and `engineering_generate` use the same
+  review data. `Vergleich.txt` identifies the sheets on each side and locates article and wiring differences.
+- New plant approvals use scoped engineering records, linked station and bus data, attributes, channel
+  assignments and the generated drawing. An independent plant edit leaves the approval in place.
+  Previous whole-project approvals retain their original scope until renewed. For a new approval, the
+  application checks actual channel class, signal, station and shared endpoints again. Project-wide bus
+  findings still block new approvals. The L30 regression covers an invalid forced input, correction,
+  release, an unrelated plant and a station change.
+- [Takeover](../../kloxy/crates/kxcore/src/docs/engineering.rs) checks bus findings after derivation.
+  The importer must distinguish recovered drawing evidence from defaults or previously stored project records.
+
+## Document and bus evidence
+
+The opt-in benchmark cases `register`, `prinzip` and `ausschreibung` use a CSV register table with a
+scale factor, a text principle diagram and a tender excerpt. The capture tool validates supplied
+fields. The benchmark checks the successful call's value and source location against the fixture
+and the reopened model. A scripted response does not measure document extraction by a model.
+
+Takeover recognises explicit sheet text such as
+`Modbus RTU;Heizung;FU1;Adresse 7;H91.PU001.X01;40001`. The final point and register are optional
+as a pair. A sheet with a single protocol and segment heading can also supply device rows in
+the bus overview format. A point needs a unique in-scope plant and aggregate. Addresses, channel
+links, profiles and routes that the drawing does not establish must be checked independently.
+Automatic overview sheets are excluded from input. Manually conflicting assignments stay open.
+
+## Review operations
+
+- Use `read_project` with `what: "equipment"` and an aggregate or data-point object code in `of`.
+  The answer carries the project and evidence sheet revisions. Pass `next` as `cursor` with the same
+  object. Restart after a stale response. The compact pump projection on the generated 500-sheet
+  project referenced sheets 100 and 105 and measured 699 JSON bytes both initially and after a name
+  change. These figures cover the projection before the agent envelope, not transport overhead.
+- The reviewing host calls `Workspace::freeze_requirements` with explicit source clauses. GEN includes
+  the clauses in preview and retains them across task reload. Recheck a reopened drawing with
+  `verify_requirements`. Unresolved choices and unsupported simulation cases require review.
+  A legacy task without reviewed clauses does not prove independent coverage.
+- `assembly_sources` scopes project and company examples. The host supplies reviewed interfaces and
+  affected objects to `assembly_preview`. A protected object or incompatible signal blocks a choice.
+  `repair_binding` only proposes an unambiguous bus point address through the existing cell editor.
+  Other findings require a new proposal. Three distinct sources per task are the repair limit.
+- Feedback monitoring is a versioned optional part of the native function description. Store it with
+  the project or standalone objects. EWF alone cannot represent the roles, condition and timing.
+  Documented timing does not prove controller behaviour.
+- The paired report accepts optional effort readings on each outcome. An omitted reading is unavailable.
+  The first submitted draft, first displayed draft and independent review are separate observations.
+  Automatic gate success does not imply engineering acceptance.
