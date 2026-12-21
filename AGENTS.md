@@ -4,6 +4,11 @@ Start with the [schematic blueprint](docs/reference/architecture.md). Its [work 
 covers feature development, file formats, agent behaviour, checks and performance. The
 [shared scenario](docs/reference/schematic-integration.md) describes how the parts are verified together.
 
+For the full schematic release use the [completion plan](docs/plans/schematic-completion.md),
+[parallel handoff](docs/plans/schematic-completion.md#handoff-for-parallel-work) and
+[release decision](docs/plans/schematic-completion.md#release-decision). In older worktrees read
+`git show main:docs/plans/schematic-completion.md`.
+
 For the [implementation order](docs/reference/architecture.md#integration-order), use the
 [DRAFT handoff](docs/plans/checked-draft.md#handoff-for-parallel-work) for the checked first draft.
 In an older worktree read `git show main:docs/plans/checked-draft.md`. The

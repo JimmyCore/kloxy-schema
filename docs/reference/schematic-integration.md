@@ -1,6 +1,8 @@
 # Schematic integration and acceptance
 
 The [schematic blueprint](architecture.md#work-packages) maps all work packages and their handoffs.
+Use this H01 case as the first job in the [complete schematic matrix](../plans/schematic-completion.md#reference-jobs).
+The [release decision](../plans/schematic-completion.md#release-decision) identifies the owners of the remaining evidence.
 Use [STATUS](../STATUS.md) to find the current stages. This page describes the shared test.
 
 ## Who provides the evidence

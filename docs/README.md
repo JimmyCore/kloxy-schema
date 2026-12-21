@@ -6,6 +6,7 @@ Use [the archive](archive/) for completed plans.
 
 | Question | Source |
 |---|---|
+| What remains before schematic release? | [Complete work packages](plans/schematic-completion.md#stages), [reference jobs](plans/schematic-completion.md#reference-jobs) and [release evidence](plans/schematic-completion.md#release-decision) |
 | What should I implement? | [Implementation order](reference/architecture.md#integration-order) and [open code tasks](STATUS.md#implementation) |
 | How do we deliver the first checked draft? | [DRAFT work packages](plans/checked-draft.md#stages), [parallel handoff](plans/checked-draft.md#handoff-for-parallel-work) and [exit criteria](plans/checked-draft.md#exit-criteria) |
 | How can a planner use their own assistant with Kloxy? | [MCP implementation and handoff](plans/mcp.md), [account boundary](reference/mcp-contract.md#account-boundary) and [security tests](reference/mcp-contract.md#acceptance-matrix) |
