@@ -318,17 +318,17 @@ fn reviewed_selection_tracks_watts_and_conflicting_versions() {
     let mut q =
         selection::Lookup { item: "P".into(), reviewed_by: "test".into(), purpose: selection::Purpose::Protection, inputs: [("voltage".into(), evidence(400., "V"))].into(), rows: vec![row()] };
     let p = Project::from_text(&p.to_text()).unwrap();
-    let result = p.planning().select(&q).unwrap();
+    let result = p.planning().lookup_equipment(&q).unwrap();
     assert_eq!(result["inputs"]["power"]["unit"], "W");
     assert_eq!(result["matches"][0]["article"], "mock");
     assert_eq!(result["safety_approved"], false);
     q.rows.push(row());
-    assert!(p.planning().select(&q).unwrap()["issue"].is_string());
+    assert!(p.planning().lookup_equipment(&q).unwrap()["issue"].is_string());
     q.rows.truncate(1);
     q.rows[0].limits.get_mut("power").unwrap().max = 0.99;
-    assert_eq!(p.planning().select(&q).unwrap()["matches"], serde_json::json!([]));
+    assert_eq!(p.planning().lookup_equipment(&q).unwrap()["matches"], serde_json::json!([]));
     q.purpose = selection::Purpose::Cable;
-    assert!(p.planning().select(&q).is_err());
+    assert!(p.planning().lookup_equipment(&q).is_err());
 }
 
 #[test]

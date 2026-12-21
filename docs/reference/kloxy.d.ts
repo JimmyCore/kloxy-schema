@@ -548,7 +548,7 @@ declare const kx: {
        */
       key?: string;
       /**
-       * Nur für neue Einträge. plant, pump, valve, room_type oder room.
+       * Nur für neue Einträge. plant, pump, valve, fan, damper, sensor, room_device, room_type oder room.
        */
       kind?: string;
       location: string;
@@ -557,7 +557,7 @@ declare const kx: {
       quantity?: number;
       unit?: string;
       /**
-       * Belegter Text, Wahrheitswert oder Zahl in kW. Alternative Lesarten einzeln liefern.
+       * Belegter Text, Wahrheitswert oder Zahl in W oder kW. Alternative Lesarten einzeln liefern.
        */
       value?: unknown;
       version: string;
@@ -566,6 +566,10 @@ declare const kx: {
      * Kennung der Anlage oder des Raumtyps für eine gezielte Abfrage.
      */
     scope?: string;
+    /**
+     * Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, selection, capacity) und data.
+     */
+    study?: string;
     /**
      * brief, principle, hardware, electrical oder workshop.
      */

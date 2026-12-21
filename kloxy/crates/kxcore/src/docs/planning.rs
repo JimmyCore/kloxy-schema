@@ -122,7 +122,7 @@ impl Workspace {
         match serde_json::from_value(input).map_err(|e| e.to_string())? {
             Study::Rooms(c) => p.planning().compare_rooms(&c),
             Study::Selection(q) => {
-                let mut report = p.planning().select(&q)?;
+                let mut report = p.planning().lookup_equipment(&q)?;
                 if let Some(id @ ObjectId::Aggregate(_)) = p.planning().items()[&q.item].binding {
                     let cat = kxcatalog::store::company(&catalog_dir());
                     match p.equipment(&cat, id) {

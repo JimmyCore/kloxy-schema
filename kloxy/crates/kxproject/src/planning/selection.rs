@@ -32,7 +32,7 @@ pub struct Lookup {
     pub rows: Vec<Row>,
 }
 impl Planning {
-    pub fn select(&self, q: &Lookup) -> Result<serde_json::Value, String> {
+    pub fn lookup_equipment(&self, q: &Lookup) -> Result<serde_json::Value, String> {
         let item = self.items.get(&q.item).ok_or("Planungseintrag fehlt")?;
         let mut inputs = q.inputs.clone();
         if q.reviewed_by.trim().is_empty() {
