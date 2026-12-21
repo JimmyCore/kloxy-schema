@@ -30,7 +30,14 @@ impl Workspace {
                 _ => None,
             })
             .collect::<BTreeSet<_>>();
+        // PLC assignment is stored on the schematic and can change without a project-file edit.
         for clause in clauses {
+            if let Requirement::Binding { point, .. } = &clause.requirement {
+                let connections = self
+                    .equipment_trace(*point)
+                    .map(|trace| trace.facts.into_iter().filter(|f| matches!(f, crate::docs::trace::Evidence::Point { id, .. } if *id == point.code())).collect::<Vec<_>>());
+                state.push(serde_json::to_string(&connections).map_err(|e| e.to_string())?);
+            }
             if let Requirement::Circuit(d) | Requirement::Placement(d) = &clause.requirement {
                 pages.extend(d.links.values().chain(d.forbidden.values()).flatten().map(|e| e.page));
             }

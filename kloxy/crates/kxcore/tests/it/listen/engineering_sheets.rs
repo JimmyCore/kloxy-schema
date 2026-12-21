@@ -555,7 +555,7 @@ fn planning_trace_preview_and_frozen_generation_survive_reopen() {
     }
 }
 
-fn school_change(w: &mut kxcore::Workspace, expected: &serde_json::Value) {
+pub(super) fn school_change(w: &mut kxcore::Workspace, expected: &serde_json::Value) {
     use serde_json::{json, Value};
     let source = json!({"document":"Raumliste","author":"Planung","version":"1","location":"1"});
     let apply = |w: &mut kxcore::Workspace, actions: Vec<Value>| {

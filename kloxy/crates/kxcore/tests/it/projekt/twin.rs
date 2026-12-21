@@ -36,7 +36,7 @@ fn motor(w: &Workspace) -> (ElementId, kxmodel::P) {
     (d.id, d.at)
 }
 
-fn move_motor(w: &mut Workspace, by: kxmodel::P) {
+pub(crate) fn move_motor(w: &mut Workspace, by: kxmodel::P) {
     let sheet = w.doc.sheet_id(PAGE).unwrap();
     let (id, _) = motor(w);
     w.doc.edit(PAGE, |s| s.apply(&Edit::Move { sheet, ids: vec![id], by, wires: Wires::Follow })).expect("moved");
@@ -193,7 +193,7 @@ pub(crate) fn from_outside(ewf: &Path, change: impl FnOnce(&mut kxkxp::store::Pr
 }
 
 /// The EWF project edited the way MacSchema would: the motor moved by `by`.
-fn in_macschema(ewf: &Path, by: kxmodel::P) {
+pub(crate) fn in_macschema(ewf: &Path, by: kxmodel::P) {
     from_outside(ewf, |k| {
         let sheet = k.open_sheet(PAGE).unwrap();
         let id = Store::sheet(k, sheet).unwrap().devices.iter().find(|d| d.class == Class::Field(FieldKind::Motor) && d.placement.is_some()).unwrap().id;
@@ -202,7 +202,7 @@ fn in_macschema(ewf: &Path, by: kxmodel::P) {
 }
 
 /// The twin saved on its own, as when the program ended before the EWF project was written.
-fn save_twin_only(w: &mut Workspace) {
+pub(crate) fn save_twin_only(w: &mut Workspace) {
     w.doc.kloxy.as_mut().unwrap().folder.save().unwrap();
 }
 

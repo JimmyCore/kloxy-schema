@@ -37,3 +37,19 @@ pub(crate) fn wired_coils(w: &mut kxcore::Workspace) {
     wire(w, [a[0] + 100.0, a[1]], [b[0] + 100.0, b[1]]);
     wire(w, [b[0] + 100.0, b[1]], b);
 }
+
+/// Use the desktop commands to install the input module before the planner assigns feedback.
+pub(crate) fn feedback_station(linked: bool) -> (kxcore::Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere) {
+    let (mut w, p, firm, page, form) = station::open_sample("pump-feedback");
+    if !linked {
+        drop(w);
+        let native = p.dir().join("standalone.kxs");
+        kxadapter::ewf::convert_project(p.path(), &native).unwrap();
+        w = kxcore::Workspace::open(&native);
+        kxcore::plc::ensure_symbols_now(&mut w);
+    }
+    station::put_cpu(&mut w, page);
+    let placed = kxcore::exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}")));
+    assert!(placed.ok, "{}", placed.message);
+    (w, p, firm)
+}
