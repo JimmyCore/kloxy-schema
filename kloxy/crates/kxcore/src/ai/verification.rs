@@ -1,7 +1,6 @@
 //! Check the reviewed endpoints on the current drawing, including reopened copies.
-use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;
-use kxagents::intent::{Clause, Requirement};
+use kxagents::intent::Clause;
 use kxmodel::{
     sim::{self, Operator},
     PlacementId,
@@ -9,63 +8,14 @@ use kxmodel::{
 
 impl Workspace {
     pub fn verify_requirements(&mut self, clauses: &[Clause]) -> Vec<String> {
-        let mut devices = Vec::new();
-        let mut out = Vec::new();
         if clauses.is_empty() {
-            out.push("Keine prüfbaren Vorgaben.".into());
+            return vec!["Keine prüfbaren Vorgaben.".into()];
         }
-        for clause in clauses {
-            let issue = match &clause.requirement {
-                Requirement::Placement(e) | Requirement::Circuit(e) => {
-                    if let Err(reason) = e.validate() {
-                        Some(reason)
-                    } else {
-                        devices.push(e.clone());
-                        None
-                    }
-                }
-                Requirement::Unresolved(reason) => Some(format!("Nicht geprüft · {reason}")),
-                Requirement::Medium { aggregate, page, port, peer, medium } => self
-                    .equipment_trace(*aggregate)
-                    .and_then(|trace| {
-                        let observed = trace.facts.iter().filter(|f| matches!(f,Evidence::Port{page:p,pin,..} if p==page&&pin==port)).collect::<Vec<_>>();
-                        match observed.as_slice() {
-                            [Evidence::Port { media, peers, connected: true, .. }] if media.as_slice() == std::slice::from_ref(medium) && peers.contains(peer) => Ok(()),
-                            _ => Err(format!("{} · Blatt {page} · Anschluss {port} nach {peer} mit {medium} erwartet, gefunden {observed:?}", aggregate.code())),
-                        }
-                    })
-                    .err(),
-                Requirement::Binding { point, key, address, bus } => self
-                    .equipment_trace(*point)
-                    .and_then(|trace| {
-                        let observed = trace.facts.iter().find(|f| matches!(f,Evidence::Point{id,..} if id==&point.code()));
-                        if let Some(Evidence::Point { key: actual, channels, bus: device, address: value, .. }) = observed {
-                            let found = match channels.as_slice() {
-                                [channel] if device.is_none() => Some(format!("{} {}", channel.module, channel.channel)),
-                                [] if device.is_some() => Some(value.clone()),
-                                _ => None,
-                            };
-                            if actual == key && device == bus && found.as_ref() == Some(address) && !trace.gaps.contains(&format!("binding:{}", point.code())) {
-                                return Ok(());
-                            }
-                        }
-                        Err(format!("{} · {key} {bus:?} {address} erwartet, gefunden {observed:?}", point.code()))
-                    })
-                    .err(),
-                Requirement::Switching { contact, coil, actuated, energized } => self.doc.potentials().and_then(|pot| switching(&pot, *contact, *coil, *actuated, *energized)).err(),
-            };
-            if let Some(reason) = issue {
-                out.push(format!("{} · {reason}", clause.reference));
-            }
-        }
-        if !devices.is_empty() {
-            out.extend(self.verify_devices(&devices, &self.doc.point_channels()));
-        }
-        out
+        self.check_clauses(clauses).into_iter().flat_map(|row| row.reasons.into_iter().map(move |reason| format!("{} · {reason}", row.reference))).collect()
     }
 }
 
-fn switching(pot: &kxmodel::Potentials, contact: i64, coil: i64, actuated: bool, energized: bool) -> Result<(), String> {
+pub(super) fn coil_state(pot: &kxmodel::Potentials, contact: i64, coil: i64, actuated: bool) -> Result<bool, String> {
     let input = PlacementId::from_i64(contact);
     let output = PlacementId::from_i64(coil);
     let unknown = || format!("Schalter {contact} und Spule {coil} nicht simulierbar.");
@@ -90,10 +40,16 @@ fn switching(pot: &kxmodel::Potentials, contact: i64, coil: i64, actuated: bool,
     if !result.stable || !result.shorts.is_empty() || result.timers.contains_key(&output) {
         return Err(unknown());
     }
-    if actual != energized {
-        return Err(format!("Schalter {contact} · Spule {coil} erwartet {energized}, gefunden {actual}."));
+    Ok(actual)
+}
+
+#[cfg(test)]
+fn switching(pot: &kxmodel::Potentials, contact: i64, coil: i64, actuated: bool, energized: bool) -> Result<(), String> {
+    if coil_state(pot, contact, coil, actuated)? == energized {
+        Ok(())
+    } else {
+        Err("unexpected state".into())
     }
-    Ok(())
 }
 
 #[test]

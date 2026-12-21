@@ -102,6 +102,7 @@ export interface Commands<T> {
   ai_dispatch_call: [args: { name: string, input: Input<T, "serde_json :: Value"> }, result: string];
   ai_dispatch_log: [args: { user: boolean, text: string }, result: void];
   ai_dispatch_session: [args: undefined, result: number];
+  ai_draft_review: [args: { session: number, brief: string, approval?: string | null }, result: string];
   ai_new_task: [args: { agent: number }, result: number];
   ai_notify: [args: { title: string, body: string }, result: void];
   ai_open_task: [args: { id: number }, result: number];

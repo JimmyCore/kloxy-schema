@@ -44,6 +44,7 @@ export interface AiAgent { id: number; name: string; desc: string; draw: boolean
 export interface AiItem { warn: boolean; text: string }
 export interface AiMsg { who: "du" | "agent" | "system"; text: string; items: AiItem[] }
 export interface AiSession {
+  overridden?: boolean;
   id: number;
   agent: number;
   title: string;
@@ -87,7 +88,17 @@ export type AiAnswer =
 export type AiStatus = "bereit" | "arbeitet" | "wartet" | "fertig" | "unterbrochen";
 /** One row of the task list (`kxcore::ai::tasks::TaskSummary`). */
 export interface AiTask { id: number; agent: number; title: string; status: AiStatus; pinned: boolean; created: number; updated: number; cost: number; last: string; need: string; parent: number | null; mode: AiMode; steps: [number, number]; pages: string }
-export interface AiProposal { session: number; agent: string; page: number; settings: { key: string; previous: unknown; value: unknown }[]; new_objects: number; removed: number; modified: number; new: number[] }
+export interface ProposalFinding {
+  reference: string;
+  objects: string[];
+  status: "verified" | "failed" | "unverified";
+  reasons: string[];
+  action: string;
+  expected: unknown;
+  observed: unknown;
+}
+
+export interface AiProposal { findings?: ProposalFinding[]; session: number; agent: string; page: number; settings: { key: string; previous: unknown; value: unknown }[]; new_objects: number; removed: number; modified: number; new: number[] }
 /** A place where an agent worked with a tool (sheet coordinates, y up). */
 export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
 /** Pointer of an agent that is working or just finished. */
@@ -115,6 +126,7 @@ export const coreAi = {
   aiSetLimit: (session: number, limit: number) => invoke("ai_set_limit", { session, limit }),
   aiQueueRemove: (session: number, index: number) => invoke("ai_queue_remove", { session, index }),
   aiAnswer: (session: number, answer: AiAnswer, page: number) => invoke("ai_answer", { session, answer, page }),
+  aiDraftReview: (session: number, brief: string, approval?: string) => invoke("ai_draft_review", { session, brief, approval }),
   aiSend: (session: number, text: string, page: number) => invoke("ai_send", { session, text, page }),
   aiSetClock: (tzMin: number) => invoke("ai_set_clock", { tzMin }),
   aiNotify: (title: string, body: string) => invoke("ai_notify", { title, body }),

@@ -121,6 +121,10 @@ pub struct TaskFile {
     /// Auftragsmappe im Systemprompt (fest je Gespräch, sonst greift der Zwischenspeicher des Anbieters nicht)
     pub brief: String,
     pub intent: Option<crate::intent::Intent>,
+    pub draft: crate::effort::DraftHistory,
+    pub signal_choices: Vec<crate::evidence::Choice>,
+    pub selected_example: Option<String>,
+    pub repair_revision: Option<String>,
     pub repair_attempts: std::collections::BTreeSet<String>,
     /// requested items and what became of them
     pub requests: crate::requests::Requests,
@@ -203,6 +207,10 @@ pub fn fingerprint(s: &ChatSession) -> u64 {
     s.conversation.len().hash(&mut h);
     s.status.label_key().hash(&mut h);
     s.title.hash(&mut h);
+    s.draft.hash(&mut h);
+    serde_json::to_vec(&s.signal_choices).ok().hash(&mut h);
+    s.selected_example.hash(&mut h);
+    s.repair_revision.hash(&mut h);
     s.repair_attempts.hash(&mut h);
     if let Some(intent) = &s.intent {
         serde_json::to_vec(intent).ok().hash(&mut h);
@@ -292,6 +300,10 @@ pub fn to_file(s: &ChatSession) -> TaskFile {
         sys_page: s.sys_page,
         brief: s.brief.clone(),
         intent: s.intent.clone(),
+        draft: s.draft.clone(),
+        signal_choices: s.signal_choices.clone(),
+        selected_example: s.selected_example.clone(),
+        repair_revision: s.repair_revision.clone(),
         repair_attempts: s.repair_attempts.clone(),
         web: s.web.as_ref().is_some_and(|w| w.any()),
         used_model: s.used_model.clone(),

@@ -13,8 +13,8 @@ Use this file on `main` for ownership, prerequisites, acceptance criteria and st
 
 | Owner | First handoff | In parallel |
 |---|---|---|
-| [Agent 1](#agent-1) | DRAFT-1 pins the baseline, then SCHEMA-1 publishes a valid H01 circuit and a faulty counterpart. | Verify real connections, repairs, page quality, exchange and delivery. |
-| [Agent 2](#agent-2) | DRAFT-2 connects planner approval to the task. DRAFT-3 supplies candidate interfaces. | Build the catalogue, plant variants, generator and desktop workflow. |
+| [Agent 1](#agent-1) | Finish DRAFT-8 on H01. Share the valid circuit and its faulty counterpart for SCHEMA-1. | Verify real connections, repairs, page quality, exchange and delivery. |
+| [Agent 2](#agent-2) | Publish equipment interfaces and expected quantities with SCHEMA-2. Use the H01 pair for integration. | Build the catalogue, plant variants, generator and desktop workflow. |
 
 ## Handoff for parallel work
 
@@ -22,11 +22,14 @@ Take the first unfinished row in your section whose inputs are available. Keep o
 its owner. Check `main` before editing. Change only your row and refresh the generated summary with
 `node kloxy/tools/docs.mjs --write`. Coordinate changes to shared files before touching them.
 
-- Pin the baseline before merging behaviour changes. Agent 2 owns the planning and generation
-  commands. Agent 1 owns proposal checks, repair and replay. Sequence registry and generated
-  declarations with the operation that changes them.
-- Agent 1 uses DRAFT-2 for repairs and DRAFT-4 for the combined replay. Agent 2 supplies
-  SCHEMA-2 interfaces for process checks and waits for SCHEMA-6 before composing the whole plant.
+DRAFT-1 through DRAFT-7 provide the baseline, planner approval, variant selection, findings
+and targeted repairs. The [offline comparison](../benchmarks/2026-12-21_checked-draft.md)
+covers separate cases. DRAFT-8 must follow the same H01 pump through a complete change.
+
+- Agent 1 owns proposal checks, repair and replay. Agent 2 owns planning and generation.
+  Update the command registry and generated declarations with the operation that changes them.
+- Agree on object IDs, expected endpoints and evidence for the H01 pair. Agent 1 uses the
+  SCHEMA-2 interfaces for process checks. Agent 2 waits for SCHEMA-6 before composing the whole plant.
 - Use existing drawings for early layout tests. Agent 2 hands off SCHEMA-9 and SCHEMA-10 for
   wiring and layout verification, then SCHEMA-14 for repairs. Agent 1 runs the integrated comparison
   after Agent 2 finishes the project workflow.
@@ -43,17 +46,13 @@ The [blueprint](../reference/architecture.md) defines module boundaries. Use the
 
 ### Agent 1
 
-**Verification, drawing quality and delivery.** Pin the first draft before other changes affect the
-measured path. Use SCHEMA-1 fixtures for checks while the planning handoff is being integrated.
+**Verification, drawing quality and delivery.** Use the same plant and endpoint identities for
+the replay and the coverage matrix. Derive expected results independently of the generator.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| DRAFT-1 | Capture the first draft and a reproducible baseline | Extend the [offline agent tests](../../kloxy/crates/kxcore/tests/it/ki/messlatte.rs) and [effort report](../../kloxy/crates/kxagents/src/effort.rs). Pin the starting build, inputs, scripted replies, permitted scope and independent expected endpoints before changing behaviour. Capture the first submission, pre-display repairs and first displayed proposal at the actual task events. Record an independent review only when supplied. Keep refusals, timeouts and unavailable readings. Tests catch a hidden retry, a skipped task and a missing review counted as success. | open (code) |
+| DRAFT-8 | Join the drawing and persistence cases in one H01 replay | Extend the [school and retrofit runs](../../kloxy/crates/kxcore/tests/it/listen/engineering_sheets.rs) for both starts on native KXS and linked EWF copies. Drive approval via the desktop command and the agent via registered tools. Exercise the [acceptance cases](../reference/schematic-integration.md#acceptance-cases), including interrupted work, save, reopen and a repeat. Fail the test if a helper supplies the reviewed intent, candidate list, repair or passing verdict in place of the production path. | active (code) |
 | SCHEMA-1 | Define executable coverage for complete plants | Extend the existing [integration cases](../reference/schematic-integration.md) with a versioned test matrix for the [reference jobs](../reference/schematic-integration.md#reference-jobs). Record each required role, connection, permissible open end, protected edit, output and expected refusal independently of generation. Fail the test on a missing case, hidden skip or duplicate identity. Keep the development and blind inputs separate. | open (code) |
-| DRAFT-5 | Show the evidence behind each proposal finding | Extend the [proposal checks](../../kloxy/crates/kxcore/src/ai/proposal.rs) so the planner and agent can trace a finding to its source, object IDs, expected and observed values and permitted next action. Distinguish failed, verified and unverified obligations. Test a swapped return with equal counts, wrong hydraulic branch, missing point, covered reference and missing render data. A manual override remains visible and cannot count as verified success. | open (code) |
-| DRAFT-6 | Correct one unambiguous feedback connection | After DRAFT-2 and DRAFT-5, expose the [existing bus repair](../../kloxy/crates/kxcore/src/ai/repair.rs) and support one wrong signal endpoint in the proposed wiring. Require a unique authorised destination from the approved requirement. Verify actual pin continuity, channel and neighbours after correction. A second possible endpoint, changed permission, protected wire or repeated failure stops the repair. Test discard, undo and a no-op retry. | open (code) |
-| DRAFT-7 | Correct a covered reference without changing connectivity | After DRAFT-5 and the DRAFT-6 interface, use [rendered evidence](../../kloxy/crates/kxcore/src/ai/readability.rs) to reposition one generated label within the proposal. Cover rotated and crowded examples. Verify the new rendering, unchanged nets, manual coordinates and neighbouring labels. If no position is safe or render data is missing, report the object for review. Use the same per-task repair budget and stop on a repeated finding. | open (code) |
-| DRAFT-8 | Automate the complete task through production entry points | After DRAFT-1 through DRAFT-7, extend the shared replay for both starts on native KXS and linked EWF copies. Drive approval via the desktop command and the agent via registered tools. Exercise the [acceptance cases](../reference/schematic-integration.md#acceptance-cases), including interrupted work, save, reopen and a repeat. Fail the test if a helper supplies the reviewed intent, candidate list, repair or passing verdict in place of the production path. | open (code) |
 | SCHEMA-6 | Verify water and air paths through complete branches | After SCHEMA-1 and SCHEMA-2 extend the [principle graph](../../kloxy/crates/kxsdk/src/principle/graph.rs) across equipment and sheet continuations. Follow ports, branches, flow evidence, mixing and isolation states where defined. Identify the affected branch and source on wrong-side sensors, reversed ports, crossed media, disconnected sections and ambiguous direction. Preserve intentional open ends. Compare fresh and incremental traces after a change. | open (code) |
 | SCHEMA-12 | Lay out and route complete drawing sets | After SCHEMA-1 extend [sheet planning](../../kloxy/crates/kxsdk/src/plant/sheet_plan.rs) and [routing](../../kloxy/crates/kxsdk/src/wiring/autolayout.rs) for grouped equipment, page breaks, spare areas, potential rails, continuation references, labels and company layouts. Integrate SCHEMA-9 and SCHEMA-10. Test dense and rotated examples on both sheet kinds. Compare deterministic routes, crossings and page use. Preserve manual anchors and report unsatisfied constraints. | open (code) |
 | SCHEMA-11 | Check physical continuity independently of the generator | Start with SCHEMA-1 and the existing requirement checks. After SCHEMA-10 compare actual named pins, required and forbidden paths, point identities and channel or bus assignments in a reopened copy against independent expectations. Link findings to sheet, object and source. Reject a bypass, swapped equal-type destinations, missing conductor, wrong station and a label-only connection despite matching counts. Preserve the supported switching checks. | open (code) |
@@ -65,14 +64,11 @@ measured path. Use SCHEMA-1 fixtures for checks while the planning handoff is be
 
 ### Agent 2
 
-**Planning, catalogue and generation.** Connect the existing planning preview to the task review.
-Start catalogue work while the baseline is prepared. Give Agent 1 a usable output fixture early.
+**Planning, catalogue and generation.** Start the catalogue and room inputs in parallel with
+the H01 replay. Give Agent 1 a usable output fixture early.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| DRAFT-2 | Connect planner approval to the actual drawing task | Use the existing planning handoff from the desktop for new work and an existing drawing. Show sources, scope, blockers and protected edits. The authorised host retains [reviewed requirements](../../kloxy/crates/kxcore/src/ai/requirements.rs) before generation. Omit the agent's optional expectations, resume the task and still reject an omitted link. Changed evidence requires renewed review. A document or agent cannot approve its own facts. Preserve standalone placement tasks. | open (code) |
-| DRAFT-3 | Find compatible examples from the current project and company | Extend [assembly selection](../../kloxy/crates/kxcore/src/ai/assemblies.rs) through the existing comparable query. Derive candidates, interfaces, permissions and affected objects in the host. Return scoped IDs, source revisions, reasons and missing choices. Test a lookalike command output, a valid feedback input, a bus alternative, a protected edit and no match. Exclude unrelated clients and blind fixtures. Compare a paged read and a cold rebuild on the 500-sheet fixture. | open (code) |
-| DRAFT-4 | Use the selected variant in generation | After DRAFT-2 and DRAFT-3, show wired and bus alternatives with actual point, channel, sheet and manual edit impacts. Carry the chosen source and revision through [GEN preview](../../kloxy/crates/kxcore/src/ai/tools/engineering.rs) and apply. Reject a stale or substituted choice. Resolve the single contradictory signal once, resume without asking again and leave unrelated open work untouched. Explain unsupported variants before any edit. | open (code) |
 | SCHEMA-2 | Describe reusable equipment and its interfaces | Extend [catalogue plant types](../../kloxy/crates/kxcatalog/src/plant_type.rs) and [typicals](../../kloxy/crates/kxcatalog/src/typical.rs) with the missing versioned links between equipment roles, technical ranges, media ports, pins, variants, point roles, articles and approved examples. Cover pumps, valves, fans, dampers, sensors and room devices. In the catalogue editor show missing or incompatible links before publication. Test migration, replacement and pinned project versions. | open (code) |
 | SCHEMA-3 | Carry partial briefs through to every pilot equipment type | After SCHEMA-2 extend [planning](../../kloxy/crates/kxproject/src/planning/mod.rs), [promotion](../../kloxy/crates/kxproject/src/planning/requirements.rs), tables and capture beyond the pump and mixing valve. Resolve equipment by stable role and profile. Preserve original units, cited alternatives, deferred decisions and exclusions through paste, import, correction and reopen. Test a renamed type, contradictory document revision, missing rating and repeated promotion with no duplicates. | open (code) |
 | SCHEMA-4 | Derive plant alternatives from room requirements | After SCHEMA-3 extend the school case from room counts to served zones, equipment, point demand and quantities. Compare an individual and a shared solution using approved profiles. Show assumptions, missing design inputs, effort and cost differences where supplied. Ask once for a common choice. Verify 24 assigned rooms, 23 cooled, one preserved exception and no invented devices or firm order quantities. | open (code) |
@@ -104,7 +100,7 @@ Run existing checks on the agreed data. Keep reference answers outside all gener
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| DRAFT-V | Compare the integrated offline run with the baseline | After DRAFT-8, run the matched synthetic cases on the pinned baseline and candidate. Preserve the build and input fingerprints, outcomes by case, missing evidence and resource deltas in the existing benchmark reports. Apply the [exit criteria](#release-decision). Reuse the run for diagnostics in PLAN-V and PLANT-V. Both still require independent engineering inputs. | open (check) |
+| DRAFT-V | Compare the integrated offline run with the baseline | After DRAFT-8, extend the [matched offline comparison](../benchmarks/2026-12-21_checked-draft.md) with the combined task. Preserve the build and input fingerprints, outcomes by case, missing evidence and resource deltas in the existing benchmark reports. Apply the [exit criteria](#release-decision). Reuse the run for diagnostics in PLAN-V and PLANT-V. Both still require independent engineering inputs. | open (check) |
 | EFF-4 | Check cache eviction and repeated undo | Run the [desktop replay](../reference/schematic-integration.md#office-measurements). On a single-sheet label edit verify unrelated revisions remain intact. Compare cold and evicted results and verify the starting state after 100 edits and undo. Use PERF-4 for CPU and memory ceilings. | open (check) |
 | PLAN-V | Replay the planning pilot offline | With PLAN-D, run the [pilot](../reference/schematic-integration.md#school-and-heating-group-pilot) from empty and existing projects. Compare expected quantities, unanswered fields, questions, accepted changes and refusals. Use PLANT-V for the connected schematic, EFF and PERF for resource evidence. | open (check) |
 | PLANT-V | Replay the integrated change without a provider | With PLANT-D, run the [shared scenario](../reference/schematic-integration.md) and the [plant pilot](../reference/schematic-integration.md#plant-pilot) on native and linked copies. All valid cases pass and all seeded faults block. Compare a cold rebuild, cancelled run, save, reopen, undo and repeat. Feed the same workload to EFF and PERF. | open (check) |

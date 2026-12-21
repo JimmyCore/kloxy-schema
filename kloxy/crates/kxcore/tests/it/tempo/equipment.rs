@@ -35,3 +35,42 @@ fn pump_context_on_large_project() {
         assert!(pages.contains(&100.into()) && pages.contains(&105.into()) && pages.len() < 6, "{v}");
     }
 }
+
+#[test]
+#[ignore = "tief: first run builds the 500-sheet reference project"]
+fn tief_paged_examples_match_a_cold_rebuild() {
+    use serde_json::{json, Value};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let _firm = firm();
+    let g = generated(FULL);
+    let copy = g.working_copy("example-pages");
+    let path = copy.kxs();
+    let mut w = Workspace::open(&path);
+    assert!(w.doc.page_nums().len() >= FULL.sheets);
+    let page = 102;
+    let sheet = w.doc.model(page).unwrap();
+    let role = sheet.devices.iter().find(|d| d.placement.is_some() && !d.symbol_name.is_empty()).unwrap().symbol_name.clone();
+    let read = |w: &mut Workspace| {
+        let task = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = page;
+        let mut items = Vec::<Value>::new();
+        loop {
+            let args = json!({"page":page,"role":role,"offset":items.len()});
+            let result = w.ai_tool(task, "engineering_comparable", &args).unwrap().0;
+            let batch = result["items"].as_array().unwrap();
+            assert!(batch.len() <= 20);
+            items.extend_from_slice(batch);
+            if batch.is_empty() {
+                assert_eq!(result["total"], items.len());
+                break;
+            }
+        }
+        assert!(!items.is_empty());
+        assert!(!w.proposal_open());
+        items
+    };
+    let initial = read(&mut w);
+    assert_eq!(read(&mut w), initial);
+    drop(w);
+    assert_eq!(read(&mut Workspace::open(&path)), initial);
+}

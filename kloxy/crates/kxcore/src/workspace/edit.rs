@@ -201,7 +201,7 @@ impl Document {
     /// Follow-up changes append a delta to the same command. Replaying the previous
     /// delta just to obtain a mark would discard every cached sheet model.
     pub(crate) fn edit_follow<T>(&mut self, page: i64, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
-        self.transaction(page, Join::Append, f, |_, _| {})
+        self.transaction(page, Join::Append, true, f, |_, _| {})
     }
 
     /// Record generated fingerprints after tagging and validation, inside the same undo step.
@@ -212,17 +212,25 @@ impl Document {
         f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>,
         after: impl FnOnce(&mut kxkxp::store::Project, &T),
     ) -> Result<Edited<T>, EditError> {
-        self.transaction(page, if join { Join::Compact } else { Join::New }, f, after)
+        self.transaction(page, if join { Join::Compact } else { Join::New }, true, f, after)
     }
+
+    /// A proposal can still contain provisional tags. Moving one text or a wire must leave
+    /// numbering to acceptance, just like the placement tools in that proposal.
+    pub(crate) fn edit_proposal_geometry<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.transaction(page, Join::New, false, |k| f(k), |_, _| {})
+    }
+
     fn transaction<T>(
         &mut self,
         page: i64,
         join: Join,
+        number_by_path: bool,
         f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>,
         after: impl FnOnce(&mut kxkxp::store::Project, &T),
     ) -> Result<Edited<T>, EditError> {
         self.ensure_follow_base();
-        let frozen = self.tags_frozen();
+        let frozen = !number_by_path || self.tags_frozen();
         let keep = std::mem::take(&mut self.keep_tags);
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused("Kein Schema geöffnet.".into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both

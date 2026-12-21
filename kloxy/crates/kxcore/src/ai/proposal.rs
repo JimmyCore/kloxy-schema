@@ -124,7 +124,26 @@ impl Workspace {
             self.doc.proposal.current = Some(p);
             return Err(reason);
         }
+        if force {
+            let protected = self
+                .ai
+                .sessions
+                .iter()
+                .find(|s| s.id == p.session_id)
+                .and_then(|s| s.intent.as_ref())
+                .map(|intent| intent.clauses.iter().filter(|c| c.origin == kxagents::intent::Origin::Protected).cloned().collect::<Vec<_>>())
+                .unwrap_or_default();
+            if let Some(reason) = self.check_clauses(&protected).into_iter().flat_map(|row| row.reasons).next() {
+                self.doc.proposal.current = Some(p);
+                return Err(format!("Geschützte Vorgabe verletzt · {reason}"));
+            }
+        }
         let new = self.gate_findings(&p);
+        if force && !new.is_empty() {
+            if let Some(i) = self.session_index(p.session_id) {
+                self.ai.sessions[i].draft.override_gate();
+            }
+        }
         let forced = if force && !new.is_empty() { format!(" Trotz {} neuer Befunde übernommen (z. B. {}); sie stehen in der Prüfung.", new.len(), new[0]) } else { String::new() };
         if !new.is_empty() && !force {
             let msg = format!("Übernehmen gesperrt: die Prüfung meldet {} neue Befunde, z. B. {}", new.len(), new[0]);
@@ -339,6 +358,15 @@ impl Workspace {
     }
 
     pub(super) fn verify_devices(&mut self, expected: &[kxsdk::api::tools::ExpectedDevice], channels: &std::collections::BTreeMap<String, String>) -> Vec<String> {
+        self.inspect_devices(expected, channels, None)
+    }
+
+    pub(super) fn inspect_devices(
+        &mut self,
+        expected: &[kxsdk::api::tools::ExpectedDevice],
+        channels: &std::collections::BTreeMap<String, String>,
+        mut observation: Option<&mut serde_json::Value>,
+    ) -> Vec<String> {
         let mut out = Vec::new();
         if expected.is_empty() {
             return out;
@@ -369,6 +397,7 @@ impl Workspace {
                 continue;
             };
             let mut links = std::collections::BTreeMap::new();
+            let mut measurable = true;
             if let (Some(graph), Some(sym)) = (pots.graphs.get(&e.page), device.placement) {
                 let mut checked = std::collections::BTreeSet::new();
                 for pin in &device.pins {
@@ -386,6 +415,7 @@ impl Workspace {
                     let mut peers = Vec::new();
                     for (page, index) in &networks[potential] {
                         let Some(other) = pots.graphs.get(page).and_then(|g| g.nets.get(*index)) else {
+                            measurable = false;
                             out.push(format!("{} · Blatt {page} · Verbindungsziel nicht prüfbar.", e.source));
                             continue;
                         };
@@ -417,10 +447,15 @@ impl Workspace {
                     out.push(format!("{} · Blatt {} · Beschriftung nicht sichtbar.", e.source, e.page));
                 }
                 for text in matches {
+                    measurable &= super::readability::rendered(&items, text.id);
                     out.extend(super::readability::check(&sheet, e.page, &items, text.id).into_iter().map(|finding| format!("{} · {finding}", e.source)));
                 }
             }
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();
+            if let Some(actual) = observation.as_deref_mut().filter(|_| measurable) {
+                let assigned = e.assignments.keys().map(|key| (key, channels.get(key))).collect::<std::collections::BTreeMap<_, _>>();
+                *actual = serde_json::json!({"element":device.id.as_u32(),"symbol":device.symbol_name,"labels":labels,"at":device.at,"links":links,"assignments":assigned});
+            }
             out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, channels));
         }
         out

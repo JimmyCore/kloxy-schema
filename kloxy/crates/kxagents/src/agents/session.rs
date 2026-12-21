@@ -113,6 +113,10 @@ pub struct ChatSession {
     /// task folder (page layout, building blocks) in the system prompt, fixed at the start of the conversation (`brief.rs`)
     pub brief: String,
     pub intent: Option<crate::intent::Intent>,
+    pub draft: crate::effort::DraftHistory,
+    pub signal_choices: Vec<crate::evidence::Choice>,
+    pub selected_example: Option<String>,
+    pub repair_revision: Option<String>,
     pub repair_attempts: std::collections::BTreeSet<String>,
     /// what the provider's own tools do right now ("Websuche: …")
     pub live_activity: String,
@@ -215,6 +219,10 @@ impl ChatSession {
             sys_page: 0,
             brief: String::new(),
             intent: None,
+            draft: Default::default(),
+            signal_choices: Vec::new(),
+            selected_example: None,
+            repair_revision: None,
             repair_attempts: Default::default(),
             live_activity: String::new(),
             started: Instant::now(),

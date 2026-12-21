@@ -44,7 +44,7 @@ pub struct Outcome {
 
 impl Outcome {
     pub fn verified(&self) -> bool {
-        !self.faulty && self.stopped.is_none() && self.accepted && self.checks_ok && self.gate.is_empty()
+        !self.faulty && !self.effort.overridden && self.stopped.is_none() && self.accepted && self.checks_ok && self.gate.is_empty()
     }
 
     pub fn false_block(&self) -> bool {

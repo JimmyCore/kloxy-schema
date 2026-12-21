@@ -5,7 +5,7 @@ summary: Own standard and continuous schematic (principle to electrical links, t
 
 # kloxy.ai: Eigener Standard und durchgängiges Schema (Umsetzungsplan)
 
-Stand 27.11.2026 (Entscheide und Stand Etappe 1/2 am Ende ergänzt). Bezug: [cad-kern-plan.md](cad-kern-plan.md) (C4 Querverweise, C5 SPS-Kanäle), [firmenstandard-builder-plan.md](firmenstandard-builder-plan.md) (Firmenstandard, Symbolstil), [katalog-prinzipschema-plan.md](katalog-prinzipschema-plan.md), [tauri-umbau-plan.md](tauri-umbau-plan.md), [ewf-dateiformat.md](ewf-dateiformat.md).
+Stand 27.11.2026 (Entscheide und Stand Etappe 1/2 am Ende ergänzt). Bezug: [cad-kern-plan.md](cad-kern-plan.md) (C4 Querverweise, C5 SPS-Kanäle), [firmenstandard-builder-plan.md](firmenstandard-builder-plan.md) (Firmenstandard, Symbolstil), [katalog-prinzipschema-plan.md](katalog-prinzipschema-plan.md), [tauri-umbau-plan.md](tauri-umbau-plan.md), [ewf-dateiformat.md](../reference/ewf-format.md).
 
 ## 0. Kurzfassung
 

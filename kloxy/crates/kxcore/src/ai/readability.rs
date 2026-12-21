@@ -48,6 +48,10 @@ fn bounds(item: &Item) -> Option<Bounds> {
     None
 }
 
+pub(super) fn rendered(items: &[Item], label: ElementId) -> bool {
+    items.iter().any(|item| item.obj == Some(label) && bounds(item).is_some())
+}
+
 pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Vec<String> {
     let mut findings = Vec::new();
     let mut visible = false;
@@ -80,6 +84,33 @@ pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) 
     findings.sort();
     findings.dedup();
     findings
+}
+
+/// Try local offsets against the rendered sheet, with the same rotated bounds as the verifier.
+pub(super) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Option<[f64; 2]> {
+    let mut candidates = items.iter().enumerate().filter(|(_, i)| i.obj == Some(label) && bounds(i).is_some());
+    let (index, _) = candidates.next()?;
+    if candidates.next().is_some() || check(sheet, page, items, label).is_empty() {
+        return None;
+    }
+    let mut trial = items.to_vec();
+    let Prim::Text { origin: base, .. } = items[index].prim else { return None };
+    let [left, bottom, right, top] = sheet.header.paper;
+    for step in [5., 10., 15., 20., 25., 30.] {
+        for by in [[0., step], [0., -step], [step, 0.], [-step, 0.]] {
+            if let Prim::Text { origin, .. } = &mut trial[index].prim {
+                *origin = [base[0] + by[0], base[1] + by[1]];
+            }
+            let rect = bounds(&trial[index])?;
+            let rx = rect.radius([1., 0.]);
+            let ry = rect.radius([0., 1.]);
+            let [x, y] = rect.center;
+            if x - rx >= left && x + rx <= right && y - ry >= bottom && y + ry <= top && check(sheet, page, &trial, label).is_empty() {
+                return Some(by);
+            }
+        }
+    }
+    None
 }
 
 #[test]
@@ -126,4 +157,9 @@ fn rendered_process_port_and_label_are_identified_individually() {
     assert!(issues.iter().any(|msg| msg.contains("Prozessanschluss 3")));
     assert!(issues.iter().any(|msg| msg.contains("Text 2")));
     assert_eq!(check(&sheet, 1, &[], id(1)).len(), 1);
+    assert_eq!(offset(&sheet, 1, &[], id(1)), None);
+    sheet.header.paper = [0., 0., 100., 100.];
+    assert!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)).is_some());
+    sheet.header.paper = [7., 9., 12., 17.];
+    assert_eq!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)), None);
 }

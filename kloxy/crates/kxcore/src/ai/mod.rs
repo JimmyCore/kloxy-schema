@@ -3,6 +3,7 @@
 
 pub mod access;
 pub mod agents;
+mod approval;
 pub mod articles;
 pub mod assemblies;
 pub mod automation;
@@ -11,10 +12,12 @@ pub mod brief;
 pub mod chat;
 pub mod commands;
 mod context;
+mod correction;
 pub mod day;
 pub mod devtypes;
 pub mod dispatch;
 mod equipment;
+pub mod evidence;
 pub mod flow;
 pub mod lists;
 mod project;
@@ -36,5 +39,6 @@ mod toolcall;
 pub(crate) mod toolmark;
 mod tools;
 pub mod typicals;
+mod variants;
 mod verification;
 pub mod voice;

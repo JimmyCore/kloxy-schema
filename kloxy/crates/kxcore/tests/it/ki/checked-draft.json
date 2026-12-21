@@ -1,0 +1,41 @@
+{
+  "baseline": "a2f5c250112e8b7f82b3690ce6f574dba4cd0464",
+  "protocol": 1,
+  "starts": [
+    "school",
+    "retrofit"
+  ],
+  "formats": [
+    "native",
+    "linked"
+  ],
+  "request": "Ergänze die Betriebsrückmeldung der Pumpe PU001 in H01 wie in der Nachbargruppe. Behalte die verschobene Klemme bei.",
+  "replies": [
+    "Die Betriebsrückmeldung ist ein separater digitaler Eingang."
+  ],
+  "scope": [
+    "H01/PU001"
+  ],
+  "protected": [
+    "H01/PU001/terminal",
+    "H01/adjacent/manual-label"
+  ],
+  "expected": {
+    "rooms": 23,
+    "exceptions": 1,
+    "feedback": "PU001/run-contact -> H01/DI",
+    "command": "H01/DO -> PU001/command",
+    "hydraulic": "H01/PU001",
+    "alarm_delay": null
+  },
+  "faults": [
+    "swapped-return",
+    "wrong-branch",
+    "missing-point",
+    "covered-reference",
+    "missing-render",
+    "stale-channel",
+    "ambiguous-endpoint",
+    "protected-wire"
+  ]
+}

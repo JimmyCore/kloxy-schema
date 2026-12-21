@@ -480,6 +480,17 @@ declare const kx: {
    */
   engineering_plant_types(args?: Record<string, unknown>): any;
   /**
+   * Korrigiert eine eindeutig belegte Abweichung des eigenen Vorschlags. Nur Referenz und Revision aus engineering_review verwenden.
+   */
+  engineering_repair(args: {
+    reference: string;
+    revision: string;
+  }): any;
+  /**
+   * Prüft den freigegebenen Auftrag anhand der aktuellen Zeichnung. Meldet je Quelle Objekte, Soll, Ist und offene Nachweise.
+   */
+  engineering_review(args?: Record<string, unknown>): any;
+  /**
    * Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal, Variante und Nachbarn. target_pins gewichtet passende Anschlusswege. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.
    */
   engineering_comparable(args: {
@@ -488,11 +499,16 @@ declare const kx: {
      * Erwartete Nachbarn, je Anschluss ein Symbolname.
      */
     neighbours?: Record<string, string>;
+    offset?: number;
     page: number;
     /**
      * Erforderliche Anschlussnamen.
      */
     pins?: string[];
+    /**
+     * Quellenverweis einer geprüften Punktzuordnung für den Vergleich von Anbindungen.
+     */
+    reference?: string;
     /**
      * Funktionsklasse des Geräts oder sein exakter Symbolname.
      */
@@ -635,6 +651,14 @@ declare const kx: {
      * Genaue Kennzeichen aus der Anlagentabelle, z. B. H01. Bestehende Blätter werden abgeglichen.
      */
     codes: string[];
+    /**
+     * Variante aus engineering_comparable. Bei Übernahme den Token der Vorschau angeben.
+     */
+    example?: {
+      reference: string;
+      source: string;
+      token?: string;
+    };
     /**
      * Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
      */

@@ -554,3 +554,99 @@ fn planning_trace_preview_and_frozen_generation_survive_reopen() {
         assert!(repeat.drawn.is_empty() && repeat.sheets.is_empty());
     }
 }
+
+fn school_change(w: &mut kxcore::Workspace, expected: &serde_json::Value) {
+    use serde_json::{json, Value};
+    let source = json!({"document":"Raumliste","author":"Planung","version":"1","location":"1"});
+    let apply = |w: &mut kxcore::Workspace, actions: Vec<Value>| {
+        let read = w.planning(json!({"revision":"","actions":[]}), None).unwrap();
+        let request = json!({"revision":read["snapshot"]["revision"],"actions":actions});
+        let preview = w.planning(request.clone(), None).unwrap();
+        w.planning(request, Some(preview["token"].as_str().unwrap().to_owned())).unwrap();
+        preview
+    };
+    let cooling = |value: bool| json!({"op":"set","id":"K","key":"cooling","status":"confirmed","reason":"geprüft","evidence":{"value":value,"source":source}});
+    let mut rows = vec![json!({"op":"add","kind":"room_type","name":"Klassenzimmer","id":"K","quantity":24,"source":source}), cooling(true)];
+    for n in 0..24 {
+        let id = format!("R{n}");
+        rows.push(json!({"op":"add","id":id,"name":id,"kind":"room","parent":"K","source":source}));
+    }
+    rows.push(json!({"op":"set","id":"R0","key":"cooling","status":"excluded","reason":"Keine Kühlung","evidence":{"value":null,"source":source}}));
+    apply(w, rows);
+    let change = apply(w, vec![cooling(false)]);
+    let rooms = change["impact"]["affected"].as_array().unwrap().iter().filter(|x| x.as_str().unwrap().starts_with('R')).count();
+    assert_eq!(expected["rooms"], rooms);
+    assert!(change["impact"]["preserved"].as_array().unwrap().contains(&json!("R0")));
+}
+
+#[test]
+fn engineering_school_feedback_reopens_on_native_and_linked_copies() {
+    feedback_replay("school");
+}
+
+#[test]
+fn engineering_retrofit_feedback_reopens_on_native_and_linked_copies() {
+    feedback_replay("retrofit");
+}
+
+fn feedback_replay(start: &str) {
+    use serde_json::{json, Value};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let manifest: Value = serde_json::from_str(include_str!("../ki/checked-draft.json")).unwrap();
+    assert_eq!(manifest["protocol"], 1);
+    assert!(manifest["starts"].as_array().unwrap().contains(&json!(start)));
+    for format in manifest["formats"].as_array().unwrap() {
+        let linked = format == "linked";
+        let (_p, mut w, _firm) = pump_copy(&format!("feedback-{start}-{linked}"), false, linked);
+        if start == "school" {
+            school_change(&mut w, &manifest["expected"]);
+            let create = w.ai_new_task(1).unwrap();
+            w.ai.sessions.iter_mut().find(|s| s.id == create).unwrap().ctx_page = 102;
+            w.ai_tool(create, "engineering_plant_make", &json!({"plant_type":"plant.heating","code":"H01","options":{"pump":"bus"}})).unwrap();
+            w.accept_proposal().unwrap();
+        } else {
+            w.doc.engineering_plant_make(&new_plant("H01", "bus")).unwrap();
+        }
+        w.doc.engineering_plant_make(&new_plant("H02", "bus")).unwrap();
+        let path = w.doc.project_path().unwrap().clone();
+        let source = manifest["scope"][0].as_str().unwrap();
+        let brief = json!({"plants":["H01"],"clauses":[],"binding":{"source":source,"key":"H01.PU001.R01","address":"40087"}}).to_string();
+        let approve = |w: &mut kxcore::Workspace| {
+            let task = w.ai_new_task(1).unwrap();
+            w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+            let view: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+            w.ai_draft_review(task, &brief, Some(view["token"].as_str().unwrap().to_owned())).unwrap();
+            task
+        };
+        let inspect = |w: &mut kxcore::Workspace, task| w.ai_tool(task, "engineering_review", &json!({})).unwrap().0;
+        let correct = |w: &mut kxcore::Workspace, task, result: &Value| w.ai_tool(task, "engineering_repair", &json!({"reference":source,"revision":result["revision"]})).unwrap().0;
+        let task = approve(&mut w);
+        let untouched = w.doc.sheet_revision(102).unwrap();
+        let matches = w.ai_tool(task, "engineering_comparable", &json!({"reference":source,"page":102,"role":"feedback"})).unwrap().0;
+        let example = matches["items"].as_array().unwrap().iter().find(|r| r["key"] == "H02.PU001.R01").expect("feedback example");
+        assert!(matches["items"].as_array().unwrap().iter().all(|r| r["key"] != "H02.PU001.S01"));
+        let plan = w.ai_tool(task, "engineering_generate", &json!({"codes":["H01"],"preview":true,"example":{"reference":source,"source":example["source"]}})).unwrap().0;
+        assert_eq!(plan["example"]["source"], example["source"]);
+        assert!(!w.proposal_open());
+        let first = inspect(&mut w, task);
+        assert_eq!(first["findings"][0]["status"], "failed", "{first}");
+        assert_eq!(correct(&mut w, task, &first)["changed"], true);
+        assert_eq!(inspect(&mut w, task)["findings"][0]["status"], "verified");
+        w.accept_proposal().unwrap();
+        assert!(w.undo());
+        assert_eq!(inspect(&mut w, task)["findings"][0]["status"], "failed");
+        assert!(w.redo());
+        assert_eq!(w.doc.sheet_revision(102), Some(untouched));
+        w.save().unwrap();
+        drop(w);
+        let mut w = kxcore::Workspace::open(&path);
+        assert_eq!(w.doc.twin.is_some(), linked);
+        let task = approve(&mut w);
+        let after = inspect(&mut w, task);
+        assert_eq!(after["findings"][0]["status"], "verified", "{after}");
+        let before = w.doc.project_revision();
+        assert_eq!(correct(&mut w, task, &after)["changed"], false);
+        assert_eq!(w.doc.project_revision(), before);
+        assert!(!w.proposal_open());
+    }
+}
