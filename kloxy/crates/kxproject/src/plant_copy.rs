@@ -8,7 +8,7 @@ impl Project {
     /// aggregates, their bus devices (not yet on a bus, without address) and its data points on the new aggregates and
     /// devices. All or none. Gives the new plant and what changed.
     pub fn copy_plant(&mut self, from: Id<Plant>, code: &str, name: &str) -> Result<(Id<Plant>, Vec<Delta>), String> {
-        let source = self.objects().plants.get(from).cloned().ok_or("Die Anlage gibt es nicht (mehr).")?;
+        let mut source = self.objects().plants.get(from).cloned().ok_or("Die Anlage gibt es nicht (mehr).")?;
         let code = code.trim().trim_start_matches('=').trim();
         if code.is_empty() {
             return Err("Der Anlagencode darf nicht leer sein.".into());
@@ -17,6 +17,7 @@ impl Project {
         let result = (|| {
             let mut deltas = Vec::new();
             let name = if name.trim().is_empty() { source.name.clone() } else { name.trim().to_string() };
+            let description = std::mem::take(&mut source.description);
             let applied = self.apply(&Edit::Add(Object::Plant(Plant { code: code.to_string(), name, commissioning: Default::default(), ..source }))).map_err(|e| e.to_string())?;
             let plant = match applied.new {
                 Some(ObjectId::Plant(p)) => p,
@@ -55,6 +56,7 @@ impl Project {
                 deltas.push(applied.delta);
             }
             let mut cloned = self.objects().plants.get(plant).cloned().ok_or("Anlage fehlt.")?;
+            cloned.description = description;
             if !cloned.description.is_empty() {
                 // A copied plant has no placements of its own yet. Keep the roles for rebinding.
                 for binding in &mut cloned.description.devices {
@@ -62,6 +64,11 @@ impl Project {
                 }
                 for f in &mut cloned.description.functions {
                     f.point = f.point.and_then(|id| copied.get(&id).copied());
+                    if let Some(feedback) = &mut f.feedback {
+                        for id in [&mut feedback.command, &mut feedback.observed, &mut feedback.indication] {
+                            *id = copied.get(id).copied().ok_or("Datenpunkt der Rückmeldung konnte nicht kopiert werden.")?;
+                        }
+                    }
                 }
                 cloned.description.edits = cloned
                     .description

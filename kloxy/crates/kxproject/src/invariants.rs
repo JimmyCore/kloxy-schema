@@ -141,6 +141,13 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
             }
         }
         ObjectRef::Plant(x) => {
+            if let ObjectId::Plant(plant) = id {
+                for f in &x.description.functions {
+                    if let Some(feedback) = &f.feedback {
+                        feedback.validate(p, plant).map_err(EditError::Broken)?;
+                    }
+                }
+            }
             for (i, a) in x.scopes.iter().enumerate() {
                 if x.scopes[..i].iter().any(|b| b.scope == a.scope) {
                     return broken(format!("{}: «{}» ist zweimal vergeben.", p.label(id), a.scope.label()));

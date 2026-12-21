@@ -61,6 +61,8 @@ pub struct Function {
     pub kind: Kind,
     pub text: String,
     pub point: Option<Id<crate::DataPoint>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<crate::feedback::Feedback>,
     pub priority: String,
     pub value: String,
     pub min: Option<f64>,
@@ -168,13 +170,23 @@ impl Chapter {
             for (name, value) in [("text", &f.text), ("value", &f.value), ("priority", &f.priority)] {
                 self.fields.insert(format!("{prefix}.{name}"), value.clone());
             }
+            if let Some(feedback) = &f.feedback {
+                self.fields.insert(format!("{prefix}.source"), feedback.source.clone());
+                self.findings.extend(feedback.unresolved.iter().map(|question| format!("{} · {question}", f.key)));
+                for (role, id, _) in feedback.roles() {
+                    if let Some(point) = self.points.iter_mut().find(|p| p.id == id) {
+                        point.functions.push(f.key.clone());
+                        self.fields.insert(format!("{prefix}.{role}"), point.key.clone());
+                    }
+                }
+            }
             if let Some(p) = self.points.iter_mut().find(|p| Some(p.id) == f.point) {
                 p.functions.push(f.key.clone());
                 self.fields.insert(format!("{prefix}.point"), p.key.clone());
                 if f.kind == Kind::Setpoint {
                     self.fields.insert(format!("point.{}.setpoint", p.key), f.value.clone());
                 }
-            } else if f.point.is_some() || matches!(f.kind, Kind::Alarm | Kind::Interlock) {
+            } else if f.point.is_some() || (f.feedback.is_none() && matches!(f.kind, Kind::Alarm | Kind::Interlock)) {
                 self.findings.push(format!("{} „{}“ ohne gültigen Datenpunkt.", f.kind.label(), f.key));
             }
         }

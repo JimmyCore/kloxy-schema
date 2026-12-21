@@ -53,6 +53,7 @@ mod documents;
 mod edit;
 mod engineering;
 pub mod erp;
+pub mod feedback;
 pub mod fields;
 pub mod file;
 pub mod functions;
