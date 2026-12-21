@@ -15,13 +15,25 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
+| [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 13 |
 | [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | ready |  | 14 |
 | [Smooth on large schematics](plans/tempo.md) (TEMPO) | ready |  | 5 |
+| [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
 ## Implementation
 
 - [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
 - [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
+- [PLAN-1](plans/preplanning.md#stages) · open · Preserve field decisions and provenance
+- [PLAN-2](plans/preplanning.md#stages) · open · Save incomplete plants and equipment
+- [PLAN-3](plans/preplanning.md#stages) · open · Plan room types, services and quantities
+- [PLAN-4](plans/preplanning.md#stages) · open · Edit plants and the room schedule together
+- [PLAN-5](plans/preplanning.md#stages) · open · Capture partial information from language and documents
+- [PLAN-6](plans/preplanning.md#stages) · open · Compare suggestions without applying them
+- [PLAN-7](plans/preplanning.md#stages) · open · Group and prioritise open decisions
+- [PLAN-8](plans/preplanning.md#stages) · open · Determine readiness for each deliverable
+- [PLAN-9](plans/preplanning.md#stages) · open · Preview the effects of a planning change
+- [PLAN-10](plans/preplanning.md#stages) · open · Connect preplanning to agent context and generation
 - [PLANT-1](plans/plant-reasoning.md#stages) · open · Establish a test that detects the wrong circuit
 - [PLANT-2](plans/plant-reasoning.md#stages) · open · Trace one equipment instance across disciplines
 - [PLANT-3](plans/plant-reasoning.md#stages) · open · Supply a compact JSON context on demand
@@ -44,6 +56,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-7](plans/generation.md#stages) · open · Verify one conventionally wired plant
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
+- [PLAN-V](plans/preplanning.md#stages) · open · Replay the planning pilot offline
 - [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 
 ## Engineering inputs
@@ -51,6 +64,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-13](plans/generation.md#stages) · open · Supply the company catalogue and reference model
 - [NORM-1](plans/norm.md#stages) · open · Provide licensed sources and applicable editions
 - [NORM-1a](plans/norm.md#stages) · open · Map rule IDs to verified clauses
+- [PLAN-D](plans/preplanning.md#stages) · open · Prepare independent reference inputs
 - [PLANT-D](plans/plant-reasoning.md#stages) · open · Supply reviewed pilot inputs
 
 ## Manual acceptance
@@ -65,6 +79,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-14](plans/generation.md#stages) · open · Review physical wiring and project differences
 - [INT-6b](plans/schematic-intelligence.md#stages) · open · Review the blind cases independently
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
+- [PLAN-R](plans/preplanning.md#stages) · open · Have a planner validate the workflow
 - [PLANT-R](plans/plant-reasoning.md#stages) · open · Review the first delivered schematic independently
 
 ## Live model evaluation
@@ -82,6 +97,13 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [PERF-4](plans/performance-acceptance.md#stages) · open · Compare memory and CPU with fixed ceilings
 - [PERF-5](plans/performance-acceptance.md#stages) · open · Compare KXS and linked EWF with and without an agent
 - [PERF-6](plans/performance-acceptance.md#stages) · open · Verify open, save, lists and kit placement on large projects
+
+## Ideas
+
+- [STUDIO-1](plans/studio.md#stages) · idea · Translate reviewed intent into executable functions
+- [STUDIO-2](plans/studio.md#stages) · idea · Generate and check one controller target
+- [STUDIO-3](plans/studio.md#stages) · idea · Generate a web HMI from typed bindings
+- [STUDIO-4](plans/studio.md#stages) · idea · Verify the complete plant workflow
 
 ## Open decisions
 
