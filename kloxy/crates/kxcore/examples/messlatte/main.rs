@@ -162,6 +162,10 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
             return r;
         }
     };
+    if aufgaben::blind(t.id).is_some() {
+        // Independent evaluation cannot read or save local task examples.
+        w.ai.tasks_dir = None;
+    }
     let Some(main) = w.main_agent() else {
         r.outcome.stopped = Some("no main agent".into());
         return r;

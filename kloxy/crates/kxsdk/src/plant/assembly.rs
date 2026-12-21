@@ -5,6 +5,47 @@ use kxproject::{ObjectId, Project};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// An individually documented field path. A bundle alone cannot justify a pin.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldPath {
+    pub core: String,
+    pub terminal: Option<String>,
+    pub shielded: Option<bool>,
+    #[serde(default)]
+    pub reserves: BTreeSet<String>,
+}
+
+impl FieldPath {
+    pub fn terminal(&self, model: &kxmodel::Sheet, devices: &kxmodel::Devices, pin: kxmodel::ElementId, owns: impl Fn(&kxmodel::Placement) -> bool) -> Result<kxmodel::ElementId, String> {
+        let field = self;
+        if field.core.trim().is_empty() || field.reserves.contains(&field.core) {
+            return Err("Einzelader fehlt oder ist reserviert.".into());
+        }
+        let (device, index) = model.devices.iter().filter(|d| owns(d)).find_map(|d| d.pins.iter().position(|p| p.id == pin).map(|i| (d, i))).ok_or("Geräteanschluss fehlt.")?;
+        let outer = kxmodel::termplan::PinAt { placement: device.placement.ok_or("Feldgerät fehlt.")?, index };
+        let mut matching = kxmodel::termplan::terminal_links(model).into_iter().filter(|(_, links)| links.outer == Some(outer));
+        let (Some((terminal, links)), None) = (matching.next(), matching.next()) else { return Err("Klemmenweg fehlt oder ist mehrdeutig.".into()) };
+        let core = links.cable.ok_or("Kabelader fehlt.")?;
+        let placed = |id| model.devices.iter().find(|d| owns(d) && d.placement == Some(id));
+        let wire = placed(core.placement).and_then(|d| d.pins.get(core.index)).ok_or("Ader gehört nicht zum Abgang.")?;
+        let term = placed(terminal).and_then(|d| d.pins.first()).ok_or("Klemme gehört nicht zum Abgang.")?;
+        if wire.name.trim() != field.core || field.terminal.as_ref().is_some_and(|n| n != term.name.trim()) {
+            return Err("Ader oder Klemmenanschluss stimmt nicht.".into());
+        }
+
+        let cable = devices.cable_of(core.placement).ok_or("Kabelzuordnung fehlt.")?;
+        if field.shielded.is_some_and(|required| cable.attrs.shielded.as_ref().map(|v| v.value) != Some(required)) {
+            return Err("Schirmangabe fehlt oder weicht ab.".into());
+        }
+        let spare = |name: &str| cable.cores.iter().any(|c| c.name == name && c.usage.as_ref().is_some_and(|u| u.value == kxmodel::CoreUse::Spare));
+        if spare(&field.core) || field.reserves.iter().any(|name| !spare(name)) {
+            return Err("Reserveader prüfen.".into());
+        }
+        Ok(term.id)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Circuit {
@@ -24,10 +65,12 @@ pub struct Port {
     pub example: String,
     pub part: String,
     pub point: String,
+    pub field: Option<FieldPath>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct End {
+    pub field: Option<FieldPath>,
     pub origin: Origin,
     pub pin: String,
     pub point: String,
@@ -70,6 +113,7 @@ fn resolve(project: &Project, types: &[Typical], scope: &BTreeSet<ObjectId>, por
     }
     let pin = i.pins.get(&port.point).filter(|p| !p.trim().is_empty()).ok_or("Anschluss ist nicht belegt.")?;
     Ok(End {
+        field: port.field.clone(),
         origin: Origin { aggregate: ObjectId::Aggregate(id), typical: i.typical.clone(), version: i.typical_version, part: port.part.clone() },
         pin: pin.clone(),
         point: port.point.clone(),
@@ -151,6 +195,7 @@ fn stable_across_plants_and_rejects_incompatible_roles() {
         p.apply(&Edit::Set(id, Object::Aggregate(a))).unwrap();
     }
     let port = |plant: &str, point: &str| Port {
+        field: None,
         plant: plant.into(),
         equipment: "PU001".into(),
         role: Role::Pump,

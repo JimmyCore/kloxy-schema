@@ -226,6 +226,53 @@ the bus overview format. A point needs a unique in-scope plant and aggregate. Ad
 links, profiles and routes that the drawing does not establish must be checked independently.
 Automatic overview sheets are excluded from input. Manually conflicting assignments stay open.
 
+## Reviewed point connections
+
+The company catalogue can supply `Verbindungen/*.circuit.json` files. Each file holds an array
+of nets. Use a unique net ID, a positive version and the name of the reviewer. Each end must
+match the project's pinned role, variant, example, released typical and named part. The point
+is the key in the equipment interface. The generator resolves its pin in that part alone.
+A circuit is a request to connect named ports, never a new approval for the equipment itself.
+
+```json
+[
+  {
+    "id": "H01-R01",
+    "version": 1,
+    "reviewed_by": "Fixture reviewer",
+    "ends": [
+      {"plant":"H01","equipment":"PU001","role":"pump","variant":"wired","example":"pump-a","part":"field","point":"R01","field":{"core":"1","terminal":"1","shielded":true,"reserves":["4"]}},
+      {"plant":"H02","equipment":"PU001","role":"pump","variant":"wired","example":"pump-b","part":"motor","point":"B01"}
+    ]
+  }
+]
+```
+
+This is a format example. The [development pair](../../kloxy/crates/kxsdk/src/plant/assembly.rs)
+tests order, missing evidence and incompatible roles. A missing interface blocks that net.
+A field path must match one cable core through the terminal plan. State a terminal number,
+shield or spare core only when the source specifies it. Missing evidence leaves the connection
+open. The check does not infer individual conductors from bus bundles.
+
+Generate the connected plants together. Routing uses local pin identities and paired references.
+A failed route rolls back its own edits. Already authored endpoints require separate review.
+The [two-page case](../../kloxy/crates/kxcore/src/draw/insert/routes.rs) repeats the same local
+tag on both pages. The [field feeder case](../../kloxy/crates/kxcore/tests/it/listen/engineering_sheets.rs)
+checks the terminal and core of each documented conductor.
+
+The desktop compares recorded and proposed equipment before applying a generation run.
+A removed or moved role stays protected when its template changes. Cancelling the preview
+makes no drawing change. A changed drawing, source or scope requires a new preview.
+
+## Local correction examples
+
+Start a development case in the desktop chat before a single point rename. Enter the expected
+key, resolve the proposal, correct the original point and inspect the aliases before saving.
+The private store retains alias patterns, revisions and a compatibility fingerprint. Search
+uses the current project, company, equipment role, signal and template content. A match is
+advisory. It cannot change a drawing, publish a company template or train a model. The blind
+evaluation runner has no local example storage.
+
 ## Review operations
 
 - Use `read_project` with `what: "equipment"` and an aggregate or data-point object code in `of`.

@@ -197,17 +197,17 @@ impl Workspace {
                 run.findings.push(e);
             }
         }
-        let mut previous = Vec::new();
-        for row in self.doc.engineering_plant_states() {
+        let rows = self.doc.engineering_plant_states();
+        let mut batch = super::GenerationBatch::default();
+        batch.pending.extend(rows.iter().filter(|r| matches!(r.state, PlantState::Complete | PlantState::Generated)).map(|r| r.code.clone()));
+        for row in rows {
+            batch.pending.remove(&row.code);
             let result = match row.state {
                 PlantState::Entered => Err(format!("{} Angaben fehlen noch", row.lacking)),
-                PlantState::Complete => self.generate_run(&row.code, false, &previous),
-                PlantState::Generated => self.generate_run(&row.code, true, &previous),
+                PlantState::Complete => self.generate_run(&row.code, false, &mut batch),
+                PlantState::Generated => self.generate_run(&row.code, true, &mut batch),
                 PlantState::Released => Err("Freigegebene Anlage bleibt unverändert.".into()),
             };
-            if let Ok(result) = &result {
-                previous.extend(result.drawn.iter().cloned());
-            }
             let mut review = if row.state == PlantState::Released { vec![] } else { self.doc.generation_review(row.plant, &row.code, result.as_ref().ok()) };
             if let Err(message) = &result {
                 if row.state != PlantState::Released {

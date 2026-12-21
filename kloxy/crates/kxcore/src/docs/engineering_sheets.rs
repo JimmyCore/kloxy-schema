@@ -93,7 +93,7 @@ impl Document {
             return Err(format!("Die Anlage «{plant}» gibt es im Projekt nicht."));
         }
         let mut script = script(&project, &cat, &typicals, &plan, plant, &taken)?;
-        let circuits = reviewed_circuits(&company_files_dir())?;
+        let circuits = reviewed_circuits(&catalog_dir().join("Verbindungen"))?;
         if !circuits.is_empty() {
             let scope = project.objects().plants.iter().filter(|(_, p)| self.generation_scope(&project, p)).flat_map(|(id, _)| project.aggregate_ids(id)).collect();
             script.composition = kxsdk::api::plant::assembly::compose(&project, &typicals, &scope, plant, &circuits);

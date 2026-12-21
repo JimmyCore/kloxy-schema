@@ -205,6 +205,14 @@ fn arc_h01_agent_and_editor_share_point_identity_and_history() {
     w.ai.tasks_dir = Some(local.path().to_path_buf());
     let reopened = w.ai_new_task(1).unwrap();
     assert_eq!(examples(&mut w, reopened, json!({"match":{"key":"H01.PU003.A01"}}))["matches"], json!([token]));
+    let dir = kxcore::projdata::company_dir().join("Typicals");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("revision.json"), r#"{"name":"Updated local template","teile":[{"paket":"Motorabgang 3~"}]}"#).unwrap();
+    assert_eq!(examples(&mut w, reopened, json!({"match":{"key":"H01.PU003.A01"}}))["matches"], json!([]));
+    let storage = w.ai.tasks_dir.take();
+    assert!(w.ai_point_examples(reopened, r#""list""#).is_err());
+    assert!(w.ai_point_examples(reopened, r#"{"development":{"wanted":"H01.PU004.A01"}}"#).is_err());
+    w.ai.tasks_dir = storage;
     assert_eq!(examples(&mut w, reopened, json!({"delete":{"id":token}}))["ids"], json!([]));
     assert_eq!(point(&w), Some((id, "PU003".into())));
     assert!(bound(&w, "PU003"));

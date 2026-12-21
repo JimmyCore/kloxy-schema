@@ -243,6 +243,34 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     assert!(got.skipped.is_empty(), "{:?}", got.skipped);
     assert_eq!(got.drawn.len(), 2, "the pump: its kit and its field feeder");
     assert!(got.drawn.iter().all(|d| d.origin.typical == "pump" && !d.elements.is_empty() && made.contains(&d.sheet)));
+    {
+        use kxmodel::edit::Book;
+        use kxsdk::api::plant::assembly::FieldPath;
+        let feeder = got.drawn.iter().find(|p| p.origin.part == "field").unwrap();
+        let m = w.doc.model(feeder.sheet).unwrap();
+        let devices = Book::devices(w.doc.kloxy.as_ref().unwrap());
+        let owned = |d: &kxmodel::Placement| feeder.elements.contains(&d.id);
+        let placed = |id| m.devices.iter().find(|d| d.placement == Some(id)).unwrap();
+        let cores = w.doc.cable_cores(&w.doc.core_overrides());
+        let mut checked = 0;
+        for (id, path) in kxmodel::termplan::terminal_links(&m) {
+            let term = placed(id);
+            if !owned(term) {
+                continue;
+            }
+            let field = path.outer.expect("field pin");
+            let cable = path.cable.expect("single core");
+            let core = placed(cable.placement).pins[cable.index].name.clone();
+            assert!(cores.iter().any(|row| row.page == feeder.sheet && row.sym == cable.placement && row.core == core), "core {core} missing from list");
+            let pin = placed(field.placement).pins[field.index].id;
+            let mut expected = FieldPath { core, terminal: Some(term.pins[0].name.clone()), shielded: None, reserves: Default::default() };
+            assert_eq!(expected.terminal(&m, &devices, pin, owned).unwrap(), term.pins[0].id);
+            expected.reserves.insert(expected.core.clone());
+            assert!(expected.terminal(&m, &devices, pin, owned).is_err());
+            checked += 1;
+        }
+        assert!(checked >= 3);
+    }
     // the origin is kept with the project, and goes with undo
     let kept = |w: &kxcore::Workspace| w.doc.kloxy.as_ref().and_then(|k| k.generated().cloned()).map(|g| g.parts.len()).unwrap_or(0);
     assert_eq!(kept(&w), 2);
@@ -473,6 +501,16 @@ fn company_roles_generate_without_a_whole_pump_typical() {
     let got = w.engineering_generate("H30").unwrap();
     assert_eq!(got.drawn.len(), 2);
     assert!(got.drawn.iter().all(|d| d.origin.typical == "assembled"));
+    let folder = dir.join("Verbindungen");
+    std::fs::create_dir_all(&folder).unwrap();
+    let port = serde_json::json!({"plant":"H30","equipment":"PU001","role":"pump","variant":"wired","example":"R","part":"field","point":"R01"});
+    let link = serde_json::json!([{"id":"pair","reviewed_by":"Test","version":1,"ends":[port,port]}]);
+    std::fs::write(folder.join("return.circuit.json"), link.to_string()).unwrap();
+    let plan = w.doc.engineering_script("H30").unwrap();
+    assert!(plan.composition.connections.is_empty());
+    assert!(plan.gaps.iter().any(|g| g.field == "connection" && g.part == "pair"));
+    assert!(plan.steps.iter().any(|s| matches!(s, kxsdk::api::plant::generate::Step::Part { .. })));
+
     let again = w.engineering_regenerate("H30").unwrap();
     assert!(again.drawn.is_empty() && again.sheets.is_empty());
 }

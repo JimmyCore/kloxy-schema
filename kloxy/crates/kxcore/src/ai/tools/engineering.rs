@@ -464,10 +464,11 @@ impl Workspace {
         if !input.preview {
             answer.items = self.ai_in_proposal(si, "Anlagen erzeugen", |w| {
                 let mut items = Vec::new();
-                let mut previous = Vec::new();
+                let mut batch = crate::insert::GenerationBatch::default();
+                batch.pending.extend(work.iter().map(|(code, _, _)| code.to_string()));
                 for (code, again, plant) in work {
-                    let result = w.generate_run(code, again, &previous)?;
-                    previous.extend(result.drawn.iter().cloned());
+                    batch.pending.remove(code.as_str());
+                    let result = w.generate_run(code, again, &mut batch)?;
                     let review = w.doc.generation_review(plant, code, Some(&result));
                     let mut entry = json!({"code":code,"plant":plant,"result":result,"review":review});
                     if let Some((_, Some(rev))) = frozen.get(code) {

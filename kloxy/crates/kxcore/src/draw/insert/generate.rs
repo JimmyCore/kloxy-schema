@@ -51,6 +51,13 @@ pub struct Generated {
     pub actions: Vec<Action>,
 }
 
+/// Only newly drawn endpoints in this transaction may be connected.
+#[derive(Default)]
+pub(crate) struct GenerationBatch {
+    pub pending: std::collections::BTreeSet<String>,
+    previous: Vec<Drawn>,
+}
+
 /// What a field feeder needs: its pins with their offsets and its symbols.
 type FeederSyms = (Vec<(String, [f64; 2])>, FieldSyms);
 
@@ -233,14 +240,14 @@ impl Workspace {
     /// Draws plant `plant`: its sheets and the kits and field feeders of its typicals, in one undo step. Parts of
     /// another kind are named in the result and left to the planner.
     pub fn engineering_generate(&mut self, plant: &str) -> Result<Generated, String> {
-        self.generate_run(plant, false, &[])
+        self.generate_run(plant, false, &mut GenerationBatch::default())
     }
 
     /// Draws plant `plant` again next to the planner's hand work: parts the model now asks for are drawn, parts only the
     /// generator's side changed are drawn again, parts the model no longer asks for and nobody touched are removed;
     /// what the planner changed or deleted stays, and a part both changed stays and is reported. One undo step.
     pub fn engineering_regenerate(&mut self, plant: &str) -> Result<Generated, String> {
-        self.generate_run(plant, true, &[])
+        self.generate_run(plant, true, &mut GenerationBatch::default())
     }
 
     /// Numbers of the sheets the generator made.
@@ -285,7 +292,7 @@ impl Workspace {
         Ok(Some((cat, before, after, record, slot_ref)))
     }
 
-    pub(crate) fn generate_run(&mut self, plant: &str, again: bool, previous: &[Drawn]) -> Result<Generated, String> {
+    pub(crate) fn generate_run(&mut self, plant: &str, again: bool, batch: &mut GenerationBatch) -> Result<Generated, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
@@ -453,8 +460,11 @@ impl Workspace {
                 }
                 if !script.composition.connections.is_empty() {
                     let current = drawn_now.len();
-                    drawn_now.extend(previous.iter().filter(|d| script.composition.connections.iter().any(|c| c.ends.iter().any(|e| e.origin == d.origin))).cloned());
+                    drawn_now.extend(batch.previous.iter().filter(|d| script.composition.connections.iter().any(|c| c.ends.iter().any(|e| e.origin == d.origin))).cloned());
                     for link in &script.composition.connections {
+                        if link.ends.iter().any(|e| batch.pending.contains(&e.plant)) {
+                            continue;
+                        }
                         if let Err(reason) = routes::route(s, &rec, link, syms.breaks.as_ref(), &mut drawn_now) {
                             out.skipped.push(format!("{} · {reason}", link.id));
                         }
@@ -526,6 +536,9 @@ impl Workspace {
             },
         );
         out.drawn = done.map_err(|e| format!("Nicht möglich: {}", String::from(e)))?.value;
+        if !batch.pending.is_empty() && !script.composition.connections.is_empty() {
+            batch.previous.extend(out.drawn.iter().filter(|d| script.composition.connections.iter().any(|c| c.ends.iter().any(|e| e.origin == d.origin))).cloned());
+        }
         self.view.clear_selection();
         self.doc.touch_all();
         Ok(out)

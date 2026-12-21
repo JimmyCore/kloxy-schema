@@ -29,14 +29,23 @@ fn anchor(s: &Project, rec: &GeneratedRec, end: &End) -> Result<Anchor, String> 
     let sheet = SheetId::from_u32(part.sheet);
     let page = s.sheets().into_iter().find(|p| s.sheet_numbered(p.number) == Some(sheet)).ok_or("Blatt fehlt.")?.number;
     let model = s.sheet(sheet).ok_or("Zeichnung fehlt.")?;
+    let owns = |d: &kxmodel::Placement| part.elements.contains(&d.id.as_u32()) || d.members.iter().any(|id| part.elements.contains(&id.as_u32()));
     let mut pins = model
         .devices
         .iter()
-        .filter(|d| part.elements.contains(&d.id.as_u32()) || d.members.iter().any(|id| part.elements.contains(&id.as_u32())))
-        .flat_map(|d| &d.pins)
-        .filter(|p| p.name.trim() == end.pin);
-    let (Some(pin), None) = (pins.next(), pins.next()) else { return Err(format!("{} · Anschluss {} fehlt oder ist mehrdeutig.", o.part, end.pin)) };
-    Ok(Anchor { page, sheet, pin: pin.id, at: pin.at })
+        .filter(|d| owns(d) && !matches!(d.class, kxmodel::Class::Cable | kxmodel::Class::Terminal))
+        .flat_map(|d| d.pins.iter().enumerate().map(move |(n, p)| (d, n, p)))
+        .filter(|(_, _, p)| p.name.trim() == end.pin);
+    let (Some((device, _, pin)), None) = (pins.next(), pins.next()) else { return Err(format!("{} · Anschluss {} fehlt oder ist mehrdeutig.", o.part, end.pin)) };
+    let Some(field) = &end.field else {
+        if device.class.is_field() && model.devices.iter().any(|d| owns(d) && d.class == kxmodel::Class::Cable) {
+            return Err("Kabelbündel ohne bestätigte Einzelader.".into());
+        }
+        return Ok(Anchor { page, sheet, pin: pin.id, at: pin.at });
+    };
+    let id = field.terminal(&model, &Book::devices(s), pin.id, owns)?;
+    let term = model.devices.iter().flat_map(|d| &d.pins).find(|p| p.id == id).ok_or("Klemmenanschluss fehlt.")?;
+    Ok(Anchor { page, sheet, pin: id, at: term.at })
 }
 
 fn bridge(s: &mut Project, a: Anchor, b: Anchor) -> Result<Vec<ElementId>, String> {
@@ -183,13 +192,18 @@ fn repeated_tags_on_two_pages_keep_their_own_pins_and_link_only_through_a_paired
     let mut rec = GeneratedRec::default();
     let mut drawn = Vec::new();
     let mut link = Connection { id: "Test-R01".into(), version: 1, ends: Vec::new() };
-    for n in 1..=2 {
-        let page = w.doc.next_page_num();
-        w.page_new(page, "Verbindung", &form).unwrap();
+    let mut last = 0;
+    for n in 1..=3 {
+        if n < 3 {
+            last = w.doc.next_page_num();
+            w.page_new(last, "Verbindung", &form).unwrap();
+        }
+        let page = last;
         let k = w.doc.kloxy.as_mut().unwrap();
         let sheet = k.open_sheet(page).unwrap();
         let [x, y, width, height] = k.sheet(sheet).unwrap().header.frame;
-        let elements = kxsdk::api::ops::place(k, page, &symbol, [x + width / 2., y + height / 2.], Some("-K1")).unwrap();
+        let shift = if n == 3 { 140. } else { 0. };
+        let elements = kxsdk::api::ops::place(k, page, &symbol, [x + width / 2. + shift, y + height / 2.], Some(if n == 3 { "-K2" } else { "-K1" })).unwrap();
         let origin = Origin { aggregate: kxproject::ObjectId::Aggregate(kxproject::Id::from_u32(n)), typical: "pump".into(), part: "coil".into(), version: 1 };
         rec.parts.push(kxkxp::file::GeneratedPart {
             plant: format!("H{n}"),
@@ -203,7 +217,7 @@ fn repeated_tags_on_two_pages_keep_their_own_pins_and_link_only_through_a_paired
             script: String::new(),
             drawn: String::new(),
         });
-        link.ends.push(End { origin: origin.clone(), pin: format!("A{n}"), point: "R".into(), plant: format!("H{n}"), example: "reviewed".into() });
+        link.ends.push(End { field: None, origin: origin.clone(), pin: format!("A{}", n.min(2)), point: "R".into(), plant: format!("H{n}"), example: "reviewed".into() });
         drawn.push(Drawn { origin, sheet: page, elements, look: String::new(), script: String::new() });
     }
     let k = w.doc.kloxy.as_mut().unwrap();
