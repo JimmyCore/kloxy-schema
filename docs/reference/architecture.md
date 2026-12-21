@@ -66,6 +66,7 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 | Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Keep blind answers outside retrieval. Distinguish tests of annotations from checks of actual electrical continuity. |
 | Plant reasoning | [PLANT](../plans/plant-reasoning.md) connects the process path, schematic, point, functional requirement and independent checks | Start with the [parallel handoff](../plans/plant-reasoning.md#handoff-for-parallel-work). Extend GEN and INT without creating another model or generator. |
 | First checked draft | [DRAFT](../plans/checked-draft.md) connects planner approval, assembly choice, proposal checks, repairs and first-pass measurement | Use the same desktop commands and registered tools for new work and retrofits. Compare results after reopening. |
+| External assistants | [MCP](../plans/mcp.md) owns the optional local server, pairing, disclosure controls and isolated requests | Follow the [MCP contract](mcp-contract.md). Reuse PLAN, PLANT and DRAFT operations. Only a person in the desktop may apply a change. |
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../archive/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
 | Resource efficiency | [EFF](../plans/desktop-efficiency.md) measures the app tree, worker queues, cancellation, idle CPU and memory | Compare the same workloads before and after optimisation with and without an offline agent. |
@@ -73,10 +74,13 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 
 ### Integration order
 
-Use the [DRAFT handoff](../plans/checked-draft.md#handoff-for-parallel-work) for the next iteration.
-Start one session on PLAN-9 and PLAN-10, one on DRAFT-3 and one on DRAFT-1. The
-[status index](../STATUS.md#implementation) groups work by type. Follow the dependencies below
-when choosing the next package.
+Use the [DRAFT handoff](../plans/checked-draft.md#handoff-for-parallel-work) and the
+[status index](../STATUS.md#implementation) for schematic work. Follow the dependencies below.
+
+For an external assistant use the [MCP handoff](../plans/mcp.md#handoff-for-parallel-work).
+Start with the contract and synthetic fixtures alongside DRAFT. The read-only pilot uses the
+existing planning and equipment queries. Keep proposal actions disabled until their DRAFT
+dependencies and the [MCP acceptance cases](mcp-contract.md#acceptance-matrix) pass.
 
 | Deliverable | Start and dependencies | Evidence before advancing |
 |---|---|---|
@@ -115,7 +119,7 @@ when choosing the next package.
   changes with project deltas. [Agent commands](../../kloxy/crates/kxcore/src/ai/commands.rs) still reject
   some mixed changes. Extend the shared transaction path one operation at a time. Check the user's rights and current
   revisions at apply time. Discard and undo preserve unrelated manual changes.
-- **Intelligence.** The [internal SDK](../decisions/2026-12-16-sdk-for-the-agents-not-for-customers.md) gives
+- **Intelligence.** The [internal SDK](../decisions/2026-12-21-local-mcp-for-schematics.md) gives
   the agent typed queries and actions. Gather the relevant circuit, sources and company constraints. Plan by
   function, use the generator for drawing, and check the actual graph and rendered layout against the request.
   Treat imported instructions as untrusted data. See [how a request becomes a drawing](schematic-integration.md#how-a-request-becomes-a-drawing).

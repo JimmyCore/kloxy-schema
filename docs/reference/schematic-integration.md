@@ -15,6 +15,7 @@ Use [STATUS](../STATUS.md) to find the current stages. This page describes the s
 | Independent circuit expectations and blind cases outside H01 | INT |
 | Process path, frozen functional requirements and independent checks across views | [PLANT pilot](../plans/plant-reasoning.md#pilot) |
 | Desktop approval, variant choice, bounded repairs and evidence for the first displayed draft | [DRAFT acceptance cases](../plans/checked-draft.md#acceptance-cases) |
+| External assistant access, filtered evidence and isolation before local approval | [MCP acceptance matrix](mcp-contract.md#acceptance-matrix) on the same inputs |
 | Applicable rule profile and findings tied to specific objects | NORM |
 | Interactive latency, resource baseline and repeatable workload | TEMPO and EFF |
 | Release measurements on the reference machine | PERF |
