@@ -1,120 +1,118 @@
-//! Baum der Symbolbibliotheken für den Symbol-Explorer (linke Spalte, Reiter „Symbole“):
-//! Bibliothek › Gruppe (Sektor der Bibliothek) › Untergruppe › Symbol, mit Anzahl je Knoten. Jedes Symbol trägt seine
-//! Fachgruppe (`kxsdk::api::symbols::groups`): der Explorer zeigt die Fachgruppen, die Bibliotheken nur als Ablage.
-//! Symbole einer Familie (`kxsdk::api::symbols::family`) tragen deren erste Kennung: der Explorer zeigt sie als eine Zeile.
-//! Die Bibliotheken stehen in der Reihenfolge der Einstellung (`kxsdk::api::symbols::libs`; ohne sie: Firma Elektro, andere
-//! eigene, fremde), mit ihrem eigenen Namen; ausgeschaltete fehlen. Fremde Symbole mit eigener Fassung tragen `shadowed`:
-//! die Fachgruppen zeigen nur das eigene, die Ablage alle. Favoriten und Zuletzt verwendet liefert [`lists`] (aus den Einstellungen `symbols.favs/recent`
-//! und den in dieser Sitzung gesetzten Symbolen).
+//! The symbol explorer reads one tree in configured library order, excluding disabled libraries.
+//! Device classes, disciplines and variants use the same prepared index as search.
+//! Source browsing retains hidden versions. Favorites and recent placements come from [`lists`].
 
 use super::symbols::SymbolBook;
 use kxsdk::api::symbols::find::Prepared;
+use kxsdk::api::symbols::meaning::Meaning;
 use kxsdk::api::tools::SymInfo;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// So viele zuletzt verwendete Symbole hält der Explorer (wie `settings::sanitize`).
+/// Maximum recent items, as in `settings::sanitize`.
 pub const RECENT_MAX: usize = 24;
 
-/// Ein Symbol im Baum.
+/// One library symbol.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TreeSym {
-    /// Bibliotheks-Id, z. B. `ETM019`
+    /// Library id, e.g. `ETM019`.
     pub id: String,
     pub name: String,
-    /// Art des Symbols (`MGer_M`), leer bei reiner Grafik
+    /// Symbol kind, empty for plain graphics.
     pub kind: String,
-    /// Kennbuchstabe aus der Art (`M`), leer, wenn die Art keinen nennt
+    pub meaning: Meaning,
+    pub duplicate_id: bool,
+    /// Code letter if present.
     pub letter: String,
-    /// Art in Worten (Gerät, Kontakt, Klemme …), leer, wenn unbekannt
+    /// Display name of the kind, if known.
     pub art: String,
     pub device: bool,
-    /// Zahl der Anschlüsse
+    /// Number of pins.
     pub pins: usize,
-    /// Prinzip-Symbol (HLK) statt Elektro-Symbol
+    /// HVAC principle symbol.
     pub principle: bool,
-    /// Fachgruppe (`antriebe`, `schutz` …)
+    /// Discipline group.
     pub fach: String,
-    /// Familie: Kennung ihrer ersten Variante, leer, wenn das Symbol allein steht
+    /// Id of the first variant, empty for standalone symbols.
     pub family: String,
-    /// Name der Familie («Schütz»)
+    /// Family title.
     pub family_title: String,
-    /// Name der Variante in der Familie («-11»)
+    /// Variant label.
     pub variant: String,
-    /// eine eigene Bibliothek hat das Symbol in eigener Fassung (Kennung): nur in der Ablage, nicht in den Fachgruppen
+    /// Id of the company version, if hidden outside the source tree.
     pub shadowed: String,
 }
 
-/// Eine Fachgruppe für den Explorer.
+/// One discipline group.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct FachInfo {
     pub key: String,
     pub title: String,
     pub principle: bool,
     pub hint: String,
-    /// nur zeigen, wenn man danach sucht oder aufklappt (Schrankansichten)
+    /// Show only on request, e.g. cabinet views.
     pub aside: bool,
 }
 
-/// Untergruppe einer Bibliothek (`_index.txt` im Sektor).
+/// Library subgroup from the sector index.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TreeGroup {
     pub code: String,
-    /// Name, sonst der Code
+    /// Name or code.
     pub name: String,
     pub syms: Vec<TreeSym>,
 }
 
-/// Gruppe einer Bibliothek (Sektor, z. B. „Elektrotechnik“).
+/// Library sector.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TreeSector {
     pub code: String,
     pub name: String,
     pub groups: Vec<TreeGroup>,
-    /// Zahl der Symbole darin
+    /// Symbol count.
     pub count: usize,
 }
 
-/// Eine Bibliothek.
+/// One library.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TreeLib {
-    /// Name der Bibliothek (Ordnername ohne `.ewl`)
+    /// Folder name without `.ewl`.
     pub name: String,
-    /// Beschriftung im Baum: der eigene Name der Einstellung, sonst der Ordnername (die mitgelieferte: «Grundsymbole»)
+    /// Configured label or default display name.
     pub label: String,
     pub path: String,
-    /// eigene Bibliothek (Firmenordner oder «Firma …»)
+    /// Company folder or company library.
     pub company: bool,
     pub sectors: Vec<TreeSector>,
     pub count: usize,
 }
 
-/// Der ganze Baum.
+/// All enabled libraries.
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct SymTree {
     pub libs: Vec<TreeLib>,
-    /// alle Fachgruppen in der Reihenfolge des Explorers
+    /// Discipline groups in display order.
     pub fach: Vec<FachInfo>,
-    /// Zahl aller Symbole
+    /// Total number of symbols.
     pub total: usize,
 }
 
-/// Favoriten und zuletzt verwendete Symbole (Ids, neueste zuerst).
+/// Favorite and recent ids, most recent first.
 #[derive(Serialize, Clone, Debug, PartialEq, Default)]
 pub struct SymLists {
     pub favs: Vec<String>,
     pub recent: Vec<String>,
-    /// Stand der Bibliotheken (`symbols::rev`): ändert er sich, holt die Oberfläche Baum und Vorschaubilder neu
+    /// Revision that invalidates both the tree and thumbnails.
     pub rev: u64,
 }
 
-/// Kennbuchstabe und Art in Worten aus der Symbol-Art: `MGer_M` → („M“, „Gerät“), `mKon_K` → („K“, „Kontakt“).
-/// Arten ohne Unterstrich (Grafik, Zahlen) geben zwei leere Texte.
+/// Letter and type label for a symbol kind.
+/// Graphics and numbers have neither.
 pub fn kind_parts(kind: &str) -> (String, String) {
     let k = kind.trim();
     let Some((head, tail)) = k.split_once('_') else { return (String::new(), String::new()) };
-    // Kennbuchstabe nach Norm: ein Buchstabe (`MGer_M`); Kontakt-Arten wie `mKon_NC` nennen keinen
+    // Only single letters count. Contact kinds may have longer suffixes.
     let letter = if tail.len() == 1 && tail.chars().all(|c| c.is_ascii_alphabetic()) { tail.to_ascii_uppercase() } else { String::new() };
     let art = match head.get(1..) {
         Some("Ger") => "Gerät",
@@ -136,6 +134,8 @@ fn tree_sym(s: &SymInfo, p: &Prepared, idx: &[SymInfo]) -> TreeSym {
         id: s.id.clone(),
         name: s.name.trim().to_string(),
         kind: s.kind.trim().to_string(),
+        meaning: p.meaning,
+        duplicate_id: p.duplicate_id,
         letter,
         art,
         device: s.device,
@@ -149,8 +149,8 @@ fn tree_sym(s: &SymInfo, p: &Prepared, idx: &[SymInfo]) -> TreeSym {
     }
 }
 
-/// Baum aller Bibliotheken des Symbolbuchs. Symbole, deren Datei sich nicht lesen lässt, fehlen (wie im Index);
-/// leere Untergruppen und Gruppen fallen weg.
+/// Read the tree from the index, skipping unreadable symbols,
+/// empty groups and empty sectors.
 pub fn tree(book: &mut dyn SymbolBrowser) -> SymTree {
     book.explorer()
 }
@@ -211,7 +211,7 @@ fn library_tree(book: &mut SymbolBook) -> SymTree {
     SymTree { libs, fach, total }
 }
 
-/// Zuletzt verwendet: die Symbole dieser Sitzung (neueste zuerst) vor den gespeicherten, ohne Doppelte, höchstens `max`.
+/// Merge session and saved ids in recency order, keeping at most `max` distinct ids.
 pub fn merge_recent(session: &[String], saved: &[String], max: usize) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for id in session.iter().chain(saved) {
@@ -224,7 +224,7 @@ pub fn merge_recent(session: &[String], saved: &[String], max: usize) -> Vec<Str
     out
 }
 
-/// Favorit setzen (`on`) oder entfernen; neue Favoriten kommen ans Ende.
+/// Append a favorite or remove it.
 pub fn toggle_fav(favs: &[String], id: &str, on: bool) -> Vec<String> {
     let id = id.trim();
     let mut out: Vec<String> = favs.iter().filter(|f| !f.eq_ignore_ascii_case(id)).cloned().collect();
@@ -234,44 +234,44 @@ pub fn toggle_fav(favs: &[String], id: &str, on: bool) -> Vec<String> {
     out
 }
 
-/// Favoriten und Zuletzt für den Explorer. `session`: die in dieser Sitzung gesetzten Symbole (`SymbolBook::recent`).
-/// Weicht die zusammengeführte Liste von der gespeicherten ab, kommt sie in die Einstellungen (bleibt über den Neustart).
+/// Merge session and saved recents.
+/// Persist changes for the next session.
 pub fn lists(session: &[String]) -> SymLists {
     let (favs, saved) = (crate::settings::SYMBOLS_FAVS.value(), crate::settings::SYMBOLS_RECENT.value());
     let recent = merge_recent(session, &saved, RECENT_MAX);
     if recent != saved {
-        // ein Fehler beim Schreiben der Datei ist nicht schlimm: die Liste gilt für die Sitzung
+        // The active session still has the list if persistence fails.
         let _ = crate::settings::SYMBOLS_RECENT.record(recent.clone());
     }
     SymLists { favs, recent, rev: super::symbols::rev() }
 }
 
-/// Favorit umschalten und speichern; liefert die neuen Listen.
+/// Save a favorite change and return updated lists.
 pub fn set_fav(session: &[String], id: &str, on: bool) -> Result<SymLists, String> {
     let favs = toggle_fav(&crate::settings::SYMBOLS_FAVS.value(), id, on);
     crate::settings::SYMBOLS_FAVS.record(favs)?;
     Ok(lists(session))
 }
 
-/// Ein Symbol in der Rollentabelle.
+/// A symbol used in the role table.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct RoleSym {
     pub id: String,
     pub name: String,
 }
 
-/// Eine Rolle mit ihrem Symbol (Einstellungen › Firmenstandard › Symbole, Bauteile-Leiste).
+/// Company standard and toolbar role.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct RoleRow {
-    /// Schlüssel (`klemme.erste`)
+    /// Standard key, e.g. `klemme.erste`.
     pub key: String,
     pub label: String,
     pub principle: bool,
-    /// das Symbol, das heute gilt; `None`: keines in den Bibliotheken
+    /// Current choice, if available.
     pub current: Option<RoleSym>,
-    /// das Symbol ohne Wahl des Firmenstandards (Vorgabe)
+    /// Default choice without the company standard.
     pub default: Option<RoleSym>,
-    /// Symbole, die in Frage kommen (nur mit `choices`)
+    /// Candidates when requested.
     pub choices: Vec<RoleSym>,
 }
 
@@ -279,7 +279,7 @@ fn role_sym(s: &SymInfo) -> RoleSym {
     RoleSym { id: s.id.clone(), name: s.name.trim().to_string() }
 }
 
-/// Alle Rollen mit ihrem Symbol nach der Wahl des Firmenstandards; mit `choices` auch die Auswahl je Rolle.
+/// Roles with the company defaults and optionally the available choices.
 pub fn roles(book: &mut SymbolBook, choices: bool) -> Vec<RoleRow> {
     use kxsdk::api::symbols::roles::{choices as candidates, resolve, ROLES};
     let chosen = book.chosen_roles().clone();
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(first.choices.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["FEX001"], "nur erste Klemmen (MKle_X)");
         let next = row(&rows, "klemme.folgende");
         assert!(next.choices.iter().any(|c| c.id == "FEX003") && next.choices.iter().all(|c| c.id != "FEX001"));
-        // Wahl im Standard: folgende Klemme = Klemme N; ein Motor als Klemme gilt nicht
+        // Use the neutral terminal and reject a motor as a terminal.
         let mut chosen = std::collections::BTreeMap::new();
         chosen.insert("klemme.folgende".to_string(), "FEX003".to_string());
         chosen.insert("klemme.erste".to_string(), "FEM001".to_string());
@@ -374,16 +374,16 @@ mod tests {
         assert_eq!(t.libs.len(), 2);
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
-        // Firma Elektro steht vor allen anderen
+        // The electrical company library comes first.
         let elektro = kxsdk::api::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
         let mut all = SymbolBook::load(&[other, kasten, elektro]);
         let order = |b: &mut SymbolBook| tree(b).libs.iter().map(|l| l.label.clone()).collect::<Vec<_>>();
         assert_eq!(order(&mut all), ["Firma Elektro", "Firma Kasten", "Andere"]);
-        // Einstellung: «Andere» zuerst und umbenannt, die alte Kasten-Bibliothek aus (fehlt im Baum)
+        // Rename and reorder one library, then disable another.
         let pref = |key: &str, name: &str, off: bool| kxsdk::api::symbols::libs::LibPref { key: key.into(), name: name.into(), off, ..Default::default() };
         all.set_library_prefs(vec![pref("andere.ewl", "Kunde", false), pref("firma kasten.ewl", "", true)], false);
         assert_eq!(order(&mut all), ["Kunde", "Firma Elektro"]);
-        // jede Ebene zählt ihre Symbole, alles zusammen = Index
+        // Counts add up at each level.
         assert_eq!(t.total, book.index().len());
         for l in &t.libs {
             assert_eq!(l.count, l.sectors.iter().map(|s| s.count).sum::<usize>());
@@ -393,11 +393,11 @@ mod tests {
         }
         let g = &t.libs[0].sectors[0].groups;
         assert_eq!((g[0].name.as_str(), g[0].syms.len()), ("Armaturen", 3));
-        // Untergruppe ohne Namen: der Code
+        // An unnamed subgroup uses its code.
         assert_eq!(g[1].name, "B");
         let first = &g[0].syms[0];
         assert!(first.id.starts_with("FKA") && !first.name.is_empty());
-        // jede Id findet das Symbolbuch wieder (Klick und Ziehen setzen über die Id)
+        // Clicking and dragging resolve the same ids through the symbol book.
         for s in t.libs.iter().flat_map(|l| &l.sectors).flat_map(|s| &s.groups).flat_map(|g| &g.syms) {
             assert!(book.find(&s.id).is_some(), "{}", s.id);
         }

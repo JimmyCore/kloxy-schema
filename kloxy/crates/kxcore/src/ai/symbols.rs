@@ -156,7 +156,10 @@ impl Workspace {
                 // family: the other variants with id (contactor -10/-01/-11)
                 let fam = self.doc.book.family(&h.id);
                 let variants: Vec<(String, String)> = h.variants.iter().map(|v| (v.id.clone(), v.label.clone())).collect();
-                hits.push(kxsdk::api::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants));
+                let mut hit = kxsdk::api::tools::sym_hit_json(s, &h.fach, h.own, fam.as_ref(), &variants);
+                hit["meaning"] = json!(h.meaning);
+                hit["library"] = json!(h.library);
+                hits.push(hit);
             }
             hits
         }))

@@ -16,6 +16,7 @@
 
 use crate::symbols::family::{self, Member};
 use crate::symbols::groups::{self, norm, words, Einordnung};
+use crate::symbols::meaning::Meaning;
 use crate::tools::SymInfo;
 use std::collections::{HashMap, HashSet};
 
@@ -57,7 +58,10 @@ const SYNONYMS: &[(&str, &[&str])] = &[
 /// A symbol prepared for the search (once per state of the index and the sidecar file).
 #[derive(Clone, Debug)]
 pub struct Prepared {
-    /// Fachgruppe (`groups::FACH`)
+    pub meaning: Meaning,
+    /// An earlier library owns this bare id for placement, irrespective of the user's display order.
+    pub duplicate_id: bool,
+    /// Discipline group (`groups::FACH`)
     pub fach: &'static str,
     pub principle: bool,
     /// from an own library (company folder)
@@ -79,6 +83,7 @@ pub struct Prepared {
     letter: String,
     group: String,
     fach_title: String,
+    class_title: String,
     extra: Vec<String>,
 }
 
@@ -118,8 +123,10 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
     let none = Origin::default();
     let principle: Vec<bool> = idx.iter().enumerate().map(|(i, s)| groups::principle_in(s, origin.get(i).unwrap_or(&none).field)).collect();
     let fachs: Vec<&'static str> = idx.iter().zip(&principle).map(|(s, &p)| ein.fach_as(s, p)).collect();
-    let skip: Vec<bool> = origin.iter().map(Origin::hidden).collect();
-    let mut fams = family::families_among(idx, ein, &fachs, &skip).into_iter();
+    let mut ids = HashSet::new();
+    let duplicate: Vec<bool> = idx.iter().map(|s| !ids.insert(s.id.trim().to_ascii_uppercase())).collect();
+    let skip: Vec<bool> = duplicate.iter().enumerate().map(|(i, &dup)| dup || origin.get(i).is_some_and(Origin::hidden)).collect();
+    let mut fams = family::families_in_views(idx, ein, &fachs, &skip, &principle).into_iter();
     idx.iter()
         .zip(fachs)
         .enumerate()
@@ -128,7 +135,11 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
             let f = groups::by_key(fach);
             let kind = s.kind.trim().to_lowercase();
             let letter = kind.split_once('_').map(|(_, t)| t).filter(|t| t.len() == 1).unwrap_or("").to_string();
+            let aside = f.is_some_and(|f| f.aside);
+            let meaning = Meaning::of(s, principle[i], aside);
             Prepared {
+                meaning,
+                duplicate_id: duplicate[i],
                 fach,
                 principle: principle[i],
                 own: o.own,
@@ -136,7 +147,7 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
                 library: o.library.clone(),
                 off: o.off,
                 shadowed_by: o.shadowed_by,
-                aside: f.is_some_and(|f| f.aside),
+                aside,
                 family: fams.next().flatten(),
                 name: norm(&s.name),
                 id: s.id.trim().to_lowercase(),
@@ -144,13 +155,14 @@ pub fn prepare_with(idx: &[SymInfo], ein: &Einordnung, origin: &[Origin]) -> Vec
                 letter,
                 group: norm(&s.group),
                 fach_title: f.map(|f| norm(f.title)).unwrap_or_default(),
+                class_title: norm(meaning.title),
                 extra: ein.get(&s.id).map(|e| e.woerter.iter().map(|w| norm(w)).collect()).unwrap_or_default(),
             }
         })
         .collect()
 }
 
-/// Eine Suche.
+/// One query.
 #[derive(Clone, Debug, Default)]
 pub struct Query<'a> {
     pub text: &'a str,
@@ -162,7 +174,7 @@ pub struct Query<'a> {
     pub uses: Option<&'a HashMap<String, u32>>,
 }
 
-/// Ein Treffer.
+/// One search hit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     /// position in the index
@@ -186,7 +198,7 @@ fn ends_word(text: &str, w: &str) -> bool {
 
 /// How well a search word matches name, id and search words (0: not at all) and whether by a detour (`true`).
 fn name_score(p: &Prepared, w: &str) -> (u32, bool) {
-    // Kennbuchstabe: «-m»
+    // Code letter, e.g. -m.
     if let Some(l) = w.strip_prefix('-').filter(|l| l.len() == 1) {
         return (if p.letter == l { 90 } else { 0 }, false);
     }
@@ -231,6 +243,9 @@ fn name_score(p: &Prepared, w: &str) -> (u32, bool) {
     if w.len() >= 3 && starts_word(&p.fach_title, w) {
         return (35, true);
     }
+    if w.len() >= 3 && (w == p.meaning.device_class || starts_word(&p.class_title, w)) {
+        return (34, true);
+    }
     if w.len() >= 3 && p.kind.contains(w) {
         return (30, false);
     }
@@ -255,7 +270,7 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
     let wants_cabinet = ws.iter().any(|w| w.len() >= 3 && ["schrank", "schaltschrank", "ansicht", "front"].iter().any(|c| c.starts_with(w) || w.contains("schrank")));
     let mut hits: Vec<(Found, usize, u32)> = Vec::new();
     for (i, p) in prep.iter().enumerate() {
-        if p.off || p.shadowed_by.is_some() {
+        if p.duplicate_id || p.off || p.shadowed_by.is_some() {
             continue;
         }
         let mut score = 0;
@@ -286,12 +301,12 @@ pub fn search(idx: &[SymInfo], prep: &[Prepared], q: &Query) -> Vec<Found> {
             .then(a_rank.cmp(b_rank))
             .then(b.score.cmp(&a.score))
             .then(b_uses.cmp(a_uses))
-            // gleich gut: die erste Variante steht für ihre Familie
+            // Prefer the first variant on ties.
             .then(pos(a.i).cmp(&pos(b.i)))
             .then(idx[a.i].name.trim().len().cmp(&idx[b.i].name.trim().len()))
             .then_with(|| idx[a.i].name.cmp(&idx[b.i].name))
     });
-    // je Familie der beste Treffer
+    // Keep the best hit per family.
     let mut seen: HashSet<usize> = HashSet::new();
     hits.retain(|(f, _, _)| prep[f.i].family.as_ref().is_none_or(|m| seen.insert(m.head)));
     let n = if q.max == 0 { hits.len() } else { q.max.min(hits.len()) };
@@ -352,36 +367,36 @@ mod tests {
         let idx = lib();
         let prep = prepare(&idx, &Einordnung::default(), &own_by_name);
         assert!(prep[2].own && !prep[0].own, "eigen nach dem Namen der Bibliothek");
-        // «motor»: zuerst die eigenen (Name vor Umweg), die Grundsymbole danach, die Schrankansicht am Ende
+        // Own library first, cabinet view last.
         let m = ids(&idx, &prep, "motor", None);
         assert_eq!(&m[..3], ["FEM001", "FEQ001", "FHM001"], "{m:?}");
-        // «Motor 3~» und «Motor 1~» sind eine Familie: ein Treffer (gleich gut: die erste Variante), die Varianten dazu
+        // One hit for both motor variants, with the first variant winning ties.
         assert_eq!(m[3], "ETM001", "{m:?}");
         assert!(!m.contains(&"ETM002".to_string()));
         let at = |id: &str| idx.iter().position(|s| s.id == id).unwrap();
         assert_eq!(variants(&prep, at("ETM002")), [at("ETM001"), at("ETM002")]);
         assert!(variants(&prep, at("FEM001")).is_empty());
         assert_eq!(m.last().unwrap(), "ESQ001");
-        // Synonyme: Pumpe findet den Motor, LS den Leitungsschutz, FU den Umrichter; Umlaute ausgeschrieben
+        // Synonyms and transliterated umlauts.
         let pumpe = search(&idx, &prep, &Query { text: "Pumpe", principle: Some(false), max: 0, uses: None });
         assert_eq!(idx[pumpe[0].i].id, "FEM001");
         assert_eq!(pumpe[0].via, "pumpe");
         assert_eq!(ids(&idx, &prep, "ls", None)[0], "FEF001");
         assert_eq!(ids(&idx, &prep, "FU", None), ["ETU001"]);
         assert_eq!(ids(&idx, &prep, "schuetz", None), ["FEK001"]);
-        // Kennbuchstabe, Art, Kennung
+        // Code letter, kind and id.
         assert_eq!(ids(&idx, &prep, "-m", None).len(), 3);
         assert!(ids(&idx, &prep, "MGer_M", None).contains(&"FEM001".to_string()));
         assert_eq!(ids(&idx, &prep, "fem001", None), ["FEM001"]);
-        // alle Wörter müssen passen
+        // All words must match.
         assert_eq!(ids(&idx, &prep, "motor 1~", None), ["ETM002"]);
         assert!(ids(&idx, &prep, "xyzzy", None).is_empty());
-        // oft gesetzt: bei gleich gutem Treffer vorne, auch als Variante, die für ihre Familie steht
+        // Usage breaks ties even within a family.
         let mut uses = HashMap::new();
         uses.insert("ETM002".to_string(), 7);
         let m = ids(&idx, &prep, "motor", Some(&uses));
         assert_eq!(m[3], "ETM002");
-        // wer nach dem Schrank fragt, bekommt die Ansicht
+        // An explicit cabinet request includes the cabinet view.
         assert_eq!(ids(&idx, &prep, "motorschutz front", None), ["ESQ001"]);
         assert_eq!(ids(&idx, &prep, "schrank", None)[0], "ESQ001");
     }
@@ -390,7 +405,7 @@ mod tests {
     fn hidden_symbols_are_not_offered_and_the_library_order_ranks() {
         let idx = lib();
         let mut origin: Vec<Origin> = idx.iter().map(|s| Origin { own: own_by_name(s), rank: usize::from(!own_by_name(s)), ..Default::default() }).collect();
-        // Grundsymbole vor den eigenen, der Motor 1~ hat eine eigene Fassung, Firma HLK ist aus
+        // Prefer basic symbols, hide the third-party 1~ motor and disable Firma HLK.
         for (i, s) in idx.iter().enumerate() {
             origin[i].rank = usize::from(own_by_name(s));
             origin[i].off = s.id.starts_with("FH");
@@ -400,9 +415,40 @@ mod tests {
         let m = ids(&idx, &prep, "motor", None);
         assert_eq!(m[0], "ETM001", "{m:?}");
         assert!(!m.contains(&"ETM002".to_string()) && !m.contains(&"FHM001".to_string()), "{m:?}");
-        // die ausgeblendete Variante gehört zu keiner Familie mehr
+        // A hidden variant cannot form a family.
         assert!(prep[0].family.is_none() && prep[1].family.is_none());
         assert!(ids(&idx, &prep, "motor 1~", None).is_empty());
+    }
+
+    #[test]
+    fn class_crosses_libraries_but_variants_keep_source_role_and_view() {
+        use crate::symbols::meaning::View;
+        let idx = vec![
+            sym("A1", "Zuluft", "MGer_M", "A", "A"),
+            sym("B1", "Lüfter", "MGer_M", "B", "B"),
+            sym("A2", "Kontakt", "LGer_M", "A", "A"),
+            sym("A3", "Motor", "MKon_Q", "A", "A"),
+            sym("A4", "Front", "MGer_M", "Schaltschrank Geräte", "A"),
+            SymInfo { pins: vec![], ..sym("A5", "Schema", "MGer_M", "Firma HLK Prinzip HLK", "A") },
+            sym("A6", "Motor", "", "A", "A"),
+            sym("a1", "Kollision", "MGer_B", "B", "B"),
+        ];
+        let mut ein = Einordnung::default();
+        for s in &idx {
+            ein.set(&s.id, &groups::Entry { familie: "Antrieb".into(), ..Default::default() }).unwrap();
+        }
+        let prep = prepare(&idx, &ein, &own_by_name);
+        assert_eq!(prep[0].meaning, prep[1].meaning);
+        assert_eq!(prep[0].meaning.device_class, "motor");
+        assert_eq!(prep[2].meaning.role, kxmodel::Role::Linked);
+        assert_eq!(prep[3].meaning.device_class, "protection");
+        assert_eq!(prep[4].meaning.view, View::Cabinet);
+        assert_eq!(prep[5].meaning.view, View::Principle);
+        assert_eq!(prep[6].meaning.device_class, "other");
+        assert!(prep.iter().all(|p| p.family.is_none()));
+        assert!(prep[7].duplicate_id && !prep[0].duplicate_id);
+        assert!(ids(&idx, &prep, "kollision", None).is_empty());
+        assert!(ids(&idx, &prep, "motor", None).contains(&"A1".to_string()));
     }
 
     #[test]
@@ -415,7 +461,7 @@ mod tests {
         assert_eq!(prep.last().unwrap().fach, "p.waerme");
         let f = search(&idx, &prep, &Query { text: "kompr", principle: None, max: 0, uses: None });
         assert_eq!((idx[f[0].i].id.as_str(), f[0].via.as_str()), ("ETM002", "kompr"));
-        // auf einem Elektroblatt steht die Prinzip-Pumpe am Ende, auf einem Prinzipblatt vorne
+        // Rank the pump according to the workspace.
         let el = search(&idx, &prep, &Query { text: "pumpe", principle: Some(false), max: 0, uses: None });
         let at = el.iter().position(|f| idx[f.i].id == "FHP001").unwrap();
         assert!(el[at].aside && el[..at].iter().all(|f| !f.aside), "{:?}", el.iter().map(|f| (&idx[f.i].id, f.aside)).collect::<Vec<_>>());
