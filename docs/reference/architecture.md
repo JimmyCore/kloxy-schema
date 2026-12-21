@@ -20,7 +20,8 @@ Planner in the editor          Agent with task, sources and allowed tools
                              |
      Plant, equipment, points and company rules
                              |
-        Derive requirements and select typicals
+       Freeze source requirements and scope
+         Select compatible company typicals
                              |
     Place devices, route wires and assign channels
                              |
@@ -35,7 +36,9 @@ Planner in the editor          Agent with task, sources and allowed tools
               EWF adapter for linked files
 ```
 
-This is the intended workflow. An engineer can also draw directly in a standalone schematic.
+This is the intended workflow. The [PLANT plan](../plans/plant-reasoning.md) adds checks that connect
+the [process, electrical and functional views](plant-context.md) to the original requirements.
+An engineer can also draw directly in a standalone schematic.
 Project edits can be persisted while a proposal is open. They need reversible deltas.
 A review step alone does not guarantee atomic writes across files.
 
@@ -56,6 +59,7 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 | Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |
 | Agent foundation | [AI](../plans/ai-engineering.md) owns task state, scoped tools, evidence, proposal checks and baseline evaluations | Reuse the same fixtures, permissions and benchmark protocol for INT. |
 | Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Connect unseen drawing tasks to the benchmark. Keep answers outside retrieval and freeze expectations before GEN runs. |
+| Plant reasoning | [PLANT](../plans/plant-reasoning.md) connects the process path, schematic, point, functional requirement and independent checks | Start with the [parallel handoff](../plans/plant-reasoning.md#handoff-for-parallel-work). Extend GEN and INT without creating another model or generator. |
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../plans/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
 | Resource efficiency | [EFF](../plans/desktop-efficiency.md) measures the app tree, worker queues, cancellation, idle CPU and memory | Compare the same workloads before and after optimisation with and without an offline agent. |
@@ -63,9 +67,10 @@ Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe
 
 ### Integration order
 
-1. **Develop in parallel.** GEN covers source documents and bus takeover. INT connects the blind cases to
-   the existing AI benchmark. EFF instruments editor workloads and TEMPO owns latency, save and UI changes.
-   Use one owner per plan. Coordinate shared changes in the worker and replay before editing.
+1. **Develop in parallel.** GEN owns document capture and takeover. INT owns blind evaluation.
+   PLANT builds on their contracts with a scoped equipment trace, requirements and stricter tests.
+   EFF instruments editor workloads and TEMPO owns latency, save and UI changes. Coordinate shared files
+   with the current owner. Use the [generated index](../STATUS.md) for outstanding work.
 2. **Check the integrated result.** Use the [shared scenario](schematic-integration.md) for the H01 point edit
    on KXS and linked EWF, including interruption, recovery and undo. Keep the blind families separate.
    Supply approved company data for full-project comparisons and verified sources for rule review.

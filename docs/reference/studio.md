@@ -13,7 +13,9 @@ takes priority over expanding Studio.
 
 ## One plant, several ways to work
 
-The explorer starts with plants and equipment. Switching between a diagram, code, HMI preview and test keeps
+The [PLANT plan](../plans/plant-reasoning.md) starts with schematic evidence and a
+[scoped JSON view](plant-context.md) for the agent. The explorer starts with plants and equipment.
+Switching between a diagram, code, HMI preview and test keeps
 the selection. Project-wide views let a specialist review every I/O assignment or every alarm together.
 An agent can work on the same selection, explain its evidence and show unresolved choices.
 
@@ -26,7 +28,7 @@ drawing alone. Adding another part reuses the existing pump identity. Studio rep
 | Plant, equipment instance, project data point | Project model in `kxproject` | Refer to the object by identity and resolve its current label for display |
 | Channel assigned to a point | PLC project in the schematic | Resolve the [point key](../decisions/2026-12-15-project-articles-and-data-points-in-the-project-file.md) and check the binding after a rename |
 | Device placement and wiring | Schematic model | Follow links to the equipment and terminals |
-| Operating mode, interlock, alarm delay | Planned [function model](../archive/function-descriptions.md) | Derive documentation, control inputs and HMI bindings from the same definitions |
+| Operating modes, interlocks and alarms | [Plant functions](../../kloxy/crates/kxproject/src/functions.rs) hold descriptions and point references. PLANT proposes explicit behaviour and timing. | Reuse these definitions for documentation and tests, then for future control and HMI generation. |
 | Screen layout and presentation | HMI module | Bind controls to typed points and operations with explicit read or write access |
 
 Keep authored extensions separate from generated output. Record the source object, revision and template version
@@ -71,6 +73,25 @@ Generating an artifact confers no permission to deploy it.
 | A proposal spans modules | Validate all affected edits before applying them as one undoable project change. | Inject a failure in the last module. Check for partial edits and verify that unrelated user changes survive discard and undo. |
 | An agent, script or imported project asks for access | Enforce permitted operations and data scope in the host. Keep credentials outside model inputs. Isolate untrusted execution with resource and access limits. | Deny an unauthorised read, network call or write before any side effect. |
 | A user moves from preview to a live system | Separate simulation, live observation and live writes. Require explicit authorisation for the selected target and revision. Record the action and result. | Confirm that preview cannot reach live outputs and that a changed target invalidates approval. Project undo only covers local edits. |
+
+## After schematic acceptance
+
+Keep this sequence outside current schematic implementation. The planner states the desired behaviour in
+ordinary language. Present a reviewable set of typed functions, conflicting sources and uncovered clauses
+before generating software. Keep the [text-only workflow](../decisions/2026-12-11-function-descriptions-without-function-model.md)
+available. Unresolved prose remains documentation.
+
+| Future step | Deliverable | Evidence to progress |
+|---|---|---|
+| 1. Executable control behaviour | A versioned, target-independent description of inputs, units, command and feedback roles, operating modes, transitions, priorities, timers and reset behaviour | With a virtual clock, test normal feedback, late or missing feedback, invalid input, mode changes and restart against independent expected traces. Each requirement has a test or an explicit gap. |
+| 2. Controller target | Map a supported subset to a single real target behind `ControlTarget`. A Structured Text prototype for CODESYS and a Saia PG5/Fupla feasibility study are candidates. | Pin toolchain and library versions. Prove import, compilation and observable behaviour on the selected target. Report unsupported semantics and preserve hand-written extensions. No promise of vendor project round trips. |
+| 3. Web HMI | Extend the [GA bindings](../../kloxy/crates/kxcore/src/docs/ga.rs) into typed read models and permitted commands. Generate equipment views, units, alarms and feedback indications. Keep the screen layout editable. | Run the same traces against the HMI. Show invalid or stale data explicitly. Reject unauthorised commands at the service. An HMI request never substitutes for observed feedback. |
+| 4. Integrated verification | Pair controller, process simulation, HMI and commissioning evidence by revision. Keep simulated signals separate from live connections. | Replay faults, compare actual traces with the original requirements, test rollback of local edits and require separate approval for deployment and field acceptance. |
+
+A controller adapter owns target-specific scheduling, data representations, library mappings and build
+diagnostics. A graphical editor can display the reviewed logic when its semantics are representable.
+Keep process calculations, protection requirements and physical field checks explicitly scoped.
+A successful simulation alone cannot establish installation safety.
 
 ## First end-to-end example
 

@@ -8,6 +8,11 @@ For work on agent context, similar circuits, reviewed examples or tool calls, se
 [INT handoff](docs/plans/schematic-intelligence.md#handoff-for-parallel-work). From an older worktree,
 read the current plan with `git show main:docs/plans/schematic-intelligence.md`.
 
+For plant context, principle and electrical links or functional verification, use the
+[PLANT handoff](docs/plans/plant-reasoning.md#handoff-for-parallel-work) and
+[proposed JSON contract](docs/reference/plant-context.md). From an older worktree run
+`git show main:docs/plans/plant-reasoning.md`.
+
 Choose coding work from [implementation](docs/STATUS.md#implementation). Check the owning plan before editing.
 [Manual acceptance](docs/STATUS.md#manual-acceptance), inputs and measurements are tracked separately.
 In an older worktree, compare your branch with `main`. Read the current list and blueprint with

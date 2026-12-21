@@ -7,6 +7,7 @@ Use [the archive](archive/) for completed plans.
 | Question | Source |
 |---|---|
 | What should I implement? | [Implementation](STATUS.md#implementation) and the linked stage criteria |
+| How does the agent reason across plant functions and drawings? | [PLANT work packages](plans/plant-reasoning.md) and [context example](reference/plant-context.md#json-at-the-agent-boundary) |
 | What still needs evidence? | [Automated verification](STATUS.md#automated-verification), [engineering inputs](STATUS.md#engineering-inputs) and [manual acceptance](STATUS.md#manual-acceptance) |
 | Which trials need a provider or a reference computer? | [Live model evaluation](STATUS.md#live-model-evaluation) and [release measurements](STATUS.md#release-measurements) |
 | How do client requirements reach workshop issue and commissioning? | [Engineering delivery and pilot criteria](plans/engineering-delivery.md) |

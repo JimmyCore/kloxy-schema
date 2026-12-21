@@ -12,6 +12,7 @@ Use [STATUS](../STATUS.md) to find the current stages. This page describes the s
 | Plant capture, fixture bindings, generated drawing and regeneration | GEN |
 | Task scope, proposal checks and benchmark protocol | AI |
 | Independent circuit expectations and blind cases outside H01 | INT |
+| Process path, frozen functional requirements and independent checks across views | [PLANT pilot](../plans/plant-reasoning.md#pilot) |
 | Applicable rule profile and findings tied to specific objects | NORM |
 | Interactive latency, resource baseline and repeatable workload | TEMPO and EFF |
 | Release measurements on the reference machine | PERF |
