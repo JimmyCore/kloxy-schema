@@ -61,7 +61,7 @@ fn inspect(w: &mut Workspace, b: &Before, index: usize, fault: bool) -> Vec<Chec
         let fields: Vec<_> = t.text.split('|').map(str::trim).collect();
         if let [dp, symbol, label, target, terminal, pin, channel] = fields.as_slice() {
             let endpoint = Endpoint { page: target.parse().unwrap_or_default(), tag: terminal.to_string(), pin: pin.to_string() };
-            *dp == key && expected.differences(symbol, &[label], t.at, &[("1".into(), vec![endpoint])].into(), &[(key.into(), channel.to_string())].into()).is_empty()
+            *dp == key && expected.differences(symbol, "", &[label], t.at, &[("1".into(), vec![endpoint])].into(), &[(key.into(), channel.to_string())].into()).is_empty()
         } else {
             false
         }

@@ -431,6 +431,13 @@ impl Workspace {
                             if *page == e.page && dest.sym == sym && dest.obj == pin.id {
                                 continue;
                             }
+                            if let Some(fact) = pots.fact(dest.sym).filter(|f| f.is_break() && kxmodel::breaks::direction(&f.family, f.role).is_some()) {
+                                let paired = fact.master.and_then(|id| pots.sym_pins.get(&id)).and_then(|pins| pins.first()).and_then(|(p, n, _)| pots.continuation((*page, *index), (*p, *n)));
+                                if paired.is_some_and(|(local, _)| local == dest.sym) {
+                                    continue;
+                                }
+                                out.push(format!("{} · Blatt {page} · Blattverweis nicht eindeutig verbunden.", e.source));
+                            }
                             if physical && (dest.name.trim().is_empty() || other.wires.is_empty()) {
                                 out.push(format!("{} · Blatt {page} · Ziel an {key} ohne Leiter oder Anschlussnamen.", e.source))
                             }
@@ -465,9 +472,9 @@ impl Workspace {
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();
             if let Some(actual) = observation.as_deref_mut().filter(|_| measurable) {
                 let assigned = e.assignments.keys().map(|key| (key, channels.get(key))).collect::<std::collections::BTreeMap<_, _>>();
-                *actual = serde_json::json!({"element":device.id.as_u32(),"symbol":device.symbol_name,"labels":labels,"at":device.at,"links":links,"assignments":assigned});
+                *actual = serde_json::json!({"element":device.id.as_u32(),"symbol":device.symbol_name,"article":device.article,"labels":labels,"at":device.at,"links":links,"assignments":assigned});
             }
-            out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, channels));
+            out.extend(e.differences(&device.symbol_name, &device.article, &labels, device.at, &links, channels));
         }
         out
     }

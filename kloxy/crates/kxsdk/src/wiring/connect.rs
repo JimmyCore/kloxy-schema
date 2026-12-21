@@ -174,7 +174,7 @@ fn route<S: Schematic + History>(s: &mut S, page: i64, m: &Sheet, (ea, ec): (Nam
     }
     // what the new conductor may connect afterwards: the pins of both nets
     let pins_of = |n: Option<usize>, own: Option<ElementId>| n.and_then(|n| m.nets.get(n)).map(|n| n.pins.clone()).unwrap_or_else(|| own.into_iter().collect());
-    let frames: Vec<[f64; 4]> = m.devices.iter().filter_map(|d| d.frame).collect();
+    let frames: Vec<[f64; 4]> = m.devices.iter().chain(&m.locked_devices).filter_map(|d| d.frame.or(d.bbox)).collect();
     let wires: Vec<(P, P)> = m.wires.iter().map(|w| (w.a, w.b)).collect();
     let h = &m.header;
     let bounds = if h.has_frame() { Some([h.frame[0], h.frame[1], h.frame[0] + h.frame[2], h.frame[1] + h.frame[3]]) } else { h.page_area() };
@@ -186,7 +186,7 @@ fn route<S: Schematic + History>(s: &mut S, page: i64, m: &Sheet, (ea, ec): (Nam
         allowed.extend(pins_of(c.net, c.pin));
         allowed.sort();
         allowed.dedup();
-        let mut points: Vec<P> = m.devices.iter().flat_map(|d| d.pins.iter()).filter(|p| p.id != a.id && Some(p.id) != c.pin).map(|p| p.at).collect();
+        let mut points: Vec<P> = m.devices.iter().chain(&m.locked_devices).flat_map(|d| d.pins.iter()).filter(|p| p.id != a.id && Some(p.id) != c.pin).map(|p| p.at).collect();
         points.extend(m.junctions.iter().map(|j| j.at));
         points.extend(m.wires.iter().flat_map(|w| [w.a, w.b]));
         points.retain(|p| dist(*p, a.at) > 0.01 && dist(*p, c.at) > 0.01);

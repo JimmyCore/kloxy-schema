@@ -18,7 +18,9 @@ impl Workspace {
         }
         let mut clauses = intent.clauses.iter().filter(|c| c.reference == reference);
         let (Some(clause), None) = (clauses.next(), clauses.next()) else { return Err("Quelle nicht eindeutig.".into()) };
-        let Requirement::Binding { point: ObjectId::DataPoint(pid), key, bus: Some(bus), address } = &clause.requirement else { return Err("Zuordnung manuell prüfen.".into()) };
+        let Requirement::Binding { point: ObjectId::DataPoint(pid), key, bus: Some(bus), address, station: None, slot: None } = &clause.requirement else {
+            return Err("Zuordnung manuell prüfen.".into());
+        };
         let point = ObjectId::from(*pid);
         if self.verify_requirements(std::slice::from_ref(clause)).is_empty() {
             return Ok(vec![]);

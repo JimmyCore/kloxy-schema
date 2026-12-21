@@ -310,6 +310,8 @@ pub struct Endpoint {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ExpectedDevice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub article: Option<String>,
     pub source: String,
     pub page: i64,
     pub tag: String,
@@ -334,6 +336,7 @@ impl ExpectedDevice {
         if self.source.trim().is_empty()
             || self.tag.trim().is_empty()
             || self.symbol.trim().is_empty()
+            || self.article.as_ref().is_some_and(|v| v.trim().is_empty())
             || self.label.as_ref().is_some_and(|v| v.trim().is_empty())
             || self.at.is_some_and(|v| v.iter().any(|x| !x.is_finite()))
             || self.assignments.iter().any(|(k, v)| k.trim().is_empty() || v.trim().is_empty())
@@ -357,6 +360,7 @@ impl ExpectedDevice {
     pub fn differences(
         &self,
         symbol: &str,
+        article: &str,
         labels: &[&str],
         at: [f64; 2],
         links: &std::collections::BTreeMap<String, Vec<Endpoint>>,
@@ -366,6 +370,11 @@ impl ExpectedDevice {
         let mut issue = |what: String| out.push(format!("{} · Blatt {} {} · {what}", self.source, self.page, self.tag));
         if self.symbol != symbol {
             issue(format!("Symbol {} erwartet, {symbol} gefunden", self.symbol));
+        }
+        if let Some(wanted) = &self.article {
+            if wanted != article {
+                issue(format!("Artikel {wanted} erwartet, {article} gefunden."));
+            }
         }
         if let Some(label) = &self.label {
             if !labels.contains(&label.as_str()) {
@@ -411,6 +420,7 @@ mod engineering_contract {
     fn a_swapped_destination_an_extra_link_a_lost_label_or_a_wrong_assignment_each_block() {
         let dst = |pin: &str| Endpoint { page: 104, tag: "-X1".into(), pin: pin.into() };
         let want = ExpectedDevice {
+            article: None,
             page: 104,
             source: "Test".into(),
             tag: "-B1".into(),
@@ -422,15 +432,20 @@ mod engineering_contract {
             assignments: BTreeMap::from([("T01".into(), "AI1".into())]),
         };
         let valid =
-            |links: &BTreeMap<String, Vec<Endpoint>>, label: &str, channel: &str, at| want.differences("PT1000", &[label], at, links, &BTreeMap::from([("T01".into(), channel.into())])).is_empty();
+            |links: &BTreeMap<String, Vec<Endpoint>>, label: &str, channel: &str, at| want.differences("PT1000", "", &[label], at, links, &BTreeMap::from([("T01".into(), channel.into())])).is_empty();
         assert!(want.validate().is_ok());
+        let mut rated = want.clone();
+        rated.article = Some("F1".into());
+        for actual in ["F1", "F2", ""] {
+            assert_eq!(rated.differences("PT1000", actual, &["Vorlauf"], [10., 20.], &want.links, &want.assignments).is_empty(), actual == "F1");
+        }
         let mut invalid = want.clone();
         invalid.forbidden = invalid.links.clone();
         assert!(invalid.validate().is_err());
         invalid.forbidden.clear();
         invalid.links.insert("1".into(), vec![]);
         assert!(invalid.validate().is_ok());
-        assert!(invalid.differences("PT1000", &["Vorlauf"], [10., 20.], &invalid.links, &invalid.assignments).is_empty());
+        assert!(invalid.differences("PT1000", "", &["Vorlauf"], [10., 20.], &invalid.links, &invalid.assignments).is_empty());
         invalid.links.insert("1".into(), vec![dst("3"), dst("3")]);
         assert!(invalid.validate().is_err());
         let at = [10., 20.];

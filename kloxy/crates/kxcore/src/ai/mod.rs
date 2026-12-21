@@ -13,6 +13,8 @@ pub mod chat;
 pub mod commands;
 mod context;
 mod correction;
+#[cfg(test)]
+pub(crate) use correction::check_continuation_repair;
 pub mod day;
 pub mod devtypes;
 pub mod dispatch;

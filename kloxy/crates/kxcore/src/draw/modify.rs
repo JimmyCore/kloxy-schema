@@ -187,7 +187,9 @@ pub fn connect(w: &mut Workspace) -> CommandOut {
     let grid = w.doc.grid_size(page);
     let obstacles = if mode == LineMode::Auto {
         let items = w.doc.page_items(page);
-        w.doc.model(page).map(|m| kxsdk::api::geom::device_frames(&m, &items)).unwrap_or_default()
+        let mut obstacles = w.doc.model(page).map(|m| kxsdk::api::geom::device_frames(&m, &items)).unwrap_or_default();
+        obstacles.extend(items.iter().filter(|it| matches!(&it.prim,kxmodel::draw::Prim::Text{text,..} if !text.trim().is_empty())).map(|it| kxsdk::api::geom::prim_bbox(&it.prim)));
+        obstacles
     } else {
         vec![]
     };

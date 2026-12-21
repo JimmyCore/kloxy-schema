@@ -20,6 +20,7 @@ pub(super) struct Repair {
 #[derive(Clone, Copy)]
 enum Change {
     Add(P),
+    Article(ElementId),
     Wire(ElementId, P, P),
     Label(ElementId, P),
     Group(ElementId, P),
@@ -38,20 +39,50 @@ fn pin(sheet: &Sheet, tag: &str, name: &str) -> Result<kxmodel::Pin, String> {
     unique(device.pins.iter().filter(|p| super::proposal::pin_key(&p.name, p.id) == name).cloned())
 }
 
-fn reroute(sheet: &Sheet, e: &ExpectedDevice) -> Result<Change, String> {
+fn reroute(w: &mut Workspace, sheet: &Sheet, e: &ExpectedDevice) -> Result<Change, String> {
     let (key, targets) = unique(e.links.iter())?;
-    let [target] = targets.as_slice() else { return Err("Mehrere Anschlussziele.".into()) };
-    if target.page != e.page {
-        return Err("Blattübergreifend manuell prüfen.".into());
+    let target = targets.first().ok_or("Anschlussziel fehlt.")?;
+    if targets.len() > 1 && (target.page == e.page || targets.iter().any(|t| t.page != target.page)) {
+        return Err("Mehrere Anschlussziele.".into());
     }
-    let start = pin(sheet, &e.tag, key)?;
-    let end = pin(sheet, &target.tag, &target.pin)?;
+    let local = pin(sheet, &e.tag, key)?;
+    let (start, end) = if target.page == e.page {
+        (local, pin(sheet, &target.tag, &target.pin)?)
+    } else {
+        // Only the new local wire may move. The far side must already reach a unique paired reference.
+        let remote = w.doc.model(target.page).ok_or("Gegenblatt fehlt.")?;
+        let far = pin(&remote, &target.tag, &target.pin)?;
+        let pots = w.doc.potentials()?;
+        let net = *pots.graphs.get(&target.page).and_then(|g| g.net_of_obj.get(&far.id)).ok_or("Gegennetz fehlt.")?;
+        for other in &targets[1..] {
+            let peer = pin(&remote, &other.tag, &other.pin)?;
+            if pots.graphs[&target.page].net_of_obj.get(&peer.id) != Some(&net) {
+                return Err("Unterschiedliche Zielnetze.".into());
+            }
+        }
+        let reference = unique(sheet.devices.iter().filter_map(|d| {
+            let [p] = d.pins.as_slice() else { return None };
+            let here = *pots.graphs.get(&e.page)?.net_of_obj.get(&p.id)?;
+            let (symbol, _) = pots.continuation((e.page, here), (target.page, net))?;
+            (d.placement == Some(symbol)).then(|| p.clone())
+        }))?;
+        (reference, local)
+    };
     let net = sheet.net_index.get(&start.id).and_then(|i| sheet.nets.get(*i)).ok_or("Leitung fehlt.")?;
-    if !net.junctions.is_empty() || net.pins.len() != 2 || net.pins.contains(&end.id) || net.potential.is_some() {
+    if !net.junctions.is_empty() || net.pins.len() != 2 || net.pins.contains(&end.id) || (target.page == e.page && net.potential.is_some()) {
         return Err("Verzweigte oder bereits verbundene Leitung.".into());
     }
     if sheet.net_index.get(&end.id).and_then(|i| sheet.nets.get(*i)).is_some_and(|n| !n.wires.is_empty() || n.pins.len() > 1 || n.potential.is_some()) {
         return Err("Zielanschluss ist bereits belegt.".into());
+    }
+    if target.page != e.page && net.wires.len() > 1 {
+        let old = unique(sheet.devices.iter().flat_map(|d| &d.pins).filter(|p| p.id != start.id && net.pins.contains(&p.id)))?;
+        let last = unique(sheet.wires.iter().filter(|wire| net.wires.contains(&wire.id) && wire.ends_at(old.at)))?;
+        let fixed = if last.a == old.at { last.b } else { last.a };
+        if fixed == end.at || (fixed[0] != end.at[0] && fixed[1] != end.at[1]) {
+            return Err("Kein gerader Anschluss.".into());
+        }
+        return Ok(if last.a == old.at { Change::Wire(last.id, end.at, fixed) } else { Change::Wire(last.id, fixed, end.at) });
     }
     let id = unique(net.wires.iter().copied())?;
     let wire = unique(sheet.wires.iter().filter(|w| w.id == id))?;
@@ -114,8 +145,26 @@ impl Workspace {
             && e.links.is_empty()
             && e.assignments.is_empty()
             && e.label.is_none()
+            && e.article.is_none()
         {
             Change::Add(e.at.ok_or("Platzierung fehlt.")?)
+        } else if let Some(article) = e.article.as_ref().filter(|wanted| sheet.devices.iter().any(|d| d.tag() == e.tag && d.article.as_str() != wanted.as_str())) {
+            let device = unique(sheet.devices.iter().filter(|d| d.tag() == e.tag && d.symbol_name == e.symbol))?;
+            let key = crate::draw::insert::equipment_key(device.class, device.role).ok_or("Keine geprüfte Auslegung.")?;
+            let generated = self.doc.kloxy.as_ref().and_then(|k| k.generated()).ok_or("Auslegung fehlt.")?;
+            let part = unique(generated.parts.iter().filter(|part| part.sheet == sheet.id.as_u32() && part.elements.contains(&device.id.as_u32())))?;
+            let (code, _) = unique(proposal.planning.iter().filter(|(_, (plant, _))| kxproject::ObjectId::Plant(*plant).code() == part.plant))?;
+            if device.article == *article
+                || part.equipment.get(key) != Some(article)
+                || !proposal.required_parts.get(code).is_some_and(|parts| {
+                    parts.iter().any(|(origin, script)| {
+                        origin.aggregate.code() == part.aggregate && origin.part == part.part && origin.typical == part.typical && origin.version == part.version && *script == part.script
+                    })
+                })
+            {
+                return Err("Artikel ohne eindeutigen Auslegungsnachweis.".into());
+            }
+            Change::Article(device.id)
         } else if let Some(by) = displaced {
             let device = unique(sheet.devices.iter().filter(|d| d.tag() == e.tag))?;
             let locked = self.doc.locked_set(page);
@@ -134,11 +183,11 @@ impl Workspace {
             let by = super::readability::offset(&sheet, page, &items, label.id).ok_or("Keine sichere Beschriftungsposition.")?;
             Change::Label(label.id, by)
         } else {
-            reroute(&sheet, e)?
+            reroute(self, &sheet, e)?
         };
         let id = match change {
             Change::Add(_) => None,
-            Change::Group(id, _) | Change::Label(id, _) | Change::Wire(id, _, _) => Some(id),
+            Change::Article(id) | Change::Group(id, _) | Change::Label(id, _) | Change::Wire(id, _, _) => Some(id),
         };
         if intent.clauses.iter().any(|other| matches!((&other.origin, &other.requirement), (Origin::Protected,Requirement::Circuit(d)|Requirement::Placement(d)) if d.page == page && (d.tag == e.tag || e.links.values().flatten().any(|t| t.tag == d.tag)))) {
             return Err("Geschütztes Gerät.".into());
@@ -146,8 +195,11 @@ impl Workspace {
         if let Change::Wire(id, _, _) = change {
             let locked = self.doc.locked_set(page);
             let involved = sheet.net_index.get(&id).and_then(|index| sheet.nets.get(*index)).ok_or("Netz fehlt.")?;
-            for device in
-                sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.pins.iter().any(|pin| involved.pins.contains(&pin.id)) || e.links.values().flatten().any(|target| target.tag == d.tag()))
+            for device in sheet
+                .devices
+                .iter()
+                .chain(&sheet.locked_devices)
+                .filter(|d| d.pins.iter().any(|pin| involved.pins.contains(&pin.id)) || d.tag() == e.tag || e.links.values().flatten().any(|target| target.page == page && target.tag == d.tag()))
             {
                 let protected = intent.clauses.iter().any(|other| {
                     matches!((&other.origin, &other.requirement),
@@ -177,6 +229,7 @@ impl Workspace {
                     .edit_proposal_geometry(page, |s| {
                         kxsdk::api::ops::apply(s, page, |sheet| match change {
                             Change::Add(_) => unreachable!(),
+                            Change::Article(device) => Edit::SetArticle { sheet, device, article: e.article.clone().expect("checked article") },
                             Change::Wire(id, a, b) => Edit::Rewire { sheet, plan: kxmodel::follow::WireEdit { change: vec![(id, [a[0], a[1], b[0], b[1]])], ..Default::default() }, junctions: false },
                             Change::Group(id, by) => Edit::MoveParts { sheet, ids: original.devices.iter().find(|d| d.id == id).expect("checked group").members.clone(), by, wires: Wires::Stay },
                             Change::Label(id, by) => Edit::MoveParts { sheet, ids: vec![id], by, wires: Wires::Stay },
@@ -229,7 +282,21 @@ fn same_neighbours(old: &Sheet, new: &Sheet, change: &Change) -> bool {
     }
     match change {
         Change::Add(_) => old.wires == new.wires && old.locked_devices == new.locked_devices && new.devices.len() == old.devices.len() + 1 && old.devices.iter().all(|d| new.devices.contains(d)),
-        Change::Wire(id, _, _) => new.net_index.get(id).and_then(|i| new.nets.get(*i)).is_some_and(|n| n.pins.len() == 2 && n.wires.len() == 1 && n.junctions.is_empty()),
+        Change::Wire(id, _, _) => new.net_index.get(id).and_then(|i| new.nets.get(*i)).is_some_and(|n| {
+            n.pins.len() == 2
+                && n.junctions.is_empty()
+                && old.net_index.get(id).and_then(|i| old.nets.get(*i)).is_some_and(|previous| previous.wires.len() == n.wires.len() && previous.wires.iter().all(|w| n.wires.contains(w)))
+        }),
+        Change::Article(id) => {
+            old.wires == new.wires
+                && old.locked_devices == new.locked_devices
+                && old.devices.len() == new.devices.len()
+                && old
+                    .devices
+                    .iter()
+                    .zip(&new.devices)
+                    .all(|(a, b)| if a.id == *id { a.id == b.id && a.at == b.at && a.pins == b.pins && a.tag() == b.tag() && a.symbol_name == b.symbol_name } else { a == b })
+        }
         Change::Group(id, _) => {
             old.wires == new.wires
                 && old.locked_devices == new.locked_devices
@@ -250,4 +317,21 @@ fn same_neighbours(old: &Sheet, new: &Sheet, change: &Change) -> bool {
                     .all(|(a, b)| a.id == b.id && a.at == b.at && a.pins == b.pins && a.texts.iter().filter(|t| t.id != *id).eq(b.texts.iter().filter(|t| t.id != *id)))
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn check_continuation_repair(w: &mut Workspace, from: i64, to: i64) {
+    let m = w.doc.model(from).unwrap();
+    let device = m.devices.iter().find(|d| d.tag() == "-K1").unwrap();
+    let mut expected: ExpectedDevice =
+        serde_json::from_value(json!({"source":"pair","page":from,"tag":"-K1","symbol":device.symbol_name,"links":{"A1":[{"page":to,"tag":"-K1","pin":"A2"},{"page":to,"tag":"-K2","pin":"A2"}]}}))
+            .unwrap();
+    let errors = w.inspect_devices(std::slice::from_ref(&expected), &Default::default(), None);
+    assert!(errors.is_empty(), "{errors:?}");
+    expected.tag = "-K8".into();
+    let wanted = pin(&m, "-K8", "A1").unwrap();
+    let Change::Wire(_, a, b) = reroute(w, &m, &expected).unwrap() else { panic!() };
+    assert!(a == wanted.at || b == wanted.at);
+    expected.links.get_mut("A1").unwrap()[0].pin = "A1".into();
+    assert!(reroute(w, &m, &expected).is_err());
 }

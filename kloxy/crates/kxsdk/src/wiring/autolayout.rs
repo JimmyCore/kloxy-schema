@@ -297,7 +297,9 @@ mod tests {
 /// Route the complete selection before writing any segment. Existing rails stay fixed.
 pub fn route_selection(sheet: &Sheet, pairs: &[(End, End)], frames: &[[f64; 4]], grid: f64) -> Result<Vec<Vec<P>>, String> {
     let [x, y, width, height] = sheet.header.frame;
-    let bounds = (width > 0. && height > 0.).then_some([x, y, x + width, y + height]);
+    let bounds = (width > 0. && height > 0.).then_some([x, y, x + width, y + height]).or_else(|| sheet.header.page_area());
+    let mut frames = frames.to_vec();
+    frames.extend(sheet.locked_devices.iter().filter_map(|d| d.frame.or(d.bbox)));
     let mut wires: Vec<_> = sheet.wires.iter().map(|w| (w.a, w.b)).collect();
     let mut anchors: Vec<_> = sheet.devices.iter().chain(&sheet.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).chain(sheet.junctions.iter().map(|j| j.at)).collect();
     anchors.extend(wires.iter().flat_map(|(a, b)| [*a, *b]));
@@ -308,7 +310,7 @@ pub fn route_selection(sheet: &Sheet, pairs: &[(End, End)], frames: &[[f64; 4]],
     for (i, (a, b)) in order {
         let points: Vec<_> = anchors.iter().copied().filter(|&p| p != a.p && p != b.p).collect();
         let keep = linemode::Keep { wires: &wires, points: &points, bounds };
-        let path = linemode::route_clear(a.p, b.p, frames, &keep, grid).ok_or_else(|| format!("Kein freier Weg für Verbindung {}. Blattgrenzen und belegte Anschlüsse prüfen.", i + 1))?;
+        let path = linemode::route_clear(a.p, b.p, &frames, &keep, grid).ok_or_else(|| format!("Kein freier Weg für Verbindung {}. Blattgrenzen und belegte Anschlüsse prüfen.", i + 1))?;
         wires.extend(path.windows(2).map(|p| (p[0], p[1])));
         anchors.extend_from_slice(&path);
         result[i] = path;
@@ -330,4 +332,37 @@ fn routes_keep_rails_and_are_stable_under_reordering() {
     reversed.reverse();
     assert_eq!(paths, reversed);
     assert!(route_selection(&sheet, &pairs, &[[40., -10., 60., 110.]], 10.).is_err());
+}
+
+#[test]
+fn dense_routes_preserve_manual_rails_on_offset_sheets() {
+    use kxmodel::{ElementId, SheetKind, Wire};
+    for kind in [SheetKind::Electrical, SheetKind::Principle] {
+        for rotated in [false, true] {
+            let point = |x, y| if rotated { [y, x] } else { [x, y] };
+            let end = |x, y| End { p: point(x, y), vertical: rotated };
+            let mut sheet = Sheet::default();
+            sheet.kind.value = kind;
+            sheet.header.frame = [50., 50., 420., 420.];
+            sheet.wires.push(Wire { id: ElementId::from_u32(1), a: point(60., 70.), b: point(450., 70.), width: 1. });
+            let original = sheet.wires.clone();
+            let mut pairs: Vec<_> = (0..16)
+                .map(|i| {
+                    let h = 100. + 20. * i as f64;
+                    (end(80., h), end(440., h))
+                })
+                .collect();
+            let path = route_selection(&sheet, &pairs, &[], 10.).unwrap();
+            for (line, (a, b)) in path.iter().zip(&pairs) {
+                assert_eq!(*line, [a.p, b.p]);
+            }
+            pairs.reverse();
+            let mut replay = route_selection(&sheet, &pairs, &[], 10.).unwrap();
+            replay.reverse();
+            assert_eq!(path, replay);
+            pairs.push((end(440., 430.), end(471., 430.)));
+            assert!(route_selection(&sheet, &pairs, &[], 10.).is_err());
+            assert_eq!(sheet.wires, original);
+        }
+    }
 }

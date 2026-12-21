@@ -151,7 +151,7 @@ fn set_device_texts<S: kxmodel::edit::Schematic + ?Sized>(
 
 type ChannelPlan = (kxplc::Catalog, kxplant::plc::native::Derived, kxplc::PlcProject, kxmodel::PlcRecord, Option<std::rc::Rc<kxmodel::symbol::SymbolDefinition>>);
 
-fn equipment_key(class: kxmodel::Class, role: kxmodel::Role) -> Option<&'static str> {
+pub(crate) fn equipment_key(class: kxmodel::Class, role: kxmodel::Role) -> Option<&'static str> {
     use kxmodel::Class;
     match class {
         Class::Protection => Some("protection"),

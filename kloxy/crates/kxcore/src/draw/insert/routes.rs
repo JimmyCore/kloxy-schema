@@ -238,12 +238,20 @@ fn repeated_tags_on_two_pages_keep_their_own_pins_and_link_only_through_a_paired
     use crate::ai::evidence::inspect_path;
     use kxsdk::api::tools::Endpoint;
     let mut endpoints = [Endpoint { page: drawn[0].sheet, tag: "-K1".into(), pin: "A1".into() }, Endpoint { page: drawn[1].sheet, tag: "-K1".into(), pin: "A2".into() }];
+    let model = k.sheet(k.sheet_numbered(first).unwrap()).unwrap();
+    let device = model.devices.iter().find(|d| d.tag() == "-K1").unwrap();
+    let anchor = device.pins.iter().find(|p| p.name == "A1").unwrap().at;
+    let last = model.wires.iter().find(|wire| wire.ends_at(anchor)).unwrap();
+    let fixed = if last.a == anchor { last.b } else { last.a };
+    let pos = if last.vertical() { [device.at[0] - 120., device.at[1] + fixed[1] - anchor[1]] } else { [device.at[0] + fixed[0] - anchor[0], device.at[1] - 120.] };
+    kxsdk::api::ops::place(k, first, &symbol, pos, Some("-K8")).unwrap();
     w.save().unwrap();
     drop(w);
     let mut reopened = Workspace::open(sample.path());
     let (trace, errors) = inspect_path(&mut reopened, &endpoints, false).unwrap();
     assert!(errors.is_empty(), "{trace} {errors:?}");
     assert!(!inspect_path(&mut reopened, &endpoints, true).unwrap().1.is_empty());
+    crate::ai::check_continuation_repair(&mut reopened, first, second);
     endpoints[0].pin = "A2".into();
     assert!(!inspect_path(&mut reopened, &endpoints, false).unwrap().1.is_empty());
 }

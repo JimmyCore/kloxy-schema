@@ -76,7 +76,7 @@ fn run(linked: bool, school: bool) -> Value {
     let (wrong, send, receive) = (device("K2"), device("K3"), device("K4"));
     let pin = send.pins.iter().find(|p| !p.name.is_empty()).unwrap();
     let other = wrong.pins.iter().find(|p| p.name == pin.name).unwrap();
-    let mut brief = json!({"plants":["H01"],"binding":{"source":"H01/PU001","key":"H01.PU001.R01","address":address},
+    let mut brief = json!({"plants":["H01"],"binding":{"source":"H01/PU001","key":"H01.PU001.R01","address":address,"station":1,"slot":0},
         "keep":[{"page":102,"tag":moved.tag()}],
         "clauses":[{"origin":"request","reference":"feedback","requirement":{"circuit":{"page":102,"tag":send.tag(),"source":"feedback","symbol":send.symbol_name,
             "links":{(pin.name.clone()):[{"page":102,"tag":receive.tag(),"pin":pin.name}]}}}}]});
@@ -89,6 +89,12 @@ fn run(linked: bool, school: bool) -> Value {
     let task = approve(&mut w, &brief);
     let first = inspect(&mut w, task);
     assert_eq!(first[1]["status"], "verified", "{first}");
+    for field in ["station", "slot"] {
+        let mut incorrect = brief.clone();
+        incorrect["binding"][field] = json!(2);
+        let wrong_assignment = approve(&mut w, &incorrect);
+        assert_eq!(inspect(&mut w, wrong_assignment)[1]["status"], "failed");
+    }
     let point = first[1]["objects"][0].as_str().unwrap();
     let equipment = call(&mut w, task, "read_project", json!({"what":"equipment","of":point}));
     let details = equipment["items"][0]["details"].as_array().unwrap();

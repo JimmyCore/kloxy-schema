@@ -28,6 +28,10 @@ pub enum Requirement {
         medium: String,
     },
     Binding {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        station: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        slot: Option<u16>,
         point: kxproject::ObjectId,
         key: String,
         address: String,
@@ -84,6 +88,9 @@ impl Intent {
                         return Err(format!("{} · Anschlusspfad ungültig.", clause.reference));
                     }
                     continue;
+                }
+                Requirement::Binding { station, slot, bus, .. } if (station.is_none() && slot.is_some()) || (bus.is_some() && station.is_some()) => {
+                    return Err("Widersprüchliche Stationsvorgabe.".into())
                 }
                 Requirement::Medium { .. } | Requirement::Binding { .. } | Requirement::Switching { .. } => continue,
                 Requirement::Unresolved(reason) => return Err(format!("{} · {reason}", clause.reference)),

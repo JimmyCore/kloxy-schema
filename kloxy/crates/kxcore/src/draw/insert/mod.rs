@@ -16,7 +16,7 @@ mod rails;
 mod swap;
 
 pub use date::{date_text, insert_date};
-pub(crate) use generate::GenerationBatch;
+pub(crate) use generate::{equipment_key, GenerationBatch};
 pub use generate::{Drawn, Generated};
 pub use generate_all::{GenerationIssue, PlantRow, PlantRun, PlantState, ProjectRun};
 pub use kits::{apply_kit_at, insert_kit, kit_index, kit_plan, kits, snap_kit_x, KitPlan};

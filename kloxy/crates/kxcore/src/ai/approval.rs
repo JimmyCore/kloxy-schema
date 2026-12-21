@@ -30,6 +30,8 @@ struct PointRequest {
     source: String,
     key: String,
     address: String,
+    station: Option<u32>,
+    slot: Option<u16>,
 }
 
 impl Workspace {
@@ -51,7 +53,8 @@ impl Workspace {
             if input.address.trim().is_empty() {
                 return Err("Kanal oder Busadresse angeben.".into());
             }
-            let requirement = Requirement::Binding { point: ObjectId::from(id), key: input.key, address: input.address, bus: p.device.map(|d| ObjectId::from(d).code()) };
+            let requirement =
+                Requirement::Binding { station: input.station, slot: input.slot, point: ObjectId::from(id), key: input.key, address: input.address, bus: p.device.map(|d| ObjectId::from(d).code()) };
             clauses.push(Clause { reference: input.source, origin: Origin::Request, requirement });
         }
         for Keep { page, tag } in keep {
@@ -65,6 +68,7 @@ impl Workspace {
                 page,
                 tag,
                 symbol: d.symbol_name.clone(),
+                article: (!d.article.is_empty()).then(|| d.article.clone()),
                 at: Some(d.at),
                 label: None,
                 links: Default::default(),
@@ -91,6 +95,9 @@ impl Workspace {
             }
             if let Requirement::Circuit(e) | Requirement::Placement(e) = &c.requirement {
                 self.may_call(i, "engineering_comparable", &json!({"page":e.page}))?;
+                for target in e.links.values().chain(e.forbidden.values()).flatten() {
+                    self.may_call(i, "engineering_comparable", &json!({"page":target.page}))?;
+                }
             }
         }
         let rows = self.doc.engineering_plant_states();

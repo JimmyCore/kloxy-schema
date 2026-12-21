@@ -56,7 +56,9 @@ impl Workspace {
                 let supported = match &clause.requirement {
                     Requirement::Binding { bus: Some(_), .. } => true,
                     Requirement::Circuit(e) | Requirement::Placement(e) if self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == task) => {
-                        e.links.is_empty() && (e.label.is_some() || e.at.is_some()) || e.links.len() == 1 && e.links.values().all(|ends| ends.len() == 1)
+                        e.article.is_some()
+                            || e.links.is_empty() && (e.label.is_some() || e.at.is_some())
+                            || e.links.len() == 1 && e.links.values().all(|ends| ends.len() == 1 || !ends.is_empty() && ends.iter().all(|t| t.page != e.page && t.page == ends[0].page))
                     }
                     _ => false,
                 };
@@ -82,7 +84,7 @@ impl Workspace {
                     }
                 }
                 Requirement::Unresolved(reason) => row.reasons.push(format!("Nicht geprüft · {reason}")),
-                Requirement::Binding { point, key, address, bus } => {
+                Requirement::Binding { point, key, address, bus, station, slot } => {
                     row.objects.push(point.code());
                     match self.equipment_trace(*point) {
                         Err(reason) => row.reasons.push(reason),
@@ -90,8 +92,10 @@ impl Workspace {
                             let actual = trace.facts.iter().find(|f| matches!(f,Evidence::Point{id,..} if id==&point.code()));
                             let matches = if let Some(Evidence::Point { key: actual_key, channels, bus: device, address: value, .. }) = actual {
                                 let found = match channels.as_slice() {
-                                    [channel] if device.is_none() => Some(format!("{} {}", channel.module, channel.channel)),
-                                    [] if device.is_some() => Some(value.clone()),
+                                    [channel] if device.is_none() && station.is_none_or(|s| s == channel.station) && slot.is_none_or(|s| s == channel.slot) => {
+                                        Some(format!("{} {}", channel.module, channel.channel))
+                                    }
+                                    [] if device.is_some() && station.is_none() && slot.is_none() => Some(value.clone()),
                                     _ => None,
                                 };
                                 actual_key == key && device == bus && found.as_ref() == Some(address) && !trace.gaps.contains(&format!("binding:{}", point.code()))

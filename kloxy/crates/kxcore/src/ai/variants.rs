@@ -21,7 +21,7 @@ impl Workspace {
         let intent = session.intent.as_ref().ok_or("Geprüfter Auftrag fehlt.")?;
         let mut matching = intent.clauses.iter().filter(|c| c.reference == reference);
         let (Some(clause), None) = (matching.next(), matching.next()) else { return Err("Quelle nicht eindeutig.".into()) };
-        let Requirement::Binding { point: ObjectId::DataPoint(id), key, bus, address } = &clause.requirement else {
+        let Requirement::Binding { point: ObjectId::DataPoint(id), key, bus, address, station, slot } = &clause.requirement else {
             return Err("Geprüfte Punktzuordnung wählen.".into());
         };
         let project = self.doc.objects_project().ok_or("Projekt fehlt.")?;
@@ -36,7 +36,7 @@ impl Workspace {
         for page in &trace.pages {
             self.may_call(si, "engineering_comparable", &json!({"page":page}))?;
         }
-        let impact = json!({"point":ObjectId::from(*id).code(),"key":key,"address":address,"bus":bus,"pages":trace.pages,
+        let impact = json!({"point":ObjectId::from(*id).code(),"key":key,"address":address,"station":station,"slot":slot,"bus":bus,"pages":trace.pages,
             "actual":trace.facts,"manual":self.doc.generation_review(ObjectId::Plant(target.plant), &plant.code, None)});
         let mut examples = Vec::new();
         for (pid, p) in objects.data_points.iter() {

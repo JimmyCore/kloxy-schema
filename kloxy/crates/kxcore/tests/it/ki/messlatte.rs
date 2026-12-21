@@ -149,6 +149,7 @@ fn held_out_contracts_reject_only_seeded_faults() {
             let endpoint = Endpoint { page, tag: tag.into(), pin: v["return_pin"].as_str().unwrap().into() };
             let errors = expected.differences(
                 v["symbol"].as_str().unwrap(),
+                v["article"].as_str().unwrap_or_default(),
                 &[v["label"].as_str().unwrap()],
                 serde_json::from_value(v["at"].clone()).unwrap(),
                 &[("1".into(), vec![endpoint])].into(),

@@ -493,7 +493,7 @@ fn reviewed_bus_repair_is_scoped_reversible_and_idempotent() {
     let clause = Clause {
         reference: "pump map".into(),
         origin: Origin::Request,
-        requirement: Requirement::Binding { point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
+        requirement: Requirement::Binding { station: None, slot: None, point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
     };
     let requirements = vec![clause];
     let original = model(&w);
@@ -591,7 +591,7 @@ fn engineering_examples_come_from_the_project_and_bind_the_preview_to_the_target
     let clause = Clause {
         reference: "feedback".into(),
         origin: Origin::Request,
-        requirement: Requirement::Binding { point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
+        requirement: Requirement::Binding { station: None, slot: None, point, key: p.key("H01"), bus: Some(ObjectId::from(p.device.unwrap()).code()), address: "40087".into() },
     };
     let brief = json!({"plants":["H01"],"clauses":[clause]}).to_string();
     let preview: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();

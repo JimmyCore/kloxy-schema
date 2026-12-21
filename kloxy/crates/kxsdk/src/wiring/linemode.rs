@@ -127,7 +127,12 @@ pub struct Keep<'a> {
 /// Path from `a` to `c` around devices (`frames`) that touches nothing in `keep`. First with all frames as obstacles,
 /// then without the frames that `a` or `c` lie in (pins inside the frame). `None` if there is none.
 pub fn route_clear(a: P, c: P, frames: &[[f64; 4]], keep: &Keep, grid: f64) -> Option<Vec<P>> {
-    if same(a, c) {
+    if same(a, c)
+        || !grid.is_finite()
+        || grid <= 0.
+        || a.into_iter().chain(c).any(|v| !v.is_finite())
+        || keep.bounds.is_some_and(|b| [a, c].iter().any(|p| p[0] < b[0] || p[0] > b[2] || p[1] < b[1] || p[1] > b[3]))
+    {
         return None;
     }
     search(a, c, false, frames, Some((keep, true)), grid).or_else(|| search(a, c, false, frames, Some((keep, false)), grid))
@@ -148,6 +153,9 @@ fn search(a: P, c: P, flip: bool, obstacles: &[[f64; 4]], keep: Option<(&Keep, b
     let x0 = a[0] - ((a[0] - lo[0]) / g + 1e-6).floor() * g;
     let y0 = a[1] - ((a[1] - lo[1]) / g + 1e-6).floor() * g;
     let (x1, y1) = (hi[0], hi[1]);
+    if !((x1 - x0) / g <= 90000. && (y1 - y0) / g <= 90000. && x1 >= x0 && y1 >= y0) {
+        return None;
+    }
     let (w, h) = (((x1 - x0) / g + 1e-6).floor() as i64 + 1, ((y1 - y0) / g + 1e-6).floor() as i64 + 1);
     if w * h > 90_000 || w < 2 || h < 2 {
         return None;
