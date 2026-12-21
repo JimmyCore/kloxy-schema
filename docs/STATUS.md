@@ -15,6 +15,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 1 |
 | [Schematics generated from the engineering model](plans/generation.md) (GEN) | ready |  | 6 |
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
+| [Use a planner's own assistant for scoped schematic work over local MCP](plans/mcp.md) (MCP) | ready |  | 19 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 3 |
@@ -30,6 +31,21 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [DRAFT-6](plans/checked-draft.md#stages) · open · Correct one unambiguous feedback connection
 - [DRAFT-7](plans/checked-draft.md#stages) · open · Correct a covered reference without changing connectivity
 - [DRAFT-8](plans/checked-draft.md#stages) · open · Automate the complete task through production entry points
+- [MCP-1](plans/mcp.md#stages) · open · Define the external contract and threat tests
+- [MCP-2](plans/mcp.md#stages) · open · Build the local stdio server
+- [MCP-3](plans/mcp.md#stages) · open · Authenticate the connection to the desktop
+- [MCP-4](plans/mcp.md#stages) · open · Add local consent and enforce scope
+- [MCP-5](plans/mcp.md#stages) · open · Limit disclosure and record access
+- [MCP-6](plans/mcp.md#stages) · open · Explain the selected equipment and open decisions
+- [MCP-7](plans/mcp.md#stages) · open · Compare assemblies and preview a planning change
+- [MCP-8](plans/mcp.md#stages) · open · Isolate proposed changes from live documents
+- [MCP-9](plans/mcp.md#stages) · open · Accept incomplete facts for planner review
+- [MCP-10](plans/mcp.md#stages) · open · Generate a checked draft from approved choices
+- [MCP-11](plans/mcp.md#stages) · open · Repair only supported findings
+- [MCP-12](plans/mcp.md#stages) · open · Apply an approved revision once from the desktop
+- [MCP-13](plans/mcp.md#stages) · open · Package and configure the supported clients
+- [MCP-14](plans/mcp.md#stages) · open · Bound resource use and cancellation
+- [MCP-15](plans/mcp.md#stages) · open · Automate security and engineering regression cases
 
 ## Automated verification
 
@@ -39,6 +55,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-7](plans/generation.md#stages) · open · Verify one conventionally wired plant
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
+- [MCP-V](plans/mcp.md#stages) · open · Run the offline release comparison
 - [PLAN-V](plans/preplanning.md#stages) · open · Replay the planning pilot offline
 
 ## Engineering inputs
@@ -61,6 +78,8 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [DELIVERY-7](plans/engineering-delivery.md#stages) · open · Repeat setup with a second company
 - [GEN-14](plans/generation.md#stages) · open · Review physical wiring and project differences
 - [INT-6b](plans/schematic-intelligence.md#stages) · open · Review the blind cases independently
+- [MCP-P](plans/mcp.md#stages) · open · Establish permitted use for each client
+- [MCP-R](plans/mcp.md#stages) · open · Review the security and installation boundary
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
 - [PLAN-R](plans/preplanning.md#stages) · open · Have a planner validate the workflow
 
@@ -70,6 +89,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [AI-10a](plans/ai-engineering.md#stages) · open · Repeat the reviewed baseline and candidate
 - [GEN-11](plans/generation.md#stages) · open · Measure document capture on the three-plant PDF task
 - [INT-6](plans/schematic-intelligence.md#stages) · open · Compare reviewed blind tasks by family
+- [MCP-L](plans/mcp.md#stages) · open · Verify subscription operation and useful results
 
 ## Release measurements
 
@@ -93,4 +113,4 @@ None.
 
 ## Decisions
 
-116 accepted, 0 open, 19 superseded, 2 rejected, in [decisions/](decisions/).
+116 accepted, 0 open, 20 superseded, 2 rejected, in [decisions/](decisions/).
