@@ -14,9 +14,11 @@ Use [STATUS](../STATUS.md) to find the current stages. This page describes the s
 | Independent circuit expectations and blind cases outside H01 | INT |
 | Applicable rule profile and findings tied to specific objects | NORM |
 | Interactive latency, resource baseline and repeatable workload | TEMPO and EFF |
-| Final manual workflow in a separate app instance | DAY |
+| Release measurements on the reference machine | PERF |
+| Desktop, MacSchema and field acceptance using the DAY workflow | DELIVERY |
 
-ARC coordinates the shared point-edit test. Each owner keeps implementation tests in the owning module.
+Use the existing ARC point-edit test as the common starting point. NAT, ARC and DAY are archived.
+Keep implementation tests in the owning module. Record [manual acceptance](../STATUS.md#manual-acceptance) separately.
 Use private working copies of a shared fixture and preserve the original for repeatable comparisons.
 
 ## How a request becomes a drawing

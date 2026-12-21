@@ -69,7 +69,7 @@ harm than good.
 | AI tool | `kxsdk/tests/it/tools/<topic>.rs`, `kxcore/tests/it/ki/<topic>.rs` | Mehrzweckhalle Nord (required) | always |
 | EWF compatibility | `crates/kxewf/tests/it/korpus/` (read and write byte-exact) | `vendor/`, `Schema_A3` | always |
 | Ratchet | `kxewf/tests/it/architektur/rohzugriffe.rs`, `kxtest/tests/sperrklinke.rs` | source code | every merge |
-| Budget | `kxcore/tests/it/tempo/`, name `budget_…`, `#[ignore = "budget: <why>"]` | generated project of about 50 sheets, kept in `kloxy/target/tempo/` | `cargo xtask check`, alone after the test pool |
+| Budget | `kxcore/tests/it/tempo/`, name `budget_…`, `#[ignore = "budget: <why>"]` | generated project of about 50 sheets, kept in `kloxy/target/tempo/` | final verification only, alone after the test pool |
 | Deep probe | name `tief_…`, `#[ignore = "tief: <what and how long>"]` | grids, all sheets, all wires | `verify` only |
 | Tool for humans | `#[ignore = "<reason>"]` **without** `tief_` | real customer schematic, keychain, company folder | never automatically |
 
@@ -259,13 +259,12 @@ command replay. Neither test measures release performance.
 ### Performance budget
 
 The core commands (open, place, move, undo, follow-up, nets, save, PDF …) have a budget each, in one table
-(`kxcore/tests/it/tempo/budget.rs`, debug build, which is what `check` builds). `cargo xtask check` runs the `budget_`
-tests alone after the test pool, because timings taken beside a parallel pool mean nothing; they fail the check when a
-command is over its budget. The same table with the 500-sheet column runs in `verify` (`tief_…`). The generated project
-is built once and kept in `kloxy/target/tempo/`; delete that folder to build it again. Run by hand:
-`cargo test -p kxcore --test it -- --ignored budget_ --nocapture --test-threads=1` (same two environment variables as in 4.5).
-A budget is raised only by editing the table in a commit that says why. Reasoning:
-[decision](../decisions/2026-12-15-performance-budget-runs-alone-after-the-tests.md).
+(`kxcore/tests/it/tempo/budget.rs`, debug build). During [final verification](../decisions/2026-12-18-performance-checks-at-final-verification.md),
+`cargo xtask verify` runs the small `budget_` tests in isolation after functional tests, then the deep probes
+including the 500-sheet column. A missed budget fails verification. Development checks and merges skip
+these timing runs. The generated project is cached in `kloxy/target/tempo/`.
+Change thresholds only in a commit explaining the reason. Keep the release hardware and desktop
+measurements in [performance acceptance](../plans/performance-acceptance.md).
 
 ## 6. Ratchets
 

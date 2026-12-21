@@ -8,8 +8,10 @@ For work on agent context, similar circuits, reviewed examples or tool calls, se
 [INT handoff](docs/plans/schematic-intelligence.md#handoff-for-parallel-work). From an older worktree,
 read the current plan with `git show main:docs/plans/schematic-intelligence.md`.
 
-Check [current stages](docs/STATUS.md) and the owning plan before editing. In an older worktree, compare the
-local branch with `main`. Read the latest blueprint without switching branches using
+Choose coding work from [implementation](docs/STATUS.md#implementation). Check the owning plan before editing.
+[Manual acceptance](docs/STATUS.md#manual-acceptance), inputs and measurements are tracked separately.
+In an older worktree, compare your branch with `main`. Read the current list and blueprint with
+`git show main:docs/STATUS.md` and
 `git show main:docs/reference/architecture.md`.
 
 See [repository conventions](CLAUDE.md), [documentation rules](docs/README.md) and the

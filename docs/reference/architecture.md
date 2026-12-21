@@ -41,19 +41,21 @@ A review step alone does not guarantee atomic writes across files.
 
 ## Work packages
 
-The [status index](../STATUS.md) lists all current plans on main. Each plan owns its stages and
-acceptance criteria. DELIVERY tracks integrated releases across the domain plans. Links into the archive
-describe completed work. Check the working branch for changes since the last merge.
+Start with [implementation](../STATUS.md#implementation) for code and missing test automation.
+The same index separates [automated verification](../STATUS.md#automated-verification),
+[engineering inputs](../STATUS.md#engineering-inputs), [manual acceptance](../STATUS.md#manual-acceptance),
+[live model evaluation](../STATUS.md#live-model-evaluation) and [release measurements](../STATUS.md#release-measurements).
+Each plan owns its criteria. DELIVERY coordinates pilots. Archive links describe completed foundations.
 
 | Area | Owner and deliverable | Handoff |
 |---|---|---|
-| Engineering delivery | [DELIVERY](../plans/engineering-delivery.md) coordinates client profiles, workshop issue, plant revisions, commissioning and as-built handover | Use the domain plans for implementation and the delivery plan for pilot acceptance and reviewer responsibilities. |
+| Engineering delivery | [DELIVERY](../plans/engineering-delivery.md) coordinates client profiles, workshop issue, plant revisions, commissioning and as-built handover | Record pilot evidence and assign reproducible defects to the owning module. |
 | Everyday editing | [DAY](../archive/everyday.md) exercises sheets, typicals, connections, terminals, lists and agent tasks in the app | Reproduce real workflow failures and route them to the responsible module. |
 | Native files and exchange | [NAT](../archive/native-schematics.md) handles native creation, company defaults, templates and adapter selection | Supply clean KXS and linked EWF cases. Agree on open and save interfaces with TEMPO. |
 | Edits across a drawing and project | [ARC](../archive/schematic-boundaries.md) separates domain planning from workspace mutation | Give GEN and INT a typed request and result, a refusal path and one reversible local step. |
 | Generation | [GEN](../plans/generation.md) owns plant capture, typicals, derivation, layout, regeneration and project output | Return object origins, unresolved bindings and hand-edit conflicts to the caller. |
 | Agent foundation | [AI](../plans/ai-engineering.md) owns task state, scoped tools, evidence, proposal checks and baseline evaluations | Reuse the same fixtures, permissions and benchmark protocol for INT. |
-| Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Freeze expected results before GEN runs. Reuse AI and NORM checks and independently reviewed cases. |
+| Agent reasoning | [INT](../plans/schematic-intelligence.md) covers circuit understanding, composition and verification. [INT-7 to INT-10](../plans/schematic-intelligence.md#handoff-for-parallel-work) cover request budgets, assembly ranking, reviewed examples and tool efficiency. | Connect unseen drawing tasks to the benchmark. Keep answers outside retrieval and freeze expectations before GEN runs. |
 | Electrical checks | [NORM](../plans/norm.md) owns rule sources, severity, profiles, findings and the release pipeline | Supply rule and object IDs to the editor and agent. Show missing checks explicitly. |
 | Interaction speed | [TEMPO](../plans/tempo.md) owns loading, saving, derived lists, UI transport and batched changes | Demonstrate latency budgets during realistic edits. Share replay inputs with EFF. |
 | Resource efficiency | [EFF](../plans/desktop-efficiency.md) measures the app tree, worker queues, cancellation, idle CPU and memory | Compare the same workloads before and after optimisation with and without an offline agent. |
@@ -61,15 +63,15 @@ describe completed work. Check the working branch for changes since the last mer
 
 ### Integration order
 
-1. **Establish baselines in parallel.** DAY reproduces the manual workflow. NAT supplies file fixtures.
-   ARC traces a point edit. AI and INT separate development cases from blind evaluation. TEMPO and EFF
-   measure the same inputs. GEN and NORM continue their existing work.
-2. **Connect one vertical path.** Use ARC's point edit and GEN's plant and generation contracts for H01.
-   AI records the proposal, INT supplies the independent requirements and NORM runs the applicable checks.
-   Keep unsupported operations blocked while coverage grows.
-3. **Prove it in the app.** Run the [shared scenario](schematic-integration.md) on native and linked files,
-   include interruption and recovery, and repeat on large projects. Distinguish offline checks, live model
-   evaluation, external MacSchema verification and engineer review. Record missing evidence separately.
+1. **Develop in parallel.** GEN covers source documents and bus takeover. INT connects the blind cases to
+   the existing AI benchmark. EFF instruments editor workloads and TEMPO owns latency, save and UI changes.
+   Use one owner per plan. Coordinate shared changes in the worker and replay before editing.
+2. **Check the integrated result.** Use the [shared scenario](schematic-integration.md) for the H01 point edit
+   on KXS and linked EWF, including interruption, recovery and undo. Keep the blind families separate.
+   Supply approved company data for full-project comparisons and verified sources for rule review.
+3. **Collect independent evidence.** DELIVERY coordinates planner, MacSchema and field pilots.
+   Run reviewed model comparisons only on explicit request. PERF records the combined release workload
+   once on the reference hardware. Keep uncovered cases visible in their owning plan.
 
 ## Ownership and boundaries
 
@@ -97,7 +99,7 @@ describe completed work. Check the working branch for changes since the last mer
   capabilities and linked write-back at the edge. EWF ships by default. A test adapter proves extensibility.
 - **Editing and recovery.** [Local history](../../kloxy/crates/kxcore/src/workspace/edit.rs) can join KXS
   changes with project deltas. [Agent commands](../../kloxy/crates/kxcore/src/ai/commands.rs) still reject
-  some mixed changes. ARC generalises this path one operation at a time. Check the user's rights and current
+  some mixed changes. Extend the shared transaction path one operation at a time. Check the user's rights and current
   revisions at apply time. Discard and undo preserve unrelated manual changes.
 - **Intelligence.** The [internal SDK](../decisions/2026-12-16-sdk-for-the-agents-not-for-customers.md) gives
   the agent typed queries and actions. Gather the relevant circuit, sources and company constraints. Plan by
