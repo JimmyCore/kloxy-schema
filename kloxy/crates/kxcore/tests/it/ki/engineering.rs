@@ -697,3 +697,36 @@ fn engineering_covered_tag_moves_without_moving_the_device_or_manual_text() {
     w.discard_proposal().unwrap();
     assert_eq!(w.doc.model(102).unwrap().devices, original.devices);
 }
+
+#[test]
+fn engineering_moves_only_the_new_unwired_group() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("move-group");
+    w.doc.engineering_plant_make(&made("wired", "H01")).unwrap();
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let sym = w.doc.book.search("schütz -11", false, 3).first().unwrap().id.clone();
+    let place = json!({"symbol_id":sym,"x":300,"y":400,"free":true});
+    tool(&mut w, task, "place_symbol", place.clone());
+    let sheet = w.doc.model(102).unwrap();
+    let device = sheet.devices.last().unwrap();
+
+    let brief = json!({"plants":["H01"],"clauses":[{"origin":"request","reference":"position","requirement":{"placement":{
+    "source":"position","page":102,"symbol":device.symbol_name,"tag":device.tag(),"at":device.at
+    }}}]})
+    .to_string();
+    w.discard_proposal().unwrap();
+    let original = w.doc.model(102).unwrap();
+    let review: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(review["token"].as_str().unwrap().to_owned())).unwrap();
+    let mut displaced = place;
+    displaced["x"] = json!(350);
+    tool(&mut w, task, "place_symbol", displaced);
+    let first = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(first["findings"][0]["status"], "failed");
+    tool(&mut w, task, "engineering_repair", json!({"reference":"position","revision":first["revision"]}));
+    let after = tool(&mut w, task, "engineering_review", json!({}));
+    assert_eq!(after["findings"][0]["status"], "verified");
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.model(102).unwrap().devices, original.devices);
+}

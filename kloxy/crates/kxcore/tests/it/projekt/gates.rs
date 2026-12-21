@@ -116,7 +116,11 @@ fn delivery_workshop_keeps_the_authorised_exception() {
     let _user = SignedInHere::enter(SignedIn::named("review", "Review", &[Role::Draw, Role::Standard]));
     w.release_revision(reason, true).unwrap();
     let st = revisions_of(&w);
-    let report = st.revisions.last().unwrap().check.as_ref().unwrap();
+    let revision = st.revisions.last().unwrap();
+    let report = revision.check.as_ref().unwrap();
+    let path = out_dir(&w).join("exception.zip");
+    w.doc.export_workshop(&revision.id, &path).unwrap();
+    assert_eq!(kxdocs::revisions::issue::verify(&std::fs::read(path).unwrap(), revision), Ok(kxdocs::revisions::issue::Evidence::Exception));
     assert!(report.red);
     assert_eq!(report.overridden.as_deref(), reason);
 }
@@ -140,6 +144,27 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     let zip = kxcatalog::zip::Archive::open(&issued, "zip").unwrap();
     let manifest: serde_json::Value = serde_json::from_str(&zip.text("Freigabe.json").unwrap().unwrap()).unwrap();
     assert_eq!(manifest["revision"]["id"], id.as_str());
+    assert!(zip.bytes("Schema.pdf").unwrap().unwrap().starts_with(b"%PDF"));
+    for output in manifest["outputs"].as_array().unwrap() {
+        let name = output["file"].as_str().unwrap();
+        assert_eq!(output["revision"], id.as_str());
+        assert_eq!(output["digest"], kxdocs::versions::digest(&zip.bytes(name).unwrap().unwrap()));
+    }
+    assert_eq!(manifest["exception"], false);
+    let revision = st.revisions.last().unwrap();
+    use kxdocs::revisions::issue::{verify, Evidence};
+    assert_eq!(verify(&issued, revision), Ok(Evidence::Checked));
+    let mut wrong = revision.clone();
+    wrong.id.push('9');
+    assert!(verify(&issued, &wrong).is_err());
+    let mut entries: Vec<_> = zip.names().map(|name| (name.to_string(), zip.bytes(name).unwrap().unwrap())).collect();
+    entries.push(("unknown.csv".into(), vec![]));
+    assert!(verify(&kxcatalog::zip::write(&entries), revision).is_err());
+    entries.pop();
+    entries.iter_mut().find(|e| e.0 == "Schema.pdf").unwrap().1.push(0);
+    assert!(verify(&kxcatalog::zip::write(&entries), revision).is_err());
+    entries.retain(|e| e.0 != "Schema.pdf");
+    assert!(verify(&kxcatalog::zip::write(&entries), revision).is_err());
     assert_eq!(manifest["revision"]["check"]["red"], false);
     assert_eq!(manifest["sheets"].as_array().unwrap().len(), w.doc.page_nums().len());
     for kind in ["klemmen", "kabel"] {
@@ -220,4 +245,26 @@ fn the_status_shows_the_last_result_and_nothing_before_the_first_run() {
     let c = w.flags().check.expect("a result");
     assert_eq!((c.red, c.trigger, c.pipeline.as_str(), c.counts.error), (false, Trigger::Manual, "Tor", 0));
     assert!(c.counts.warning > 0, "the warnings are counted");
+}
+
+#[test]
+fn damaged_second_issue_can_only_fall_back_by_explicit_revision() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open("fallback");
+    open_revision(&mut w);
+    put(&w, &gate_on(&[Trigger::Release], false));
+    w.release_revision(None, true).unwrap();
+    let first = revisions_of(&w).revisions.last().unwrap().id.clone();
+    w.doc.rev_new("Folge", None, None).unwrap();
+    w.doc.rev_add_manual(102, "Korrektur", None).unwrap();
+    w.release_revision(None, true).unwrap();
+    let second = revisions_of(&w).revisions.last().unwrap().id.clone();
+    let dir = PathBuf::from(w.doc.revisions().dir.unwrap());
+    let folder = kxdocs::revisions::RevisionFolder::new(dir.clone());
+    let bytes = folder.workshop(&first).unwrap();
+    std::fs::write(dir.join("snapshots").join(&second).join("Werkstatt.zip"), b"interrupted").unwrap();
+    assert!(folder.workshop(&second).is_err());
+    assert_eq!(folder.previous_workshop(&second).unwrap(), Some(first.clone()));
+    assert_eq!(folder.workshop(&first).unwrap(), bytes);
+    assert_eq!(folder.previous_workshop(&first).unwrap(), None);
 }

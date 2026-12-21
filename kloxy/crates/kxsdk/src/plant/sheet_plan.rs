@@ -135,6 +135,12 @@ pub fn plan_sheets(project: &Project, typicals: &[Typical], st: &SheetStructure,
 
 /// Keep project-wide numbering stable while drawing only the selected owners.
 pub fn plan_selected(project: &Project, typicals: &[Typical], st: &SheetStructure, taken: &[i64], width: &dyn Fn(&PartKind) -> f64, include: impl Fn(ObjectId) -> bool) -> Result<Plan, String> {
+    let path = &st.paths;
+    if ![path.grid, path.first_x, path.gap, path.right].iter().all(|n| n.is_finite()) || path.grid <= 0. || path.gap < 0. || path.first_x >= path.right {
+        return Err("Blattgrenzen, Abstand oder Raster ungültig.".into());
+    }
+    let snap = |x: f64| (x / path.grid).ceil() * path.grid;
+    let left = snap(path.first_x);
     let mut plan = Plan::default();
     let mut project_numbers = Numbers { next: st.first_sheet, taken, end: st.first_plant_sheet };
     for role in &st.project_roles {
@@ -202,15 +208,29 @@ pub fn plan_selected(project: &Project, typicals: &[Typical], st: &SheetStructur
             }
             let (title, template) = label(*role)?;
             let mut sheets: Vec<Vec<Slot>> = vec![Vec::new()];
-            let mut x = st.paths.first_x;
-            for (aggregate, typical, part, w) in items {
-                let at = (x / st.paths.grid).ceil() * st.paths.grid;
-                let (at, fresh) = if at + w > st.paths.right && !sheets.last().is_some_and(Vec::is_empty) { (st.paths.first_x, true) } else { (at, false) };
-                if fresh {
-                    sheets.push(Vec::new());
+            let mut x = left;
+            // Keep the parts of an aggregate together whenever they fit a fresh sheet.
+            for group in items.chunk_by(|a, b| a.0 == b.0) {
+                let mut span = 0.;
+                for (_, _, part, w) in group {
+                    if !w.is_finite() || *w <= 0. || left + w > path.right {
+                        return Err(format!("Bauteil {part} passt nicht auf das Blatt."));
+                    }
+                    span = snap(span) + w + path.gap;
                 }
-                sheets.last_mut().expect("a sheet").push(Slot { aggregate, typical, part, x: at, width: w });
-                x = at + w + st.paths.gap;
+                let width = span - path.gap;
+                if x > left && x + width > path.right && left + width <= path.right {
+                    sheets.push(Vec::new());
+                    x = left
+                }
+                for (aggregate, typical, part, w) in group {
+                    if x + w > path.right {
+                        sheets.push(Vec::new());
+                        x = left
+                    }
+                    sheets.last_mut().expect("a sheet").push(Slot { aggregate: *aggregate, typical: typical.clone(), part: part.clone(), x, width: *w });
+                    x = snap(x + w + path.gap);
+                }
             }
             let many = sheets.len() > 1;
             for (i, slots) in sheets.into_iter().enumerate() {

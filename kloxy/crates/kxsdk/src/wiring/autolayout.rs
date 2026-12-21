@@ -293,3 +293,41 @@ mod tests {
         assert_eq!(connect_path(LineMode::Free, 10.0, side, end, &[]), vec![[0.0, 0.0], [30.0, 10.0]]);
     }
 }
+
+/// Route the complete selection before writing any segment. Existing rails stay fixed.
+pub fn route_selection(sheet: &Sheet, pairs: &[(End, End)], frames: &[[f64; 4]], grid: f64) -> Result<Vec<Vec<P>>, String> {
+    let frame = sheet.header.frame;
+    let bounds = (frame[2] > frame[0] && frame[3] > frame[1]).then_some(frame);
+    let mut wires: Vec<_> = sheet.wires.iter().map(|w| (w.a, w.b)).collect();
+    let mut anchors: Vec<_> = sheet.devices.iter().chain(&sheet.locked_devices).flat_map(|d| d.pins.iter().map(|p| p.at)).chain(sheet.junctions.iter().map(|j| j.at)).collect();
+    anchors.extend(wires.iter().flat_map(|(a, b)| [*a, *b]));
+    let mut order: Vec<_> = pairs.iter().enumerate().collect();
+    let key = |v: End| (kxmodel::graph::key(v.p), v.vertical);
+    order.sort_by_key(|(_, (a, b))| (key(*a), key(*b)));
+    let mut result = vec![vec![]; pairs.len()];
+    for (i, (a, b)) in order {
+        let points: Vec<_> = anchors.iter().copied().filter(|&p| p != a.p && p != b.p).collect();
+        let keep = linemode::Keep { wires: &wires, points: &points, bounds };
+        let path = linemode::route_clear(a.p, b.p, frames, &keep, grid).ok_or_else(|| format!("Kein freier Weg für Verbindung {}. Blattgrenzen und belegte Anschlüsse prüfen.", i + 1))?;
+        wires.extend(path.windows(2).map(|p| (p[0], p[1])));
+        anchors.extend_from_slice(&path);
+        result[i] = path;
+    }
+    Ok(result)
+}
+
+#[test]
+fn routes_keep_rails_and_are_stable_under_reordering() {
+    let mut sheet = Sheet::default();
+    sheet.header.frame = [0., 0., 120., 100.];
+    let end = |p| End { p, vertical: false };
+    let mut pairs = [(end([10., 10.]), end([110., 10.])), (end([10., 70.]), end([110., 70.]))];
+    let obstacles = [[40., 0., 60., 20.]];
+    let paths = route_selection(&sheet, &pairs, &obstacles, 10.).unwrap();
+    assert!(paths[0].len() > 2);
+    pairs.reverse();
+    let mut reversed = route_selection(&sheet, &pairs, &obstacles, 10.).unwrap();
+    reversed.reverse();
+    assert_eq!(paths, reversed);
+    assert!(route_selection(&sheet, &pairs, &[[40., -10., 60., 110.]], 10.).is_err());
+}

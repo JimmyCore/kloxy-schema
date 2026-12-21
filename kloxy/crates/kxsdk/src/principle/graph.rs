@@ -17,6 +17,7 @@
 //! [`check_model`] compares the network with the plant model (an aggregate without a pipe, a pump
 //! with different media on its two sides).
 
+pub mod branches;
 use crate::plant::aggregates::PlantModel;
 use crate::principle::arrows::direction_of;
 use crate::principle::media::MediaTable;
@@ -46,6 +47,8 @@ pub struct PortRef {
 /// A pipe section.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PNet {
+    /// Upstream and downstream ends, only for a run with consistent flow evidence.
+    pub flow: Option<[[f64; 2]; 2]>,
     /// the pipe lines
     pub lines: Vec<ElementId>,
     pub ports: Vec<PortRef>,
@@ -330,7 +333,7 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
         }
     }
     // an arrow on the pipe that ends at a port: into an inlet, out of an outlet
-    for net in &g.nets {
+    for net in &mut g.nets {
         for p in &net.ports {
             let name = p.name.to_lowercase();
             let (inlet, outlet) = (INLET.iter().any(|w| name.contains(w)), OUTLET.iter().any(|w| name.contains(w)));
@@ -370,8 +373,14 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
             }
         }
         // arrows along one unbranched pipe must agree
-        if net.arrows.len() >= 2 {
-            if let Some(signs) = path_signs(net, lines, &g.arrows) {
+        if !net.arrows.is_empty() {
+            if let Some((signs, ends)) = path_signs(net, lines, &g.arrows) {
+                if signs.len() == net.arrows.len() && signs.iter().all(|s| *s == 1) {
+                    net.flow = Some(ends)
+                }
+                if signs.len() == net.arrows.len() && signs.iter().all(|s| *s == -1) {
+                    net.flow = Some([ends[1], ends[0]])
+                }
                 if signs.iter().any(|s| *s > 0) && signs.iter().any(|s| *s < 0) {
                     let objs: Vec<ElementId> = net.arrows.iter().map(|k| g.arrows[*k].obj).collect();
                     let at = Some(g.arrows[net.arrows[0]].at);
@@ -385,7 +394,8 @@ fn arrow_findings(g: &mut PGraph, lines: &[(ElementId, [f64; 2], [f64; 2])]) {
 
 /// For a net that is one unbranched run of pipes: the direction of each arrow along the run (+1 or
 /// -1). `None` for a net with a tee or a loop.
-fn path_signs(net: &PNet, lines: &[(ElementId, [f64; 2], [f64; 2])], arrows: &[Arrow]) -> Option<Vec<i32>> {
+type DirectedRun = (Vec<i32>, [[f64; 2]; 2]);
+fn path_signs(net: &PNet, lines: &[(ElementId, [f64; 2], [f64; 2])], arrows: &[Arrow]) -> Option<DirectedRun> {
     let ls: Vec<&(ElementId, [f64; 2], [f64; 2])> = lines.iter().filter(|l| net.lines.contains(&l.0)).collect();
     let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < TOL && (a[1] - b[1]).abs() < TOL;
     // end-to-end contacts only; a contact in the middle of a line is a tee
@@ -426,16 +436,24 @@ fn path_signs(net: &PNet, lines: &[(ElementId, [f64; 2], [f64; 2])], arrows: &[A
     if order.len() != ls.len() {
         return None;
     }
-    Some(
+    Some((
         net.arrows
             .iter()
             .filter_map(|k| {
                 let a = &arrows[*k];
                 let (_, f, t) = order.iter().find(|o| Some(o.0) == a.line)?;
-                Some(if a.dir[0] * (t[0] - f[0]) + a.dir[1] * (t[1] - f[1]) >= 0.0 { 1 } else { -1 })
+                let dot = a.dir[0] * (t[0] - f[0]) + a.dir[1] * (t[1] - f[1]);
+                Some(if dot > 1e-8 {
+                    1
+                } else if dot < -1e-8 {
+                    -1
+                } else {
+                    0
+                })
             })
             .collect(),
-    )
+        [order.first()?.1, order.last()?.2],
+    ))
 }
 
 /// Compares the network with the plant model: what a person would see on a drawing of the

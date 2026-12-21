@@ -53,7 +53,7 @@ impl Workspace {
                 let supported = match &clause.requirement {
                     Requirement::Binding { bus: Some(_), .. } => true,
                     Requirement::Circuit(e) | Requirement::Placement(e) if self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == task) => {
-                        e.links.is_empty() && e.label.is_some() || e.links.len() == 1 && e.links.values().all(|ends| ends.len() == 1)
+                        e.links.is_empty() && (e.label.is_some() || e.at.is_some()) || e.links.len() == 1 && e.links.values().all(|ends| ends.len() == 1)
                     }
                     _ => false,
                 };
