@@ -11,8 +11,8 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 3 |
-| [Schematics generated from the engineering model](plans/generation.md) (GEN) | ready |  | 8 |
-| [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 3 |
+| [Schematics generated from the engineering model](plans/generation.md) (GEN) | ready |  | 6 |
+| [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | ready |  | 14 |
@@ -22,9 +22,6 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 - [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
 - [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
-- [GEN-11a](plans/generation.md#stages) · open · Extend capture tests for registers, drawings and tenders
-- [GEN-12a](plans/generation.md#stages) · open · Recover bus assignments from hand-drawn schematics
-- [INT-6a](plans/schematic-intelligence.md#stages) · open · Connect blind tasks to the benchmark runner
 - [PLANT-1](plans/plant-reasoning.md#stages) · open · Establish a test that detects the wrong circuit
 - [PLANT-2](plans/plant-reasoning.md#stages) · open · Trace one equipment instance across disciplines
 - [PLANT-3](plans/plant-reasoning.md#stages) · open · Supply a compact JSON context on demand

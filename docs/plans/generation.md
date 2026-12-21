@@ -62,6 +62,20 @@ Levels of automation a company climbs, one per typical it adds:
 | 4 | enters the project or imports the list | draws the whole project with cabinet, buses and lists |
 | 5 | changes the model | redraws only the difference, keeps hand changes |
 
+## Offline capture and bus evidence
+
+The opt-in benchmark cases `register`, `prinzip` and `ausschreibung` use a CSV register table with a
+scale factor, a text principle diagram and a tender excerpt. The capture tool validates supplied
+fields. The benchmark checks the successful call's value and source location against the fixture
+and the reopened model. A scripted response does not measure document extraction by a model.
+
+Takeover recognises explicit sheet text such as
+`Modbus RTU;Heizung;FU1;Adresse 7;H91.PU001.X01;40001`. The final point and register are optional
+as a pair. A sheet with a single protocol and segment heading can also supply device rows in
+the bus overview format. A point needs a unique in-scope plant and aggregate. Addresses, channel
+links, profiles and routes that the drawing does not establish must be checked independently.
+Automatic overview sheets are excluded from input. Manually conflicting assignments stay open.
+
 ## Stages
 
 | Id | Stage | Done when | Status |
@@ -83,9 +97,9 @@ Levels of automation a company climbs, one per typical it adds:
 | GEN-9 | Regenerate with hand changes: three-way comparison by origin (last generated, current, new), objects deleted by hand stay deleted, conflicts as findings, result as one proposal | add a sensor, raise the pump power, move a terminal by hand, move a bus device in the line: regeneration draws the sensor, changes the protection device, renumbers the bus chain and keeps the moved terminal | done |
 | GEN-10 | Compare the generated project with the reference | After GEN-7 generate the whole project from the model alone. Compare cabinet, network, plant sheets, states, terminal, cable, parts, point, EDE and bus exports with the frozen reference. Keep object IDs and unmatched endpoints for GEN-14. | open (check) |
 | GEN-11 | Measure document capture on the three-plant PDF task | Reuse AI-10a. The model extracts the rated power from the attached data sheet, captures exactly three plants and generates their sheets in fewer than ten tool calls. Reopen and compare actual values and origins. Report wrong values and missing sources. | open (live) |
-| GEN-11a | Extend capture tests for registers, drawings and tenders | Add source-specific examples for a Modbus register table, principle diagram and tender to the capture and benchmark paths. Check the cited location and value against known input, including a conflicting option and missing evidence. Preserve provenance through preview and apply. Block unresolved conflicts without edits. Keep extraction separate from validation of supplied fields. | open (code) |
+| GEN-11a | Extend capture tests for registers, drawings and tenders | Add source-specific examples for a Modbus register table, principle diagram and tender to the capture and benchmark paths. Check the cited location and value against known input, including a conflicting option and missing evidence. Preserve provenance through preview and apply. Block unresolved conflicts without edits. Keep extraction separate from validation of supplied fields. | done |
 | GEN-12 | Verify takeover against the independently entered model | After GEN-12a and GEN-13 compare plants, aggregates, stations, points, channels and buses with the GEN-2 reference. Regenerate from a copy, list unmatched objects and compare differences for GEN-14. | open (check) |
-| GEN-12a | Recover bus assignments from hand-drawn schematics | Start with a drawing without pre-existing bus records. Test which devices, segments, addresses and point links can be recovered from explicit drawing evidence. Extend takeover for missing mappings. Report ambiguous or duplicate evidence with object IDs, preserve manual assignments and verify repeat, undo and reopen for KXS and linked EWF. | open (code) |
+| GEN-12a | Recover bus assignments from hand-drawn schematics | Start with a drawing without pre-existing bus records. Test which devices, segments, addresses and point links can be recovered from explicit drawing evidence. Extend takeover for missing mappings. Report ambiguous or duplicate evidence with object IDs, preserve manual assignments and verify repeat, undo and reopen for KXS and linked EWF. | done |
 | GEN-13 | Supply the company catalogue and reference model | Provide the approved hand-drawn sample, independent model, company typicals, device profiles, equipment ranges and expected pin groups. Pin versions and list uncovered variants before comparing generated results. | open (data) |
 | GEN-14 | Review physical wiring and project differences | An electrical planner reviews GEN-7, GEN-10 and GEN-12 differences against the original installation, including routes between plants, conductor pin assignments and equipment suitability. Record accepted exceptions and send reproducible defects to the owner. | open (review) |
 

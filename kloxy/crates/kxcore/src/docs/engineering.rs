@@ -443,6 +443,8 @@ pub struct Takeover {
     pub wired: usize,
     pub stations: usize,
     pub channels: usize,
+    pub bus_devices: usize,
+    pub bus_points: usize,
     pub plants: usize,
     pub open: Vec<String>,
     pub message: String,
@@ -468,6 +470,8 @@ impl crate::Workspace {
         use kxsdk::api::plant::aggregates::{adopt, parse_title, plant_key, scan};
         let wired = self.doc.data_points(&crate::plant::io::patterns(self))?;
         let mut report = Takeover::default();
+        let labels = super::bus_takeover::scan(&self.doc, &mut report);
+        let bus_rules = crate::base::settings::GENERATION_BUS_RULES.value_in(&self.doc);
         let hardware = crate::plant::plc::plc_catalog();
         let view = crate::plant::plc::derived(self, &hardware).ok_or("Kein Schema geöffnet.")?;
         let rules = self.doc.derive_rules();
@@ -657,6 +661,7 @@ impl crate::Workspace {
                 }
                 report.open.extend(p.missing(&cat, id).into_iter().map(|m| m.text));
             }
+            super::bus_takeover::recover(p, schematic, &labels, &bus_rules, &mut changes, &mut report)?;
             report.open.extend(bindings.into_keys().map(|key| format!("{key}: Kein passender Datenpunkt.")));
             Ok((changes, "Stationen und Datenpunkte abgeglichen.".into()))
         })?;

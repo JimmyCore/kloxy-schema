@@ -128,3 +128,77 @@ fn engineering_bus_chain_continues_across_sheets_and_undo_reverts_assignment() {
     assert_eq!(w.doc.page_nums(), before);
     assert!(w.doc.engineering_address_list().unwrap().iter().all(|r| r.address.is_empty()));
 }
+
+#[test]
+fn gen_evidence_bus_takeover_reconciles_only_explicit_labels_in_native_and_linked_drawings() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    for linked in [false, true] {
+        let p = kxtest::Projekt::mehrzweckhalle(if linked { "bus-linked" } else { "bus-native" });
+        let _company = kxcore::projdata::CompanyDirHere::enter(p.firma());
+        let mut w = if linked { kxcore::Workspace::open(p.path()) } else { crate::projekt::kxs_of(p.path()) };
+        assert!(w.project_create().ok);
+        w.doc.engineering_rows_add("plant", vec![row(&[("code", "H91")])]).unwrap();
+        w.doc.engineering_rows_add("aggregate", vec![row(&[("plant", "H91"), ("code", "PU"), ("number", "001")])]).unwrap();
+        assert!(w.doc.engineering_address_list().unwrap().is_empty());
+        let add = |w: &mut kxcore::Workspace, y: f64, text: &str| {
+            crate::projekt::apply_edit(w, 105, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [150.0, y], text: text.into(), size: 8.0 });
+        };
+        add(&mut w, 240.0, "Modbus RTU;Heizung;FU1;Adresse 7;H91.PU001.X01;40001");
+        add(&mut w, 260.0, "Modbus RTU;Heizung;FU2;8");
+        add(&mut w, 280.0, "Modbus RTU;Heizung;FU3;08");
+        let first = w.engineering_takeover().unwrap();
+        assert_eq!((first.bus_devices, first.bus_points), (1, 1), "{:?}", first.open);
+        assert_eq!(first.open.iter().filter(|m| m.contains("doppelte Busangabe") && m.contains("Objekt")).count(), 2);
+        assert!(w.undo());
+        assert!(w.doc.engineering_address_list().unwrap().is_empty());
+        assert!(w.redo());
+        let verify = |w: &kxcore::Workspace| {
+            let rows = w.doc.engineering_address_list().unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!((&*rows[0].device, &*rows[0].address), ("FU1", "7"));
+            let objects = w.doc.project.as_ref().unwrap().project.objects();
+            let id = objects.bus_devices.iter().next().unwrap().0;
+            assert!(objects.data_points.iter().any(|(_, d)| d.device == Some(id) && d.address == "40001" && d.io == kxproject::IoKind::Bus));
+        };
+        verify(&w);
+        let repeated = w.engineering_takeover().unwrap();
+        assert_eq!((repeated.bus_devices, repeated.bus_points), (0, 0));
+        w.save().unwrap();
+        let path = w.doc.path.clone().unwrap();
+        drop(w);
+        let mut w = kxcore::Workspace::open(&path);
+        verify(&w);
+        let id = w.doc.project.as_ref().unwrap().project.objects().bus_devices.iter().next().unwrap().0;
+        w.doc.engineering_cells_set(vec![kxcore::engineering_tables::CellIn { object: id.into(), key: "address".into(), text: "11".into() }]).unwrap();
+        let report = w.engineering_takeover().unwrap();
+        assert!(report.open.iter().any(|m| m.contains(&kxproject::ObjectId::BusDevice(id).code())), "{:?}", report.open);
+        assert_eq!(w.doc.engineering_address_list().unwrap()[0].address, "11");
+    }
+}
+
+#[test]
+fn gen_evidence_bus_heading_requires_a_unique_segment() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("bus-heading");
+    let _company = kxcore::projdata::CompanyDirHere::enter(p.firma());
+    let mut w = crate::projekt::kxs_of(p.path());
+    let add = |w: &mut kxcore::Workspace, y: f64, text: &str| {
+        crate::projekt::apply_edit(w, 105, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [150.0, y], text: text.into(), size: 8.0 });
+    };
+    add(&mut w, 240.0, "Modbus RTU · Anlage A");
+    add(&mut w, 260.0, "1 · FU1 · Adresse 3 · Gerät");
+    add(&mut w, 280.0, "Modbus RTU · Anlage B");
+    let report = w.engineering_takeover().unwrap();
+    assert!(report.open.iter().any(|m| m.contains("Bussegment nicht eindeutig") && m.contains("Objekt")), "{:?}", report.open);
+    assert!(w.doc.engineering_address_list().unwrap().is_empty());
+    // Remove the second heading from the drawing after the takeover.
+    let id = w.doc.model(105).unwrap().texts.iter().find(|t| t.text.ends_with("Anlage B")).unwrap().id;
+    let sid = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = 105;
+    w.ai_tool(sid, "delete_objects", &serde_json::json!({"handles":[kxmodel::handle(id)]})).unwrap();
+    w.accept_proposal().unwrap();
+    let report = w.engineering_takeover().unwrap();
+    assert_eq!(report.bus_devices, 1, "{:?}", report.open);
+    let rows = w.doc.engineering_address_list().unwrap();
+    assert_eq!((&*rows[0].segment, &*rows[0].device, &*rows[0].address), ("Anlage A", "FU1", "3"));
+}
