@@ -26,7 +26,6 @@ mod project;
 pub mod prompt;
 mod proposal;
 mod query;
-pub(crate) mod readability;
 pub(crate) mod register;
 mod repair;
 mod requirements;

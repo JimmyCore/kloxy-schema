@@ -7,6 +7,7 @@ pub mod layers;
 pub(crate) mod norm_rules;
 pub mod pipeline;
 pub mod profiles;
+pub(crate) mod readability;
 mod script;
 pub mod sim;
 pub mod standard;

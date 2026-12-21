@@ -577,6 +577,14 @@ pub fn check_forms_cmd(w: &mut Workspace) -> CommandOut {
             let f = r.listed();
             let first: Vec<&str> = f.items.iter().take(3).map(|i| i.text.as_str()).collect();
             let msg = if first.is_empty() { findings_msg("Schriftfelder", &f) } else { format!("{} {}", findings_msg("Schriftfelder", &f), first.join(" ")) };
+            let page = w.view.page();
+            let mut msg = msg;
+            if let Some(sheet) = w.doc.model(page) {
+                let warnings = crate::check::readability::print_warnings(&sheet, &w.doc.page_items(page), 1., 4.);
+                if !warnings.is_empty() {
+                    msg.push_str(&format!(" Druckbild Blatt {page} · {} Hinweise · {}", warnings.len(), warnings.iter().take(3).cloned().collect::<Vec<_>>().join(" · ")));
+                }
+            }
             out(w, true, msg, vec![])
         }
         Err(e) => out(w, false, e, vec![]),

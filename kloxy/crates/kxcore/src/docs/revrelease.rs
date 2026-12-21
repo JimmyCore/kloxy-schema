@@ -172,7 +172,7 @@ impl Workspace {
             let name = format!("Blaetter/{number}.svg");
             let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(number).iter().cloned());
             let sheet = self.doc.model(number).ok_or("Blatt fehlt")?;
-            let warnings = crate::ai::readability::print_warnings(&sheet, &self.doc.page_items(number), 1., 4.);
+            let warnings = crate::check::readability::print_warnings(&sheet, &self.doc.page_items(number), 1., 4.);
             pages.push(serde_json::json!({"print_warnings":warnings,"id":id.as_u32(),"number":number,"file":name}));
             files.push((name, svg.into_bytes()));
         }

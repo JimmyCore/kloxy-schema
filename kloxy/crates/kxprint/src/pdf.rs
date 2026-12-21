@@ -98,6 +98,40 @@ fn rgb(c: Color) -> (f32, f32, f32) {
     (c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0)
 }
 
+/// Conservative text box in page points, including overflow beyond the authored frame.
+/// Alignment, rotation and horizontal font scaling follow the PDF text matrix.
+pub fn printed_text_box(prim: &Prim) -> Option<([f64; 2], [f64; 2], f64)> {
+    let Prim::Text { origin, w, h, text, size, just, bold, italic, line, rotate, font, kern, .. } = prim else { return None };
+    if text.trim().is_empty() || *size <= 0. || !size.is_finite() || !kern.is_finite() || !line.is_finite() || *w == 0. || *h <= 0. {
+        return None;
+    }
+    let (_, scale) = font_for(font, *bold, *italic);
+    let mut width = w.abs();
+    let mut depth = *h;
+    for (i, l) in text.split('\n').enumerate() {
+        if l.is_empty() {
+            continue;
+        }
+        let measure = |s: &str| kxmodel::draw::text_width_set(s, *size, *bold, *kern) * f64::from(scale) / 100.;
+        width = width.max(measure(l));
+        if !l.is_ascii() {
+            let encoded = win_ansi(l);
+            if encoded.len() > l.chars().count() {
+                width = width.max(measure(&encoded.into_iter().map(char::from).collect::<String>()))
+            }
+        }
+        depth = depth.max(*size * (1. + i as f64 * line.max(1.) * 1.15));
+    }
+    let dx = match just {
+        1 => (w.abs() - width) * 0.5,
+        2 => w.abs() - width,
+        _ => 0.,
+    };
+    let dy = h - depth;
+    let (sin, cos) = rotate.to_radians().sin_cos();
+    Some(([origin[0] + dx * cos - dy * sin, origin[1] + dx * sin + dy * cos], [width, depth], *rotate))
+}
+
 fn page_content(page: &PdfPage) -> Vec<u8> {
     let mut c = Content::new();
     let mut img_no = 0;
@@ -353,5 +387,36 @@ mod spell_tests {
         assert_eq!(win_ansi("→ 12.3"), b"-> 12.3".to_vec());
         assert_eq!(win_ansi("ϑ ≥ 5 °C"), b"T >= 5 \xb0C".to_vec());
         assert_eq!(win_ansi("/12.3 äöü"), b"/12.3 \xe4\xf6\xfc".to_vec());
+    }
+}
+
+#[test]
+fn issued_reference_matches_rotated_text_on_the_page() {
+    let item = Item {
+        obj: None,
+        prim: Prim::Text {
+            origin: [25., 30.],
+            w: 8.,
+            h: 10.,
+            text: "-> 107.2".into(),
+            size: 10.,
+            just: 0,
+            bold: false,
+            italic: false,
+            line: 1.,
+            rotate: 90.,
+            color: Color(0, 0, 0),
+            font: "Arial Narrow".into(),
+            kern: 0.,
+        },
+    };
+    let (origin, size, rotation) = printed_text_box(&item.prim).unwrap();
+    assert_eq!((origin, rotation), ([25., 30.], 90.));
+    assert!(size[0] > 8.);
+    let bytes = to_pdf(&[PdfPage { width: 100., height: 120., items: vec![item] }]);
+    let start = bytes.windows(7).position(|b| b == b"stream\n").unwrap() + 7;
+    let commands = String::from_utf8(miniz_oxide::inflate::decompress_to_vec_zlib(&bytes[start..]).unwrap()).unwrap();
+    for token in ["/F1 10 Tf", "82 Tz", "23 30 Tm", "(-> 107.2) Tj"] {
+        assert!(commands.contains(token), "{commands}")
     }
 }

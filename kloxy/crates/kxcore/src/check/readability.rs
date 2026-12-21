@@ -48,11 +48,11 @@ fn bounds(item: &Item) -> Option<Bounds> {
     None
 }
 
-pub(super) fn rendered(items: &[Item], label: ElementId) -> bool {
+pub(crate) fn rendered(items: &[Item], label: ElementId) -> bool {
     items.iter().any(|item| item.obj == Some(label) && bounds(item).is_some())
 }
 
-pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Vec<String> {
+pub(crate) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Vec<String> {
     let mut findings = Vec::new();
     let mut visible = false;
     for target in items.iter().filter(|item| item.obj == Some(label)).filter_map(bounds) {
@@ -87,7 +87,7 @@ pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) 
 }
 
 /// Try local offsets against the rendered sheet, with the same rotated bounds as the verifier.
-pub(super) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Option<[f64; 2]> {
+pub(crate) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Option<[f64; 2]> {
     let mut candidates = items.iter().enumerate().filter(|(_, i)| i.obj == Some(label) && bounds(i).is_some());
     let (index, _) = candidates.next()?;
     if candidates.next().is_some() || check(sheet, page, items, label).is_empty() {
@@ -134,7 +134,7 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
                 if !size.is_finite() || size * scale < min_pt {
                     warnings.insert(format!("{id}: Schrift im Ausdruck zu klein"));
                 }
-                let Some(rect) = bounds(item) else {
+                let Some(rect) = kxprint::pdf::printed_text_box(&item.prim).and_then(|(p, size, angle)| Bounds::new(p, size, angle)) else {
                     warnings.insert(format!("{id}: Textausdehnung fehlt"));
                     continue;
                 };
@@ -253,7 +253,29 @@ fn rendered_process_port_and_label_are_identified_individually() {
     assert!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)).is_some());
     sheet.header.paper = [7., 9., 5., 8.];
     let warnings = print_warnings(&sheet, &[text(1, 14.)], 0.01, 4.);
+    assert!(warnings.iter().any(|s| s.contains("Schrift nicht angegeben")));
+    let mut title = text(1, 10.);
+    title.obj = None;
+    if let Prim::Text { text, font, .. } = &mut title.prim {
+        *text = "Ablufttemperatur nach Wärmerückgewinnung / 207.4".into();
+        *font = "Helvetica".into();
+    }
+    sheet.header.paper = [0., 0., 100., 20.];
+    assert!(print_warnings(&sheet, &[title], 1., 1.).iter().any(|s| s.contains("Rahmen: Text beschnitten")));
+    sheet.header.paper = [7., 9., 5., 8.];
     assert!(warnings.iter().any(|s| s.contains("klein")));
     assert!(warnings.iter().any(|s| s.contains("beschnitten")));
     assert_eq!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)), None);
+}
+
+#[test]
+fn a_marked_junction_is_not_an_ambiguous_crossing() {
+    use kxmodel::{Junction, Wire};
+    let mut sheet = Sheet::default();
+    sheet.header.paper = [0., 0., 100., 100.];
+    let id = ElementId::from_u32;
+    sheet.wires = vec![Wire { id: id(1), a: [10., 20.], b: [30., 20.], width: 1. }, Wire { id: id(2), a: [20., 10.], b: [20., 30.], width: 1. }];
+    assert_eq!(print_warnings(&sheet, &[], 1., 4.).len(), 1);
+    sheet.junctions.push(Junction { id: id(3), at: [20., 20.] });
+    assert!(print_warnings(&sheet, &[], 1., 4.).is_empty());
 }

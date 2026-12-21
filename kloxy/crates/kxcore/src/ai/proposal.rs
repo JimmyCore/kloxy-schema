@@ -465,8 +465,8 @@ impl Workspace {
                     out.push(format!("{} · Blatt {} · Beschriftung nicht sichtbar.", e.source, e.page));
                 }
                 for text in matches {
-                    measurable &= super::readability::rendered(&items, text.id);
-                    out.extend(super::readability::check(&sheet, e.page, &items, text.id).into_iter().map(|finding| format!("{} · {finding}", e.source)));
+                    measurable &= crate::check::readability::rendered(&items, text.id);
+                    out.extend(crate::check::readability::check(&sheet, e.page, &items, text.id).into_iter().map(|finding| format!("{} · {finding}", e.source)));
                 }
             }
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();

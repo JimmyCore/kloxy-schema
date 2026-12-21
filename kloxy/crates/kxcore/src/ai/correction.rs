@@ -180,7 +180,7 @@ impl Workspace {
             let device = unique(sheet.devices.iter().filter(|d| d.tag() == e.tag))?;
             let label = unique(device.texts.iter().filter(|t| Some(&t.text) == e.label.as_ref()))?;
             let items = self.doc.page_items(page);
-            let by = super::readability::offset(&sheet, page, &items, label.id).ok_or("Keine sichere Beschriftungsposition.")?;
+            let by = crate::check::readability::offset(&sheet, page, &items, label.id).ok_or("Keine sichere Beschriftungsposition.")?;
             Change::Label(label.id, by)
         } else {
             reroute(self, &sheet, e)?
@@ -214,7 +214,7 @@ impl Workspace {
             return Err("Nur neue, ungeschützte Elemente des Vorschlags dürfen korrigiert werden.".into());
         }
         let original = sheet;
-        let previous = super::readability::print_warnings(&original, &self.doc.page_items(page), 1., 4.);
+        let previous = crate::check::readability::print_warnings(&original, &self.doc.page_items(page), 1., 4.);
         let attempts = &mut self.ai.sessions[si].repair_attempts;
         if attempts.len() >= 3 || !attempts.insert(a.reference.clone()) {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
@@ -241,7 +241,7 @@ impl Workspace {
             if !same_neighbours(&original, &now, &change) {
                 return Err("Nachbarobjekte würden verändert.".into());
             }
-            if let Some(reason) = super::readability::print_warnings(&now, &w.doc.page_items(page), 1., 4.).iter().find(|warning| previous.binary_search(warning).is_err()) {
+            if let Some(reason) = crate::check::readability::print_warnings(&now, &w.doc.page_items(page), 1., 4.).iter().find(|warning| previous.binary_search(warning).is_err()) {
                 return Err(format!("Neue Layoutwarnung nach Korrektur. {reason}"));
             }
             let after = w.check_clauses(&intent.clauses);
