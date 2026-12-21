@@ -7,6 +7,7 @@ Use [the archive](archive/) for completed plans.
 | Question | Source |
 |---|---|
 | What should I implement? | [Implementation order](reference/architecture.md#integration-order) and [open code tasks](STATUS.md#implementation) |
+| How do we deliver the first checked draft? | [DRAFT work packages](plans/checked-draft.md#stages), [parallel handoff](plans/checked-draft.md#handoff-for-parallel-work) and [exit criteria](plans/checked-draft.md#exit-criteria) |
 | How do we start with incomplete inputs? | [PLAN work packages](plans/preplanning.md) and [school pilot](plans/preplanning.md#school-and-heating-group-pilot) |
 | How does the agent reason across plant functions and drawings? | [PLANT work packages](plans/plant-reasoning.md) and [context example](reference/plant-context.md#json-at-the-agent-boundary) |
 | What still needs evidence? | [Automated verification](STATUS.md#automated-verification), [engineering inputs](STATUS.md#engineering-inputs) and [manual acceptance](STATUS.md#manual-acceptance) |

@@ -4,10 +4,11 @@ Start with the [schematic blueprint](docs/reference/architecture.md). Its [work 
 covers feature development, file formats, agent behaviour, checks and performance. The
 [shared scenario](docs/reference/schematic-integration.md) describes how the parts are verified together.
 
-For the [implementation order](docs/reference/architecture.md#integration-order), start with the
-[PLAN handoff](docs/plans/preplanning.md#handoff-for-parallel-work) for partial inputs, room types,
-decisions and readiness. PLAN supplies planning facts to PLANT. In an older worktree use
-`git show main:docs/plans/preplanning.md`.
+For the [implementation order](docs/reference/architecture.md#integration-order), use the
+[DRAFT handoff](docs/plans/checked-draft.md#handoff-for-parallel-work) for the checked first draft.
+In an older worktree read `git show main:docs/plans/checked-draft.md`. The
+[PLAN handoff](docs/plans/preplanning.md#handoff-for-parallel-work) covers partial inputs, room
+types, decisions and readiness.
 
 For work on agent context, similar circuits, reviewed examples or tool calls, see the
 [INT handoff](docs/plans/schematic-intelligence.md#handoff-for-parallel-work). From an older worktree,
