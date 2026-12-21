@@ -6,7 +6,13 @@ const invoke = desktopClient<{
   "FunctionBook": Book;
 }>();
 export const kinds = { mode: "Betriebsart", interlock: "Verriegelung", alarm: "Alarm", setpoint: "Sollwert", loop: "Regelkreis", schedule: "Zeitprogramm" };
+export interface Feedback {
+  version: 1; command: number; observed: number; indication: number;
+  condition: "command_on" | "command_off"; source: string; unresolved: string[];
+  delay: Record<string, number> | null;
+}
 export interface FunctionRow {
+  feedback?: Feedback;
   key: string; kind: keyof typeof kinds; text: string; point: number | null; priority: string; value: string; min: number | null; max: number | null;
 }
 export interface Block { key: string; title: string; plant_type: string; role: string; typical: string; text: string; version: number }

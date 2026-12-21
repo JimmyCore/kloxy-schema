@@ -44,7 +44,7 @@ fn archive_issue(root: &Path, plant: u32, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 impl Workspace {
-    fn ga_connections(&self, plant: Id<Plant>) -> std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>> {
+    pub(super) fn ga_connections(&self, plant: Id<Plant>) -> std::collections::BTreeMap<String, Vec<kxproject::commissioning::Connection>> {
         let mut paths = std::collections::BTreeMap::<String, Vec<kxproject::commissioning::Connection>>::new();
         let Some(project) = self.doc.objects_project() else { return paths };
         if !project.objects().plants.get(plant).is_some_and(|p| p.belongs_to(self.doc.project.as_ref().map(|l| l.schematic))) {

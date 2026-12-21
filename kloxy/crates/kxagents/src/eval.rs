@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Outcome {
+    pub effort: crate::effort::Effort,
     pub id: String,
     pub model: String,
     /// Identity of the task input and its evaluation protocol.
@@ -160,7 +161,10 @@ impl Comparison {
             let first = &rb[0];
             if models.is_some()
                 || first.fixture.trim().is_empty()
-                || rb.iter().chain(rn).any(|r| r.fixture != first.fixture || r.faulty != first.faulty || r.warranted_questions != first.warranted_questions)
+                || rb
+                    .iter()
+                    .chain(rn)
+                    .any(|r| r.effort.hardware != first.effort.hardware || r.fixture != first.fixture || r.faulty != first.faulty || r.warranted_questions != first.warranted_questions)
             {
                 incompatible.push(id.to_string());
                 continue;

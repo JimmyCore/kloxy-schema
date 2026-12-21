@@ -1,5 +1,5 @@
 import { Btn } from "../projectUi";
-import { kinds, type Block, type Chapter, type Library, type Description, type FunctionRow } from "./functions";
+import { kinds, type Block, type Chapter, type Library, type Description, type Feedback, type FunctionRow } from "./functions";
 
 const grid = { display: "grid", gap: 8, alignContent: "start", minWidth: 0 } as const;
 const pair = { ...grid, gridTemplateColumns: "repeat(2, minmax(0,1fr))" };
@@ -81,6 +81,7 @@ export function Model({ c, d, set }: { c: Chapter; d: Description; set: (d: Desc
           <option value="">Keine Bindung</option>
           {c.points.map(p => <option key={p.id} value={p.id}>{p.key} · {p.text}</option>)}
         </select></label>
+        <FeedbackEditor row={f} chapter={c} update={feedback => patch({ feedback })} />
         {field("Funktion", f.text, text => patch({ text }), true)}
         {f.kind === "alarm" && field("Priorität", f.priority, priority => patch({ priority }))}
         {field("Wert oder Zeitangabe", f.value, value => patch({ value }))}
@@ -111,4 +112,32 @@ export function Texts({ c, d, set }: { c: Chapter; d: Description; set: (d: Desc
       </div>;
     })}
   </div>;
+}
+
+function FeedbackEditor({ row, chapter, update }: { row: FunctionRow; chapter: Chapter; update: (feedback?: Feedback) => void }) {
+  const value = row.feedback;
+  if (!value) return <Btn onClick={() => update({ version: 1, command: 0, observed: 0, indication: 0, condition: "command_on", source: "", delay: null, unresolved: [] })}>Rückmeldeüberwachung hinzufügen</Btn>;
+  const patch = (change: Partial<Feedback>) => update({ ...value, ...change });
+  const unit = value.delay ? Object.keys(value.delay)[0] : "seconds";
+  const duration = value.delay ? Object.values(value.delay)[0] : 0;
+  const roles = { command: "Befehl", observed: "Rückmeldung", indication: "Störmeldung" };
+  return <fieldset style={grid}><legend>Rückmeldeüberwachung</legend>
+    {(Object.keys(roles) as (keyof typeof roles)[]).map(role =>
+      <label key={role} style={grid}>{roles[role]}<select className="sg-input" value={value[role]} onChange={e => patch({ [role]: Number(e.target.value) })}>
+        <option value={0}>Datenpunkt wählen</option>
+        {chapter.points.map(p => <option key={p.id} value={p.id}>{p.key} · {p.text}</option>)}
+      </select></label>)}
+    <label style={grid}>Bedingung<select className="sg-input" value={value.condition} onChange={e => patch({ condition: e.target.value as Feedback["condition"] })}>
+      <option value="command_on">Einschaltbefehl</option><option value="command_off">Ausschaltbefehl</option>
+    </select></label>
+    <div style={pair}>
+      <label style={grid}>Wartezeit<input className="sg-input" type="number" min="1" value={duration || ""} onChange={e => patch({ delay: e.target.value ? { [unit]: Number(e.target.value) } : null })} /></label>
+      <label style={grid}>Einheit<select className="sg-input" disabled={!value.delay} value={unit} onChange={e => patch({ delay: { [e.target.value]: duration } })}>
+        <option value="milliseconds">Millisekunden</option><option value="seconds">Sekunden</option><option value="minutes">Minuten</option>
+      </select></label>
+    </div>
+    {field("Quelle", value.source, source => patch({ source }))}
+    {field("Offene Fragen (eine pro Zeile)", value.unresolved.join("\n"), text => patch({ unresolved: text ? text.split("\n") : [] }), true)}
+    <Btn onClick={() => update()}>Überwachung entfernen</Btn>
+  </fieldset>;
 }

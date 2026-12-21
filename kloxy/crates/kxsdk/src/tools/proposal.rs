@@ -296,7 +296,7 @@ mod engineering_identity_tests {
 }
 
 /// Exact named endpoints keep a swapped destination visible even when both nets have the same size.
-#[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(deny_unknown_fields)]
 pub struct Endpoint {
     pub page: i64,
@@ -304,7 +304,7 @@ pub struct Endpoint {
     pub pin: String,
 }
 
-#[derive(Clone, Debug, serde::Deserialize, schemars::JsonSchema, PartialEq)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ExpectedDevice {
     pub source: String,

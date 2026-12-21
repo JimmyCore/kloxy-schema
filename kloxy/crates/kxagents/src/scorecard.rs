@@ -11,6 +11,7 @@ pub struct Trial {
 
 #[derive(serde::Serialize)]
 pub struct Score {
+    pub effort: crate::effort::Results,
     pub totals: Summary,
     pub cost_per_verified: Option<f64>,
     pub edits_after_review: usize,
@@ -48,6 +49,7 @@ pub fn paired(tasks: &BTreeMap<String, String>, before: &[Trial], now: &[Trial])
             let trials = set.iter().filter(|t| tasks[&t.outcome.id] == *name).cloned().collect::<Vec<_>>();
             let totals = Summary::of(&runs(&trials));
             Score {
+                effort: crate::effort::summarize(&runs(&trials)),
                 cost_per_verified: totals.cost_per_verified(),
                 totals,
                 edits_after_review: trials.iter().map(|t| t.edits_after_review).sum(),
@@ -82,6 +84,9 @@ fn scorecard_fails_closed() {
     let mut bad = set.clone();
     bad[2].outcome.accepted = true;
     assert!(!paired(&tasks, &set, &bad).unwrap().passes);
+    let mut changed = set.clone();
+    changed[0].outcome.effort.hardware = Some("other".into());
+    assert!(paired(&tasks, &set, &changed).is_err());
     bad[2].reviewed = false;
     assert!(paired(&tasks, &set, &bad).is_err());
 }

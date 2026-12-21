@@ -336,7 +336,10 @@ impl Workspace {
         Ok((value, line))
     }
 
-    pub(crate) fn ai_generate(&mut self, si: usize, input: Generate) -> ToolResult {
+    pub(crate) fn ai_generate(&mut self, si: usize, mut input: Generate) -> ToolResult {
+        if let Some(intent) = &self.ai.sessions[si].intent {
+            intent.reconcile(&input.codes, &self.requirement_revision(&intent.clauses)?, &mut input.expected)?;
+        }
         let rows = self.doc.engineering_plant_states();
         let mut seen = std::collections::BTreeSet::new();
         if input.codes.is_empty() || input.codes.len() > 100 {
@@ -413,6 +416,9 @@ impl Workspace {
                 let mut entry = json!({"plant":row.plant,"code":code,"script":script,"review":review});
                 if let Some(revision) = revision {
                     entry["planning_revision"] = json!(revision);
+                }
+                if let Some(intent) = &self.ai.sessions[si].intent {
+                    entry["requirements"] = json!(intent.clauses);
                 }
                 answer.items.push(entry);
             }
