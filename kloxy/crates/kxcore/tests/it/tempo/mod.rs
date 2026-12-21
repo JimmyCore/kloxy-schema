@@ -3,6 +3,7 @@
 
 mod budget;
 mod commands;
+mod equipment;
 mod project;
 mod replay;
 mod stats;

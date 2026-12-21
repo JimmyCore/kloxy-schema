@@ -15,6 +15,7 @@ pub mod devtypes;
 pub mod dispatch;
 pub mod flow;
 pub mod lists;
+mod equipment;
 mod project;
 pub mod prompt;
 mod proposal;

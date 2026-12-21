@@ -188,3 +188,73 @@ fn the_text_group_follows_a_moved_symbol_in_the_step_of_the_move() {
     assert_eq!(k.doc.plant_model().as_deref(), Some(&plant0));
     assert!(!k.flags().can_undo, "one step");
 }
+
+#[test]
+fn trace_from_local_point_and_device_preserves_pin_evidence() {
+    check_trace("L01");
+    check_trace("H01");
+}
+
+fn check_trace(code: &str) {
+    use kxproject::{Aggregate, DataPoint, Edit, IoKind, Object, ObjectId, Plant, PointFunction};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open(&format!("trace-equipment-{code}"));
+    let (_, sym) = bare_symbol(&w);
+    let paper = w.doc.header(105).unwrap().paper;
+    let (x, y) = (paper[0] + paper[2] * 0.5, paper[1] + paper[3] * 0.7);
+    let result = run(&mut w, "pr.chain", &format!("prinzip={PAGE}:{sym};aks={code}.TF11;blatt=105;x={x};y={y}"));
+    assert!(result.ok, "{}", result.message);
+    assert!(w.project_create().ok);
+    let link = w.doc.project.as_mut().unwrap();
+    let existing = link.project.objects().plants.iter().find(|(_, p)| p.code == code).map(|(id, _)| id);
+    let schematic = Some(link.schematic);
+    let mut add = |obj| link.project.apply(&Edit::Add(obj)).unwrap().new.unwrap();
+    let plant = existing.unwrap_or_else(|| match add(Object::Plant(Plant { code: code.into(), schematic, ..Default::default() })) {
+        ObjectId::Plant(id) => id,
+        _ => unreachable!(),
+    });
+    let agg = add(Object::Aggregate(Aggregate { plant, code: "TF".into(), number: "11".into(), ..Default::default() }));
+    let point = add(Object::DataPoint(DataPoint { plant, aggregate: "TF11".into(), function: PointFunction::Measure, io: IoKind::Ai, number: 1, ..Default::default() }));
+    let a = w.equipment_context(agg, None).unwrap();
+    let b = w.equipment_context(point, None).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a["points"][0]["id"], point.code());
+    let details = a["details"].as_array().unwrap();
+    if code == "H01" {
+        assert!(a["gaps"].as_array().unwrap().iter().any(|g| g.as_str().unwrap().starts_with("scope:")));
+        assert!(!details.iter().any(|e| e["kind"] == "pin"));
+        return;
+    }
+    let link = w.doc.project.as_mut().unwrap();
+    let ObjectId::DataPoint(pid) = point else { unreachable!() };
+    let mut changed = link.project.objects().data_points.get(pid).unwrap().clone();
+    changed.number = 2;
+    link.project.apply(&Edit::Set(point, Object::DataPoint(changed))).unwrap();
+    let after = w.equipment_context(point, None).unwrap();
+    assert_eq!(after["points"][0]["id"], point.code());
+    assert_eq!(after["points"][0]["key"], "L01.TF11.X02");
+    assert_eq!(after["details"], a["details"]);
+    assert!(details.iter().any(|e| e["kind"] == "pin" && e["page"] == 105), "{a}");
+    assert!(details.iter().any(|e| e["kind"] == "port" && e["page"] == PAGE), "{a}");
+    let task = w.ai_new_task(1).unwrap();
+    w.ai_set_mode(task, "fragen").unwrap();
+    let reply = w.ai_tool(task, "read_project", &serde_json::json!({"what":"equipment","of":point.code()})).unwrap();
+    assert!(format!("{reply:?}").contains("TF11"));
+    assert!(!w.proposal_open());
+}
+
+#[test]
+fn remote_equipment_does_not_inherit_local_appearances() {
+    use kxproject::{Aggregate, Edit, Object, ObjectId, Plant, Schematic};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open("remote-equipment");
+    assert!(w.project_create().ok);
+    let project = &mut w.doc.project.as_mut().unwrap().project;
+    let mut add = |obj| project.apply(&Edit::Add(obj)).unwrap().new.unwrap();
+    let ObjectId::Schematic(sheet) = add(Object::Schematic(Schematic { name: "Remote".into(), path: "missing.ewf".into(), ..Default::default() })) else { panic!() };
+    let ObjectId::Plant(plant) = add(Object::Plant(Plant { code: "L01".into(), schematic: Some(sheet), ..Default::default() })) else { panic!() };
+    let agg = add(Object::Aggregate(Aggregate { plant, code: "TF".into(), number: "11".into(), ..Default::default() }));
+    let trace = w.equipment_context(agg, None).unwrap();
+    assert!(trace["gaps"].as_array().unwrap().contains(&serde_json::json!("schematic")));
+    assert!(trace["pages"].as_array().unwrap().is_empty());
+}

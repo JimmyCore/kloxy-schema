@@ -24,6 +24,9 @@ pub(crate) struct ReadProject {
     /// bei attributes: woran (project, =Anlagencode wie =H12 oder der Code eines Raums)
     #[serde(default)]
     pub of: String,
+    /// Resume an equipment read using its next token.
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 /// Input of `add_party`.
@@ -137,6 +140,10 @@ impl Workspace {
 
     /// `read_project`.
     pub(crate) fn ai_read_project(&self, a: ReadProject) -> Result<(Value, String), String> {
+        if a.what.trim().eq_ignore_ascii_case("equipment") {
+            let source = ObjectId::from_code(a.of.trim()).ok_or("Aggregat- oder Datenpunkt-ID fehlt.")?;
+            return Ok((self.equipment_context(source, a.cursor.as_deref())?, "Aggregat gelesen".into()));
+        }
         self.project_here()?;
         let what = a.what.trim().to_lowercase();
         let (value, line) = match what.as_str() {

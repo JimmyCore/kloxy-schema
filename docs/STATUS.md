@@ -8,7 +8,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 | Plan | Status | Branch | Open stages |
 |---|---|---|---|
-| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 13 |
+| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 11 |
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 3 |
@@ -22,8 +22,6 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Implementation
 
-- [PLANT-2](plans/plant-reasoning.md#stages) · open · Trace one equipment instance across disciplines
-- [PLANT-3](plans/plant-reasoning.md#stages) · open · Supply a compact JSON context on demand
 - [PLANT-4](plans/plant-reasoning.md#stages) · open · Freeze independently sourced requirements before drawing
 - [PLANT-5](plans/plant-reasoning.md#stages) · open · Represent one function with multiple typed point roles
 - [PLANT-6](plans/plant-reasoning.md#stages) · open · Verify generated drawings against the original intent
