@@ -284,9 +284,17 @@ fn regenerating_keeps_hand_changes_draws_what_is_new_and_stays_calm_otherwise() 
     assert_eq!(w.doc.page_nums(), numbers_before);
     assert_eq!(tags(&w, &first.sheets), state);
 
+    let before = w.generation_preview(Some("H30")).unwrap();
+    let token = before["token"].as_str().unwrap();
+    assert!(before["changes"].as_array().unwrap().is_empty());
+    w.check_generation_preview(Some("H30"), token).unwrap();
+    assert!(w.check_generation_preview(None, token).is_err());
     // the planner deletes the field feeder by hand: it stays deleted
     let feeder = first.drawn.iter().find(|d| d.origin.part == "field").unwrap();
     crate::projekt::apply_edit(&mut w, feeder.sheet, |sheet| kxmodel::edit::Edit::Delete { sheet, ids: feeder.elements.clone() });
+    assert!(w.check_generation_preview(Some("H30"), token).is_err());
+    let preview = w.generation_preview(Some("H30")).unwrap();
+    assert_eq!(preview["changes"][0]["action"]["what"], "stays_deleted");
     let again = w.engineering_regenerate("H30").unwrap();
     assert!(again.drawn.is_empty(), "{again:?}");
     assert!(again.actions.iter().any(|a| a.part == "field" && a.what == kxsdk::api::plant::regenerate::Do::StaysDeleted), "{:?}", again.actions);

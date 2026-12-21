@@ -464,8 +464,10 @@ impl Workspace {
         if !input.preview {
             answer.items = self.ai_in_proposal(si, "Anlagen erzeugen", |w| {
                 let mut items = Vec::new();
+                let mut previous = Vec::new();
                 for (code, again, plant) in work {
-                    let result = if again { w.engineering_regenerate(code)? } else { w.engineering_generate(code)? };
+                    let result = w.generate_run(code, again, &previous)?;
+                    previous.extend(result.drawn.iter().cloned());
                     let review = w.doc.generation_review(plant, code, Some(&result));
                     let mut entry = json!({"code":code,"plant":plant,"result":result,"review":review});
                     if let Some((_, Some(rev))) = frozen.get(code) {

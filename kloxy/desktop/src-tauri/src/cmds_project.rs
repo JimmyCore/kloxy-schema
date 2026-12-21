@@ -867,11 +867,17 @@ pub async fn generation_capture(core: State<'_, CoreHandle>, name: String, aggre
 }
 
 #[tauri::command]
-pub async fn generation_run(core: State<'_, CoreHandle>, code: Option<String>, directory: Option<String>) -> Result<serde_json::Value, String> {
+pub async fn generation_preview(core: State<'_, CoreHandle>, code: Option<String>) -> Result<serde_json::Value, String> {
+    core.call_r(move |c| c.generation_preview(code.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn generation_run(core: State<'_, CoreHandle>, code: Option<String>, directory: Option<String>, token: String) -> Result<serde_json::Value, String> {
     core.call_r(move |c| {
         if !kxcore::users::may(kxcore::users::Role::Draw) {
             return Err("Keine Zeichenberechtigung.".into());
         }
+        c.check_generation_preview(code.as_deref(), &token)?;
         if let Some(code) = code {
             let row = c.doc.engineering_plant_states().into_iter().find(|r| r.code == code).ok_or("Anlage wurde entfernt.")?;
             if row.lacking > 0 {

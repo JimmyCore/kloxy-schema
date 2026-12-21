@@ -367,6 +367,7 @@ fn main() {
             cmds_project::list_row_add,
             cmds_project::project_object_form,
             cmds_project::generation_overview,
+            cmds_project::generation_preview,
             cmds_project::generation_run,
             cmds_project::generation_update,
             cmds_project::generation_takeover,

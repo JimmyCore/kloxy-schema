@@ -37,6 +37,17 @@ fn two_contactors_in_line_are_connected_moved_and_stay_connected_without_a_short
     let m = w.doc.model(num).unwrap();
     assert!(!m.nets.iter().any(|n| n.pins.len() > 1), "nothing is connected yet");
 
+    {
+        use kxmodel::edit::History;
+        let k = w.doc.kloxy.as_mut().unwrap();
+        let mark = k.mark();
+        let ends = [pin_of(&m, &lower, "A1"), pin_of(&m, &upper, "A2")];
+        let route = kxsdk::api::wiring::connect::connect_pins;
+        let wire = route(k, num, ends, &Default::default(), 10.).unwrap();
+        assert!(!wire.wires.is_empty());
+        assert!(route(k, num, ends, &Default::default(), 10.).is_err());
+        k.rewind(mark);
+    }
     // select both and connect: the pin A2 of the upper one meets A1 of the lower one
     let ids: Vec<ElementId> = m.devices.iter().flat_map(|d| d.members.clone()).collect();
     w.select_ids(num, ids);

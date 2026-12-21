@@ -1,5 +1,9 @@
 //! Drawing the script of a plant: the sheets it needs, and its kits and field feeders on them, as one undo step.
 
+#[path = "preview.rs"]
+mod preview;
+#[path = "routes.rs"]
+pub(super) mod routes;
 use super::kits::kit_symbols;
 use crate::workspace::Workspace;
 use kxcatalog::PartKind;
@@ -220,27 +224,30 @@ impl Workspace {
                 }
             }
         }
+        if !script.composition.connections.is_empty() && p.breaks.is_none() {
+            p.breaks = self.doc.rail_break_syms().ok();
+        }
         Ok(p)
     }
 
     /// Draws plant `plant`: its sheets and the kits and field feeders of its typicals, in one undo step. Parts of
     /// another kind are named in the result and left to the planner.
     pub fn engineering_generate(&mut self, plant: &str) -> Result<Generated, String> {
-        self.generate_run(plant, false)
+        self.generate_run(plant, false, &[])
     }
 
     /// Draws plant `plant` again next to the planner's hand work: parts the model now asks for are drawn, parts only the
     /// generator's side changed are drawn again, parts the model no longer asks for and nobody touched are removed;
     /// what the planner changed or deleted stays, and a part both changed stays and is reported. One undo step.
     pub fn engineering_regenerate(&mut self, plant: &str) -> Result<Generated, String> {
-        self.generate_run(plant, true)
+        self.generate_run(plant, true, &[])
     }
 
     /// Numbers of the sheets the generator made.
-    pub(crate) fn generated_numbers(&mut self) -> Vec<i64> {
-        let Some(k) = self.doc.kloxy.as_mut() else { return Vec::new() };
+    pub(crate) fn generated_numbers(&self) -> Vec<i64> {
+        let Some(k) = self.doc.kloxy.as_ref() else { return Vec::new() };
         let ids: Vec<u32> = k.generated().map(|g| g.sheets.clone()).unwrap_or_default();
-        k.sheets().into_iter().filter(|i| k.open_sheet(i.number).is_some_and(|id| ids.contains(&id.as_u32()))).map(|i| i.number).collect()
+        k.sheets().into_iter().filter(|i| k.sheet_numbered(i.number).is_some_and(|id| ids.contains(&id.as_u32()))).map(|i| i.number).collect()
     }
 
     fn channel_plan(&mut self, plant: &str, out: &mut Generated) -> Result<Option<ChannelPlan>, String> {
@@ -278,7 +285,7 @@ impl Workspace {
         Ok(Some((cat, before, after, record, slot_ref)))
     }
 
-    fn generate_run(&mut self, plant: &str, again: bool) -> Result<Generated, String> {
+    pub(crate) fn generate_run(&mut self, plant: &str, again: bool, previous: &[Drawn]) -> Result<Generated, String> {
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
         }
@@ -299,14 +306,7 @@ impl Workspace {
             .or_else(|| self.doc.page_nums().first().copied())
             .ok_or("Die Anlage hat nichts zu zeichnen.")?;
         let plant = plant.trim().trim_start_matches('=');
-        let project = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
-        let id = self.doc.generation_owner(&project, plant)?;
-        let owner = ObjectId::Plant(id).code();
-        let mut in_plant: Vec<_> = project.aggregate_ids(id).into_iter().map(|a| a.code()).collect();
-        if let Some(rec) = self.doc.kloxy.as_ref().and_then(|k| k.generated()) {
-            in_plant.extend(rec.parts.iter().filter(|part| part.plant == owner && ObjectId::from_code(&part.aggregate).is_some_and(|id| project.get(id).is_none())).map(|part| part.aggregate.clone()));
-        }
-        drop(project);
+        let (owner, in_plant) = self.generated_scope(plant)?;
 
         if !again && self.doc.kloxy.as_ref().and_then(|k| k.generated()).is_some_and(|g| g.parts.iter().any(|p| in_plant.contains(&p.aggregate))) {
             return Err(format!("Die Anlage {plant} ist schon erzeugt. Neu erzeugen führt die Handänderungen mit."));
@@ -354,32 +354,7 @@ impl Workspace {
                 let parts: Vec<&Step> = script.steps.iter().filter(|x| matches!(x, Step::Part { .. })).collect();
                 let mut todo: Vec<(&Step, Do)> = parts.iter().map(|p| (*p, Do::Draw)).collect();
                 if again {
-                    let mine: Vec<kxkxp::file::GeneratedPart> = rec.parts.iter().filter(|p| in_plant.contains(&p.aggregate)).cloned().collect();
-                    let recorded: Vec<(Recorded, kxkxp::file::GeneratedPart)> = mine
-                        .into_iter()
-                        .filter_map(|p| {
-                            let aggregate = ObjectId::from_code(&p.aggregate)?;
-                            Some((Recorded { aggregate, typical: p.typical.clone(), part: p.part.clone(), script: p.script.clone(), drawn: p.drawn.clone() }, p))
-                        })
-                        .collect();
-                    let wanted: Vec<Wanted> = parts
-                        .iter()
-                        .filter_map(|p| {
-                            if let Step::Part { origin, .. } = p {
-                                Some(Wanted { aggregate: origin.aggregate, typical: origin.typical.clone(), part: origin.part.clone(), script: p.fingerprint() })
-                            } else {
-                                None
-                            }
-                        })
-                        .collect();
-                    let mut looks: BTreeMap<(ObjectId, String, String), Now> = BTreeMap::new();
-                    for (r, p) in &recorded {
-                        let elements: Vec<ElementId> = p.elements.iter().map(|e| ElementId::from_u32(*e)).collect();
-                        let now = s.sheet(kxmodel::SheetId::from_u32(p.sheet)).map(|m| look(&m, &elements)).unwrap_or(Now::Gone);
-                        looks.insert((r.aggregate, r.typical.clone(), r.part.clone()), now);
-                    }
-                    let mut actions =
-                        decide(&recorded.iter().map(|(r, _)| r.clone()).collect::<Vec<_>>(), &wanted, &|r| looks.get(&(r.aggregate, r.typical.clone(), r.part.clone())).cloned().unwrap_or(Now::Gone));
+                    let (recorded, mut actions) = preview::compare(s, &rec, &in_plant, &parts);
                     for action in actions.iter_mut().filter(|a| a.what == Do::Conflict) {
                         let Some(part) = rec.parts.iter_mut().find(|p| p.aggregate == action.aggregate.code() && p.typical == action.typical && p.part == action.part) else { continue };
                         let Some(step) = parts
@@ -475,6 +450,31 @@ impl Workspace {
                         script: script.clone(),
                         drawn: look.clone(),
                     });
+                }
+                if !script.composition.connections.is_empty() {
+                    let current = drawn_now.len();
+                    drawn_now.extend(previous.iter().filter(|d| script.composition.connections.iter().any(|c| c.ends.iter().any(|e| e.origin == d.origin))).cloned());
+                    for link in &script.composition.connections {
+                        if let Err(reason) = routes::route(s, &rec, link, syms.breaks.as_ref(), &mut drawn_now) {
+                            out.skipped.push(format!("{} · {reason}", link.id));
+                        }
+                    }
+                    for d in &drawn_now {
+                        let Some(part) = rec.parts.iter_mut().find(|p| p.aggregate == d.origin.aggregate.code() && p.typical == d.origin.typical && p.part == d.origin.part) else { continue };
+                        let before = part.elements.len();
+                        for element in &d.elements {
+                            if !part.elements.contains(&element.as_u32()) {
+                                part.elements.push(element.as_u32());
+                            }
+                        }
+                        if before != part.elements.len() {
+                            let sheet = s.sheet(kxmodel::SheetId::from_u32(part.sheet)).ok_or_else(|| EditError::Refused("Blatt fehlt.".into()))?;
+                            if let Now::There(fingerprint) = look(&sheet, &part.elements.iter().copied().map(ElementId::from_u32).collect::<Vec<_>>()) {
+                                part.drawn = fingerprint;
+                            }
+                        }
+                    }
+                    drawn_now.truncate(current);
                 }
                 // Only an unambiguous field placement of the same aggregate may become a master.
                 let mut model = s.plant().clone();

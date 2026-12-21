@@ -10,6 +10,7 @@ const invoke = desktopClient<{
 }, {
   "generation_overview": Overview;
   "generation_run": Run;
+  "generation_preview": ChangePlan;
 }>();
 
 type Overview = {
@@ -21,6 +22,26 @@ type Overview = {
   bus:{text:string}[];
   addresses:{segment:string;position:number;device:string;address:string}[];
 };
+const decisions = {
+  draw: "Neu zeichnen", redraw: "Aktualisieren", remove: "Entfernen",
+  stays_deleted: "Gelöscht lassen", keep_hand_change: "Handänderung behalten",
+  conflict: "Konflikt prüfen", keep_asked_away: "Geändertes Teil behalten"
+};
+type Version = { version: number; equipment: Record<string, string> } | null;
+type ChangePlan = {
+  token: string;
+  notes: string[];
+  changes: {
+    plant: string;
+    action: {aggregate:string;typical:string;part:string;what:keyof typeof decisions};
+    before: Version;
+    after: Version;
+  }[];
+};
+function describe(version: Version) {
+  if (!version) return "–";
+  return ["Version " + version.version, ...Object.values(version.equipment)].join(" · ");
+}
 type Preview = {typical:string;objects:number;file:string;proposals:{key:string;template:string}[]};
 type Issue = {kind:string; object:string; part:string; sheet:number|null; message:string; needs_review:boolean};
 type Run = Parameters<typeof afterChange>[0] & {findings?:string[];bus?:Overview["bus"];overviews?:number[];plants:{code:string;left:string|null;review:Issue[];done?:{
@@ -31,6 +52,7 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
   const [aggregate,select]=useState("");
   const [preview,show]=useState<Preview>();
   const [error,fail]=useState("");
+  const [plan, setPlan] = useState<{code: string|null; preview: ChangePlan}>();
   const [busy,wait]=useState(false);
   const [messages,report]=useState<string[]>([]);
   const load=async()=>set(await invoke("generation_overview"));
@@ -45,9 +67,15 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
     window.dispatchEvent(new Event("kloxy-project"));
   });
   const draw=(code:string|null)=>run(async()=>{
+    setPlan(undefined);
+    const next = await invoke("generation_preview",{code});
+    setPlan({code,preview:next});
+  });
+  const apply=(code:string|null,token:string)=>run(async()=>{
     const directory=code?null:await open({directory:true,title:"Ziel für Projektlisten wählen oder abbrechen, um nur zu zeichnen"});
 
-    const result=await invoke("generation_run",{code,directory});
+    const result=await invoke("generation_run",{code,directory,token});
+    setPlan(undefined);
     await afterChange(result);
     const pending=result.plants.flatMap(p=>p.review).filter(i=>i.needs_review).length;
     report([
@@ -73,6 +101,20 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
       window.dispatchEvent(new Event("kloxy-project"));
     })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>
     <div style={{overflow:"auto",padding:16}}>
+      {plan && <section aria-label="Änderungsvorschau">
+        <Section>{"Änderungsvorschau · " + (plan.code ?? "Gesamtes Projekt")}</Section>
+        {plan.preview.notes.map((note,i)=><p key={i}>{note}</p>)}
+        <p>{plan.preview.changes.length} Teile im Vergleich. Handänderungen und manuell gelöschte Teile bleiben geschützt.</p>
+        <div style={{maxHeight:260,overflow:"auto"}}>
+          {plan.preview.changes.map(({plant,action,before,after},i)=>
+            <div key={i}>{plant} · {action.aggregate} · {action.typical} / {action.part}
+              <strong> · {decisions[action.what]}</strong>
+              <div>Zuletzt erzeugt {describe(before)} → Vorgabe {describe(after)}</div>
+            </div>)}
+        </div>
+        <Btn primary disabled={busy} onClick={()=>void apply(plan.code,plan.preview.token)}>Vorschau übernehmen</Btn>
+        <Btn disabled={busy} onClick={()=>setPlan(undefined)}>Abbrechen</Btn>
+      </section>}
       {messages.map((m,i)=><div role="status" key={i}>{m}</div>)}
       <Section>Anlagen und Abdeckung</Section>
       {data?.plants.map(p=><details key={p.code} open>

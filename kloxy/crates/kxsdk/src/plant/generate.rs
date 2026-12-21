@@ -70,6 +70,8 @@ pub struct Gap {
 /// What generating a plant does.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Script {
+    #[serde(skip_serializing_if = "super::assembly::Composition::is_empty")]
+    pub composition: super::assembly::Composition,
     pub steps: Vec<Step>,
     pub gaps: Vec<Gap>,
 }

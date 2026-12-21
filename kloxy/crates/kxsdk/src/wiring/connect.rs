@@ -132,15 +132,29 @@ pub fn connect<S: Schematic + History>(s: &mut S, page: i64, from: &str, to: &st
     let m = model_of(s, page)?;
     let rails = crate::wiring::kits::rails_of(&m);
     let (ea, ec) = (named(s, page, &m, &rails, from)?, named(s, page, &m, &rails, to)?);
+    route(s, page, &m, (ea, ec), style, grid)
+}
+
+/// Route by sheet-local pin identity even when different groups repeat a tag.
+pub fn connect_pins<S: Schematic + History>(s: &mut S, page: i64, ends: [ElementId; 2], style: &Stroke, grid: f64) -> Result<Drawn, String> {
+    let m = model_of(s, page)?;
+    let endpoint = |id: ElementId| {
+        let pin = m.devices.iter().flat_map(|d| &d.pins).find(|p| p.id == id).ok_or("Anschluss fehlt oder ist gesperrt.")?;
+        Ok::<_, String>(Named::Pins(vec![PinAt { id, at: open_end(&m, id).unwrap_or(pin.at), name: pin.name.clone() }]))
+    };
+    route(s, page, &m, (endpoint(ends[0])?, endpoint(ends[1])?), style, grid)
+}
+
+fn route<S: Schematic + History>(s: &mut S, page: i64, m: &Sheet, (ea, ec): (Named, Named), style: &Stroke, grid: f64) -> Result<Drawn, String> {
     // (pin, targets, target listed first?)
     let (pins, targets, flipped): (Vec<PinAt>, Vec<Target>, bool) = match (ea, ec) {
         (Named::Pins(a), Named::Pins(c)) => (a, c.into_iter().map(|p| Target { at: p.at, name: p.name, pin: Some(p.id), net: m.net_of(p.id), junction: false }).collect(), false),
         (Named::Pins(a), Named::Rail(r)) => {
-            let t = taps(&m, &a, &r, grid)?;
+            let t = taps(m, &a, &r, grid)?;
             (a, t, false)
         }
         (Named::Rail(r), Named::Pins(c)) => {
-            let t = taps(&m, &c, &r, grid)?;
+            let t = taps(m, &c, &r, grid)?;
             (c, t, true)
         }
         (Named::Rail(_), Named::Rail(_)) => return Err("Zwei Schienen verbindet connect nicht; nenne mindestens einen Anschluss.".into()),

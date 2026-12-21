@@ -94,6 +94,10 @@ impl Document {
         if !script.gaps.is_empty() {
             return None;
         }
+        for link in &script.composition.connections {
+            super::generate::routes::check(k, g, link).ok()?;
+            state.push_str(&serde_json::to_string(link).ok()?);
+        }
         let mut required = 0;
         for step in &script.steps {
             if let kxsdk::api::plant::generate::Step::Part { origin, .. } = step {

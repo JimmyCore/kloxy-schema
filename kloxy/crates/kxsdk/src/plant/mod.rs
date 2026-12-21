@@ -2,6 +2,7 @@
 
 pub mod aggregates;
 pub mod article;
+pub mod assembly;
 pub mod designation;
 pub mod generate;
 pub mod navigator;

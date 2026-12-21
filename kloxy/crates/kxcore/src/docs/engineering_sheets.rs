@@ -92,6 +92,39 @@ impl Document {
         if !plan.sheets.iter().any(|s| s.plant == plant) {
             return Err(format!("Die Anlage «{plant}» gibt es im Projekt nicht."));
         }
-        script(&project, &cat, &typicals, &plan, plant, &taken)
+        let mut script = script(&project, &cat, &typicals, &plan, plant, &taken)?;
+        let circuits = reviewed_circuits(&company_files_dir())?;
+        if !circuits.is_empty() {
+            let scope = project.objects().plants.iter().filter(|(_, p)| self.generation_scope(&project, p)).flat_map(|(id, _)| project.aggregate_ids(id)).collect();
+            script.composition = kxsdk::api::plant::assembly::compose(&project, &typicals, &scope, plant, &circuits);
+            for (part, why) in &script.composition.blocked {
+                script.gaps.push(kxsdk::api::plant::generate::Gap {
+                    aggregate: kxproject::ObjectId::Plant(owner),
+                    typical: String::new(),
+                    part: part.clone(),
+                    field: "connection".into(),
+                    why: why.clone(),
+                });
+            }
+        }
+        Ok(script)
     }
+}
+
+fn reviewed_circuits(dir: &std::path::Path) -> Result<Vec<kxsdk::api::plant::assembly::Circuit>, String> {
+    let files = match std::fs::read_dir(dir) {
+        Ok(files) => files,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut links = Vec::new();
+    for file in files {
+        let path = file.map_err(|e| e.to_string())?.path();
+        if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".circuit.json")) {
+            let data = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let mut circuits: Vec<kxsdk::api::plant::assembly::Circuit> = serde_json::from_slice(&data).map_err(|e| format!("{} · {e}", path.display()))?;
+            links.append(&mut circuits);
+        }
+    }
+    Ok(links)
 }

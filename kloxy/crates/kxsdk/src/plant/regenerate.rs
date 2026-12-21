@@ -106,10 +106,27 @@ pub fn look(m: &kxmodel::Sheet, elements: &[kxmodel::ElementId]) -> Now {
 pub fn decide(recorded: &[Recorded], wanted: &[Wanted], now: &dyn Fn(&Recorded) -> Now) -> Vec<Action> {
     let key = |a: ObjectId, t: &str, p: &str| (a, t.to_string(), p.to_string());
     let mut out = Vec::new();
+    // A replacement may use a new template id for the same physical role.
+    // A deleted or hand-edited predecessor must not acquire a second representation.
     for w in wanted {
         let before = recorded.iter().find(|r| key(r.aggregate, &r.typical, &r.part) == key(w.aggregate, &w.typical, &w.part));
         let what = match before {
-            None => Do::Draw,
+            None => {
+                let mut action = Do::Draw;
+                for old in
+                    recorded.iter().filter(|r| r.aggregate == w.aggregate && r.part == w.part && !wanted.iter().any(|p| p.aggregate == r.aggregate && p.typical == r.typical && p.part == r.part))
+                {
+                    match now(old) {
+                        Now::Gone => action = Do::StaysDeleted,
+                        Now::There(look) if look != old.drawn => {
+                            action = Do::Conflict;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                action
+            }
             Some(r) => match now(r) {
                 Now::Gone => Do::StaysDeleted,
                 Now::There(look) => match (look == r.drawn, r.script == w.script) {

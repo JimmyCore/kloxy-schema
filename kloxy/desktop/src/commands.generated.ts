@@ -253,7 +253,8 @@ export interface Commands<T> {
   ga_save: [args: { previous: Input<T, "Protocol">, returned: Input<T, "Protocol"> }, result: Named<T, "CommandOut">];
   generation_capture: [args: { name: string, aggregate?: Input<T, "ObjectId"> | null, signature: string }, result: Named<T, "kxcore :: engineering_typicals :: SavedTypical">];
   generation_overview: [args: undefined, result: Named<T, "serde_json :: Value">];
-  generation_run: [args: { code?: string | null, directory?: string | null }, result: Named<T, "serde_json :: Value">];
+  generation_preview: [args: { code?: string | null }, result: Named<T, "serde_json :: Value">];
+  generation_run: [args: { code?: string | null, directory?: string | null, token: string }, result: Named<T, "serde_json :: Value">];
   generation_takeover: [args: undefined, result: Named<T, "kxcore :: engineering :: Takeover">];
   generation_update: [args: { code?: string | null, segment?: Input<T, "ObjectId"> | null, renumber: boolean }, result: string];
   implemented: [args: undefined, result: Array<string>];

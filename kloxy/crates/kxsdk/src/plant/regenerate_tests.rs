@@ -68,3 +68,14 @@ fn parts_of_one_aggregate_are_decided_apart() {
     let got = run(&recorded, &wanted, &[(1, "kit", there("d1")), (1, "field", there("f1"))]);
     assert_eq!(got.iter().map(|g| (g.1.as_str(), g.2)).collect::<Vec<_>>(), [("kit", Do::Keep), ("field", Do::Redraw)]);
 }
+
+#[test]
+fn replacing_a_typical_does_not_duplicate_a_hand_edited_or_deleted_role() {
+    let old = rec(1, "field", "a", "first");
+    let mut replacement = want(1, "field", "b");
+    replacement.typical = "alternative".into();
+    let plan = |state| run(std::slice::from_ref(&old), std::slice::from_ref(&replacement), &[(1, "field", state)]);
+    assert_eq!(plan(Now::Gone)[0].2, Do::StaysDeleted);
+    assert_eq!(plan(there("moved"))[0].2, Do::Conflict);
+    assert_eq!(plan(there("first")).iter().map(|a| a.2).collect::<Vec<_>>(), vec![Do::Draw, Do::Remove]);
+}
