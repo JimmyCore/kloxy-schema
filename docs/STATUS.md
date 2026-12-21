@@ -15,6 +15,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 3 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
+| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | ready |  | 14 |
 | [Smooth on large schematics](plans/tempo.md) (TEMPO) | ready |  | 5 |
 
 ## Implementation
@@ -24,6 +25,16 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-11a](plans/generation.md#stages) · open · Extend capture tests for registers, drawings and tenders
 - [GEN-12a](plans/generation.md#stages) · open · Recover bus assignments from hand-drawn schematics
 - [INT-6a](plans/schematic-intelligence.md#stages) · open · Connect blind tasks to the benchmark runner
+- [PLANT-1](plans/plant-reasoning.md#stages) · open · Establish a test that detects the wrong circuit
+- [PLANT-2](plans/plant-reasoning.md#stages) · open · Trace one equipment instance across disciplines
+- [PLANT-3](plans/plant-reasoning.md#stages) · open · Supply a compact JSON context on demand
+- [PLANT-4](plans/plant-reasoning.md#stages) · open · Freeze independently sourced requirements before drawing
+- [PLANT-5](plans/plant-reasoning.md#stages) · open · Represent one function with multiple typed point roles
+- [PLANT-6](plans/plant-reasoning.md#stages) · open · Verify generated drawings against the original intent
+- [PLANT-7](plans/plant-reasoning.md#stages) · open · Plan a change using compatible assemblies
+- [PLANT-8](plans/plant-reasoning.md#stages) · open · Repair only the failed part of a proposal
+- [PLANT-9](plans/plant-reasoning.md#stages) · open · Check readability across both sheet types
+- [PLANT-10](plans/plant-reasoning.md#stages) · open · Measure first-pass quality and total effort
 - [TEMPO-P6](plans/tempo.md#stages) · open · Complete background saves for Save As and standalone forms
 - [TEMPO-P7](plans/tempo.md#stages) · open · Close gaps in the generated desktop command types
 - [TEMPO-P7a](plans/tempo.md#stages) · open · Instrument updates to lists, quantities and links
@@ -36,12 +47,14 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-7](plans/generation.md#stages) · open · Verify one conventionally wired plant
 - [GEN-10](plans/generation.md#stages) · open · Compare the generated project with the reference
 - [GEN-12](plans/generation.md#stages) · open · Verify takeover against the independently entered model
+- [PLANT-V](plans/plant-reasoning.md#stages) · open · Replay the integrated change without a provider
 
 ## Engineering inputs
 
 - [GEN-13](plans/generation.md#stages) · open · Supply the company catalogue and reference model
 - [NORM-1](plans/norm.md#stages) · open · Provide licensed sources and applicable editions
 - [NORM-1a](plans/norm.md#stages) · open · Map rule IDs to verified clauses
+- [PLANT-D](plans/plant-reasoning.md#stages) · open · Supply reviewed pilot inputs
 
 ## Manual acceptance
 
@@ -55,12 +68,14 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 - [GEN-14](plans/generation.md#stages) · open · Review physical wiring and project differences
 - [INT-6b](plans/schematic-intelligence.md#stages) · open · Review the blind cases independently
 - [NORM-9](plans/norm.md#stages) · open · Review the reference project and release findings
+- [PLANT-R](plans/plant-reasoning.md#stages) · open · Review the first delivered schematic independently
 
 ## Live model evaluation
 
 - [AI-10a](plans/ai-engineering.md#stages) · open · Repeat the reviewed baseline and candidate
 - [GEN-11](plans/generation.md#stages) · open · Measure document capture on the three-plant PDF task
 - [INT-6](plans/schematic-intelligence.md#stages) · open · Compare reviewed blind tasks by family
+- [PLANT-L](plans/plant-reasoning.md#stages) · open · Compare unseen projects with the baseline
 
 ## Release measurements
 
