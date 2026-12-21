@@ -468,7 +468,7 @@ fn swap_item(item: &mut Item, swaps: &[(String, String)], prefixes: &[(String, S
 
 impl Book for Project {
     fn devices(&self) -> std::sync::Arc<kxmodel::Devices> {
-        std::sync::Arc::new(crate::model::devices(&self.folder.data))
+        self.reads.devices(&self.folder.data)
     }
 
     fn sheets(&self) -> Vec<SheetInfo> {

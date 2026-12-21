@@ -68,7 +68,7 @@ Generating an artifact confers no permission to deploy it.
 
 | Situation | Required behaviour | Verification |
 |---|---|---|
-| One point changes | Invalidate affected views and dependencies by ID. Batch updates across the UI boundary. | Trace which objects were rebuilt and measure input latency against the [schematic budgets](../plans/tempo.md) while a job runs. |
+| One point changes | Invalidate affected views and dependencies by ID. Batch updates across the UI boundary. | Trace which objects were rebuilt and measure input latency against the [schematic budgets](../archive/tempo.md) while a job runs. |
 | Generation or simulation runs during editing | Process immutable inputs off the core thread. Bound concurrency and allow cancellation. | Change an input before completion. Discard or recompute the stale result and preserve the edit. |
 | A proposal spans modules | Validate all affected edits before applying them as one undoable project change. | Inject a failure in the last module. Check for partial edits and verify that unrelated user changes survive discard and undo. |
 | An agent, script or imported project asks for access | Enforce permitted operations and data scope in the host. Keep credentials outside model inputs. Isolate untrusted execution with resource and access limits. | Deny an unauthorised read, network call or write before any side effect. |

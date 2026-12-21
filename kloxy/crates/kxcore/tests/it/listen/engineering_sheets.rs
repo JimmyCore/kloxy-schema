@@ -220,7 +220,19 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
     let (_p, mut w, _firm) = generated_sample("generate-a");
     let before = w.doc.page_nums();
     let script = w.doc.engineering_script("H30").unwrap();
+    w.doc.kloxy.as_mut().unwrap().trace_sheet_reads();
+    let counts = w.doc.resource_counts();
     let got = w.engineering_generate("H30").unwrap();
+    let trace = w.doc.kloxy.as_mut().unwrap().take_sheet_reads();
+    use kxkxp::store::SheetRead::{Batch, Graph};
+    for part in &got.drawn {
+        let id = w.doc.sheet_id(part.sheet).unwrap();
+        let start = trace.iter().position(|event| *event == Batch(id)).expect("placement batch");
+        assert_eq!(trace[start..].iter().filter(|e| **e == Graph(id)).count(), 1, "{trace:?}");
+    }
+    let next = w.doc.resource_counts();
+    assert_eq!(next.placements - counts.placements, got.drawn.len() as u64);
+    assert_eq!(next.tagging - counts.tagging, 1);
 
     let made: Vec<i64> = script.steps.iter().filter_map(|s| if let kxsdk::api::plant::generate::Step::Sheet { number, .. } = s { Some(*number) } else { None }).collect();
     assert_eq!(got.sheets, made);
@@ -244,7 +256,11 @@ fn a_plant_is_drawn_on_new_sheets_in_one_undo_step_and_the_same_way_twice() {
 
     // the same model gives the same drawing
     let (_p2, mut w2, _firm2) = generated_sample("generate-b");
-    w2.engineering_generate("H30").unwrap();
+    let again = w2.engineering_generate("H30").unwrap();
+    assert_eq!(got.drawn.len(), again.drawn.len());
+    for (a, b) in got.drawn.iter().zip(&again.drawn) {
+        assert_eq!((a.sheet, &a.elements), (b.sheet, &b.elements));
+    }
     assert_eq!(tags(&w2), first);
 }
 

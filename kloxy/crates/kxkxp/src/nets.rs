@@ -72,7 +72,11 @@ pub(crate) fn input(f: &SheetFile) -> GraphInput {
 /// first piece.
 pub fn apply(s: &mut Sheet, f: &SheetFile, data: &ProjectData) {
     let g = PageGraph::build(input(f));
-    (s.conductors, s.nets, s.net_index) = conductors(&g);
+    apply_graph(s, f, data, &g);
+}
+
+pub(crate) fn apply_graph(s: &mut Sheet, f: &SheetFile, data: &ProjectData, g: &PageGraph) {
+    (s.conductors, s.nets, s.net_index) = conductors(g);
     let wires: HashMap<ElementId, &Item> = f.items.iter().filter(|i| matches!(i, Item::Wire { .. })).map(|i| (e(i.id()), i)).collect();
     let potentials: HashMap<u32, kxmodel::Potential> = data.potentials.iter().map(|p| (p.id, map::potential(p))).collect();
     let breaks = s.break_potentials();

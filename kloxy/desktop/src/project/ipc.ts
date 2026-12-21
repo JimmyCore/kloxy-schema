@@ -14,7 +14,7 @@ import type { ObjectLinks, ProjectTreeOut } from "./objectTree";
 import type { PlantOut, SpaceIn, StructureOut } from "./buildings";
 import type { AddressBook, BookCompany, BookOut, PartyRow } from "./addressBook";
 import type { Choice, Fact, ProjectState } from "./solutionLogic";
-import type { CellIn, ImportRead, MissingOut, ModelTable, NewPlantIn, PlantTypeOut, SheetSpec, TableKind } from "./engineering";
+import type { CellIn, NewPlantIn, SheetSpec } from "./engineering";
 
 interface RevEdit { title?: string; date?: string; author?: string; entries?: ChangeRec[] }
 
@@ -44,9 +44,6 @@ const invoke = desktopClient<{
   "kxmodel :: ElementId": number;
   "NewRow": NewRow;
   "RowRef": RowRef;
-  "kxcore :: engineering_tables :: CellIn": CellIn;
-  "kxcore :: engineering_tables :: SheetSpec": SheetSpec;
-  "kxcore :: engineering_plants :: NewPlantIn": NewPlantIn;
   "ProjectData": ProjectData;
   "CommandOut": CommandOut;
   "ProjectState": ProjectState;
@@ -85,11 +82,6 @@ const invoke = desktopClient<{
   "Out < RowsSetOut >": RowsSetOut;
   "ObjectForm": ObjectForm;
   "RowTouch": RowTouch;
-  "kxcore :: engineering_tables :: TableKind": TableKind;
-  "kxcore :: engineering_tables :: TableOut": ModelTable;
-  "kxcore :: engineering_tables :: ImportRead": ImportRead;
-  "kxcore :: engineering_plants :: PlantTypeOut": PlantTypeOut;
-  "kxcore :: engineering_plants :: MissingOut": MissingOut;
 }, { planning: import("./planning").Reply }>();
 
 /** Stand nach einer Änderung am Schema (wie `CommandOut`). */

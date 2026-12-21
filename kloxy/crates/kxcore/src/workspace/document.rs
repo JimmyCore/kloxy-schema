@@ -29,6 +29,7 @@ pub struct FormLink {
 
 #[derive(Default)]
 pub struct Document {
+    pub(crate) tag_passes: u64,
     /// the open project; `None` while no document is open
     pub kloxy: Option<kxkxp::store::Project>,
     pub path: Option<PathBuf>,

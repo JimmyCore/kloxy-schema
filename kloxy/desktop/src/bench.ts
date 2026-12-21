@@ -1,6 +1,7 @@
 // Messlauf (Prüfstand): Laden, Zeichnen, Rundlauf Zeiger → Overlay, Ziehen, Scrollen, Bilder.
 // Start: `kloxy <Schema.ewf> --bench <ergebnis.json>`; schreibt die Datei und beendet das Programm.
 
+import { resources } from "./resources";
 import { coreBench } from "./benchIpc";
 import { core, type InputEv, type Workspace } from "./ipc";
 import { pageTransport } from "./transport";
@@ -37,6 +38,12 @@ export async function runBench(ctl: SheetController, ws: Workspace) {
   await frame();
   await log("erstes Bild");
   ctl.fitWidth();
+  const replay = await resources(ctl, ctl.pages[0]?.info.num ?? 0);
+  if (replay) {
+    report.resources = replay;
+    await coreBench.benchDone(JSON.stringify(report, null, 2));
+    return;
+  }
   const fitZoom = ctl.zoom;
   const dpr = ctl.dpr;
 

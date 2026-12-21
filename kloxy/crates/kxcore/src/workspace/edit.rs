@@ -3,6 +3,13 @@
 use super::{Document, Workspace};
 use kxmodel::edit::{Book, EditError, History, Schematic, Store, Undo};
 
+#[derive(Clone, Copy, PartialEq)]
+enum Join {
+    New,
+    Compact,
+    Append,
+}
+
 /// Undo and redo steps of a kloxy project, as its store records them, each with its number (see
 /// [`Document::step_mark`]).
 #[derive(Default)]
@@ -188,12 +195,38 @@ impl Document {
 
     /// [`Document::edit_joined`] on the kloxy project, for what only it can do (pasting its own clip).
     pub fn edit_kloxy<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.edit_with_tags(page, join, f, |_, _| {})
+    }
+
+    /// Follow-up changes append a delta to the same command. Replaying the previous
+    /// delta just to obtain a mark would discard every cached sheet model.
+    pub(crate) fn edit_follow<T>(&mut self, page: i64, f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+        self.transaction(page, Join::Append, f, |_, _| {})
+    }
+
+    /// Record generated fingerprints after tagging and validation, inside the same undo step.
+    pub(crate) fn edit_with_tags<T>(
+        &mut self,
+        page: i64,
+        join: bool,
+        f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>,
+        after: impl FnOnce(&mut kxkxp::store::Project, &T),
+    ) -> Result<Edited<T>, EditError> {
+        self.transaction(page, if join { Join::Compact } else { Join::New }, f, after)
+    }
+    fn transaction<T>(
+        &mut self,
+        page: i64,
+        join: Join,
+        f: impl FnOnce(&mut kxkxp::store::Project) -> Result<T, EditError>,
+        after: impl FnOnce(&mut kxkxp::store::Project, &T),
+    ) -> Result<Edited<T>, EditError> {
         self.ensure_follow_base();
         let frozen = self.tags_frozen();
         let keep = std::mem::take(&mut self.keep_tags);
         let k = self.kloxy.as_mut().ok_or_else(|| EditError::Refused("Kein Schema geöffnet.".into()))?;
         // the joined step is taken back for the mark and brought again: the new step holds both
-        let joined = if join { self.kloxy_steps.undo.pop() } else { None };
+        let joined = if join == Join::Compact { self.kloxy_steps.undo.pop() } else { None };
         if let Some((_, prev)) = &joined {
             prev.revert(k);
         }
@@ -210,15 +243,26 @@ impl Document {
         for number in keep {
             k.set_tag_fixed(kxmodel::DeviceId::from_i64(number), true);
         }
+        k.begin_placements();
         let done = f(k)
             .and_then(|value| {
+                if join == Join::Append && k.since(&mark).is_empty() {
+                    return Ok(value);
+                }
                 let rule = k.folder.data.project.path_tags.clone().filter(|r| !frozen && !r.off);
+                self.tag_passes += 1;
                 tag_by_path(k, rule.as_ref()).map(|r| {
                     renamed = r.renamed;
                     value
                 })
             })
-            .and_then(|value| kloxy_rules(k, page, sheet, was.as_deref()).map(|_| value));
+            .and_then(|value| {
+                kloxy_rules(k, page, sheet, was.as_deref()).map(|_| {
+                    after(k, &value);
+                    value
+                })
+            });
+        k.end_placements();
         let step = k.since(&mark);
         let does_nothing = own_mark.is_some_and(|m| k.since(&m).is_empty());
         let changed = if does_nothing { 0 } else { step.changes().len() };
@@ -226,14 +270,18 @@ impl Document {
             Ok(value) => {
                 let stepped = !step.is_empty() && !does_nothing;
                 if stepped {
-                    let id = match &joined {
-                        Some((id, _)) => *id,
-                        None => {
-                            self.step_seq += 1;
-                            self.step_seq
-                        }
-                    };
-                    self.kloxy_steps.undo.push((id, step.into()));
+                    if let Some((_, chain)) = self.kloxy_steps.undo.last_mut().filter(|_| join == Join::Append) {
+                        chain.0.push(step);
+                    } else {
+                        let id = match &joined {
+                            Some((id, _)) => *id,
+                            None => {
+                                self.step_seq += 1;
+                                self.step_seq
+                            }
+                        };
+                        self.kloxy_steps.undo.push((id, step.into()));
+                    }
                     self.kloxy_steps.forget_redo();
                     self.kloxy_steps.dirty = true;
                     self.follow.tag_renames.extend(renamed);

@@ -1,60 +1,5 @@
-// Tables of the engineering objects (plants, aggregates, data points, bus segments, bus devices, stations): the
-// types the core sends and the pure helpers of the grid (paste from Excel, guessing the columns of a file).
-
-export interface TableKind {
-  kind: string;
-  title: string;
-}
-
-export interface TableColumn {
-  key: string;
-  label: string;
-  /** text, number, integer, bool, choice or link */
-  ty: string;
-  choices: string[];
-  writable: boolean;
-}
-
-export interface TableRow {
-  id: string;
-  cells: string[];
-}
-
-export interface ModelTable {
-  kind: string;
-  title: string;
-  columns: TableColumn[];
-  rows: TableRow[];
-}
-
-export interface CellIn {
-  object: string;
-  key: string;
-  text: string;
-}
-
-export interface SheetRead {
-  sheet: number;
-  name: string;
-  kind: string;
-  header_row: number;
-  headers: string[];
-  mapping: string[];
-  rows: number;
-  sample: string[][];
-}
-
-export interface ImportRead {
-  file: string;
-  sheets: SheetRead[];
-}
-
-export interface SheetSpec {
-  sheet: number;
-  kind: string;
-  header_row: number;
-  mapping: string[];
-}
+import type { TableOut as ModelTable, TableColumn, CellIn } from "../commands.generated";
+export type { TableKind, TableColumn, TableRow, TableOut as ModelTable, CellIn, SheetRead, ImportRead, SheetSpec, PlantOption, PlantTypeOut, NewPlantIn, MissingOut } from "../commands.generated";
 
 /** The lines and cells of text copied from Excel (tab between cells, one line per row); empty lines at the end go. */
 export function parsePaste(text: string): string[][] {
@@ -104,31 +49,4 @@ export function guessMapping(columns: TableColumn[], headers: string[]): string[
     used.add(k);
     return k;
   });
-}
-
-export interface PlantOption {
-  key: string;
-  label: string;
-  choices: string[];
-  default: string;
-}
-
-export interface PlantTypeOut {
-  id: string;
-  name: string;
-  options: PlantOption[];
-  aggregates: string[];
-}
-
-export interface NewPlantIn {
-  plant_type: string;
-  code: string;
-  name: string;
-  options: Record<string, string>;
-}
-
-export interface MissingOut {
-  object: string;
-  kind: string;
-  text: string;
 }

@@ -12,6 +12,7 @@ mod document;
 mod edit;
 mod history;
 mod pages;
+pub use pages::ResourceCounts;
 pub(crate) mod potentials;
 mod proposal_slot;
 pub(crate) mod revision;

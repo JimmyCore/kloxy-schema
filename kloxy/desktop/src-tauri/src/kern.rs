@@ -67,10 +67,20 @@ pub fn wait_for_writes(limit: Duration) {
 #[derive(Clone)]
 pub struct CoreHandle {
     tx: Sender<Job>,
+    meter: WorkerMeter,
     saves: Arc<tokio::sync::Mutex<()>>,
 }
 
+#[derive(Clone, Default)]
+struct WorkerMeter {
+    active: Arc<AtomicUsize>,
+    pending: Pending,
+}
 impl CoreHandle {
+    pub(crate) fn worker_counts(&self) -> serde_json::Value {
+        let pending = self.meter.pending.lock().unwrap();
+        serde_json::json!({"active":self.meter.active.load(Ordering::Acquire),"pending":usize::from(pending.is_some()),"limit":PENDING_LIMIT})
+    }
     pub async fn save_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.saves.lock().await
     }
@@ -114,7 +124,8 @@ impl CoreHandle {
 /// when a write-back into an EWF project is done.
 pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'static) -> CoreHandle {
     let (tx, rx) = channel::<Job>();
-    let mut worker = spawn_worker(tx.clone());
+    let meter = WorkerMeter::default();
+    let mut worker = spawn_metered(tx.clone(), meter.clone());
     let core = tx.clone();
     std::thread::Builder::new()
         .name("kern".into())
@@ -221,7 +232,7 @@ pub fn spawn(project: Option<PathBuf>, emit: impl Fn(&'static str) + Send + 'sta
             }
         })
         .expect("Kern-Thread");
-    CoreHandle { tx, saves: Arc::default() }
+    CoreHandle { tx, meter, saves: Arc::default() }
 }
 
 /// Runs a write-back on a thread of its own and gives its result to the core thread; the event "written" follows there.
@@ -297,17 +308,28 @@ fn compute(ticket: Weak<()>, work: Work) -> Option<Job> {
     }))
 }
 
+#[cfg(test)]
 fn spawn_worker(core: Sender<Job>) -> Worker {
+    spawn_metered(core, WorkerMeter::default())
+}
+fn spawn_metered(core: Sender<Job>, meter: WorkerMeter) -> Worker {
     let (wake, rx) = sync_channel(PENDING_LIMIT);
-    let pending: Pending = Arc::default();
+    let pending = meter.pending;
     let tasks = pending.clone();
     std::thread::Builder::new()
         .name("arbeiter".into())
         .spawn(move || {
             while rx.recv().is_ok() {
-                let next = tasks.lock().unwrap().take();
+                let mut slot = tasks.lock().unwrap();
+                let next = slot.take();
+                if next.is_some() {
+                    meter.active.store(1, Ordering::Release);
+                }
+                drop(slot);
                 let Some((ticket, work)) = next else { continue };
-                let Ok(Some(result)) = catch_unwind(AssertUnwindSafe(|| compute(ticket, work))) else { continue };
+                let result = catch_unwind(AssertUnwindSafe(|| compute(ticket, work)));
+                meter.active.store(0, Ordering::Release);
+                let Ok(Some(result)) = result else { continue };
                 if core.send(result).is_err() {
                     break;
                 }

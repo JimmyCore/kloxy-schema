@@ -342,29 +342,39 @@ impl Document {
 
     /// Reference texts principle ↔ electrical of the pages `nums` with frame and target (for the PDF links).
     pub fn xref_pdf_links(&mut self, nums: &[i64]) -> HashMap<i64, Vec<([f64; 4], i64, kxmodel::PlacementId)>> {
+        self.lists.link_reads.clear();
         let mut out = HashMap::new();
         if self.plant_model().is_none_or(|p| p.princ_labels.is_empty()) {
             return out;
         }
         let Ok(chan) = self.chan_report() else { return out };
-        let (_, mut cache) = self.lists.links.take().filter(|(gen, _)| *gen == self.gen).unwrap_or_else(|| (self.gen, HashMap::new()));
-        let Some(plant) = self.plant_model() else { return out };
+        let Some(k) = self.kloxy.as_ref() else { return out };
+        let targets = {
+            let Some(plant) = self.plant_model() else { return out };
+            kxsdk::api::principle::xrefs::page_targets(k, &chan, &plant.princ_labels, &plant.elec_refs)
+        };
+        let mut cache = std::mem::take(&mut self.lists.links);
+        cache.retain(|page, _| targets.contains_key(page));
         for &n in nums {
-            let v = cache.entry(n).or_insert_with(|| match self.kloxy.as_ref() {
-                Some(k) => kxsdk::api::principle::xrefs::page_texts(k, &chan, &plant.princ_labels, &plant.elec_refs, n)
+            let Some(deps) = targets.get(&n) else { continue };
+            let Some(revision) = self.sheet_revision(n) else { continue };
+            if cache.get(&n).is_none_or(|entry| entry.revision != revision || entry.targets != *deps) {
+                self.lists.link_reads.push(n);
+                let links = deps
+                    .texts(k, n)
                     .into_iter()
                     .filter_map(|(i, (pg, sym))| {
                         let r = kxsdk::api::principle::view::text_rect(k, n, i)?;
-                        Some(([r[0] - 1.0, r[1] - 1.0, r[0] + r[2] + 1.0, r[1] + r[3] + 1.0], pg, sym))
+                        Some(([r[0] - 1., r[1] - 1., r[0] + r[2] + 1., r[1] + r[3] + 1.], pg, sym))
                     })
-                    .collect(),
-                None => vec![],
-            });
-            if !v.is_empty() {
-                out.insert(n, v.clone());
+                    .collect();
+                cache.insert(n, super::project::LinkEntry { revision, targets: deps.clone(), links });
+            }
+            if !cache[&n].links.is_empty() {
+                out.insert(n, cache[&n].links.clone());
             }
         }
-        self.lists.links = Some((self.gen, cache));
+        self.lists.links = cache;
         out
     }
 }
@@ -488,19 +498,27 @@ impl Workspace {
                 fixes.extend(lfix);
             }
             // the texts, then cross references and contact mirrors right after moving, not only when saving
-            let done = self.doc.edit_plant(page, true, |s, _| {
-                let set = apply_text_fixes(s, &fixes).applied;
-                Ok((set, kxmodel::references::follow_references(s)))
-            });
-            if let Ok(e) = done {
-                let (set, refs) = e.value;
-                changed |= set > 0 || refs > 0;
-                if refs > 0 {
-                    names.push(format!("{refs} Verweis{}", if refs == 1 { "" } else { "e" }));
+            // A no-op joined edit would revert and replay the previous command just to take a mark.
+            let pending = if fixes.is_empty() { self.doc.kloxy.as_mut().map(kxmodel::references::reference_fixes) } else { None };
+            let mut stale = false;
+            if pending.as_ref().is_none_or(|v| !v.is_empty()) {
+                let done = self.doc.edit_follow(page, |s| {
+                    let set = apply_text_fixes(s, &fixes).applied;
+                    let refs = match pending {
+                        Some(refs) => apply_text_fixes(s, &refs).applied,
+                        None => kxmodel::references::follow_references(s),
+                    };
+                    Ok((set, refs))
+                });
+                if let Ok(e) = done {
+                    let (set, refs) = e.value;
+                    stale = set > 0 || refs > 0;
+                    changed |= stale;
+                    if refs > 0 {
+                        names.push(format!("{refs} Verweis{}", if refs == 1 { "" } else { "e" }));
+                    }
                 }
             }
-            // reports again when something changed; afterwards they are current until the labels change something
-            let mut stale = changed;
             if stale {
                 if let Some((c, l)) = self.doc.text_reports(&articles, &templates) {
                     chan = c;
@@ -511,7 +529,14 @@ impl Workspace {
             // text groups at the principle symbol, data point circles and reference texts (the plant model)
             let mut note: Option<String> = None;
             if self.doc.need_cat() {
-                let done = self.doc.edit_plant(page, true, |s, plant| Ok(follow_plant(s, plant, &chan, &articles, cat.as_deref(), &renames)));
+                // Follow only owns label and mark records. Project aggregates are read-only here.
+                let mut plant = self.doc.plant_model().map(std::borrow::Cow::into_owned).unwrap_or_default();
+                let done = self.doc.edit_follow(page, |s| {
+                    let result = follow_plant(s, &mut plant, &chan, &articles, cat.as_deref(), &renames);
+                    plant.aggregates = s.plant().aggregates.clone();
+                    s.set_plant(plant);
+                    Ok(result)
+                });
                 if let Ok(e) = done {
                     changed |= e.value.changed;
                     stale |= e.value.stale;

@@ -20,7 +20,7 @@ redesign, PLC code generation, web HMI and plant simulation until the editor is 
   Use traits where implementations vary in the current work.
 - Route edits from the UI and agents through the same checked operations. Verify that rejected changes and
   undo preserve unrelated work. Enforce agent permissions in the host.
-- Keep the layer checks and [schematic performance budgets](../plans/tempo.md) in force. Measure affected
+- Keep the layer checks and [schematic performance budgets](../archive/tempo.md) in force. Measure affected
   interactions when changing rendering, editing or background work.
 - Fix concrete architectural problems as part of the affected schematic work. Introduce a new boundary when a
   current use case needs it and cover it with a focused test.

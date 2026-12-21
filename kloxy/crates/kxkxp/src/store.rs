@@ -17,6 +17,8 @@ mod lock;
 mod look;
 mod place;
 mod placement_batch;
+mod reads;
+pub use reads::{ReadCounts, SheetRead};
 mod plant;
 mod redraw;
 mod scale;
@@ -45,6 +47,7 @@ pub const TEXT_FONT: &str = "Helvetica";
 
 pub struct Project {
     pub folder: Folder,
+    reads: reads::Reads,
     /// models of the sheets as they are now, by sheet id
     models: Mutex<HashMap<u32, Arc<Sheet>>>,
     /// finds the ways of the wires that follow a move; without one they take the plain L-shape
@@ -506,7 +509,7 @@ impl Project {
     }
 
     pub fn new(folder: Folder) -> Project {
-        Project { folder, models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
+        Project { folder, reads: Default::default(), models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
     }
 
     /// A copy for a worker thread to read from: the sheets are shared (the copy and the original copy a sheet when one of
@@ -517,6 +520,7 @@ impl Project {
         Project {
             folder: self.folder.read_view(),
             models: Mutex::new(models),
+            reads: self.reads.snapshot(),
             router: self.router.clone(),
             symbols: self.symbols.clone(),
             forms: self.forms.clone(),
@@ -970,7 +974,13 @@ impl Store for Project {
             Edit::Move { wires, .. } | Edit::MoveParts { wires, .. } => follows(wires),
             _ => placing,
         };
-        let model = if needs_model { Store::sheet(self, sheet) } else { None };
+        let model = if matches!(edit, Edit::RenameDevice { .. } | Edit::SetArticle { .. } | Edit::SetDeviceText { .. }) {
+            self.folder.loaded(id).map(|f| Arc::new(model::layout(f)))
+        } else if needs_model {
+            Store::sheet(self, sheet)
+        } else {
+            None
+        };
         let devices = placing.then(|| model::devices(&self.folder.data));
         let (router, symbols) = (self.router.clone(), self.symbols.clone());
         let strip_main = match edit {
@@ -1003,7 +1013,7 @@ impl Store for Project {
         if let Some(m) = models.get(&id) {
             return Some(m.clone());
         }
-        let m = Arc::new(model::sheet(self.folder.loaded(id)?, &self.folder.data));
+        let m = Arc::new(self.reads.model(sheet, self.folder.loaded(id)?, &self.folder.data));
         models.insert(id, m.clone());
         Some(m)
     }

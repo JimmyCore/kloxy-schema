@@ -8,6 +8,17 @@ use std::sync::Arc;
 
 // A full document export must not pin every page and spatial index in the editor.
 const DRAWING_LIMIT: usize = 16;
+#[derive(Clone, Copy, Debug, serde::Serialize, PartialEq, Eq)]
+pub struct ResourceCounts {
+    pub models: u64,
+    pub registers: u64,
+    pub placements: u64,
+    pub tagging: u64,
+    pub model_entries: usize,
+    pub drawings: u64,
+    pub drawing_entries: usize,
+    pub drawing_limit: usize,
+}
 
 struct Drawing {
     gen: ItemsGen,
@@ -18,6 +29,7 @@ struct Drawing {
 
 #[derive(Default)]
 pub(super) struct Drawings {
+    builds: std::cell::Cell<u64>,
     entries: std::collections::HashMap<i64, Drawing>,
     clock: std::cell::Cell<u64>,
 }
@@ -102,6 +114,7 @@ impl Document {
 
     // Hit testing and exports use the same geometry, without screen-only PLC hints.
     fn draw_items(&self, num: i64) -> Option<Arc<Vec<Item>>> {
+        self.drawings.builds.set(self.drawings.builds.get() + 1);
         let k = self.kloxy.as_ref()?;
         let mut list = k.draw(k.sheet_numbered(num)?)?;
         list.extend(self.cabinet_items(k, num));
@@ -138,6 +151,21 @@ impl Document {
         let (items, frame) = self.book.items_ops(id, &kxmodel::transform::ops_of(rot, mirror))?;
         let h = kxmodel::PageHeader { paper: frame, ..Default::default() };
         Some(kxrender::picture::encode_page(&h, &items))
+    }
+
+    /// Work on the active editor, independent of elapsed time.
+    pub fn resource_counts(&self) -> ResourceCounts {
+        let models = self.kloxy.as_ref().map(|k| k.read_counts());
+        ResourceCounts {
+            models: models.map_or(0, |m| m.models),
+            registers: models.map_or(0, |m| m.registers),
+            placements: models.map_or(0, |m| m.placement_batches),
+            tagging: self.tag_passes,
+            model_entries: models.map_or(0, |m| m.resident_models),
+            drawings: self.drawings.builds.get(),
+            drawing_entries: self.drawings.entries.len(),
+            drawing_limit: DRAWING_LIMIT,
+        }
     }
 
     /// Revision a draw list is valid for (see `PageJob::gen`).

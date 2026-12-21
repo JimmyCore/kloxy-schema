@@ -11,26 +11,18 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 | [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 4 |
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
-| [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 3 |
+| [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 1 |
 | [Schematics generated from the engineering model](plans/generation.md) (GEN) | ready |  | 6 |
 | [Schematic agents that generalise to unfamiliar circuits and verify their work](plans/schematic-intelligence.md) (INT) | ready |  | 2 |
 | [Schematics that follow the norms, checked by a pipeline in the app](plans/norm.md) (NORM) | ready |  | 3 |
 | [Release performance and resource acceptance](plans/performance-acceptance.md) (PERF) | ready |  | 6 |
 | [Plant and room planning before the first drawing](plans/preplanning.md) (PLAN) | ready |  | 5 |
-| [Smooth on large schematics](plans/tempo.md) (TEMPO) | ready |  | 5 |
 | [Future controller generation, web HMI and integrated verification](plans/studio.md) (STUDIO) | idea |  | 4 |
 
 ## Implementation
 
-- [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
-- [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
 - [PLAN-9](plans/preplanning.md#stages) · open · Preview the effects of a planning change
 - [PLAN-10](plans/preplanning.md#stages) · open · Connect preplanning to agent context and generation
-- [TEMPO-P6](plans/tempo.md#stages) · open · Complete background saves for Save As and standalone forms
-- [TEMPO-P7](plans/tempo.md#stages) · open · Close gaps in the generated desktop command types
-- [TEMPO-P7a](plans/tempo.md#stages) · open · Instrument updates to lists, quantities and links
-- [TEMPO-P8](plans/tempo.md#stages) · open · Add regression checks for kit edits and linked EWF write-back
-- [TEMPO-P9](plans/tempo.md#stages) · open · Reduce follow-up work after an edit
 
 ## Automated verification
 

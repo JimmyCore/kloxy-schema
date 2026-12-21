@@ -25,20 +25,14 @@ pub async fn exec_arg(core: State<'_, CoreHandle>, id: String, arg: String) -> R
 }
 
 async fn command(core: &CoreHandle, id: String, arg: Option<String>) -> Result<CommandOut, String> {
-    if id == "file.saveas" {
-        let _guard = core.save_lock().await;
-        return core.call(move |c| c.studio_command(&id, arg.as_deref())).await;
-    }
-    if id != "file.save" {
+    if !matches!(id.as_str(), "file.save" | "file.saveas") {
         return core.call(move |c| c.studio_command(&id, arg.as_deref())).await;
     }
     let _guard = core.save_lock().await;
     let start = core
         .call(move |c| {
-            if c.is_form_document() {
-                return Err(Box::new(c.studio_command(&id, arg.as_deref())));
-            }
-            c.begin_desktop_save(arg).map_err(|e| Box::new(c.save_failure(e)))
+            let job = if id == "file.saveas" { c.begin_desktop_save_as(arg) } else { c.begin_desktop_save(arg) };
+            job.map_err(|e| Box::new(c.save_failure(e)))
         })
         .await?;
     let job = match start {

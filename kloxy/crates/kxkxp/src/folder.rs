@@ -50,6 +50,10 @@ pub struct FileSave {
 pub struct FileCommit(FileSave);
 
 impl FileSave {
+    pub fn run_as(mut self, target: &Path) -> std::io::Result<FileCommit> {
+        self.copy.save_as(target)?;
+        Ok(FileCommit(self))
+    }
     pub fn run(mut self) -> std::io::Result<FileCommit> {
         self.copy.save()?;
         Ok(FileCommit(self))
@@ -112,7 +116,7 @@ impl Folder {
     pub fn begin_save(&mut self) -> std::io::Result<FileSave> {
         self.check_writer()?;
         let mut copy = self.read_view();
-        copy.saved = std::mem::take(&mut self.saved);
+        copy.saved = self.saved.clone();
         copy.prepared = std::mem::take(&mut self.prepared);
         let lease = Arc::new(());
         self.pending = Arc::downgrade(&lease);
@@ -123,6 +127,11 @@ impl Folder {
     pub fn accept_save(&mut self, FileCommit(job): FileCommit) -> bool {
         if !job.owner.ptr_eq(&Arc::downgrade(&self.identity)) || !self.pending.ptr_eq(&Arc::downgrade(&job.lease)) {
             return false;
+        }
+        if self.dir != job.copy.dir {
+            self.dir = job.copy.dir;
+            self.identity = Arc::default();
+            self.prepared = PreparedSheets::default();
         }
         self.on_disk = job.copy.on_disk;
         self.saved = job.copy.saved;

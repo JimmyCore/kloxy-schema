@@ -253,3 +253,44 @@ fn moved_contact_updates_mirror_in_same_undo_step() {
     w.follow_after();
     assert_eq!(mirror(&w, coil), before);
 }
+
+#[test]
+fn local_edit_reuses_other_sheet_facts_quantities_and_pdf_links() {
+    use kxdocs::offers::{count, Schematics};
+    use kxproject::{Count, Counted, Project};
+    let (mut w, _p) = sample("local-reads");
+    let (_, objs) = principle_page(&mut w);
+    w.select_ids(50, objs);
+    w.view.set_sel_page(50);
+    w.follow_after();
+    assert!(exec_arg(&mut w, "pr.link", Some("bmk=-102M2")).ok);
+    w.follow_after();
+    let pages = w.doc.page_nums();
+    let pdf = w.doc.xref_pdf_links(&pages);
+    assert!(pdf.contains_key(&102));
+    w.doc.nav_rows();
+    w.doc.io_rows();
+    let devices = w.doc.devices();
+    let sheet = w.doc.sheet_id(50).unwrap();
+    let before = w.doc.resource_counts();
+    w.doc.edit(50, |s| s.apply(&Edit::AddText { sheet, at: [330.0, 800.0], text: "Notiz".into(), size: 9.0 }).map(|_| ())).unwrap();
+    w.follow_after();
+    assert_eq!(w.doc.resource_counts().tagging, before.tagging + 1);
+    let nav = w.doc.nav_rows();
+    let updated = w.doc.derived_reads().0.to_vec();
+    assert_eq!(updated, [50]);
+    let io = w.doc.io_rows();
+    let links = w.doc.xref_pdf_links(&pages);
+    assert_eq!(links, pdf);
+    assert!(w.doc.derived_reads().1.iter().all(|n| *n == 50));
+    assert!(std::sync::Arc::ptr_eq(&devices, &w.doc.devices()));
+    assert_eq!(before.registers, w.doc.resource_counts().registers);
+    let mut cold = Workspace::default();
+    cold.doc.kloxy = Some(kxkxp::store::Project::new(w.doc.kloxy.as_ref().unwrap().folder.read_view()));
+    let quantities = |w: &Workspace| count(&Schematics { devices: vec![(None, w.doc.devices())] }, &Project::new(), &Count { what: Counted::Devices, plant: None, article: String::new() }).unwrap();
+    assert!(quantities(&w) > 0.);
+    assert_eq!(quantities(&w), quantities(&cold));
+    assert_eq!(serde_json::to_value(nav).unwrap(), serde_json::to_value(cold.doc.nav_rows()).unwrap());
+    assert_eq!(serde_json::to_value(io).unwrap(), serde_json::to_value(cold.doc.io_rows()).unwrap());
+    assert_eq!(links, cold.doc.xref_pdf_links(&pages));
+}
