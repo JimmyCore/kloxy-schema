@@ -696,3 +696,52 @@ fn feedback_replay(start: &str) {
         assert!(!w.proposal_open());
     }
 }
+
+#[test]
+fn repair_rated_article_only_with_reviewed_generation_evidence() {
+    use serde_json::{json, Value};
+    let _s = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _firm) = pump_sample("review-rated", true);
+    let original = w.doc.page_nums();
+    let task = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
+    let generate = |w: &mut kxcore::Workspace| w.ai_tool(task, "engineering_generate", &json!({"codes":["H30"]})).unwrap();
+    generate(&mut w);
+    let (page, tag, symbol) = w
+        .doc
+        .page_nums()
+        .into_iter()
+        .filter(|n| !original.contains(n))
+        .find_map(|n| {
+            let m = w.doc.model(n)?;
+            let d = m.devices.iter().find(|d| d.article == "F1")?;
+            Some((n, d.tag(), d.symbol_name.clone()))
+        })
+        .unwrap();
+    w.discard_proposal().unwrap();
+    let brief=json!({"plants":["H30"],"clauses":[{"origin":"request","reference":"motor-protection","requirement":{"placement":{"page":page,"tag":tag,"symbol":symbol,"source":"motor-protection","article":"F1"}}}]}).to_string();
+    let view: Value = serde_json::from_str(&w.ai_draft_review(task, &brief, None).unwrap()).unwrap();
+    w.ai_draft_review(task, &brief, Some(view["token"].as_str().unwrap().into())).unwrap();
+    generate(&mut w);
+    let review = |w: &mut kxcore::Workspace| w.ai_tool(task, "engineering_review", &json!({})).unwrap().0;
+    let baseline = review(&mut w);
+    assert_eq!(baseline["findings"][0]["status"], "verified", "{baseline}");
+    let clean = w.doc.model(page).unwrap();
+    let device = clean.devices.iter().find(|d| d.tag() == tag).unwrap().placement.unwrap().as_i64();
+    w.ai_tool(task, "set_list_cells", &json!({"field":"typ","syms":[device],"value":"F2"})).unwrap();
+    let fault = review(&mut w);
+    assert_eq!(fault["findings"][0]["status"], "failed", "{fault}");
+    w.ai_tool(task, "engineering_repair", &json!({"reference":"motor-protection","revision":fault["revision"]})).unwrap();
+    assert_eq!(review(&mut w)["findings"], baseline["findings"]);
+    let repaired = w.doc.model(page).unwrap();
+    assert_eq!(repaired.devices, clean.devices);
+    assert_eq!(repaired.wires, clean.wires);
+    let manual = clean.devices.iter().find(|d| d.tag() == tag).unwrap().id;
+    crate::projekt::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::SetArticle { sheet, device: manual, article: "F2".into() });
+    let external = review(&mut w);
+    let reason = w.ai_tool(task, "engineering_repair", &json!({"reference":"motor-protection","revision":external["revision"]})).unwrap_err();
+    assert!(reason.contains("Quellen"), "{reason}");
+    assert_eq!(w.doc.model(page).unwrap().devices.iter().find(|d| d.id == manual).unwrap().article, "F2");
+    w.discard_proposal().unwrap();
+    assert_eq!(w.doc.page_nums(), original);
+}

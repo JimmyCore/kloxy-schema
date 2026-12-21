@@ -26,6 +26,10 @@ enum Change {
     Group(ElementId, P),
 }
 
+fn rewire(sheet: kxmodel::SheetId, id: ElementId, a: P, b: P) -> Edit {
+    Edit::Rewire { sheet, plan: kxmodel::follow::WireEdit { change: vec![(id, [a[0], a[1], b[0], b[1]])], ..Default::default() }, junctions: false }
+}
+
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Result<T, String> {
     let first = items.next().ok_or("Kein eindeutiges Ziel.")?;
     if items.next().is_some() {
@@ -195,6 +199,9 @@ impl Workspace {
         if let Change::Wire(id, _, _) = change {
             let locked = self.doc.locked_set(page);
             let involved = sheet.net_index.get(&id).and_then(|index| sheet.nets.get(*index)).ok_or("Netz fehlt.")?;
+            if involved.wires.iter().any(|wire| !new.contains(wire) || locked.contains(wire)) {
+                return Err("Bestehender oder geschützter Leitungsabschnitt.".into());
+            }
             for device in sheet
                 .devices
                 .iter()
@@ -230,7 +237,7 @@ impl Workspace {
                         kxsdk::api::ops::apply(s, page, |sheet| match change {
                             Change::Add(_) => unreachable!(),
                             Change::Article(device) => Edit::SetArticle { sheet, device, article: e.article.clone().expect("checked article") },
-                            Change::Wire(id, a, b) => Edit::Rewire { sheet, plan: kxmodel::follow::WireEdit { change: vec![(id, [a[0], a[1], b[0], b[1]])], ..Default::default() }, junctions: false },
+                            Change::Wire(id, a, b) => rewire(sheet, id, a, b),
                             Change::Group(id, by) => Edit::MoveParts { sheet, ids: original.devices.iter().find(|d| d.id == id).expect("checked group").members.clone(), by, wires: Wires::Stay },
                             Change::Label(id, by) => Edit::MoveParts { sheet, ids: vec![id], by, wires: Wires::Stay },
                         })
@@ -282,10 +289,9 @@ fn same_neighbours(old: &Sheet, new: &Sheet, change: &Change) -> bool {
     }
     match change {
         Change::Add(_) => old.wires == new.wires && old.locked_devices == new.locked_devices && new.devices.len() == old.devices.len() + 1 && old.devices.iter().all(|d| new.devices.contains(d)),
+        // The editor can coalesce collinear proposed segments. No other conductor may join.
         Change::Wire(id, _, _) => new.net_index.get(id).and_then(|i| new.nets.get(*i)).is_some_and(|n| {
-            n.pins.len() == 2
-                && n.junctions.is_empty()
-                && old.net_index.get(id).and_then(|i| old.nets.get(*i)).is_some_and(|previous| previous.wires.len() == n.wires.len() && previous.wires.iter().all(|w| n.wires.contains(w)))
+            n.pins.len() == 2 && n.junctions.is_empty() && old.net_index.get(id).and_then(|i| old.nets.get(*i)).is_some_and(|previous| n.wires.iter().all(|w| previous.wires.contains(w)))
         }),
         Change::Article(id) => {
             old.wires == new.wires
@@ -330,8 +336,23 @@ pub(crate) fn check_continuation_repair(w: &mut Workspace, from: i64, to: i64) {
     assert!(errors.is_empty(), "{errors:?}");
     expected.tag = "-K8".into();
     let wanted = pin(&m, "-K8", "A1").unwrap();
-    let Change::Wire(_, a, b) = reroute(w, &m, &expected).unwrap() else { panic!() };
+    let change = reroute(w, &m, &expected).unwrap();
+    let Change::Wire(id, a, b) = change else { panic!() };
     assert!(a == wanted.at || b == wanted.at);
     expected.links.get_mut("A1").unwrap()[0].pin = "A1".into();
     assert!(reroute(w, &m, &expected).is_err());
+    expected.links.get_mut("A1").unwrap()[0].pin = "A2".into();
+    let other = w.doc.model(to).unwrap();
+    w.doc.edit_proposal_geometry(from, |s| kxsdk::api::ops::apply(s, from, |sheet| rewire(sheet, id, a, b))).unwrap();
+    let after = w.doc.model(from).unwrap();
+    assert!(same_neighbours(&m, &after, &change));
+    assert_eq!(w.doc.model(to).unwrap().wires, other.wires);
+    let errors = w.inspect_devices(std::slice::from_ref(&expected), &Default::default(), None);
+    assert!(errors.is_empty(), "{errors:?}");
+    let path = w.doc.project_path().unwrap().clone();
+    w.save().unwrap();
+    let mut cold = Workspace::open(&path);
+    let errors = cold.inspect_devices(std::slice::from_ref(&expected), &Default::default(), None);
+    assert!(errors.is_empty(), "{errors:?}");
+    assert_eq!(cold.doc.model(to).unwrap().wires, other.wires);
 }

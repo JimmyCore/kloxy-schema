@@ -44,7 +44,8 @@ impl Workspace {
     /// The only place a change enters the proposal: once per call of the model, with what the tool ran inside (commands,
     /// script calls). A subtask's change goes into its lead's proposal and keeps the subtask as its author.
     pub(crate) fn run_logged(&mut self, si: usize, name: &str, input: &serde_json::Value) -> Result<(serde_json::Value, String), String> {
-        let current = if matches!(name, "draw_wire" | "place_symbol") {
+        let article_edit = name == "set_list_cells" && input["field"] == "typ" && input.get("cells").is_none() && input["syms"].as_array().is_some_and(|ids| ids.len() == 1);
+        let current = if matches!(name, "draw_wire" | "place_symbol") || article_edit {
             let session = &self.ai.sessions[si];
             session.intent.as_ref().is_some_and(|intent| self.requirement_revision(&intent.clauses).as_ref().ok() == Some(session.repair_revision.as_ref().unwrap_or(&intent.revision)))
         } else {
