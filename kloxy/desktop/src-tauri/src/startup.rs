@@ -1,4 +1,4 @@
-//! Start des Programms: Kommandozeile, Einstellungen, Kern-Thread und Fenster-Vorbereitung.
+//! Startup, command-line options, core thread and main window.
 
 use crate::bench::Bench;
 use crate::kern::{self, CoreHandle};
@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// `--page N`: mit diesem Blatt starten (Prüfstand)
+/// Initial page for a desktop replay.
 pub struct StartPage(pub Option<i64>);
-/// Prüfstand-Modus (`--top`)
+/// Keep the replay window in front.
 pub struct DevMode(pub bool);
 
 #[tauri::command]
@@ -17,11 +17,11 @@ pub fn start_page(p: State<'_, StartPage>) -> Option<i64> {
     p.0
 }
 
-/// Ausgewertete Kommandozeile: `kloxy [Schema.ewf] [--bench Ergebnis.json] [--top] [--page N]`.
+/// Options for opening a schematic and running a replay.
 pub struct Cli {
     pub project: Option<PathBuf>,
     pub bench: Option<PathBuf>,
-    /// `--top`: Fenster vorne halten (Bildschirmfotos im Prüfstand)
+    /// Keep the window in front for screenshots.
     pub top: bool,
     pub start: Option<i64>,
 }
@@ -42,21 +42,20 @@ impl Cli {
         cli
     }
 
-    /// Prüfstand-Lauf (Messlauf oder Fenster vorne halten).
+    /// Replay or always-on-top mode.
     pub fn is_bench(&self) -> bool {
         self.bench.is_some() || self.top
     }
 }
 
-/// Einstellungen laden (und bei der ersten Benutzung die des alten Programms übernehmen). Prüfstand-Läufe schreiben in eine
-/// Wegwerf-Datei und lesen weder die echten Einstellungen noch die alte app.ron.
+/// Migrate existing settings on first use. Replays use isolated settings.
 pub fn init_settings(is_bench: bool) {
     if is_bench {
         kxcore::settings::set_file(Some(std::env::temp_dir().join(format!("kloxy-pruefstand-{}", std::process::id())).join("einstellungen.json")));
         kxcore::settings::set_legacy_file(Some(std::env::temp_dir().join("kloxy-gibt-es-nicht.ron")));
     }
     kxcore::settings::init();
-    // eigene Elektro-Symbole in den Firmenordner (vor dem ersten Laden der Bibliotheken)
+    // Install company symbols before library loading.
     kxcore::symbols::ensure_own_libraries();
 }
 
@@ -73,7 +72,7 @@ pub fn take_over_webview_data() {
     }
 }
 
-/// Kern-Thread starten. Der Griff zum Fenster wird erst in `setup` gesetzt; Ereignisse des Kerns gehen bis dahin verloren.
+/// Start the core thread before attaching the window in setup.
 pub fn spawn_core(project: Option<PathBuf>) -> (CoreHandle, Arc<OnceLock<AppHandle>>) {
     let cell: Arc<OnceLock<AppHandle>> = Arc::new(OnceLock::new());
     let cell2 = cell.clone();
@@ -85,16 +84,15 @@ pub fn spawn_core(project: Option<PathBuf>) -> (CoreHandle, Arc<OnceLock<AppHand
     (core, cell)
 }
 
-/// Kommandozeile → verwaltete Zustände (`Bench`, `StartPage`, `DevMode`).
+/// Map command-line options to managed state.
 pub fn states(cli: &Cli) -> (Bench, StartPage, DevMode) {
     (Bench(cli.bench.clone()), StartPage(cli.start), DevMode(cli.top))
 }
 
-/// Das Hauptfenster schliesst: ab jetzt meldet kein gelöstes Fenster mehr sein Ende (es soll gelöst gemerkt bleiben).
+/// Ignore detached window closures during shutdown to preserve the saved layout.
 static MAIN_CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// Ereignis an das Hauptfenster, wenn ein gelöstes Fenster endet: `panel-…` (Reiter docken wieder an) oder `blatt-…`
-/// (gelöster Blatt-Tab, der Tab geht zu).
+/// Notify the main window when a detached panel or sheet closes.
 fn closed_event(label: &str) -> Option<&'static str> {
     if label.starts_with("panel-") {
         Some("panel-closed")
@@ -105,13 +103,10 @@ fn closed_event(label: &str) -> Option<&'static str> {
     }
 }
 
-/// Fensterereignisse. Schliesst das Hauptfenster, endet das Programm, auch wenn gelöste Fenster offen sind (Layout und
-/// Tabs merken sie als gelöst, beim nächsten Start kommen sie wieder). Ein gelöstes Fenster (gleiche Oberfläche,
-/// gleicher Kern), das der Nutzer schliesst, meldet sich beim Hauptfenster ab (`closed_event`).
+/// A close request can be cancelled while saving. Only destruction confirms shutdown.
 pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
     let label = w.label();
     match e {
-        tauri::WindowEvent::CloseRequested { .. } if label == "main" => MAIN_CLOSING.store(true, Ordering::SeqCst),
         tauri::WindowEvent::Destroyed if label == "main" => {
             MAIN_CLOSING.store(true, Ordering::SeqCst);
             // a saved project is written into its EWF project before the program ends
@@ -127,11 +122,8 @@ pub fn window_event(w: &tauri::Window, e: &tauri::WindowEvent) {
     }
 }
 
-/// Schnelle Spur für kleine, häufige Aufträge: Tauri schickt `invoke` über ein eigenes Protokoll
-/// (`fetch` an `ipc.localhost`), das unter WebView2 je Aufruf 2,5–3,5 ms kostet. Dieselbe Nachricht über
-/// `window.ipc.postMessage` (der Weg, den Tauri selbst nimmt, wenn das Protokoll fehlt) kostet 0,5 ms; die Antwort kommt
-/// per `eval`. Für grosse Antworten (Blattbilder, Listen) ist das Protokoll schneller, sie bleiben bei `invoke`.
-/// Der Schlüssel bleibt wie bei Tauri im Abschluss der Funktion, nur im Hauptfenster.
+/// Small requests use postMessage and a callback. Large page and list payloads use invoke.
+/// Keep the session key inside the main window closure.
 const FAST_IPC: &str = r#"(() => {
   const key = __KEY__;
   const post = (cmd, payload) => new Promise((resolve, reject) => {
@@ -143,19 +135,19 @@ const FAST_IPC: &str = r#"(() => {
   Object.defineProperty(window, "__kxPost", { value: post });
 })();"#;
 
-/// Das Startskript der schnellen Spur mit dem Schlüssel dieser Sitzung.
+/// Configure the main window bridge for this session.
 pub fn fast_ipc_script(key: &str) -> String {
     FAST_IPC.replace("__KEY__", &serde_json::to_string(key).unwrap_or_default())
 }
 
-/// Das Hauptfenster aus `tauri.conf.json` (dort `create: false`), mit der schnellen Spur.
+/// Create the main window from the configured template.
 pub fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
     tauri::WebviewWindowBuilder::from_config(app, &cfg)?.initialization_script(fast_ipc_script(app.invoke_key())).build()?;
     Ok(())
 }
 
-/// Messlauf: Fenster vorne halten, sonst drosselt WebView2 die Bildwiederholung.
+/// Keep replay windows visible to avoid WebView throttling.
 pub fn keep_on_top(app: &tauri::App) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.set_always_on_top(true);
@@ -165,7 +157,7 @@ pub fn keep_on_top(app: &tauri::App) {
 
 #[cfg(test)]
 mod tests {
-    /// Der Schlüssel steht als JSON-Text im Skript, kein Platzhalter bleibt, die Nachricht trägt ihn wie bei Tauri.
+    /// Embed the session key as JSON.
     #[test]
     fn schnelle_spur_traegt_den_schluessel() {
         let s = super::fast_ipc_script("ab\"c");
@@ -182,7 +174,7 @@ mod tests {
         assert_eq!(conf["identifier"], super::IDENTIFIER);
     }
 
-    /// Gelöste Reiter docken an, gelöste Blatt-Tabs gehen zu; das Hauptfenster meldet nichts an sich selbst.
+    /// Detached panels and sheet tabs use different close events.
     #[test]
     fn ende_eines_fensters() {
         assert_eq!(super::closed_event("panel-3"), Some("panel-closed"));

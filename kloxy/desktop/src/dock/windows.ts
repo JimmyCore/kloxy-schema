@@ -1,9 +1,10 @@
-// Gelöste Fenster (nur im Hauptfenster): je Fensterbereich des Layouts ein Tauri-Fenster `panel-…` mit derselben App.
-// Das Layout ist die Wahrheit: steht ein Fensterbereich mit Reitern darin, gibt es das Fenster; fällt er weg, geht es zu.
-// Schliesst der Nutzer ein Fenster, docken seine Reiter an ihrem letzten Platz an (Ereignis `panel-closed` aus Rust).
-// Lage und Grösse meldet das Fenster selbst (physische Pixel); beim nächsten Start kommt es dorthin zurück, sofern der
-// Bildschirm noch da ist, sonst rechts oben aufs Hauptfenster.
+// The main window owns detached panels. The saved layout determines which panels exist.
+// User-closed panels return to their dock. Restore bounds only on connected displays.
 
+import { message } from "@tauri-apps/plugin-dialog";
+import { confirmExit } from "../commands/confirmExit";
+import { core } from "../ipc";
+import { drawingQueue } from "../sheet/inputQueue";
 import { listen } from "@tauri-apps/api/event";
 import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -14,12 +15,12 @@ import { dock, flushDock } from "./store";
 
 interface Entry {
   title: string;
-  /** das Fenster, sobald Tauri es angelegt hat (`null` = ging nicht) */
+  // Resolves once Tauri creates the window.
   ready: Promise<WebviewWindow | null> | null;
 }
-/** Fenster, die es gibt oder die gerade entstehen. */
+// Windows open or being created.
 const open = new Map<string, Entry>();
-/** Fenster, die wir selbst schliessen: ihr `panel-closed` dockt nichts an. */
+// Closing a panel internally must not dock its tabs again.
 const closing = new Set<string>();
 let started = false;
 let quitting = false;
@@ -31,19 +32,18 @@ function wanted(): string[] {
   return Object.keys(z).filter((l) => isFloat(l) && z[l].length > 0);
 }
 
-/** Fenster an die gemerkte Stelle legen, sofern der Bildschirm noch da ist, sonst rechts oben aufs Hauptfenster. */
+// Restore a visible window position.
 export async function placeWindow(w: WebviewWindow, rect: FloatRect | null) {
   const main = getCurrentWindow();
   try {
     const mons = (await availableMonitors()).map((m) => ({ x: m.position.x, y: m.position.y, w: m.size.width, h: m.size.height }));
     if (rect && rectVisible(rect, mons)) {
-      // erst auf den Bildschirm, dann die Grösse: wechselt das Fenster dabei den Bildschirm (anderer Skalierungsfaktor),
-      // skaliert Windows es um; die Grösse danach gilt dann so, wie sie gemerkt wurde
+      // Move before resizing to account for monitor scale changes.
       await w.setPosition(new PhysicalPosition(Math.round(rect.x), Math.round(rect.y)));
       await w.setSize(new PhysicalSize(Math.round(rect.w), Math.round(rect.h)));
       return;
     }
-    // ohne gemerkte Stelle oder auf einem fehlenden Bildschirm: rechts oben im Hauptfenster
+    // Use the main monitor as a fallback.
     const sf = await main.scaleFactor();
     if (rect) await w.setSize(new PhysicalSize(Math.round(Math.min(rect.w, 1400 * sf)), Math.round(Math.min(rect.h, 1000 * sf))));
     const [mp, ms, ws] = await Promise.all([main.outerPosition(), main.outerSize(), w.outerSize()]);
@@ -51,7 +51,7 @@ export async function placeWindow(w: WebviewWindow, rect: FloatRect | null) {
     const y = mp.y + Math.round(100 * sf);
     await w.setPosition(new PhysicalPosition(x, y));
   } catch {
-    // ohne Bildschirmangaben bleibt das Fenster, wo Windows es hinlegt
+    // Keep the platform default when monitor information is unavailable.
   }
 }
 
@@ -65,11 +65,11 @@ async function openWindow(label: string) {
   const w = await entry.ready;
   if (!w) {
     if (open.get(label) === entry) open.delete(label);
-    // kein Fenster möglich (Rechte, Betriebssystem): die Reiter bleiben im Hauptfenster
+    // Restore tabs if creating the window failed.
     if (dock.get().zones[label]) dock.set(dockFloat(dock.get(), label));
     return;
   }
-  // während des Anlegens hat das Layout das Fenster schon wieder entfernt (Andocken, Layout zurücksetzen)
+  // The layout can change while creation is in progress.
   if (open.get(label) !== entry || !wanted().includes(label)) {
     closing.add(label);
     await w.destroy().catch(() => closing.delete(label));
@@ -80,7 +80,7 @@ async function openWindow(label: string) {
   await w.setFocus().catch(() => undefined);
 }
 
-/** Fenster mit derselben App anlegen (verborgen, bis es liegt), Grösse in logischen Pixeln; `null` = ging nicht. */
+// Keep a panel hidden until positioned.
 export async function createWindow(label: string, title: string, size: [number, number]): Promise<WebviewWindow | null> {
   const main = getCurrentWindow();
   const top = await main.isAlwaysOnTop().catch(() => false);
@@ -96,7 +96,7 @@ export async function createWindow(label: string, title: string, size: [number, 
     decorations: true,
     resizable: true,
     focus: true,
-    // gehört zum Hauptfenster: liegt immer über ihm, auch auf einem anderen Bildschirm frei verschiebbar
+    // Owned windows stay above their parent.
     parent: "main",
     alwaysOnTop: top,
     theme: dark ? "dark" : "light",
@@ -116,7 +116,7 @@ async function closeWindow(label: string) {
   open.delete(label);
   forgetPanel(label);
   closing.add(label);
-  // ein Fenster, das gerade entsteht, erst fertig werden lassen (sonst bliebe es verwaist stehen)
+  // Wait for creation before closing.
   const w = entry?.ready ? await entry.ready : await WebviewWindow.getByLabel(label).catch(() => null);
   if (!w) {
     closing.delete(label);
@@ -125,10 +125,10 @@ async function closeWindow(label: string) {
   await w.destroy().catch(() => closing.delete(label));
 }
 
-/** Ist der Fenstername vergeben (offen, im Entstehen oder im Schliessen)? Neue Fenster bekommen dann einen anderen. */
+// Check whether a panel name is already taken.
 export const labelBusy = (label: string) => open.has(label) || closing.has(label);
 
-/** Fenster dem Layout angleichen: fehlende öffnen, überzählige schliessen, Titel nachführen. */
+// Match open panels to the layout.
 export function reconcileWindows() {
   if (!started || quitting) return;
   const want = wanted();
@@ -147,7 +147,7 @@ export function reconcileWindows() {
   for (const l of [...open.keys()]) if (!want.includes(l)) void closeWindow(l);
 }
 
-/** Fenster nach vorne holen (auch aus der Taskleiste zurück). */
+// Restore and focus the panel.
 export async function focusWindow(label: string) {
   const w = await WebviewWindow.getByLabel(label).catch(() => null);
   if (!w) return;
@@ -156,14 +156,14 @@ export async function focusWindow(label: string) {
   await w.setFocus().catch(() => undefined);
 }
 
-/** Rechteck für ein neues Fenster an der Mausstelle (physische Pixel), in der Vorgabegrösse des ersten Reiters. */
+// Default panel rectangle at the cursor in physical pixels.
 export const rectAtCursor = (tab: string) => cursorRect(tabMeta(tab)?.float ?? [400, 640]);
 
-/** Rechteck der Grösse `size` (logische Pixel) an der Mausstelle, in physischen Pixeln. */
+// Convert logical size to physical pixels on the monitor at the cursor.
 export async function cursorRect(size: [number, number]): Promise<FloatRect | null> {
   try {
     const p = await cursorPosition();
-    // Skalierung des Bildschirms unter dem Zeiger (zweiter Bildschirm mit anderem Faktor), sonst die des Hauptfensters
+    // Fallback to the main window scale.
     const mon = await monitorFromPoint(p.x, p.y).catch(() => null);
     const sf = mon?.scaleFactor ?? (await getCurrentWindow().scaleFactor());
     const [w, h] = size;
@@ -173,7 +173,7 @@ export async function cursorRect(size: [number, number]): Promise<FloatRect | nu
   }
 }
 
-/** Ein bestehendes Fenster an die Mausstelle schieben (Reiter aus dem eigenen Fenster gezogen). */
+// Move the panel to the cursor during a tab drag.
 export async function moveWindowToCursor(label: string) {
   const w = await WebviewWindow.getByLabel(label).catch(() => null);
   if (!w) return;
@@ -181,46 +181,56 @@ export async function moveWindowToCursor(label: string) {
     const [p, sf] = await Promise.all([cursorPosition(), w.scaleFactor()]);
     await w.setPosition(new PhysicalPosition(Math.round(p.x - 80 * sf), Math.round(p.y - 14 * sf)));
   } catch {
-    // bleibt, wo es ist
+    // Preserve the current position.
   }
 }
 
-/** Im Hauptfenster einmal, sobald die Oberfläche steht: gemerkte Fenster öffnen und dem Layout folgen. */
+// Register main window listeners once.
 export async function startDockWindows() {
   if (started) return;
   started = true;
   dock.subscribe(reconcileWindows);
-  // vom Nutzer geschlossen (Rust meldet das Ende jedes Fensters `panel-…`): Reiter zurück an ihren Platz
+  // Dock the tabs of a closed panel.
   await listen<string>(
     "panel-closed",
     (e) => {
       const label = e.payload;
       forgetPanel(label);
-      // selbst geschlossen (Andocken, leer geworden): nichts weiter
+      // Ignore closures initiated by reconciliation.
       if (closing.delete(label)) return;
       open.delete(label);
       if (!quitting && dock.get().zones[label]) dock.set(dockFloat(dock.get(), label));
     },
     { target: "main" },
   );
-  // Lage und Grösse, gemeldet vom Fenster selbst
+  // The panel reports its own bounds.
   await listen<{ label: string; rect: FloatRect }>(
     "ui-geom",
     (e) => dock.set(setFloatRect(dock.get(), e.payload.label, e.payload.rect)),
     { target: "main" },
   );
-  // Hauptfenster schliesst: Layout sofort sichern; die gelösten Fenster bleiben als „gelöst“ gemerkt (Rust beendet das Programm)
-  await getCurrentWindow()
-    .onCloseRequested(() => {
-      quitting = true;
+  // Closing the main window must wait for outstanding edits and the save decision.
+  let deciding = false;
+  await getCurrentWindow().onCloseRequested(async event => {
+    if (deciding || quitting) return event.preventDefault();
+    deciding = true;
+    try {
+      const close = await confirmExit({
+        read: () => drawingQueue.run(() => core.workspace()),
+        choose: () => message("Änderungen vor dem Schliessen speichern? Mit Nein werden sie verworfen.", {
+          title: "Ungespeicherte Änderungen", kind: "warning", buttons: "YesNoCancel",
+        }),
+        save: async () => (await import("../commands/registry")).execKernel("file.save"),
+      });
+      if (!close) return event.preventDefault();
       flushDock();
-    })
-    .catch(() => undefined);
+      quitting = true;
+    } catch (error) {
+      event.preventDefault();
+      await message(String(error), { title: "Schema bleibt geöffnet", kind: "error" });
+    } finally {
+      deciding = false;
+    }
+  });
   reconcileWindows();
-}
-
-/** Vor dem Schliessen über die eigene Titelleiste: nichts mehr andocken, Layout sichern. */
-export function markQuitting() {
-  quitting = true;
-  flushDock();
 }
