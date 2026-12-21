@@ -93,6 +93,8 @@ impl Workspace {
         s.ctx_page = f.ctx_page;
         s.sys_page = f.sys_page;
         s.brief = f.brief;
+        s.intent = f.intent;
+        s.repair_attempts = f.repair_attempts;
         s.used_model = f.used_model;
         s.mode = f.mode;
         s.held = f.held;
@@ -230,7 +232,7 @@ impl Workspace {
         for s in self.ai.sessions.iter().filter(|s| s.worker.is_none()) {
             let fp = fingerprint(s);
             let known = self.ai.saved_fp.get(&s.id).copied();
-            if known == Some(fp) || (known.is_none() && s.msgs.is_empty() && s.conversation.is_empty()) {
+            if known == Some(fp) || (known.is_none() && s.intent.is_none() && s.msgs.is_empty() && s.conversation.is_empty()) {
                 continue;
             }
             let folder = project_folder(s.project.as_deref());

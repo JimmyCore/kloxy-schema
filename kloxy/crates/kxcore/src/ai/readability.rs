@@ -1,0 +1,98 @@
+//! Check rotated text bounds against other visible labels and model connection points.
+use kxmodel::{
+    draw::{Item, Prim},
+    Class, ElementId, Sheet,
+};
+
+#[derive(Clone, Copy)]
+struct Bounds {
+    center: [f64; 2],
+    axes: [[f64; 2]; 2],
+    half: [f64; 2],
+}
+
+fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+impl Bounds {
+    fn new(origin: [f64; 2], size: [f64; 2], angle: f64) -> Option<Self> {
+        if !angle.is_finite() || origin.iter().any(|x| !x.is_finite()) || size.iter().any(|x| !x.is_finite() || *x == 0.0) {
+            return None;
+        }
+        let (s, c) = angle.to_radians().sin_cos();
+        let half = size.map(|x| x.abs() / 2.);
+        let center = [origin[0] + c * half[0] - s * half[1], origin[1] + s * half[0] + c * half[1]];
+        Some(Self { center, axes: [[c, s], [-s, c]], half })
+    }
+    fn distance(&self, p: [f64; 2], axis: [f64; 2]) -> f64 {
+        dot([p[0] - self.center[0], p[1] - self.center[1]], axis).abs()
+    }
+    fn contains(&self, p: [f64; 2]) -> bool {
+        self.axes.iter().enumerate().all(|(i, a)| self.distance(p, *a) + 1e-8 < self.half[i])
+    }
+    fn radius(&self, axis: [f64; 2]) -> f64 {
+        self.axes.iter().enumerate().map(|(i, a)| dot(*a, axis).abs() * self.half[i]).sum()
+    }
+    fn overlaps(&self, other: &Self) -> bool {
+        self.axes.iter().chain(&other.axes).all(|&axis| self.distance(other.center, axis) + 1e-8 < self.radius(axis) + other.radius(axis))
+    }
+}
+
+fn bounds(item: &Item) -> Option<Bounds> {
+    if let Prim::Text { origin, w, h, rotate, text, .. } = &item.prim {
+        if !text.trim().is_empty() {
+            return Bounds::new(*origin, [*w, *h], *rotate);
+        }
+    }
+    None
+}
+
+pub(super) fn check(sheet: &Sheet, page: i64, items: &[Item], label: ElementId) -> Vec<String> {
+    let mut findings = Vec::new();
+    let mut visible = false;
+    for target in items.iter().filter(|item| item.obj == Some(label)).filter_map(bounds) {
+        visible = true;
+        for item in items.iter().filter(|item| item.obj != Some(label)) {
+            let Some(id) = item.obj else { continue };
+            if bounds(item).is_some_and(|other| target.overlaps(&other)) {
+                findings.push(format!("Blatt {page} · Beschriftung {} überdeckt Text {}.", label.as_u32(), id.as_u32()));
+            }
+        }
+        for device in sheet.devices.iter().chain(&sheet.locked_devices) {
+            let kind = if device.class == Class::Terminal {
+                "Klemme"
+            } else if sheet.kind.value == kxmodel::SheetKind::Principle {
+                "Prozessanschluss"
+            } else {
+                continue;
+            };
+            for pin in &device.pins {
+                if pin.id != label && target.contains(pin.at) {
+                    findings.push(format!("Blatt {page} · Beschriftung {} verdeckt {kind} {} ({}).", label.as_u32(), device.tag(), pin.id.as_u32()));
+                }
+            }
+        }
+    }
+    if !visible {
+        findings.push(format!("Blatt {page} · Beschriftung {} nicht sichtbar.", label.as_u32()));
+    }
+    findings.sort();
+    findings.dedup();
+    findings
+}
+
+#[test]
+fn rotated_labels_cross_but_touching_edges_are_readable() {
+    let a = Bounds::new([10., 10.], [6., 2.], 90.).unwrap();
+    assert!(a.contains([9., 14.]));
+    assert!(!a.contains([10., 11.]));
+    assert!(!a.contains([14., 11.]));
+    let b = Bounds::new([6., 12.], [8., 1.], 0.).unwrap();
+    assert!(a.overlaps(&b) && b.overlaps(&a));
+    for i in 0..40 {
+        let nearby = Bounds::new([10. + f64::from(i), 11.], [1., 1.], 0.).unwrap();
+        assert!(!a.overlaps(&nearby));
+    }
+    assert!(Bounds::new([0., 0.], [0., 3.], 45.).is_none());
+}

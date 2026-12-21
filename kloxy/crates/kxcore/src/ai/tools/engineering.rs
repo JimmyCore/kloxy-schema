@@ -333,7 +333,10 @@ impl Workspace {
         Ok((value, line))
     }
 
-    pub(crate) fn ai_generate(&mut self, si: usize, input: Generate) -> ToolResult {
+    pub(crate) fn ai_generate(&mut self, si: usize, mut input: Generate) -> ToolResult {
+        if let Some(intent) = &self.ai.sessions[si].intent {
+            intent.reconcile(&input.codes, &self.requirement_revision(&intent.clauses)?, &mut input.expected)?;
+        }
         let rows = self.doc.engineering_plant_states();
         let mut seen = std::collections::BTreeSet::new();
         if input.codes.is_empty() || input.codes.len() > 100 {

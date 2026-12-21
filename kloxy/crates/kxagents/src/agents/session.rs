@@ -112,6 +112,8 @@ pub struct ChatSession {
     pub sys_page: i64,
     /// task folder (page layout, building blocks) in the system prompt, fixed at the start of the conversation (`brief.rs`)
     pub brief: String,
+    pub intent: Option<crate::intent::Intent>,
+    pub repair_attempts: std::collections::BTreeSet<String>,
     /// what the provider's own tools do right now ("Websuche: …")
     pub live_activity: String,
     pub started: Instant,
@@ -212,6 +214,8 @@ impl ChatSession {
             web: None,
             sys_page: 0,
             brief: String::new(),
+            intent: None,
+            repair_attempts: Default::default(),
             live_activity: String::new(),
             started: Instant::now(),
             done_at: None,

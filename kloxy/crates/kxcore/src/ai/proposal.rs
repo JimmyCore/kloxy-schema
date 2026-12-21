@@ -254,11 +254,8 @@ impl Workspace {
 
     fn engineering_findings(&mut self, p: &Proposal) -> Vec<String> {
         use kxmodel::edit::Store;
-        use kxsdk::api::{
-            plant::regenerate::{look, Now},
-            tools::Endpoint,
-        };
-        if p.required_parts.is_empty() && p.expectations.is_empty() {
+        use kxsdk::api::plant::regenerate::{look, Now};
+        if p.required_parts.is_empty() && p.expectations.is_empty() && !self.ai.sessions.iter().any(|s| s.id == p.session_id && s.intent.is_some()) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -324,7 +321,18 @@ impl Workspace {
                 }
             }
         }
-        if p.expectations.is_empty() {
+        if let Some(intent) = self.ai.sessions.iter().find(|s| s.id == p.session_id).and_then(|s| s.intent.clone()) {
+            out.extend(self.verify_requirements(&intent.clauses));
+        }
+        out.extend(self.verify_devices(&p.expectations, &channels));
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    pub(super) fn verify_devices(&mut self, expected: &[kxsdk::api::tools::ExpectedDevice], channels: &std::collections::BTreeMap<String, String>) -> Vec<String> {
+        let mut out = Vec::new();
+        if expected.is_empty() {
             return out;
         }
         let pots = match self.doc.potentials() {
@@ -342,7 +350,7 @@ impl Workspace {
             locations.sort_unstable();
         }
         let mut tags = std::collections::BTreeMap::new();
-        for e in &p.expectations {
+        for e in expected {
             let Some(sheet) = self.doc.model(e.page) else {
                 out.push(format!("Blatt {} fehlt.", e.page));
                 continue;
@@ -381,7 +389,7 @@ impl Workspace {
                             if tag.trim().is_empty() || tag == format!("Sym {}", dest.sym.as_i64()) {
                                 out.push(format!("{} · Blatt {page} · Ziel ohne Kennzeichen an {}.", e.source, key));
                             }
-                            peers.push(Endpoint { page: *page, tag, pin: pin_key(&dest.name, dest.obj) });
+                            peers.push(kxsdk::api::tools::Endpoint { page: *page, tag, pin: pin_key(&dest.name, dest.obj) });
                         }
                     }
                     peers.sort();
@@ -396,40 +404,17 @@ impl Workspace {
                     out.push(format!("{} · Blatt {} · Beschriftung nicht prüfbar.", e.source, e.page));
                     continue;
                 };
-                let mut found = false;
-                for item in &items {
-                    let kxmodel::draw::Prim::Text { origin, w, h, rotate, text, .. } = &item.prim else { continue };
-                    if text.trim().is_empty() || !device.texts.iter().any(|t| Some(t.id) == item.obj && t.text == *label) {
-                        continue;
-                    }
-                    found = true;
-                    for terminal in sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.class == kxmodel::Class::Terminal && d.id != device.id) {
-                        if terminal.pins.iter().any(|pin| inside_label(*origin, [*w, *h], *rotate, pin.at)) {
-                            out.push(format!("{} · Blatt {} · {} verdeckt Klemme {}.", e.source, e.page, label, terminal.tag()));
-                        }
-                    }
-                }
-                if !found {
+                let mut matches = device.texts.iter().filter(|t| t.text == *label).peekable();
+                if matches.peek().is_none() {
                     out.push(format!("{} · Blatt {} · Beschriftung nicht sichtbar.", e.source, e.page));
+                }
+                for text in matches {
+                    out.extend(super::readability::check(&sheet, e.page, &items, text.id).into_iter().map(|finding| format!("{} · {finding}", e.source)));
                 }
             }
             let labels: Vec<_> = device.texts.iter().map(|t| t.text.as_str()).collect();
-            out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, &channels));
+            out.extend(e.differences(&device.symbol_name, &labels, device.at, &links, channels));
         }
         out
     }
-}
-
-fn inside_label(origin: [f64; 2], size: [f64; 2], angle: f64, point: [f64; 2]) -> bool {
-    let (s, c) = angle.to_radians().sin_cos();
-    let dx = point[0] - origin[0];
-    let dy = point[1] - origin[1];
-    let (x, y) = (dx * c + dy * s, dy * c - dx * s);
-    x > 0.0 && x < size[0].abs() && y > 0.0 && y < size[1].abs()
-}
-#[test]
-fn terminal_inside_rotated_label() {
-    assert!(inside_label([10., 10.], [6., 2.], 90., [9., 14.]));
-    assert!(!inside_label([10., 10.], [6., 2.], 90., [14., 11.]));
-    assert!(!inside_label([10., 10.], [6., 2.], 0., [10., 11.]));
 }
