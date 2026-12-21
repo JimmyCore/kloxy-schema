@@ -667,6 +667,7 @@ declare const kx: {
      * Prüfbare Vorgaben aus dem Auftrag mit Quelle, Anschlüssen und Zuweisungen.
      */
     expected?: {
+      article?: string;
       /**
        * Data point to assigned module and channel.
        */
