@@ -8,7 +8,7 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 | Plan | Status | Branch | Open stages |
 |---|---|---|---|
-| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 11 |
+| [From plant requirements to independently checked schematics](plans/plant-reasoning.md) (PLANT) | active |  | 4 |
 | [Reliable schematic agents on the engineering model](plans/ai-engineering.md) (AI) | ready |  | 2 |
 | [Engineering delivery from client profile to as-built handover](plans/engineering-delivery.md) (DELIVERY) | ready |  | 6 |
 | [Low resource use during drawing and agent work on an office laptop](plans/desktop-efficiency.md) (EFF) | ready |  | 3 |
@@ -22,13 +22,6 @@ Use the [work package map](reference/architecture.md#work-packages) for ownershi
 
 ## Implementation
 
-- [PLANT-4](plans/plant-reasoning.md#stages) · open · Freeze independently sourced requirements before drawing
-- [PLANT-5](plans/plant-reasoning.md#stages) · open · Represent one function with multiple typed point roles
-- [PLANT-6](plans/plant-reasoning.md#stages) · open · Verify generated drawings against the original intent
-- [PLANT-7](plans/plant-reasoning.md#stages) · open · Plan a change using compatible assemblies
-- [PLANT-8](plans/plant-reasoning.md#stages) · open · Repair only the failed part of a proposal
-- [PLANT-9](plans/plant-reasoning.md#stages) · open · Check readability across both sheet types
-- [PLANT-10](plans/plant-reasoning.md#stages) · open · Measure first-pass quality and total effort
 - [EFF-1](plans/desktop-efficiency.md#stages) · open · Extend desktop replay for paired resource measurements
 - [EFF-2](plans/desktop-efficiency.md#stages) · open · Add counters for idle activity and ten open and close cycles
 - [PLAN-9](plans/preplanning.md#stages) · open · Preview the effects of a planning change
