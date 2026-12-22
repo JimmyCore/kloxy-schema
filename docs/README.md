@@ -60,10 +60,49 @@ Keep public examples, hidden answers and customer data separate.
 | [6 · Installed product](#step-6) | B [42](#schema-42), [43](#schema-43), [52](#schema-52) → A [45](#schema-45), [53](#schema-53), [54](#schema-54), [28](#schema-28) | Upgrade on a clean test machine, regenerate a retrofit, measure resource use and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Prepare 7B early, run 7A, sign SCHEMA-R last | Reproduce the results on the frozen candidate and approve only at 27/27 with all required evidence. |
 
-Start the comparison runner (20), test packaging (52), profiling (53) and attempt recording (54)
-during development. Finish them in the indicated step. Use private copies and public data until
-reviewed inputs arrive. Keep dependent checks open and continue independent work.
-Check conflicting order codes in both input orders on the integrated build.
+### Implementation sequence
+
+Use a fresh copy of the [first project](#first-project) at each boundary. Keep its input,
+revision and expected engineering roles fixed for comparison. Add a changed input as a
+separate case. The following handoffs allow later work to start before every check in
+the producing step has passed. Track completion only in the [task rows](#stages).
+
+1. **Recover a reviewed change.** Start with the [transaction and recovery tests](#step-1).
+   Pass the reopened KXP, standalone KXS and linked retrofit to the CLI tests. Start the
+   [comparison runner](#schema-20) with one actual observation and one missing result.
+   Set up [attempt recording](#schema-54) before the first repair. Collect [resource counters](#schema-53)
+   from the first H01 run. Reserve the office comparison for the final performance package. Start [7B](#acceptance-packages) with the public inputs.
+2. **Resolve a cited choice.** Package the CLI and matching worker for the first offline
+   [installation test](#schema-52). Use the same scoped proposal for a German brief, PDF,
+   room list and manual correction. Integrate the shared order-code search from
+   `engineering-jobs` with `main`. Test conflicting order codes in both orders. Give the template
+   tests a reviewed device, two compatible views, named pins and an incompatible alternative.
+3. **Pin both views.** Pass one versioned H01 profile, catalogue revision, list rows and
+   render regions to the independent checker before expanding to the other families.
+   Retain the previous profile and a local override for regeneration. Compare all ten
+   training sets separately from the authored jobs.
+4. **Generate from decisions.** Deliver the scoped query and finding formats before the
+   control cases. Use the typed drawing operations in the script first, then in the
+   built-in conversation. Replay a changed L01 and H01 without a prepared script.
+   Capture the initial proposal, first display and repaired result separately. Hand over
+   script-free copies and a deliberately changed terminal for the editor tests.
+5. **Edit and compare.** Install the test build before [Windows automation](#schema-27).
+   Replay the wire and channel regressions before comparing the manual, built-in and SDK
+   projects. Supply the original generated revision and the reopened manual edit to
+   [regeneration](#schema-43). Preserve the observations and missing cases from the
+   120-case matrix for the report.
+6. **Update and reconcile.** Add the new proposal as the third revision. Exercise review,
+   conflict resolution and rollback before running the installed workflow. Pass the
+   verified installer identity to [the external runner](#schema-45). Finish resource
+   checks and attempt scoring, then [reconcile real evidence](#schema-28). Rebuild and
+   repeat affected checks after a fix. Use the same frozen candidate for [acceptance](#acceptance-packages).
+
+Use the [CLI guide](reference/engineering-sdk.md) for executable examples. As each
+[planned operation](reference/sdk-contract.md#job-operations) lands, add its discovery,
+types, help, successful call and refusal together. Recheck CLI compatibility as later
+operations reach the installed build.
+When an input needs independent review, continue with labelled public fixtures and keep
+the dependent result open.
 
 **For each change** keep a failing case and a valid counterpart. Implement once in the
 [owning module](reference/architecture.md#ownership-and-boundaries), exercise the supported
@@ -482,6 +521,24 @@ and optional native history. Terminate the test worker during staging and again 
 Recover either the old revision or the entire approved new one. Copy outside the job
 directory, remove the disposable source, then [edit the copy](../kloxy/crates/kxcli/tests/it/native.rs)
 with undo, redo, save and cold reopen.
+
+**First changes in order**
+
+1. Extend the [manifest regression](../kloxy/crates/kxcli/tests/it/manifest.rs) and
+   [project membership tests](../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs).
+   Record the source file digests, membership IDs and base revision. Compare a successful
+   batch with a second-call failure and revocation after preview on the same inputs.
+2. Reuse the [approval check](../kloxy/crates/kxcli/src/control.rs) and the
+   [native publication path](../kloxy/crates/kxcore/src/plant/jobs/membership.rs).
+   Keep the workspace as the single writer. Validate permission and revision again at
+   publication. Test interruption on either side of the write using a child process
+   synchronised at known boundaries. Avoid timing-dependent sleeps.
+3. Restart in a fresh process. Verify absent or complete output for a new copy and
+   old or complete new state for an update. Retry after a lost response and check
+   for one applied change. Compare a private archive restore with ordinary handover.
+4. Run the same edit through the [format registry](../kloxy/crates/kxadapter/src/registry.rs).
+   Keep format-specific loss reporting and relinking in the adapters. Repeat with a
+   moved link and a conflicting external edit before accepting the exchange.
 
 ### SCHEMA-23
 
