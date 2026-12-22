@@ -133,6 +133,21 @@ to the private project. Only the host may choose the draft and protection policy
 the drawing in Studio needs neither the script nor a model. This slice handles one new native
 drawing. Existing multi-drawing jobs, the installed runner and publication are separate steps.
 
+### Native project copies
+
+The trusted Rust host can open an existing native KXP with
+[ProjectDraft](../../kloxy/crates/kxcore/src/plant/jobs/membership.rs). Inspect the draft
+with `project()`, attach a standalone KXS, rename a drawing label or detach an unused
+member by stable ID. Dropping the draft cancels all proposed changes. Publish to
+a fresh directory outside the source project. The copy contains the KXP and native
+drawing files, including any detached drawings as standalone files. Job manifests,
+sidecars, unrelated files and EWF conversions are outside this operation.
+
+The host checks relative paths, collisions, source changes and membership after
+reopening the staged files. A changed source or a failed step leaves the target
+unpublished. Script access to these operations still needs typed contracts and
+permission checks. Keep file selection in the host.
+
 ### Authoring and running a complete project
 
 For a one-command build, allow a reviewed job manifest to declare a new project or a snapshot

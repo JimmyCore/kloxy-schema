@@ -252,3 +252,75 @@ fn each_training_copy_reopens_with_its_own_brief_and_views() {
         }
     }
 }
+
+#[test]
+fn membership_is_published_as_an_independent_reopenable_project() {
+    use kxcore::{
+        jobs::ProjectDraft,
+        pages::{create_workspace, ProjectFormat},
+    };
+    use std::path::Path;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("membership");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    let root = temp.path().join("source");
+    drop(HeatingJob::open_example_copy(temp.path(), "source", "h01-ch").unwrap());
+    let file = root.join("Project.kxp");
+    let original = std::fs::read(&file).unwrap();
+    let empty = Path::new("");
+    drop(create_workspace("Extra", temp.path(), empty, empty, "Reserve", ProjectFormat::Kloxy, false).unwrap());
+    let extra = temp.path().join("Extra.kxs");
+    let unchanged = kxkxp::io::folder_files(&extra).unwrap();
+    let mut draft = ProjectDraft::open(&file).unwrap();
+    let first = draft.project().objects().schematics.iter().next().unwrap().0;
+    let id = draft.attach(&extra, "Reserve").unwrap();
+    assert_ne!(id, first);
+    assert!(draft.attach(&extra, "Nochmal").is_err());
+    assert!(draft.detach(first).is_err());
+    draft.rename(id, "Erweiterung").unwrap();
+    let target = temp.path().join("edition");
+    assert!(draft.publish(&root).is_err());
+    assert!(draft.publish(&root.join("inside")).is_err());
+    let copy = draft.publish(&target).unwrap();
+    assert!(draft.publish(&target).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert_eq!(kxkxp::io::folder_files(&extra).unwrap(), unchanged);
+    assert!(kxproject::find_project(&extra).unwrap().is_none());
+    let w = Workspace::open(&target.join("Extra.kxs"));
+    let link = w.doc.project.as_ref().unwrap();
+    assert_eq!(link.schematic, id);
+    assert_eq!(link.project.objects().schematics.get(id).unwrap().name, "Erweiterung");
+    drop(w);
+    let mut next = ProjectDraft::open(&copy).unwrap();
+    next.detach(id).unwrap();
+    let detached = temp.path().join("detached");
+    next.publish(&detached).unwrap();
+    let kept = detached.join("Extra.kxs");
+    assert!(kxproject::find_project(&kept).unwrap().is_none());
+    assert_eq!(kxkxp::io::folder_files(&kept).unwrap(), unchanged);
+    let moved = temp.path().join("moved");
+    std::fs::rename(&detached, &moved).unwrap();
+    let moved_file = moved.join("Project.kxp");
+    assert!(ProjectDraft::open(&moved_file).unwrap().project().objects().schematics.get(first).is_some());
+    let mut pending = ProjectDraft::open(&moved_file).unwrap();
+    pending.attach(&extra, "Zusatz").unwrap();
+    let mut edited = Workspace::open(&extra);
+    crate::projekt::apply_edit(&mut edited, 1, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [100., 200.], text: "Handarbeit".into(), size: 10. });
+    edited.save().unwrap();
+    drop(edited);
+    let before = kxkxp::io::folder_files(&extra).unwrap();
+    let interrupted = temp.path().join("interrupted");
+    assert!(pending.publish(&interrupted).is_err());
+    assert!(!interrupted.exists());
+    assert_eq!(kxkxp::io::folder_files(&extra).unwrap(), before);
+    let stale = ProjectDraft::open(&copy).unwrap();
+    let mut changed = stale.project().clone();
+    let mut head = changed.head().clone();
+    head.name = "Manuell".into();
+    changed.apply(&kxproject::Edit::SetHead(head)).unwrap();
+    changed.save(&copy).unwrap();
+    let refused = temp.path().join("stale");
+    assert!(stale.publish(&refused).is_err());
+    assert!(!refused.exists());
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}

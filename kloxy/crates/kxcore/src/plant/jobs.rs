@@ -1,4 +1,5 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
+mod membership;
 mod starter;
 use super::pages::{create_workspace, ProjectFormat};
 use crate::{
@@ -14,6 +15,7 @@ use kxsdk::api::{
     standard::{drawing::Standard, sheet_structure::SheetStructure},
     tools::engineering::{EditScope, EnsurePlant, EnsurePump, JobError, Operation, PlantRef, Power, PumpRef},
 };
+pub use membership::ProjectDraft;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -119,9 +121,13 @@ impl Manifest {
 // The private example owns one small drawing. Include saved sheet edits even
 // when the linked project and its planning revision have not changed.
 fn drawing_revision(root: &Path) -> std::io::Result<u64> {
+    drawing_digest(&root.join(DRAWING))
+}
+
+fn drawing_digest(dir: &Path) -> std::io::Result<u64> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
-    kxkxp::io::folder_files(&root.join(DRAWING))?.hash(&mut hash);
+    kxkxp::io::folder_files(dir)?.hash(&mut hash);
     Ok(hash.finish())
 }
 
