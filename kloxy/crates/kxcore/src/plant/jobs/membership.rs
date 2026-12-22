@@ -189,6 +189,11 @@ impl ProjectDraft {
     /// Publish in a fresh sibling folder. Neither a project directory nor
     /// a drawing may be used as a staging area for its own copy.
     pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
+        self.publish_guarded(target, false, || true)
+    }
+
+    /// Private recovery archive. Unlike a handover this includes superseded content.
+    pub fn archive(&self, target: &Path) -> Result<PathBuf, String> {
         self.publish_guarded(target, true, || true)
     }
 

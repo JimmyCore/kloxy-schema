@@ -24,7 +24,7 @@ pub(super) fn copy(file: &str, target: &str, rename: Option<(&str, &str)>) -> Re
     if dir.try_exists().map_err(|_| (2, "invalidTarget"))? {
         return Err((4, "targetExists"));
     }
-    let published = draft.publish_guarded(&dir, false, || true).map_err(|_| (4, "publicationFailed"))?;
+    let published = draft.publish(&dir).map_err(|_| (4, "publicationFailed"))?;
     Ok(json!({"version":1,"project":published}))
 }
 

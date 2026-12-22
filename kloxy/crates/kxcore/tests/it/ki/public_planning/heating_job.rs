@@ -308,7 +308,7 @@ fn membership_is_published_as_an_independent_reopenable_project() {
         .is_err());
     assert_eq!(checkpoints.get(), 5);
     assert!(!interrupted.exists());
-    let copy = draft.publish(&target).unwrap();
+    let copy = draft.archive(&target).unwrap();
     assert!(draft.publish(&target).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert_eq!(kxkxp::io::folder_files(&extra).unwrap(), unchanged);
@@ -321,7 +321,7 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let mut next = ProjectDraft::open(&copy).unwrap();
     next.detach(id).unwrap();
     let detached = temp.path().join("detached");
-    next.publish(&detached).unwrap();
+    next.archive(&detached).unwrap();
     let kept = detached.join("Extra.kxs");
     assert!(kxproject::find_project(&kept).unwrap().is_none());
     assert_eq!(kxkxp::io::folder_files(&kept).unwrap(), unchanged);
