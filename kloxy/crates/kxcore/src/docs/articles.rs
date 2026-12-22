@@ -206,10 +206,10 @@ impl Document {
             .map(|m| {
                 let resolved = if m.approximate {
                     Err("Ähnlicher Treffer. Welche genaue Bestellnummer und Schnittstelle sind vorgesehen?".into())
-                } else if m.needs_mapping {
-                    Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into())
                 } else if m.ambiguous {
                     Err(format!("Mehrere Artikel für {}. Bitte die Artikelkennung auswählen.", m.cand.typ))
+                } else if m.needs_mapping {
+                    Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into())
                 } else {
                     self.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group)
                 };
@@ -217,7 +217,19 @@ impl Document {
                     Ok(id) => (id, String::new()),
                     Err(e) => (String::new(), e),
                 };
-                ArtHit { typ: m.cand.typ, name: m.cand.name, maker: m.cand.maker, group: m.cand.group, article_no: m.article_no, source: m.cand.source, price: m.cand.price, symbol, missing }
+                ArtHit {
+                    reason: m.reason,
+                    order: m.order,
+                    typ: m.cand.typ,
+                    name: m.cand.name,
+                    maker: m.cand.maker,
+                    group: m.cand.group,
+                    article_no: m.article_no,
+                    source: m.cand.source,
+                    price: m.cand.price,
+                    symbol,
+                    missing,
+                }
             })
             .collect()
     }

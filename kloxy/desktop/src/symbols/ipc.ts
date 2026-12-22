@@ -198,6 +198,8 @@ export interface LibList {
 
 /** Article search hit. */
 export interface ArtHit {
+  order: string;
+  reason: string;
   typ: string;
   name: string;
   maker: string;

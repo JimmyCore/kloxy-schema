@@ -223,7 +223,7 @@ impl Workspace {
             .take(MAX_HITS)
             .map(|hit| {
                 let mut r = row(hit.item);
-                r["match"] = json!({"order":hit.order(),"review":hit.review(),"approximate":hit.approximate,"ambiguous":hit.ambiguous,"score":hit.score,"clarification":hit.clarification()});
+                r["match"] = json!({"order":hit.order(),"review":hit.review(),"approximate":hit.approximate,"ambiguous":hit.ambiguous,"reason":hit.reason,"score":hit.score,"clarification":hit.clarification()});
                 r
             })
             .collect();

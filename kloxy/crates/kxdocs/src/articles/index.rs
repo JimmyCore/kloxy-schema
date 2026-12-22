@@ -112,6 +112,7 @@ fn terms(s: &str) -> Vec<String> {
 pub struct Match<'a> {
     pub item: &'a ArticleItem,
     pub score: u32,
+    pub reason: &'static str,
     pub approximate: bool,
     pub ambiguous: bool,
 }
@@ -123,7 +124,9 @@ impl Match<'_> {
         &self.item.search.order
     }
     pub fn clarification(&self) -> &'static str {
-        if self.approximate || self.ambiguous {
+        if self.ambiguous {
+            "Welcher Hersteller und welche genaue Variante sind vorgesehen?"
+        } else if self.approximate {
             "Welche genaue Bestellnummer und Schnittstelle sind vorgesehen?"
         } else if self.item.search.evidence {
             "Sind Speisung, Kanalbereich und Skalierung belegt?"
@@ -182,8 +185,11 @@ impl<'a> Index<'a> {
     }
 
     pub fn query(&self, query: &str) -> Vec<Match<'a>> {
+        if query.len() > 1024 {
+            return vec![];
+        }
         let mut words = terms(query);
-        if words.len() > 32 || query.len() > 1024 || words.is_empty() && !query.trim().is_empty() {
+        if words.len() > 32 || words.is_empty() && !query.trim().is_empty() {
             return vec![];
         }
         let unspecified = words.iter().any(|w| w == "anschluss") && words.iter().any(|w| w.parse::<u16>().is_ok());
@@ -195,11 +201,16 @@ impl<'a> Index<'a> {
                 }
             }
         }
-        let exact = words.iter().find_map(|w| self.codes.get(w));
+        // Never silently pick the first of two incompatible order codes.
+        let mut codes = words.iter().filter_map(|w| self.codes.get(w));
+        let exact = codes.next();
+        if codes.any(|ids| Some(ids) != exact) {
+            return vec![];
+        }
         let mut hits = vec![];
         let mut visit = |e: &Entry<'a>| {
             let mut score = 0;
-            let mut approximate = unspecified || exact.is_some_and(|ids| ids.len() > 1);
+            let mut approximate = unspecified;
             for word in &words {
                 let s = e.score(word);
                 if s == 0 {
@@ -208,7 +219,18 @@ impl<'a> Index<'a> {
                 approximate |= s == 1;
                 score += s;
             }
-            hits.push(Match { item: e.item, score, approximate, ambiguous: e.ambiguous });
+            let reason = if approximate {
+                "Ähnliche Schreibweise oder unklare Anschlussart"
+            } else if exact.is_some() {
+                "Bestellnummer stimmt überein"
+            } else if words.is_empty() {
+                ""
+            } else if words.contains(&e.typ) {
+                "Typ stimmt überein"
+            } else {
+                "Alle Suchbegriffe gefunden"
+            };
+            hits.push(Match { item: e.item, reason, score, approximate, ambiguous: e.ambiguous });
         };
         if let Some(ids) = exact {
             for i in ids {
@@ -217,6 +239,11 @@ impl<'a> Index<'a> {
         } else {
             for entry in &self.entries {
                 visit(entry);
+            }
+        }
+        if exact.is_some() && hits.len() > 1 {
+            for hit in &mut hits {
+                hit.ambiguous = true;
             }
         }
         hits.sort_by_key(|h| (h.approximate, std::cmp::Reverse(h.score), h.item.origin != ArtOrigin::Katalog));
@@ -335,5 +362,18 @@ mod tests {
             assert!(index.query(q).is_empty(), "{q}");
         }
         assert_eq!(index.query("TEST-A24-BUS")[0].review(), "unverified");
+        for q in ["TEST-A24-BUS TEST-A24", "TEST-A24 TEST-A24-BUS"] {
+            assert!(index.query(q).is_empty());
+        }
+        let second = Product { maker: "Zweitwerk".into(), typ: "Serie B".into(), order_number: "TEST-A24".into(), ..Default::default() };
+        let duplicate = ArticleTable { items: vec![item_of(&cat, &product), item_of(&cat, &second)], ..Default::default() };
+        let index = Index::new(&duplicate);
+        let hits = index.query("TEST-A24");
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().all(|h| h.reason.contains("Bestellnummer")));
+        assert!(hits.iter().all(|h| h.ambiguous && !h.approximate && h.clarification().contains("Hersteller")));
+        let narrowed = index.query("Zweitwerk TEST-A24");
+        assert_eq!(narrowed.len(), 1);
+        assert!(!narrowed[0].ambiguous);
     }
 }

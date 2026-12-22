@@ -17,6 +17,8 @@ pub struct TypeCand {
 /// An article as a hit of the symbol search.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ArtHit {
+    pub reason: &'static str,
+    pub order: String,
     pub typ: String,
     pub name: String,
     pub maker: String,
@@ -32,6 +34,8 @@ pub struct ArtHit {
 
 /// An article a search matches.
 pub struct ArtMatch {
+    pub reason: &'static str,
+    pub order: String,
     pub cand: TypeCand,
     pub article_no: String,
     /// symbol the product names (catalog only)
@@ -57,6 +61,8 @@ pub fn article_matches(query: &str, only_group: Option<&str>, src: &ArtPaths) ->
             let name = if a.name.is_empty() { format!("{} {}", a.maker, a.typ).trim().to_string() } else { a.name.clone() };
             let source = if a.origin == ArtOrigin::Katalog { "katalog" } else { "artikeldaten" };
             Some(ArtMatch {
+                reason: found.reason,
+                order: found.order().into(),
                 cand: TypeCand { typ: a.typ.clone(), name, maker: a.maker.clone(), group: a.group.clone(), source, price: a.price },
                 article_no: a.article_no.clone(),
                 symbol: a.search.symbol.clone(),

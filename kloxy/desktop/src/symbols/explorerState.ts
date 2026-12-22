@@ -32,6 +32,8 @@ export function markSegments(text: string, ws: string[]): Segment[] {
 /** An article in words for the row and its tooltip: maker, name, number, group, origin, symbol. */
 export function articleTip(a: ArtHit): string {
   const lines = [`${a.maker} ${a.typ}`.trim(), a.name, a.article_no && `Artikelnummer ${a.article_no}`, a.group && `Artikelgruppe ${a.group}`, a.source === "katalog" ? "Artikelstamm" : "Artikeldaten (EWF)"];
+  if (a.order) lines.push(`Bestellnummer ${a.order}`);
+  if (a.reason) lines.push(a.reason);
   lines.push(a.symbol ? `Setzen: Symbol ${a.symbol} mit Typ und Anschlussnamen` : a.missing);
   return lines.filter(Boolean).join("\n");
 }
