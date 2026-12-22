@@ -12,10 +12,10 @@ use kxsdk::api::tools::{Author, Gate, Proposal};
 /// The state of the open project before a tool ran: the schematic's store and how many project changes the proposal held.
 pub(crate) struct ToolMark {
     store: Box<Mark>,
-    project: usize,
+    pub(super) project: usize,
     pub(super) points: usize,
-    authors: usize,
-    settings: std::collections::BTreeMap<String, kxsdk::api::settings::Proposal>,
+    authorities: usize,
+    pub(super) settings: std::collections::BTreeMap<String, kxsdk::api::settings::Proposal>,
 }
 
 impl std::ops::Deref for ToolMark {
@@ -35,7 +35,7 @@ impl Document {
             store: Box::new(k.mark()),
             project,
             points: self.proposal.current.as_ref().map_or(0, |p| p.point_edits.len()),
-            authors: self.proposal.current.as_ref().map_or(0, |p| p.point_authors.len()),
+            authorities: self.proposal.current.as_ref().map_or(0, |p| p.authorities.len()),
             settings: self.proposal.current.as_ref().map(|p| p.settings.clone()).unwrap_or_default(),
         })
     }
@@ -62,7 +62,7 @@ impl Document {
         if let Some(p) = self.proposal.current.as_mut() {
             p.settings = mark.settings;
             p.point_edits.truncate(mark.points);
-            p.point_authors.truncate(mark.authors);
+            p.authorities.truncate(mark.authorities);
         }
         self.refresh_numbering();
         let undone = self.proposal.project.split_off(mark.project.min(self.proposal.project.len()));

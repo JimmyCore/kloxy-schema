@@ -450,6 +450,10 @@ fn settings_from_a_script_remain_reviewable_and_cannot_override_a_later_change()
     let pending = w.ai_snapshot().proposal.unwrap();
     assert!(w.ai.sessions.iter().any(|s| s.id == pending.session && s.status == kxagents::agents::Status::Waiting));
     assert_eq!(pending.settings[0].value, value);
+    let agent = w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap();
+    let original_tools = agent.tools.replace(vec!["run_script".into()]);
+    assert!(w.accept_proposal_with(true).unwrap_err().contains("settings_propose"));
+    w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap().tools = original_tools;
     w.doc.put_project_setting(key, Some(before.clone())).unwrap();
     assert!(w.accept_proposal_with(true).is_err());
     assert!(w.proposal_open());

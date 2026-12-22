@@ -38,7 +38,7 @@ use draw::*;
 use field::*;
 use pages::*;
 pub use pagesummary::{sheet_view, View};
-pub use proposal::{Author, Endpoint, ExpectedDevice, Gate, Proposal};
+pub use proposal::{Author, EditAuthority, Endpoint, ExpectedDevice, Gate, Proposal};
 pub use read::symbol_search;
 use read::*;
 use standard::*;

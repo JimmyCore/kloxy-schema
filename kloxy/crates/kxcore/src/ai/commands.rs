@@ -180,18 +180,23 @@ pub fn tool_description(draw: bool) -> String {
 }
 
 impl Workspace {
-    /// `run_command` for the session at index `si`.
-    pub(crate) fn ai_run_command(&mut self, si: usize, a: RunCommand) -> Result<(Value, String), String> {
-        let id = a.id.trim();
+    pub(super) fn allowed_command(&self, si: usize, id: &str) -> Result<crate::commands::AiUse, String> {
         let Some(ai) = crate::commands::spec(id).and_then(|c| c.ai) else {
             let ids: Vec<&str> = ai_commands().map(|c| c.id).collect();
             return Err(format!("Befehl „{id}“ ist für die KI nicht freigegeben. Erlaubt: {}", ids.join(", ")));
         };
-        let draw = self.ai.agents.get(self.ai.sessions[si].agent).is_some_and(|a| a.perms.draw);
-        if !draw && !ai.numbering {
+        let perms = self.rights(si).perms;
+        if !(perms.draw || perms.tag && ai.numbering) {
             let ids: Vec<&str> = allowed_for(false).iter().map(|(k, _)| *k).collect();
             return Err(format!("Dieser Agent darf nur Nummern ändern: {}.", ids.join(", ")));
         }
+        Ok(ai)
+    }
+
+    /// `run_command` for the session at index `si`.
+    pub(crate) fn ai_run_command(&mut self, si: usize, a: RunCommand) -> Result<(Value, String), String> {
+        let id = a.id.trim();
+        let ai = self.allowed_command(si, id)?;
         let page = self.ai.sessions[si].ctx_page;
         if !self.doc.is_open() {
             return Err("Kein Schema geöffnet.".into());
