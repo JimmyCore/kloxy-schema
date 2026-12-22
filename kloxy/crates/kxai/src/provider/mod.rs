@@ -5,6 +5,7 @@
 //! `http` verbindet, und ein Eintrag in `connect`.
 
 mod anthropic;
+mod checked;
 mod compat;
 mod http;
 mod openai;
@@ -149,11 +150,12 @@ pub(crate) fn post_stream(url: &str, headers: &[(&str, &str)], body: &Value, on_
 pub fn connect(cfg: &ProviderConfig, key: Option<String>) -> Box<dyn Backend> {
     let base = cfg.base_url();
     let key = key.unwrap_or_default();
-    match cfg.kind {
+    let backend: Box<dyn Backend> = match cfg.kind {
         ProviderKind::Anthropic => Box::new(anthropic::Anthropic { base, key }),
         ProviderKind::OpenAi => Box::new(openai::OpenAi { base, key }),
         ProviderKind::OpenAiCompatible => Box::new(compat::Compat { base, key }),
-    }
+    };
+    Box::new(checked::Checked(backend))
 }
 
 /// Startet eine Anfrage in einem Arbeits-Thread. `notify` wird nach dem Ergebnis

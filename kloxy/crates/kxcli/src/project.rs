@@ -68,7 +68,7 @@ pub(super) fn native(file: &str, base: &str, publish: Option<(&str, &str)>, inpu
         if target.try_exists().map_err(|_| (2, "invalidTarget"))? {
             return Err((4, "targetExists"));
         }
-        let copy = preview.accept().map_err(|_| (4, "draftChanged"))?.publish(&target).map_err(|_| (4, "publicationFailed"))?;
+        let copy = preview.publish(&target).map_err(|_| (4, "publicationFailed"))?;
         result["published"] = true.into();
         result["file"] = json!(copy);
     }

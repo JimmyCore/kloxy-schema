@@ -39,6 +39,12 @@ impl Preview<'_> {
     pub fn info(&self) -> Value {
         self.job.info()
     }
+    /// Keep cancellation and the host permission check alive until publication.
+    pub fn publish(self, target: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        let allowed = self.allowed;
+        let stop = self.stop.clone();
+        self.accept()?.publish_guarded(target, || allowed() && !stop.load(Ordering::Acquire))
+    }
     pub fn accept(self) -> Result<ProjectDraft, String> {
         if !(self.allowed)() || self.stop.load(Ordering::Acquire) {
             return Err("Auftrag abgebrochen.".into());

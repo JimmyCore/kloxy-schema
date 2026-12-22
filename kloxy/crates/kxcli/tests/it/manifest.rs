@@ -9,10 +9,13 @@ fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
     fs::create_dir(&root).unwrap();
     let exe = root.join("kloxy-cli.exe");
     fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
+    let log = super::transcript::Transcript::default();
     let run = |args: &[&str], exit: i32| {
         let out = Command::new(&exe).current_dir(&root).env("PATH", "").args(args).arg("--json").output().unwrap();
         assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
-        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+        let value = serde_json::from_slice::<Value>(&out.stdout).unwrap();
+        log.record(args, exit, &value);
+        value
     };
     let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
     let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
@@ -68,7 +71,28 @@ export function main(kx: HeatingApi) {
     assert_eq!(run(&guarded, 4)["code"], "stalePreview");
     assert!(!target.exists());
     fs::write(&file, helper).unwrap();
-    let saved = run(&guarded, 0);
+    use super::approval::{approve, review};
+    let before = || {
+        let mut names: Vec<_> = fs::read_dir(&root).unwrap().map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    let initial = before();
+    for reply in [None, Some(json!({"action":"discard"}))] {
+        assert_eq!(review(&log, &exe, &root, None, 6, |_| reply)["code"], "cancelled");
+        assert_eq!(before(), initial);
+    }
+    assert_eq!(review(&log, &exe, &root, None, 4, |_| Some(json!({"action":"apply","previewId":"other"})))["code"], "stalePreview");
+    assert_eq!(
+        review(&log, &exe, &root, None, 4, |p| {
+            fs::write(&file, format!("{helper}\n// stale")).unwrap();
+            approve(p)
+        })["code"],
+        "draftChanged"
+    );
+    fs::write(&file, helper).unwrap();
+    assert_eq!(before(), initial);
+    let saved = review(&log, &exe, &root, None, 0, approve);
     assert_eq!(saved["previewId"], preview["previewId"]);
     assert_eq!(saved["repairs"], checked["repairs"]);
     assert_eq!(saved["affected"], preview["affected"]);
@@ -95,6 +119,10 @@ export function main(kx: HeatingApi) {
     spec.as_object_mut().unwrap().remove("inputs");
     fs::write(&manifest, spec.to_string()).unwrap();
     let update = ["run", "--manifest", "plant.job.json", "--job", "plant.job.draft", "--draft"];
+    let snapshot = fs::read(target.join("Project.kxp")).unwrap();
+    assert_eq!(review(&log, &exe, &root, Some("plant.job.draft"), 6, |_| None)["code"], "cancelled");
+    assert_eq!(fs::read(target.join("Project.kxp")).unwrap(), snapshot);
+    assert_eq!(resume(&saved["revision"], 0)["revision"], saved["revision"]);
     let repeated = run(&update, 0);
     assert_eq!(repeated["affected"], json!([]));
     assert_eq!(repeated["revision"], saved["revision"]);
@@ -109,4 +137,17 @@ export function main(kx: HeatingApi) {
     let delivery = temp.join("Übergabe");
     run(&["copy", "plant.job.draft/Project.kxp", "--job", delivery.to_str().unwrap()], 0);
     super::native::handoff(&target, &delivery);
+    let offline = temp.join("Offline");
+    fs::create_dir(&offline).unwrap();
+    let fresh = offline.join("kloxy-cli.exe");
+    fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &fresh).unwrap();
+    let project = delivery.join("Project.kxp");
+    let args = ["native", "info", project.to_str().unwrap()];
+    let out = Command::new(fresh).current_dir(&offline).env("PATH", "").env("APPDATA", &offline).args(args).arg("--json").output().unwrap();
+    assert!(out.status.success());
+    let opened: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(opened["drawings"].as_array().unwrap().len(), 1);
+    assert_eq!(opened["changed"], false);
+    log.record(&args, 0, &opened);
+    log.finish("manifest");
 }

@@ -84,6 +84,7 @@ pub(super) struct Review<'a> {
     frozen: &'a Snapshot,
     target: &'a Path,
     expected: Option<&'a str>,
+    pub control: Option<&'a super::control::Control>,
 }
 
 impl Review<'_> {
@@ -98,11 +99,14 @@ impl Review<'_> {
         if self.expected.is_some_and(|expected| expected != id) {
             return Err((4, "stalePreview"));
         }
+        if let Some(control) = self.control {
+            control.confirm(preview, &id)?;
+        }
         Ok(id)
     }
 }
 
-pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expected: Option<&str>) -> Response {
+pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expected: Option<&str>, control: Option<&super::control::Control>) -> Response {
     let path = Path::new(file).canonicalize().map_err(|_| INVALID)?;
     if path.extension().is_none_or(|ext| ext != "json") {
         return Err(INVALID);
@@ -112,7 +116,7 @@ pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expect
     if !sample::isolated() {
         return Err((3, "workerIsolationUnavailable"));
     }
-    let checked = sample::check_source(&frozen.body, true)?;
+    let checked = sample::check_source(&frozen.body, true, control.map(|c| c.stop.clone()).unwrap_or_default())?;
     if mode.is_none() || checked["checked"] != true {
         return Ok(checked);
     }
@@ -122,7 +126,7 @@ pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expect
         Some(root) => Path::new(root).canonicalize().map_err(|_| (2, "invalidJob"))?,
         None => path.with_extension("draft"),
     };
-    let review = Review { frozen: &frozen, target: &destination, expected };
+    let review = Review { frozen: &frozen, target: &destination, expected, control };
     let execute = |root: &Path| sample::execute(root, &frozen.body, Some(&review), apply, &unchanged);
     match (data, job) {
         (None, Some(_)) => execute(&destination),

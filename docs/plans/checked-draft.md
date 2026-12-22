@@ -85,10 +85,27 @@ point and port IDs from the authored H01 assembly. The manifest test currently f
 H01.PU001 in planning and edits sheet 1. Extend it to trace H01.PU001.R01 to E0 on
 the generated sheets. SCHEMA-42 must expose the revision-bound render and print regions
 and SCHEMA-43 the reviewed regeneration diff preserving a moved terminal. Training
-copies cannot substitute for these calls. Agent 1 still owns explicit proposal discard,
-interrupted publication and revocation tests, provider and image coverage, full issue
-and repair comparisons, installed UI automation, reinstall and release evidence ingestion.
+copies cannot substitute for these calls. The [review pipe](../reference/engineering-sdk.md#approve-or-discard-a-running-manifest)
+covers explicit discard, loss of the caller before approval and a stale decision.
+The final planning delta and publication of linked copies recheck host authority.
+Hard process termination during publication, provider coverage, all issue types,
+installed UI automation, version upgrades and release evidence ingestion remain open.
 Keep signed reviews, office measurements and authorised live trials separate.
+
+**Provider checks.** The [offline HTTP cases](../../kloxy/crates/kxai/tests/transport.rs)
+cover all three adapters with a complete pair of calls, truncated or malformed input,
+duplicate IDs and unavailable tools. The host rejects the entire invalid batch before dispatch.
+
+**Independent tests.** The [automatic repair comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs)
+exercises stale and zero-budget stops, repair, repeat and cold verification on native
+and linked copies. Selected objects produce an SVG and a one-to-one PDF crop.
+The [CLI transcript](../../kloxy/crates/kxcli/tests/it/transcript.rs) emits KLOXY_CLI records
+with --nocapture. A fresh binary copy and profile do not prove installer upgrade.
+The [Windows probe](../../kloxy/tools/desktop-access.ps1) checks the three sheet buttons
+in the project navigator on both H01 presets. The embedded development build exercises
+visible controls only. Keyboard, installer and recovery runs still require a separate
+Windows test session. SCHEMA-34 must expose selection ID, revision, approval state and comparison
+controls before the full 5A workflow can assert these values externally.
 
 #### 1A Transactions and isolation
 
@@ -611,7 +628,7 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 5 includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+KLOXY_CANDIDATE. Version 6 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
 checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a

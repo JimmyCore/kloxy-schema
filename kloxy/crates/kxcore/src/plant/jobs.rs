@@ -400,8 +400,12 @@ impl HeatingJob {
     }
 
     pub fn apply(&mut self, preview: Preview) -> Result<PumpRef, String> {
+        self.apply_guarded(preview, || true)
+    }
+
+    pub(crate) fn apply_guarded(&mut self, preview: Preview, allowed: impl Fn() -> bool) -> Result<PumpRef, String> {
         self.check(&preview.pump.group).map_err(|e| format!("{e:?}"))?;
-        self.workspace.planning_commit(&preview.request, Authority::Proposal, &preview.token)?;
+        self.workspace.planning_commit_guarded(&preview.request, Authority::Proposal, &preview.token, allowed)?;
         let mut pump = preview.pump;
         pump.group.revision = self.revision();
         Ok(pump)

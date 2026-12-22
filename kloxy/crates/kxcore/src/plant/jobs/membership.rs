@@ -184,7 +184,14 @@ impl ProjectDraft {
     /// Publish in a fresh sibling folder. Neither a project directory nor
     /// a drawing may be used as a staging area for its own copy.
     pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
-        self.publish_checked(target, |_| Ok(()))
+        self.publish_guarded(target, || true)
+    }
+
+    /// Recheck the host's authority after copying and validating all linked drawings.
+    pub fn publish_guarded(&self, target: &Path, allowed: impl Fn() -> bool) -> Result<PathBuf, String> {
+        let guard = || if allowed() { Ok(()) } else { Err("Auftrag abgebrochen.".to_string()) };
+        guard()?;
+        self.publish_checked(target, |_| guard())
     }
 
     pub(super) fn publish_checked(&self, target: &Path, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
@@ -231,8 +238,8 @@ impl ProjectDraft {
                     return Err("Zuordnung in der Kopie stimmt nicht.".into());
                 }
             }
-            verify(stage)?;
-            self.check()
+            self.check()?;
+            verify(stage)
         })?;
         Ok(target.join(filename))
     }

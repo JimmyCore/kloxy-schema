@@ -298,6 +298,17 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let target = temp.path().join("edition");
     assert!(draft.publish(&root).is_err());
     assert!(draft.publish(&root.join("inside")).is_err());
+    let checks = std::cell::Cell::new(0);
+    let before = crate::projekt::twin::snapshot(temp.path());
+    assert!(draft
+        .publish_guarded(&target, || {
+            checks.set(checks.get() + 1);
+            checks.get() == 1
+        })
+        .is_err());
+    assert_eq!(checks.get(), 2);
+    assert!(!target.exists());
+    assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(temp.path())).is_empty());
     let copy = draft.publish(&target).unwrap();
     assert!(draft.publish(&target).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), original);

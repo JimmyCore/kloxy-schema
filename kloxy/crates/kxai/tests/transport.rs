@@ -365,3 +365,35 @@ fn spawn_stream_delivers_deltas_before_the_result() {
     assert_eq!(outcome.message.text(), "AB");
     assert!(note_rx.try_iter().count() >= 3, "notify nach jedem Fragment und dem Ergebnis");
 }
+
+#[test]
+fn malformed_or_partial_batches_never_become_empty_argument_edits() {
+    for kind in ProviderKind::ALL {
+        for case in ["valid", "partial", "invalid", "duplicate", "unavailable"] {
+            let bad = case == "invalid";
+            let partial = case == "partial";
+            let id = if case == "duplicate" { "a" } else { "b" };
+            let name = if case == "unavailable" { "other" } else { "get_page" };
+            let args = if bad { "{" } else { "{}" };
+            let raw = match kind {
+                ProviderKind::Anthropic => json!({"stop_reason":if partial{"max_tokens"}else{"tool_use"},"content":[
+                    {"type":"tool_use","id":"a","name":"get_page","input":{}},
+                    {"type":"tool_use","id":id,"name":name,"input":if bad{json!(null)}else{json!({})}}]}),
+                ProviderKind::OpenAi => json!({"status":if partial{"incomplete"}else{"completed"},"output":[
+                    {"type":"function_call","call_id":"a","name":"get_page","arguments":"{}"},
+                    {"type":"function_call","call_id":id,"name":name,"arguments":args}]}),
+                ProviderKind::OpenAiCompatible => json!({"choices":[{"finish_reason":if partial{"length"}else{"tool_calls"},"message":{"tool_calls":[
+                    {"id":"a","type":"function","function":{"name":"get_page","arguments":"{}"}},
+                    {"id":id,"type":"function","function":{"name":name,"arguments":args}}]}}]}),
+            };
+            let (base, rx) = serve_once(200, raw);
+            let result = connect(&provider(kind, &base), Some("test".into())).complete(&req());
+            rx.recv().unwrap();
+            if case == "valid" {
+                assert_eq!(result.unwrap().message.tool_calls().len(), 2);
+            } else {
+                assert_eq!(result.unwrap_err().kind, ErrorKind::Parse, "{kind:?} {case}");
+            }
+        }
+    }
+}

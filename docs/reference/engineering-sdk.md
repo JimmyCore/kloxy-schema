@@ -284,6 +284,38 @@ existing private heating job omit `inputs` and specify `--job school.job.draft` 
 the manifest filename. This uses the existing project writer and its revision check.
 Repeating an unchanged operation leaves the revision unchanged.
 
+### Approve or discard a running manifest
+
+Use a child process with private stdin and stdout pipes. Read one JSON object per
+line. Keep stdin open while waiting for the proposal.
+
+```text
+kloxy-cli run --manifest school.job.json --review --json
+kloxy-cli run --manifest edit.job.json --job school.job.draft --review --json
+```
+
+On success the first line has `status` equal to `awaitingApproval`, the computed
+`preview` and its `previewId`. An error may end the process before this line.
+Inspect the proposed changes and repairs. Send exactly one UTF-8 line with the
+actual ID to approve, or the discard decision to cancel.
+
+```json
+{"action":"apply","previewId":"ID_FROM_THE_CURRENT_PROPOSAL"}
+```
+
+```json
+{"action":"discard"}
+```
+
+Only the launching host owns that decision. The worker cannot read this pipe.
+EOF before a complete decision, discard or a five-minute decision timeout cancels
+the proposal with exit 6. The line limit is 1024 bytes including the newline.
+An incorrect ID returns 4. The host rechecks sources, the current revision and
+write rights before committing. Read the final line and process exit code before
+assuming publication. Do not restart the script automatically after a disconnect.
+A committed revision can be inspected with `resume`. An uncommitted proposal
+expires with its process. There is no path-based delete command.
+
 To inspect a saved heating job after a restart, pass its exact returned revision.
 To recover a retained revision in another folder, choose a new sibling destination.
 
