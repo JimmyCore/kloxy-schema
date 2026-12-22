@@ -13,7 +13,7 @@ pub struct ToolDoc<'a> {
 /// Preserve registration order.
 pub fn dts(tools: &[ToolDoc]) -> String {
     let mut out = String::from(
-        "// Generated from the reviewed script registry. Changes belong in the source contracts.\n\ntype KloxyJson = null | boolean | number | string | KloxyJson[] | { [key: string]: KloxyJson };\n\ntype KloxyRecord = { [key: string]: KloxyJson };\n\ntype KloxyPin = { at: string; device?: string; tag: string; pin: string; page: number; role: string };\n\ntype KloxyAnswer<T> = { revision: KloxyRecord; items: T[]; open?: KloxyRecord[]; ambiguous?: KloxyRecord[] };\n\ndeclare const kx: {\n",
+        "// Generated from the reviewed script registry. Changes belong in the source contracts.\n\ntype KloxyJson = null | boolean | number | string | KloxyJson[] | { [key: string]: KloxyJson };\n\ntype KloxyRecord = { [key: string]: KloxyJson };\n\ntype KloxyPin = { at: string; device?: string; tag: string; pin: string; page: number; role: string };\n\ntype KloxyAnswer<T> = { revision: { project: number; sheets: [number,number][]; catalog: number; rules: number }; items: T[]; open?: {at: string; what: string; kind: 'intended' | 'missing'}[]; ambiguous?: {asked: string; candidates: string[]}[] };\n\ndeclare const kx: {\n",
     );
     for t in tools {
         out.push_str(&doc_comment(t.doc, 1));
@@ -27,11 +27,61 @@ pub fn dts(tools: &[ToolDoc]) -> String {
 
 /// Generate a type for a closed schema. Refuse unresolved or open result shapes.
 pub fn closed_type(schema: &Value) -> Result<String, String> {
+    let mut budget = 4096;
+    if !closed(schema, schema, 0, &mut budget) {
+        return Err("Offenes oder unbekanntes Schema".into());
+    }
     let text = ts_type(schema, schema, 0, 0);
     if text.replace("\"unknown\"", "").contains("unknown") {
         return Err("Unvollständiges Schema".into());
     }
     Ok(text)
+}
+
+// Validate schema nodes before rendering. Open objects with named properties can otherwise
+// look identical to closed objects in the declaration.
+fn closed(node: &Value, root: &Value, depth: usize, budget: &mut usize) -> bool {
+    if depth > 32 || *budget == 0 || !node.is_object() {
+        return false;
+    }
+    *budget -= 1;
+    if let Some(reference) = node.get("$ref") {
+        let Some(pointer) = reference.as_str().and_then(|r| r.strip_prefix('#')) else { return false };
+        let Some(name) = pointer.strip_prefix("/definitions/").or_else(|| pointer.strip_prefix("/$defs/")) else { return false };
+        return !name.contains(['/', '~']) && root.pointer(pointer).is_some_and(|target| closed(target, root, depth + 1, budget));
+    }
+    if node.get("patternProperties").is_some() || node.get("unevaluatedProperties").is_some() {
+        return false;
+    }
+    if node.get("properties").is_some() || node["type"] == "object" {
+        if node["additionalProperties"] != false {
+            return false;
+        }
+        if let Some(properties) = node.get("properties") {
+            let Some(fields) = properties.as_object() else { return false };
+            if !fields.iter().all(|(name, value)| {
+                !name.starts_with('_')
+                    && name.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && closed(value, root, depth + 1, budget)
+            }) {
+                return false;
+            }
+        }
+    }
+    if let Some(items) = node.get("items") {
+        if !closed(items, root, depth + 1, budget) {
+            return false;
+        }
+    }
+    for key in ["oneOf", "anyOf", "allOf"] {
+        if let Some(branches) = node.get(key) {
+            if !branches.as_array().is_some_and(|v| !v.is_empty() && v.iter().all(|part| closed(part, root, depth + 1, budget))) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn doc_comment(doc: &str, depth: usize) -> String {
@@ -140,6 +190,18 @@ mod tests {
         assert!(closed_type(&json!({"type":"object","properties":{"inner":{"type":"object"}}})).is_err());
         assert!(closed_type(&json!({"type":"object","properties":{"inner":{"$ref":"#/definitions/Missing"}}})).is_err());
         assert!(closed_type(&json!({"enum":["unknown"]})).is_ok());
+        let mut schema = json!({"type":"object","additionalProperties":false,"properties":{"items":{"type":"array","items":{"$ref":"#/definitions/Item"}}},
+            "definitions":{"Item":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}}}}});
+        assert!(closed_type(&schema).is_ok());
+        for bad in [
+            json!({"type":"object","properties":{"id":{"type":"string"}}}),
+            json!({"type":"object","additionalProperties":false,"properties":{"_private":{"type":"string"}}}),
+            json!({"$ref":"#/definitions/Item"}),
+            json!({"$ref":"other.json#/definitions/Item"}),
+        ] {
+            schema["definitions"]["Item"] = bad;
+            assert!(closed_type(&schema).is_err());
+        }
     }
 
     #[test]

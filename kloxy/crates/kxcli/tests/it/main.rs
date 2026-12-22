@@ -23,7 +23,14 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(available["execution"], false);
     assert_eq!(available["operations"], json!([]));
     let types = run(&["types"], Value::Null, 0);
-    assert!(types["declarations"].as_str().unwrap().contains("EnsurePumpInput"));
+    assert_eq!(types["declarations"].as_str().unwrap().replace('\r', ""), include_str!("../sdk/engineering.d.ts").replace('\r', ""));
+    let prior: Vec<Value> = serde_json::from_str(include_str!("../sdk/v1.json")).unwrap();
+    for previous in prior {
+        let id = previous["id"].as_str().unwrap();
+        assert_eq!(run(&["describe", id], Value::Null, 0), previous);
+        let input = json!({"version":previous["version"],"input":previous["example"]});
+        assert_eq!(run(&["check-input", id], input, 0)["executed"], false);
+    }
     for id in ["kx.plant.ensure", "kx.plant.pump"] {
         let description = run(&["describe", id], Value::Null, 0);
         let mut envelope = json!({"version":description["version"],"input":description["example"]});
@@ -66,4 +73,31 @@ fn offline_contract_discovery_in_an_independent_process() {
     }
     assert_eq!(run(&["example", "h01-ch", "--job", "other.kxs"], Value::Null, 2)["code"], "invalidTarget");
     assert!(!folder.join("other").exists());
+    assert_eq!(available["examples"].as_array().unwrap().len(), 11);
+    for (kind, count) in [("l01", 9), ("k01", 3), ("r01", 1), ("combined", 7)] {
+        for layout in ["ch", "compact"] {
+            let preset = format!("{kind}-{layout}");
+            assert!(available["examples"].as_array().unwrap().contains(&json!(preset)));
+            let request = ["example", &preset, "--job", &preset];
+            let response = run(&request, Value::Null, 0);
+            assert_eq!(response["verdict"], "incomplete");
+            assert_eq!(response["reopened"], true);
+            assert_eq!(response["drawing"]["issued"], false);
+            let paths = response["drawing"]["paths"].as_array().unwrap();
+            assert_eq!(paths.len(), count);
+            assert_eq!(paths.iter().filter(|p| p["assignment"] == "busOpen").count(), if kind == "combined" { 2 } else { 0 });
+            assert_eq!(run(&request, Value::Null, 4)["code"], "targetExists");
+        }
+    }
+}
+
+#[test]
+fn installed_contracts_match_the_reviewed_v1_client() {
+    let previous: serde_json::Value = serde_json::from_str(include_str!("../sdk/v1.json")).unwrap();
+    let current = serde_json::json!(kxsdk::api::tools::engineering::plant_contracts());
+    assert_eq!(previous, current);
+    assert_eq!(include_str!("../sdk/engineering.d.ts").replace('\r', ""), kxcore::ai::catalogue::declarations().unwrap().replace('\r', ""));
+    let client = include_str!("../sdk/client.ts").replace('\r', "");
+    let script = client.split_once("export function author(kx: HeatingApi) {\n").unwrap().1.split_once("\n}\n").unwrap().0;
+    assert_eq!(script.lines().map(|line| line.strip_prefix("  ").unwrap()).collect::<Vec<_>>().join("\n"), kxcore::ai::worker::heating::EXAMPLE.replace('\r', "").trim_end());
 }

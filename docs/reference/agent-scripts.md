@@ -6,7 +6,9 @@ and permission checks. The internal declarations below describe the editor host.
 
 The app and its built-in agents use the Rust domain interface `kxsdk::api`. The host adds tools that need workspace
 state. The registry provides argument schemas for the [script types](kloxy.d.ts). Each call checks permissions, the
-current task mode and the assigned area. The entire script is a single proposal step. An uncaught error rolls it back.
+current task mode and the assigned area. The entire script is a single proposal step. A host rejection rolls back the batch
+even when the script catches the exception. An uncaught script error also rolls it back.
+Script bodies are self-contained. Module imports are rejected before dispatch.
 
 ## Agent definitions
 

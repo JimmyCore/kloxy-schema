@@ -101,6 +101,14 @@ fn a_failing_script_changes_nothing_and_names_the_line() {
     assert!(e.contains("Zeile 2: place_symbol: "), "{e}");
     assert_eq!(objects(&w, last), n);
 
+    for denied in [r#"kx.run_command({id:"file.save"})"#, r#"kx.open_page({page:9999})"#, r#"kx.run_command({id:"does.not.exist"})"#] {
+        let code = format!(r#"kx.place_symbol({{symbol_id:"ETK001",x:300,y:500}});try {{ {denied}; }} catch (_) {{ return "ok"; }}"#);
+        let result = w.ai_tool(z, "run_script", &json!({"code":code}));
+        assert!(result.is_err(), "{denied}");
+        assert_eq!(objects(&w, last), n);
+        assert!(w.doc.proposal.current.is_none());
+    }
+
     // an error in the script itself
     let e = w.ai_tool(z, "run_script", &json!({ "code": "const a: = 1;" })).unwrap_err();
     assert!(e.contains("Zeile 1: Syntaxfehler"), "{e}");
@@ -214,7 +222,7 @@ fn a_binding_reloads_external_edits_as_proposals_and_refuses_stale_saves() {
 #[test]
 fn a_recording_replays_as_one_undoable_edit() {
     let _settings = kxcore::settings::SettingsHere::enter();
-    let (_p, mut w, _, page) = open("record");
+    let (project, mut w, _, page) = open("record");
     w.set_view_page(page);
     let before = objects(&w, page);
     assert!(w.automations.toggle_recording().is_none());
@@ -229,6 +237,12 @@ fn a_recording_replays_as_one_undoable_edit() {
     assert_eq!(objects(&w, page), after);
     assert!(kxcore::exec(&mut w, "edit.undo").ok);
     assert_eq!(objects(&w, page), before);
+    assert!(kxcore::exec(&mut w, "edit.redo").ok);
+    assert_eq!(objects(&w, page), after);
+    w.save().unwrap();
+    drop(w);
+    let reopened = Workspace::open(project.path());
+    assert_eq!(objects(&reopened, page), after);
 }
 
 #[test]

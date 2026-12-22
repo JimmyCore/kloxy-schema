@@ -1,0 +1,125 @@
+//! Independent signal and drawing checks on the original public training briefs.
+use crate::Workspace;
+use kxproject::{IoKind, ObjectId};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+pub const PRESETS: &[&str] = &["h01-ch", "h01-compact", "l01-ch", "l01-compact", "k01-ch", "k01-compact", "r01-ch", "r01-compact", "combined-ch", "combined-compact"];
+
+fn expected(kind: &str) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        "l01" => &["L01.KL001.Y01", "L01.KL002.Y01", "L01.KL003.Y01", "L01.VE001.S01", "L01.VE001.R01", "L01.VE002.S01", "L01.VE002.R01", "L01.TF001.X01", "L01.TF002.X01"],
+        "k01" => &["K01.RV001.Y01", "K01.TF001.X01", "K01.TF002.X01"],
+        "r01" => &["R01.CO001.X01"],
+        "combined" => &["H02.PU001.R01", "H02.PU001.S01", "H02.RV001.Y01", "H02.TF001.X01", "L02.TF001.X01", "L02.VE001.R01", "L02.VE001.S01"],
+        _ => return None,
+    })
+}
+
+#[derive(Serialize)]
+pub struct DrawingReview {
+    pub revision: String,
+    pub paths: Vec<SignalPath>,
+    pub records: Value,
+    pub issued: bool,
+}
+
+#[derive(Serialize)]
+pub struct SignalPath {
+    pub point: String,
+    pub key: String,
+    pub principle: i64,
+    pub field: i64,
+    pub pin: String,
+    pub endpoint: String,
+    pub assignment: &'static str,
+}
+
+fn unique<T>(mut choices: impl Iterator<Item = T>) -> Option<T> {
+    let value = choices.next()?;
+    choices.next().is_none().then_some(value)
+}
+
+fn observe(w: &Workspace, sheets: &[(i64, std::sync::Arc<kxmodel::Sheet>)], key: &str, bus: bool, point: ObjectId) -> Option<SignalPath> {
+    let (equipment, function) = key.rsplit_once('.')?;
+    let (_, tag) = equipment.split_once('.')?;
+    let pin = if bus { "BUS" } else { function.get(..1)? };
+    let devices = w.doc.devices();
+    let (field, sheet, device) = unique(
+        sheets
+            .iter()
+            .flat_map(|(page, sheet)| sheet.devices.iter().map(move |d| (*page, sheet, d)))
+            .filter(|(_, _, d)| d.tag() == tag && d.texts.iter().any(|t| t.field == kxmodel::Field::Text(3) && t.text == equipment)),
+    )?;
+    let source = device.placement?;
+    let view = unique(devices.placements().iter().filter(|p| p.master == Some(source) && w.doc.is_principle_sheet(p.page)))?;
+    let terminal = unique(device.pins.iter().filter(|p| p.name == pin))?;
+    let net = sheet.net_of(terminal.id)?;
+    let section = sheet.nets.get(net)?;
+    if section.pins.len() != 2 || section.wires.is_empty() {
+        return None;
+    }
+    let port = if bus { "BUS" } else { "IO" };
+    let endpoint = unique(sheet.devices.iter().filter(|d| d.id != device.id && d.pins.iter().any(|p| p.name == port && sheet.net_of(p.id) == Some(net))))?;
+    let text = unique(endpoint.texts.iter().filter(|t| t.field == kxmodel::Field::Text(3)))?.text.as_str();
+    if text != if bus { "Bus offen" } else { key } {
+        return None;
+    }
+    Some(SignalPath { point: point.code(), key: key.to_owned(), principle: view.page, field, pin: pin.into(), endpoint: endpoint.tag(), assignment: if bus { "busOpen" } else { "channelOpen" } })
+}
+
+/// Reconcile every expected point with its immutable identity, list projection and real wire.
+/// The examples stop at unassigned I/O. No field signal is evidence of commissioned hardware.
+pub fn review(w: &mut Workspace, preset: &str) -> Result<DrawingReview, String> {
+    let (kind, layout) = preset.split_once('-').ok_or("Vorlage fehlt.")?;
+    let keys = expected(kind).ok_or("Unbekannte Vorlage.")?;
+    let base = match layout {
+        "ch" => 100,
+        "compact" => 500,
+        _ => return Err("Unbekannte Blattstruktur.".into()),
+    };
+    if !w.doc.is_principle_sheet(base + 1) {
+        return Err("Blattstruktur stimmt nicht.".into());
+    }
+    let revision = format!("{}/{}", w.doc.project_revision(), w.doc.gen);
+    let table = w.doc.table_data("datenpunkte")?;
+    let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
+    if kind == "r01" && project.planning().items().get("R01").and_then(|i| i.quantity) != Some(24) {
+        return Err("Raumanzahl fehlt.".into());
+    }
+    let objects = project.objects();
+    let mut points = BTreeMap::new();
+    for (id, p) in objects.data_points.iter() {
+        let plant = objects.plants.get(p.plant).ok_or("Anlage fehlt.")?;
+        if points.insert(p.key(&plant.code), (ObjectId::from(id), p)).is_some() {
+            return Err("Mehrdeutiger Datenpunkt.".into());
+        }
+    }
+    if points.len() != keys.len() || table.rows.len() != keys.len() {
+        return Err("Datenpunktanzahl stimmt nicht.".into());
+    }
+    let pages = w.doc.page_nums();
+    if pages.len() != if kind == "combined" { 5 } else { 3 } {
+        return Err("Blattanzahl stimmt nicht.".into());
+    }
+    let sheets = pages.into_iter().filter(|n| *n != 1 && !w.doc.is_principle_sheet(*n)).filter_map(|n| Some((n, w.doc.model(n)?))).collect::<Vec<_>>();
+    let mut paths = Vec::new();
+    for &key in keys {
+        let &(id, p) = points.get(key).ok_or_else(|| format!("{key} fehlt."))?;
+        let bus = key.starts_with("H02.PU001.");
+        if p.io != if bus { IoKind::Bus } else { p.function.io() } {
+            return Err(format!("{key} hat einen falschen Signaltyp."));
+        }
+        let row = unique(table.refs.iter().zip(&table.rows).filter(|(r, _)| r.objects == [id])).ok_or_else(|| format!("{key} ohne eindeutigen Listeneintrag."))?.1;
+        for (name, want) in ["Anlage", "Aggregat", "Datenpunkt"].into_iter().zip(key.split('.')) {
+            let actual = table.headers.iter().position(|h| h == name).and_then(|i| row.get(i));
+            if actual.map(String::as_str) != Some(want) {
+                return Err(format!("{key} fehlt in {name}."));
+            }
+        }
+        paths.push(observe(w, &sheets, key, bus, id).ok_or_else(|| format!("{key} ohne eindeutigen Anschlusspfad."))?);
+    }
+    let records = kxdocs::revisions::issue::list_evidence(&revision, "datenpunkte", &table)?;
+    Ok(DrawingReview { revision, paths, records, issued: false })
+}

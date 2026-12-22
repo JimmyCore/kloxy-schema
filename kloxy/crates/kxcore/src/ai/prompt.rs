@@ -104,7 +104,14 @@ pub fn tool_specs(r: &Rights, role: Role) -> Vec<ToolSpec> {
         Role::Solo | Role::Helper { .. } => v,
         Role::Lead { .. } => {
             let mut v = v;
-            v.push(tool(
+            v.push(delegation());
+            v
+        }
+    }
+}
+
+pub(super) fn delegation() -> ToolSpec {
+    tool(
                 "run_agents",
                 "Vergibt 1–4 Unteraufträge an andere Agenten (Namen aus der Liste im Systemprompt), die gleichzeitig arbeiten. Du wartest, bis alle fertig sind, und bekommst ihre Berichte und die neuen Befunde des Prüf-Tors zurück.",
                 json!({
@@ -124,10 +131,7 @@ pub fn tool_specs(r: &Rights, role: Role) -> Vec<ToolSpec> {
                     }
                 }),
                 &["tasks"],
-            ));
-            v
-        }
-    }
+            )
 }
 
 fn base_tool_specs(r: &Rights) -> Vec<ToolSpec> {

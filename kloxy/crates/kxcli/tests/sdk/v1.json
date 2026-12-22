@@ -1,0 +1,522 @@
+[
+  {
+    "callers": [
+      "internal"
+    ],
+    "dependencies": [
+      "project",
+      "inputs"
+    ],
+    "effect": "plantWrite",
+    "error": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "invalidInput"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "incompatibleVersion"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "wrongProject"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "staleRevision"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "protectedEdit"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "JobError"
+    },
+    "example": {
+      "key": "heating/main",
+      "label": "H01",
+      "source": {
+        "confirmed": true,
+        "input": "heating",
+        "version": "1"
+      },
+      "type": "mixedHeating"
+    },
+    "formats": [
+      "KXP"
+    ],
+    "id": "kx.plant.ensure",
+    "input": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "PlantType": {
+          "enum": [
+            "mixedHeating"
+          ],
+          "type": "string"
+        },
+        "Source": {
+          "additionalProperties": false,
+          "properties": {
+            "confirmed": {
+              "type": "boolean"
+            },
+            "input": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "confirmed",
+            "input",
+            "version"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/Source"
+        },
+        "type": {
+          "$ref": "#/definitions/PlantType"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "source",
+        "type"
+      ],
+      "title": "EnsurePlant",
+      "type": "object"
+    },
+    "limits": {
+      "maxTextChars": 128
+    },
+    "mode": "draft",
+    "result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "plant": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "plant",
+        "project",
+        "revision"
+      ],
+      "title": "PlantRef",
+      "type": "object"
+    },
+    "scope": "project",
+    "units": [],
+    "version": 1
+  },
+  {
+    "callers": [
+      "internal"
+    ],
+    "dependencies": [
+      "project",
+      "inputs"
+    ],
+    "effect": "plantWrite",
+    "error": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "invalidInput"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "incompatibleVersion"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "wrongProject"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "staleRevision"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "enum": [
+                "protectedEdit"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "JobError"
+    },
+    "example": {
+      "connection": "wired",
+      "group": {
+        "plant": "p1",
+        "project": "school",
+        "revision": "r1"
+      },
+      "key": "circulation",
+      "power": {
+        "state": "unknown"
+      },
+      "source": {
+        "confirmed": true,
+        "input": "heating",
+        "version": "1"
+      }
+    },
+    "formats": [
+      "KXP"
+    ],
+    "id": "kx.plant.pump",
+    "input": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "Connection": {
+          "enum": [
+            "wired"
+          ],
+          "type": "string"
+        },
+        "PlantRef": {
+          "additionalProperties": false,
+          "properties": {
+            "plant": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plant",
+            "project",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "Power": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "unknown"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "known"
+                  ],
+                  "type": "string"
+                },
+                "unit": {
+                  "$ref": "#/definitions/PowerUnit"
+                },
+                "value": {
+                  "format": "uint32",
+                  "minimum": 1.0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "state",
+                "unit",
+                "value"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "excluded"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason",
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "sources": {
+                  "items": {
+                    "$ref": "#/definitions/Source"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "state": {
+                  "enum": [
+                    "conflicting"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sources",
+                "state"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "PowerUnit": {
+          "enum": [
+            "W"
+          ],
+          "type": "string"
+        },
+        "Source": {
+          "additionalProperties": false,
+          "properties": {
+            "confirmed": {
+              "type": "boolean"
+            },
+            "input": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "confirmed",
+            "input",
+            "version"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "connection": {
+          "$ref": "#/definitions/Connection"
+        },
+        "group": {
+          "$ref": "#/definitions/PlantRef"
+        },
+        "key": {
+          "type": "string"
+        },
+        "power": {
+          "$ref": "#/definitions/Power"
+        },
+        "source": {
+          "$ref": "#/definitions/Source"
+        }
+      },
+      "required": [
+        "connection",
+        "group",
+        "key",
+        "power",
+        "source"
+      ],
+      "title": "EnsurePump",
+      "type": "object"
+    },
+    "limits": {
+      "maxTextChars": 128
+    },
+    "mode": "draft",
+    "result": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "definitions": {
+        "PlantRef": {
+          "additionalProperties": false,
+          "properties": {
+            "plant": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "plant",
+            "project",
+            "revision"
+          ],
+          "type": "object"
+        }
+      },
+      "properties": {
+        "group": {
+          "$ref": "#/definitions/PlantRef"
+        },
+        "pump": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "group",
+        "pump"
+      ],
+      "title": "PumpRef",
+      "type": "object"
+    },
+    "scope": "project",
+    "units": [
+      "W"
+    ],
+    "version": 1
+  }
+]

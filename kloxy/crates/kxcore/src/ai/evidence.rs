@@ -3,6 +3,7 @@ pub mod assertions;
 pub mod control;
 pub mod heating;
 mod path;
+pub mod training;
 use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;
 use kxagents::intent::{Clause, Requirement};

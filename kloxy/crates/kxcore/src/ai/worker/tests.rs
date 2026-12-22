@@ -7,6 +7,7 @@ struct Draft {
     writes: usize,
     deny_after: Option<usize>,
     checks: Cell<usize>,
+    reads: Cell<usize>,
     protected: bool,
 }
 
@@ -23,6 +24,7 @@ impl PrivateDraft for Draft {
         if input != "heating" || version != "1" {
             return Err(Failure::Denied);
         }
+        self.reads.set(self.reads.get() + 1);
         Ok(Source { input: input.into(), version: version.into(), confirmed: false })
     }
     fn ensure_plant(&mut self, request: EnsurePlant) -> Result<PlantRef, Failure> {
@@ -56,4 +58,18 @@ fn a_failed_second_edit_cannot_return_a_draft_even_when_caught() {
     }
     assert!(matches!(preview(Draft::default(), 1, &code, Arc::new(AtomicBool::new(true))), Err(Failure::Cancelled)));
     assert!(preview(Draft::default(), 1, "return kx.run_command({});", Arc::default()).is_err());
+}
+
+#[test]
+fn denied_or_stale_calls_do_not_resolve_sources() {
+    let [plant, pump] = plant_contracts();
+    let mut draft = Draft { deny_after: Some(0), ..Draft::default() };
+    assert_eq!(call(&mut draft, EnsurePlant::ID, plant["example"].clone()), Err(Failure::Denied));
+    draft.deny_after = None;
+    let mut wrong = pump["example"].clone();
+    wrong["group"]["revision"] = "expired".into();
+    assert_eq!(call(&mut draft, EnsurePump::ID, wrong), Err(Failure::Contract(JobError::StaleRevision {})));
+    assert_eq!((draft.reads.get(), draft.writes), (0, 0));
+    call(&mut draft, EnsurePlant::ID, plant["example"].clone()).unwrap();
+    assert_eq!((draft.reads.get(), draft.writes), (1, 1));
 }

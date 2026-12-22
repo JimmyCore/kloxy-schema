@@ -101,10 +101,28 @@ pub fn run(args: &mut Args) -> Result<(), String> {
 
     if crates.is_empty() {
         let desktop = root.join("desktop");
+        let sdk = everything || pkgs.iter().any(|p| p == "kxcli");
+        if (sel.frontend || sdk) && !desktop.join("node_modules").exists() {
+            steps.run("npm ci", || util::status(util::cmd("npm").current_dir(&desktop).args(["ci", "--silent"])));
+        }
+        if sdk {
+            steps.run("sdk types", || {
+                util::status(util::cmd("node").current_dir(&desktop).args([
+                    "node_modules/typescript/bin/tsc",
+                    "--noEmit",
+                    "--strict",
+                    "--target",
+                    "es2022",
+                    "--moduleResolution",
+                    "bundler",
+                    "--module",
+                    "esnext",
+                    "../crates/kxcli/tests/sdk/client.ts",
+                    "../../docs/reference/kloxy.d.ts",
+                ]))
+            });
+        }
         if sel.frontend {
-            if !desktop.join("node_modules").exists() {
-                steps.run("npm ci", || util::status(util::cmd("npm").current_dir(&desktop).args(["ci", "--silent"])));
-            }
             steps.run("typescript", || util::status(util::cmd("npx").current_dir(&desktop).args(["tsc", "--noEmit"])));
             if !fast {
                 steps.run("ui tests", || util::status(util::cmd("node").current_dir(&desktop).args(["--test", "tests/*.test.ts"])));
