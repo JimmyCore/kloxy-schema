@@ -61,19 +61,19 @@ they are needed to reproduce a run.
 
 ## Work packages
 
-Use the [single work plan](../plans/checked-draft.md#stages) for both agents and for independent
-acceptance. Use the [release table](../plans/checked-draft.md#release-table) and the
-[CH test standard](schema-norms.md#company-test-standard) for coverage. The internal SDK and
-registered host tools serve built-in agents and scripts. The [engineering SDK](engineering-sdk.md)
-lists the available TypeScript and CLI operations and the proposed drawing API. Windows accessibility exposes the visible planner workflow independently.
-Keep the [release decision](../plans/checked-draft.md#release-decision) independent of deferred transports.
+Follow the [current iteration](../plans/checked-draft.md#next-iteration) and
+[checks by step](../guides/schema-delivery.md). Test the same
+[reference jobs](schematic-integration.md#reference-jobs) through each supported caller.
+The [CLI guide](engineering-sdk.md) covers available commands. The [SDK contract](sdk-contract.md)
+describes the target drawing API and module boundaries. Windows accessibility exposes the
+visible planner workflow separately.
 
 ### Integration order
 
-Start with the [two-agent handoff](../plans/checked-draft.md#handoff-for-parallel-work).
-Develop against the same [reference jobs](schematic-integration.md#reference-jobs) and verify
-each change through the desktop and the registered agent operations. The [coding agent workflow](../plans/checked-draft.md#coding-agent-workflow)
-adds a packaged CLI run with a clean project and an existing installation copy.
+Begin with a [partial heating brief](../guides/schema-delivery.md#first-project).
+Verify the generated result against the [CH test standard](schema-norms.md#company-test-standard)
+and [release criteria](../plans/checked-draft.md#release-table). Deferred transports stay
+outside the [release decision](../plans/checked-draft.md#release-decision).
 
 ## Ownership and boundaries
 

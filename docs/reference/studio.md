@@ -35,7 +35,7 @@ for generated parts. Regeneration preserves manual work and flags conflicting ch
 
 ## Coding agents across modules
 
-The [engineering SDK](engineering-sdk.md#studio-extension-boundary) gives an authorised job one
+The [engineering SDK](sdk-contract.md#studio-extension-boundary) gives an authorised job one
 project revision and per-module capabilities. Reuse equipment, function and point identities from
 the schematic. A subsequent controller or HMI operation resolves the same bindings and reports
 unsupported targets, stale facts and affected artifacts through the same result contract.

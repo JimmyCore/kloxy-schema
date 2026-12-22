@@ -1,7 +1,7 @@
 # kloxy.ai: rules for every session
 
 Start with the [schematic blueprint](docs/reference/architecture.md) and the
-[work plan for both agents](docs/plans/checked-draft.md). Use the [shared scenarios](docs/reference/schematic-integration.md)
+[single work plan](docs/plans/checked-draft.md#next-iteration). Use the [shared scenarios](docs/reference/schematic-integration.md)
 and [documentation rules](docs/README.md). Code lives in `kloxy/`.
 
 ## Language
@@ -18,7 +18,7 @@ and [documentation rules](docs/README.md). Code lives in `kloxy/`.
 
 ## Docs
 
-- Both agents use `docs/plans/checked-draft.md`. Edit only your own rows. Keep the IDs stable.
+- Use `docs/plans/checked-draft.md` for both implementation columns. Edit only your own rows. Keep the IDs stable.
   Read the latest plan on main before merging. Preserve the other agent's updates.
 - After changing the plan or decisions, run `node kloxy/tools/docs.mjs --write` to regenerate
   `docs/STATUS.md`. Resolve plan changes before regenerating a conflicting summary.

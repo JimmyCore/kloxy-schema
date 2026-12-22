@@ -1,10 +1,10 @@
 # Kloxy schematic engineering
 
-Start with the [schematic blueprint](docs/reference/architecture.md) and the
-[one current work plan](docs/plans/checked-draft.md). Follow the [next iteration](docs/plans/checked-draft.md#next-iteration)
-across both [implementation columns](docs/plans/checked-draft.md#implementation-packages).
-One engineer owns 1A–6A and 1B–6B through review, tests and merge. Coordinate the
-[acceptance packages](docs/plans/checked-draft.md#acceptance-packages) while preserving independent review.
+Start with the [schematic blueprint](docs/reference/architecture.md) and
+[current iteration](docs/plans/checked-draft.md#next-iteration). One engineer owns both
+columns through review, tests and merge. Read the [checks](docs/guides/schema-delivery.md)
+for the selected step. Keep [acceptance](docs/plans/checked-draft.md#acceptance-packages)
+with the designated reviewers.
 
 Use the [public Swiss baseline and original templates](docs/reference/schema-norms.md) for development
 and offline checks without customer data. Keep unseen cases separate.

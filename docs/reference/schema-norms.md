@@ -9,6 +9,10 @@ The [reference jobs](schematic-integration.md#reference-jobs) define the end-to-
 have different authority. The examples are synthetic. The linked standards identify scope and editions.
 No clause-level conformity, workshop approval or suitability for a particular site is asserted.
 
+[Set up](#start-a-project) · [Five briefs](#five-original-briefs) · [Control cases](#control-and-drawing-cases) ·
+[Product selection](#product-selection-case) · [Sources](#public-source-register) ·
+[Editions](#edition-and-scope-register) · [Evidence](#rule-evidence)
+
 ## Company test standard
 
 **Kloxy Schema CH v1** is a synthetic office profile for development and comparison.
