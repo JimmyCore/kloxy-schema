@@ -75,29 +75,74 @@ fn call(draft: &mut impl PrivateDraft, id: &str, input: Value) -> Result<Value, 
     }
 }
 
-/// Job selection and the cancellation handle never cross the script boundary.
-pub fn preview<D: PrivateDraft>(mut draft: D, version: u32, code: &str, stop: Arc<AtomicBool>) -> Result<(D, kxscript::Outcome), Failure> {
-    if version != 1 {
-        return Err(JobError::IncompatibleVersion {}.into());
+/// Host-owned transaction shared by structured calls and script callbacks.
+/// A failed operation consumes the draft, even when its caller catches the error.
+struct Transaction<D> {
+    draft: Result<D, Failure>,
+    stop: Arc<AtomicBool>,
+    remaining: usize,
+    deadline: std::time::Instant,
+}
+
+impl<D: PrivateDraft> Transaction<D> {
+    fn new(draft: D, version: u32, stop: Arc<AtomicBool>, limits: &kxscript::Limits) -> Result<Self, Failure> {
+        if version != 1 {
+            return Err(JobError::IncompatibleVersion {}.into());
+        }
+        Ok(Self { draft: Ok(draft), stop, remaining: limits.calls, deadline: std::time::Instant::now() + limits.time })
     }
-    let mut failure = None;
-    let result = kxscript::run_until(code, &[EnsurePlant::ID, EnsurePump::ID], &kxscript::Limits::default(), stop.clone(), |name, input| {
-        if failure.is_some() {
+
+    fn check(&self) -> Result<(), Failure> {
+        if self.stop.load(Ordering::Acquire) {
+            return Err(Failure::Cancelled);
+        }
+        if std::time::Instant::now() >= self.deadline {
+            return Err(Failure::Worker("Zeitlimit erreicht.".into()));
+        }
+        Ok(())
+    }
+
+    fn dispatch(&mut self, id: &str, input: Value) -> Result<Value, String> {
+        if self.draft.is_err() {
             return Err("Auftrag abgebrochen.".into());
         }
-        call(&mut draft, name, input).map_err(|e| {
-            failure = Some(e);
-            "Operation verweigert.".into()
-        })
-    });
-    if stop.load(Ordering::Relaxed) {
-        return Err(Failure::Cancelled);
+        self.check()
+            .and_then(|()| {
+                self.remaining = self.remaining.checked_sub(1).ok_or_else(|| Failure::Worker("Aufruflimit erreicht.".into()))?;
+                let draft = self.draft.as_mut().map_err(|_| Failure::Denied)?;
+                let value = call(draft, id, input)?;
+                self.check()?;
+                Ok(value)
+            })
+            .map_err(|e| {
+                self.draft = Err(e);
+                "Operation verweigert.".into()
+            })
     }
-    if let Some(e) = failure {
-        return Err(e);
+
+    fn finish(self) -> Result<D, Failure> {
+        self.check()?;
+        self.draft
     }
-    let outcome = result.map_err(|e| Failure::Worker(e.to_string()))?;
-    Ok((draft, outcome))
+}
+
+/// Run a host-selected batch on a disposable copy. No intermediate result can publish the draft.
+pub fn preview_calls<D: PrivateDraft>(draft: D, version: u32, calls: Vec<(String, Value)>, stop: Arc<AtomicBool>) -> Result<(D, Vec<Value>), Failure> {
+    let limits = kxscript::Limits::default();
+    let mut tx = Transaction::new(draft, version, stop, &limits)?;
+    if calls.is_empty() || calls.len() > limits.calls {
+        return Err(JobError::InvalidInput {}.into());
+    }
+    let values = calls.into_iter().map(|(id, input)| tx.dispatch(&id, input)).collect::<Result<Vec<_>, _>>();
+    Ok((tx.finish()?, values.map_err(Failure::Worker)?))
+}
+
+/// Job selection and the cancellation handle never cross the script boundary.
+pub fn preview<D: PrivateDraft>(draft: D, version: u32, code: &str, stop: Arc<AtomicBool>) -> Result<(D, kxscript::Outcome), Failure> {
+    let limits = kxscript::Limits::default();
+    let mut tx = Transaction::new(draft, version, stop.clone(), &limits)?;
+    let result = kxscript::run_until(code, &[EnsurePlant::ID, EnsurePump::ID], &limits, stop, |name, input| tx.dispatch(name, input));
+    Ok((tx.finish()?, result.map_err(|e| Failure::Worker(e.to_string()))?))
 }
 
 #[cfg(test)]

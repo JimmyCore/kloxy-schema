@@ -73,3 +73,29 @@ fn denied_or_stale_calls_do_not_resolve_sources() {
     call(&mut draft, EnsurePlant::ID, plant["example"].clone()).unwrap();
     assert_eq!((draft.reads.get(), draft.writes), (1, 1));
 }
+
+#[test]
+fn structured_and_script_calls_share_a_transaction() {
+    let [plant, pump] = plant_contracts();
+    let calls = vec![(EnsurePlant::ID.to_owned(), plant["example"].clone()), (EnsurePump::ID.to_owned(), pump["example"].clone())];
+    let code = format!(r#"kx["kx.plant.ensure"]({}); return kx["kx.plant.pump"]({});"#, calls[0].1, calls[1].1);
+    let (direct, values) = preview_calls(Draft::default(), 1, calls.clone(), Arc::default()).unwrap();
+    let (script, outcome) = preview(Draft::default(), 1, &code, Arc::default()).unwrap();
+    assert_eq!(values[1], outcome.value);
+    assert_eq!((direct.writes, direct.checks.get()), (script.writes, script.checks.get()));
+    for n in 0..direct.checks.get() {
+        let draft = || Draft { deny_after: Some(n), ..Default::default() };
+        assert_eq!(preview_calls(draft(), 1, calls.clone(), Arc::default()).err(), Some(Failure::Denied));
+        assert_eq!(preview(draft(), 1, &code, Arc::default()).err(), Some(Failure::Denied));
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let limits = kxscript::Limits { calls: 1, ..Default::default() };
+    for cancel in [false, true] {
+        let mut tx = Transaction::new(Draft::default(), 1, stop.clone(), &limits).unwrap();
+        tx.dispatch(&calls[0].0, calls[0].1.clone()).unwrap();
+        stop.store(cancel, Ordering::Release);
+        assert!(tx.dispatch(&calls[1].0, calls[1].1.clone()).is_err());
+        assert!(tx.draft.is_err());
+        assert!(tx.finish().is_err());
+    }
+}
