@@ -1,0 +1,88 @@
+//! Drive the copied application with an authored two-module job and no developer tools.
+use serde_json::{json, Value};
+use std::{fs, process::Command};
+
+#[test]
+fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
+    let temp = kxtest::Temp::new("module-job");
+    let root = temp.join("Schule Zürich");
+    fs::create_dir(&root).unwrap();
+    let exe = root.join("kloxy-cli.exe");
+    fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
+    let run = |args: &[&str], exit: i32| {
+        let out = Command::new(&exe).current_dir(&root).env("PATH", "").args(args).arg("--json").output().unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
+    let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    fs::write(root.join("input.json"), json!({"version":1,"profile":profile,"brief":brief}).to_string()).unwrap();
+    let manifest = root.join("plant.job.json");
+    let mut spec = json!({"version":1,"entry":"main.ts","files":["main.ts","pump.ts"],"profile":"Kloxy-CH","inputs":"input.json","repair":false});
+    let entry = r#"import { pump } from "./pump";
+export function main(kx: HeatingApi) {
+  const source = kx.inputs.require("heating",{version:"1"});
+  const group = kx.plant.Ensure({key:"heating/main",label:"H01",type:"mixedHeating",source});
+  return pump(group,source);
+}"#;
+    let helper = r#"export function pump(group: ReturnType<HeatingApi["plant"]["ensure"]>,source: EnsurePlantInput["source"]) {
+  return group.pump({key:"circulation",connection:"wired",power:{state:"unknown"},source});
+}"#;
+    let main = root.join("main.ts");
+    let file = root.join("pump.ts");
+    fs::write(&main, entry).unwrap();
+    fs::write(&file, helper).unwrap();
+    fs::write(&manifest, spec.to_string()).unwrap();
+    let check = ["check", "--manifest", "plant.job.json"];
+    let draft = ["run", "--manifest", "plant.job.json", "--draft"];
+    let target = root.join("plant.job.draft");
+    assert!(run(&check, 2)["message"].as_str().unwrap().contains("TS2551"));
+    spec["repair"] = true.into();
+    fs::write(&manifest, spec.to_string()).unwrap();
+    let checked = run(&check, 0);
+    assert_eq!(checked["repairs"][0]["to"], "ensure");
+    for (prefix, reason) in [(r#"import "./main";"#, "cycle"), (r#"import "./missing";"#, "undeclared"), (r#"import "fs";"#, "unsupported"), (r#"const load=()=>import("./main");"#, "unsupported")] {
+        fs::write(&file, format!("{prefix}\n{helper}")).unwrap();
+        let diagnostic = run(&draft, 2);
+        let message = diagnostic["message"].as_str().unwrap();
+        assert!(message.contains(reason) && message.contains("pump.ts:1"), "{message}");
+        assert!(!target.exists());
+    }
+    fs::write(&main, entry.replace("Ensure", "ensure")).unwrap();
+    fs::write(&file, helper.replace(r#"state:"unknown""#, r#"state:"known",value:20,unit:"V""#)).unwrap();
+    assert!(run(&draft, 2)["message"].as_str().unwrap().contains("pump.ts"));
+    fs::write(&file, helper.replace("circulation", "wrong")).unwrap();
+    assert_eq!(run(&draft, 5)["code"], "previewFailed");
+    assert!(!target.exists());
+    fs::write(&main, entry).unwrap();
+    fs::write(&file, helper).unwrap();
+    let preview = run(&["run", "--manifest", "plant.job.json", "--preview"], 0);
+    assert!(!target.exists());
+    let guarded = ["run", "--manifest", "plant.job.json", "--draft", "--expect", preview["previewId"].as_str().unwrap()];
+    fs::write(&file, format!("{helper}\n// changed")).unwrap();
+    assert_eq!(run(&guarded, 4)["code"], "stalePreview");
+    assert!(!target.exists());
+    fs::write(&file, helper).unwrap();
+    let saved = run(&guarded, 0);
+    assert_eq!(saved["previewId"], preview["previewId"]);
+    assert_eq!(saved["repairs"], checked["repairs"]);
+    assert_eq!(saved["affected"], preview["affected"]);
+    assert_eq!(saved["pump"]["pump"], "H01.PU001");
+    assert_eq!(fs::read_to_string(&main).unwrap(), entry);
+    let cold = run(&["inspect", "--job", "plant.job.draft", "--scope", "project"], 0);
+    assert_eq!(cold["revision"], saved["revision"]);
+    assert_eq!(run(&draft, 4)["code"], "targetExists");
+    spec.as_object_mut().unwrap().remove("inputs");
+    fs::write(&manifest, spec.to_string()).unwrap();
+    let update = ["run", "--manifest", "plant.job.json", "--job", "plant.job.draft", "--draft"];
+    let repeated = run(&update, 0);
+    assert_eq!(repeated["affected"], json!([]));
+    assert_eq!(repeated["revision"], saved["revision"]);
+    let bytes = fs::read(target.join("Project.kxp")).unwrap();
+    fs::write(&file, helper.replace("circulation", "foreign")).unwrap();
+    run(&update, 5);
+    assert_eq!(bytes, fs::read(target.join("Project.kxp")).unwrap());
+    spec["files"][1] = "../pump.ts".into();
+    fs::write(&manifest, spec.to_string()).unwrap();
+    assert_eq!(run(&check, 2)["code"], "invalidManifest");
+}

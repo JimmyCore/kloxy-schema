@@ -187,8 +187,7 @@ kloxy-cli validate --job School --json
 
 The installed process test `offline_contract_discovery_in_an_independent_process`
 compares the preview, affected IDs, unchanged source on failure, reopened revision and
-empty repeat. Only the two private H01 operations are supported. No imports, additional
-files or manifests are accepted. A supplied entry is a TypeScript function body up to 64 KiB.
+empty repeat. Only the two private H01 operations are supported. Use a manifest for imports. A single `--entry` is a TypeScript function body up to 64 KiB.
 The worker checks its immutable source before evaluating it. Wrong units return 2.
 A denied operation or failed isolation returns 3. A busy writer returns 4.
 The final command returns 5 until release evidence exists.
@@ -230,8 +229,70 @@ permission checks. Keep file selection in the host.
 
 ### Authoring and running a complete project
 
-For a one-command build, allow a reviewed job manifest to declare a new project or a snapshot
-as input, an entry script, the selected profile, pinned libraries and named data documents.
+### Multi-file Windows heating jobs
+
+Place `school.job.json` beside the two source files and `inputs.json`. Use the same JSON
+envelope for `inputs.json` as for `init`. Version 1 selects the embedded H01 contracts.
+The host never takes a destination, a permission or an approval from the manifest.
+
+```json
+{
+  "version": 1,
+  "profile": "Kloxy-CH",
+  "inputs": "inputs.json",
+  "entry": "main.ts",
+  "files": ["main.ts", "pump.ts"],
+  "repair": true
+}
+```
+
+In `main.ts` export a synchronous function with the SDK parameter.
+
+```ts
+import {pump} from "./pump"
+export function main(kx: HeatingApi) {
+  const source = kx.inputs.require("heating", {version: "1"})
+  const group = kx.plant.ensure({key: "heating/main", label: "H01", type: "mixedHeating", source})
+  return pump(group, source)
+}
+```
+
+In `pump.ts` use the same contract for the group and its evidence.
+
+```ts
+export function pump(group: ReturnType<HeatingApi["plant"]["ensure"]>, source: EnsurePlantInput["source"]) {
+  return group.pump({key: "circulation", connection: "wired", power: {state: "unknown"}, source})
+}
+```
+
+```text
+kloxy-cli check --manifest school.job.json --json
+kloxy-cli run --manifest school.job.json --preview --json
+kloxy-cli run --manifest school.job.json --draft --expect <previewId> --json
+kloxy-cli inspect --job school.job.draft --scope project --json
+kloxy-cli validate --job school.job.draft --json
+```
+
+The optional `--expect` compares the returned preview ID against a fresh evaluation.
+It covers the destination, manifest, inputs, file contents, base revision, repairs and
+proposed impact. A mismatch returns 4 without applying. It confers no authority.
+A fresh build stages the native project, reopens it and publishes the directory once.
+Preview and failed builds discard staging. Existing destinations return 4. For an
+existing private heating job omit `inputs` and specify `--job school.job.draft` after
+the manifest filename. This uses the existing project writer and its revision check.
+Repeating an unchanged operation leaves the revision unchanged.
+
+Use at most 32 declared UTF-8 TypeScript files and 64 KiB for the serialized graph.
+All files must be reachable by static `./` imports. The isolated compiler rejects
+cycles, unused files, undeclared dependencies, dynamic imports and packages.
+The default is strict rejection. With `repair` enabled a single TypeScript spelling
+diagnostic for a unique SDK method can trigger a correction in memory. Each retry
+checks the full graph. The budget is three corrections. Repeated findings stop.
+The `repairs` array records the original diagnostic, file, line and replacement.
+Source files, evidence, units and equipment keys are never rewritten. This mechanism
+does not infer missing engineering facts or repair drawings.
+
+
 `kloxy-cli run --manifest school.job.json --draft --json` performs the same initialisation
 and checks as the explicit steps. The launcher supplies the allowed root and rights independently.
 Fail before publication on an invalid entry script, incompatible assets or a conflicting project.

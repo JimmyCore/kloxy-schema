@@ -13,6 +13,11 @@ fn initialise(path: &str, input: impl Read) -> Result<HeatingJob, (u8, &'static 
     if root.file_name().is_none() || root.try_exists().map_err(|_| (3, "inaccessibleTarget"))? {
         return Err((4, "targetExists"));
     }
+    let (binding, profile, brief) = inputs(input)?;
+    HeatingJob::create(root, binding, profile, brief).map_err(|_| (2, "invalidDraft"))
+}
+
+pub(super) fn inputs(input: impl Read) -> Result<(HeatingInput, Standard, Value), (u8, &'static str)> {
     let mut bytes = Vec::new();
     input.take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
     if bytes.len() > 65536 {
@@ -35,7 +40,7 @@ fn initialise(path: &str, input: impl Read) -> Result<HeatingJob, (u8, &'static 
         pump_key: "circulation".into(),
         pump_id: "H01.PU001".into(),
     };
-    HeatingJob::create(root, binding, profile, envelope["brief"].take()).map_err(|_| (2, "invalidDraft"))
+    Ok((binding, profile, envelope["brief"].take()))
 }
 
 fn overview(job: &HeatingJob) -> Value {
@@ -115,12 +120,16 @@ pub(super) fn drawing(path: &str, preset: &str) -> Response {
 }
 
 pub(super) fn check(root: &str, entry: &str) -> Response {
-    use kxcore::ai::worker::host;
     let body = entry_source(root, entry)?;
+    check_source(&body, false)
+}
+
+pub(super) fn check_source(body: &str, modules: bool) -> Response {
+    use kxcore::ai::worker::host;
     let sdk = kxcore::ai::catalogue::declarations().map_err(|_| (1, "schemaError"))?;
-    let request = host::Request { body: &body, sdk: &sdk, tools: &[], limits: &Default::default(), bridge: "", check_only: true };
+    let request = host::Request { modules, body, sdk: &sdk, tools: &[], limits: &Default::default(), bridge: "", check_only: true };
     match host::execute(request, Arc::default(), |_, _| Err("denied".into())) {
-        Ok(_) => Ok(json!({"version":1,"status":"completed","executed":false,"checked":true})),
+        Ok(result) => Ok(json!({"version":1,"status":"completed","executed":false,"checked":true,"repairs":result.value})),
         Err(e) if e.message == "workerIsolationUnavailable" => Err((3, "workerIsolationUnavailable")),
         Err(e) if e.message.starts_with("worker") => Err((3, "workerProtocol")),
         Err(e) => Ok(json!({"status":"invalid","code":"typeError","message":e.message,"executed":false})),
@@ -164,20 +173,24 @@ pub(super) fn isolated() -> bool {
     host::installed() && host::verify().is_ok_and(|probe| ["childDenied", "readDenied", "writeDenied", "loopbackDenied"].iter().all(|key| probe[*key] == true))
 }
 pub(super) fn run(root: &str, entry: &str, apply: bool) -> Response {
-    use kxcore::ai::worker::Failure;
     let denied = (3, "workerIsolationUnavailable");
     if !isolated() {
         return Err(denied);
     }
     let body = entry_source(root, entry)?;
-    let dir = Path::new(root).canonicalize().map_err(|_| (2, "invalidJob"))?;
+    let allowed = || entry_source(root, entry).is_ok_and(|current| current == body);
+    execute(Path::new(root), &body, None, apply, &allowed)
+}
+
+pub(super) fn execute(root: &Path, body: &str, review: Option<&super::manifest::Review<'_>>, apply: bool, allowed: &dyn Fn() -> bool) -> Response {
+    use kxcore::ai::worker::Failure;
+    let dir = root.canonicalize().map_err(|_| (2, "invalidJob"))?;
     #[cfg(windows)]
     let _writer = if apply { Some(writer(&dir)?) } else { None };
     let _settings = kxcore::settings::SettingsHere::enter();
     let mut job = HeatingJob::open(&dir, false).map_err(|_| (2, "invalidJob"))?;
     let base = job.revision();
-    let allowed = || entry_source(root, entry).is_ok_and(|current| current == body);
-    let trial = match stage(&mut job, &base, &body, Arc::default(), &allowed) {
+    let trial = match kxcore::ai::worker::heating::stage_source(&mut job, &base, body, review.is_some(), Arc::default(), allowed) {
         Ok(trial) => trial,
         Err(Failure::Worker(reason)) if reason.starts_with("TS") => return Err((2, "typeError")),
         Err(Failure::Worker(reason)) if reason.starts_with("worker") => return Err((3, "workerFailed")),
@@ -185,9 +198,13 @@ pub(super) fn run(root: &str, entry: &str, apply: bool) -> Response {
         Err(_) => return Err((5, "previewFailed")),
     };
     let affected = trial.affected().to_vec();
+    let repairs = trial.repairs.clone();
     let calls = trial.calls;
+    let mut preview = json!({"status":"completed","verdict":"incomplete","repairs":repairs,"mode":"preview","base":base,"pump":trial.pump(),"affected":affected,"calls":calls});
+    let preview_id = review.map(|guard| guard.compare(&preview)).transpose()?;
     if !apply {
-        return Ok(json!({"status":"completed","verdict":"incomplete","mode":"preview","base":base,"pump":trial.pump(),"affected":affected,"calls":calls}));
+        preview["previewId"] = json!(preview_id);
+        return Ok(preview);
     }
     let pump = trial.apply().map_err(|_| (4, "draftChanged"))?;
     drop(job);
@@ -195,5 +212,7 @@ pub(super) fn run(root: &str, entry: &str, apply: bool) -> Response {
     if cold.revision() != pump.group.revision || !cold.project().planning().items().contains_key(&pump.pump) {
         return Err((5, "missingEvidence"));
     }
-    Ok(json!({"status":"completed","verdict":"incomplete","mode":"draft","base":base,"revision":cold.revision(),"pump":pump,"affected":affected,"calls":calls,"reopened":true}))
+    Ok(
+        json!({"status":"completed","verdict":"incomplete","previewId":preview_id,"repairs":repairs,"mode":"draft","base":base,"revision":cold.revision(),"pump":pump,"affected":affected,"calls":calls,"reopened":true}),
+    )
 }

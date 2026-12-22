@@ -1,0 +1,155 @@
+//! The launcher owns the output directory. Manifests declare inputs and no authority.
+use super::{sample, Response};
+use kxcore::jobs::HeatingJob;
+use serde::Deserialize;
+use serde_json::json;
+use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
+
+type Error = (u8, &'static str);
+const INVALID: Error = (2, "invalidManifest");
+const LIMIT: Error = (6, "inputLimit");
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    version: u32,
+    profile: String,
+    entry: String,
+    files: Vec<String>,
+    inputs: Option<String>,
+    #[serde(default)]
+    repair: bool,
+}
+
+#[derive(PartialEq)]
+struct Snapshot {
+    manifest: String,
+    body: String,
+    inputs: Option<String>,
+}
+
+fn read(path: &Path) -> Result<String, Error> {
+    let mut text = String::new();
+    let file = File::open(path).map_err(|_| INVALID)?;
+    if !file.metadata().map_err(|_| INVALID)?.is_file() {
+        return Err(INVALID);
+    }
+    file.take(65537).read_to_string(&mut text).map_err(|_| INVALID)?;
+    if text.len() > 65536 {
+        return Err(LIMIT);
+    }
+    Ok(text)
+}
+
+fn relative(root: &Path, name: &str, suffix: &str) -> Result<String, Error> {
+    if !name.ends_with(suffix) || name.len() > 240 || name.split('/').any(|p| p.is_empty() || p.starts_with('.') || p.ends_with([' ', '.']) || p.contains([':', '\\'])) {
+        return Err(INVALID);
+    }
+    let path = root.join(name);
+    if path.canonicalize().map_err(|_| INVALID)? != path {
+        return Err(INVALID);
+    }
+    read(&path)
+}
+
+fn snapshot(path: &Path) -> Result<Snapshot, Error> {
+    let root = path.parent().ok_or(INVALID)?;
+    let manifest = read(path)?;
+    let spec: Manifest = serde_json::from_str(&manifest).map_err(|_| INVALID)?;
+    if spec.version != 1 || spec.profile != "Kloxy-CH" || spec.files.is_empty() || spec.files.len() > 32 {
+        return Err(INVALID);
+    }
+    let mut files = BTreeMap::new();
+    let mut remaining = 65536usize;
+    for name in spec.files {
+        if name.ends_with(".d.ts") || files.keys().any(|key: &String| key.eq_ignore_ascii_case(&name)) {
+            return Err(INVALID);
+        }
+        let source = relative(root, &name, ".ts")?;
+        remaining = remaining.checked_sub(source.len()).ok_or(LIMIT)?;
+        files.insert(name, source);
+    }
+    if !files.contains_key(&spec.entry) {
+        return Err(INVALID);
+    }
+    let inputs = spec.inputs.map(|name| relative(root, &name, ".json")).transpose()?;
+    let body = json!({"files":files,"entry":spec.entry,"repair":spec.repair}).to_string();
+    if body.len() > 65536 {
+        return Err(LIMIT);
+    }
+    Ok(Snapshot { manifest, body, inputs })
+}
+
+pub(super) struct Review<'a> {
+    frozen: &'a Snapshot,
+    target: &'a Path,
+    expected: Option<&'a str>,
+}
+
+impl Review<'_> {
+    pub(super) fn compare(&self, preview: &serde_json::Value) -> Result<String, Error> {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        for part in [self.target.to_str().ok_or(INVALID)?, &self.frozen.manifest, &self.frozen.body, self.frozen.inputs.as_deref().unwrap_or(""), &preview.to_string()] {
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part.as_bytes());
+        }
+        let id = format!("{:x}", hash.finalize());
+        if self.expected.is_some_and(|expected| expected != id) {
+            return Err((4, "stalePreview"));
+        }
+        Ok(id)
+    }
+}
+
+pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expected: Option<&str>) -> Response {
+    let path = Path::new(file).canonicalize().map_err(|_| INVALID)?;
+    if path.extension().is_none_or(|ext| ext != "json") {
+        return Err(INVALID);
+    }
+    let frozen = snapshot(&path)?;
+    let data = frozen.inputs.as_ref().map(|s| sample::inputs(s.as_bytes())).transpose()?;
+    if !sample::isolated() {
+        return Err((3, "workerIsolationUnavailable"));
+    }
+    let checked = sample::check_source(&frozen.body, true)?;
+    if mode.is_none() || checked["checked"] != true {
+        return Ok(checked);
+    }
+    let apply = mode == Some(true);
+    let unchanged = || snapshot(&path).is_ok_and(|now| now == frozen);
+    let destination = match job {
+        Some(root) => Path::new(root).canonicalize().map_err(|_| (2, "invalidJob"))?,
+        None => path.with_extension("draft"),
+    };
+    let review = Review { frozen: &frozen, target: &destination, expected };
+    let execute = |root: &Path| sample::execute(root, &frozen.body, Some(&review), apply, &unchanged);
+    match (data, job) {
+        (None, Some(_)) => execute(&destination),
+        (Some((binding, profile, brief)), None) => {
+            let target = path.with_extension("draft");
+            if apply && target.try_exists().map_err(|_| INVALID)? {
+                return Err((4, "targetExists"));
+            }
+            let _settings = kxcore::settings::SettingsHere::enter();
+            let mut failure = (4, "publicationFailed");
+            let mut result = HeatingJob::build(&target, binding, profile, brief, apply, |stage| {
+                let result = execute(stage).map_err(|err| {
+                    failure = err;
+                    "Run failed".to_string()
+                })?;
+                if !unchanged() {
+                    failure = (4, "staleInput");
+                    return Err("Input changed".into());
+                }
+                Ok(result)
+            })
+            .map_err(|_| failure)?;
+            if apply {
+                result["job"] = json!(target);
+            }
+            Ok(result)
+        }
+        _ => Err((2, "ambiguousJob")),
+    }
+}

@@ -220,6 +220,16 @@ impl HeatingJob {
         open_training_copy(folder, name, preset)
     }
 
+    /// Keep the initial project private through execution and cold verification.
+    pub fn build<T>(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value, publish: bool, execute: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+        let manifest = Manifest { format: 1, binding, profile, brief, starter: None };
+        let (structure, actions) = manifest.read()?;
+        kxadapter::native::stage_import(root, publish, |staged| {
+            Self::initialise(staged, manifest, structure, actions)?;
+            execute(staged)
+        })
+    }
+
     fn create_private(root: &Path, manifest: Manifest) -> Result<Self, String> {
         if root.try_exists().map_err(|e| e.to_string())? {
             return Err("Auftragsordner bereits vorhanden.".into());

@@ -85,6 +85,11 @@ impl Registry {
 /// Write a new native folder beside its destination and expose it only after all files are complete.
 /// The writer must close every handle before returning and cannot retain staged paths.
 pub fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    stage_import(target, true, write)
+}
+
+/// Run a complete native build privately. Preview discards even a successful build.
+pub fn stage_import<T>(target: &Path, publish: bool, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let parent = target.parent().ok_or("Projektordner fehlt.")?;
@@ -97,7 +102,11 @@ pub fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, S
         }
     };
     let result = write(&staged).and_then(|value| {
-        publish_folder(target, || std::fs::rename(&staged, target))?;
+        if publish {
+            publish_folder(target, || std::fs::rename(&staged, target))?;
+        } else {
+            std::fs::remove_dir_all(&staged).map_err(|e| e.to_string())?;
+        }
         Ok(value)
     });
     if result.is_err() {

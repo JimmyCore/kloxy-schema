@@ -59,6 +59,7 @@ pub struct HeatingPreview<'a> {
     allowed: &'a dyn Fn() -> bool,
     stop: Arc<AtomicBool>,
     pub calls: usize,
+    pub repairs: Value,
 }
 
 impl HeatingPreview<'_> {
@@ -95,6 +96,13 @@ const api = (host) => ({
 
 /// Only the selecting host can retain and apply the returned draft.
 pub fn stage<'a>(job: &'a mut HeatingJob, base: &str, code: &str, stop: Arc<AtomicBool>, allowed: &'a dyn Fn() -> bool) -> Result<HeatingPreview<'a>, Failure> {
+    stage_source(job, base, code, false, stop, allowed)
+}
+
+pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules: bool, stop: Arc<AtomicBool>, allowed: &'a dyn Fn() -> bool) -> Result<HeatingPreview<'a>, Failure> {
+    if modules && !host::installed() {
+        return Err(Failure::Denied);
+    }
     if !allowed() {
         return Err(Failure::Denied);
     }
@@ -106,7 +114,7 @@ pub fn stage<'a>(job: &'a mut HeatingJob, base: &str, code: &str, stop: Arc<Atom
         let limits = kxscript::Limits::default();
         let mut tx = Transaction::new(draft, 1, stop.clone(), &limits)?;
         let sdk = crate::ai::catalogue::declarations().map_err(Failure::Worker)?;
-        let request = host::Request { body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID], limits: &limits, check_only: false };
+        let request = host::Request { modules, body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID], limits: &limits, check_only: false };
         let result = host::execute(request, stop.clone(), |name, args| tx.dispatch(name, args));
         (tx.finish()?, result.map_err(|e| Failure::Worker(e.message))?)
     } else {
@@ -114,5 +122,5 @@ pub fn stage<'a>(job: &'a mut HeatingJob, base: &str, code: &str, stop: Arc<Atom
         preview(draft, 1, &entry, stop.clone())?
     };
     let staged = draft.preview.ok_or(Failure::Denied)?;
-    Ok(HeatingPreview { job, staged, allowed, stop, calls: outcome.calls })
+    Ok(HeatingPreview { job, staged, allowed, stop, repairs: if modules { outcome.value } else { serde_json::json!([]) }, calls: outcome.calls })
 }

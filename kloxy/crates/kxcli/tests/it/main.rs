@@ -166,3 +166,5 @@ fn installed_contracts_match_the_reviewed_v1_client() {
     let script = client.split_once("export function author(kx: HeatingApi) {\n").unwrap().1.split_once("\n}\n").unwrap().0;
     assert_eq!(script.lines().map(|line| line.strip_prefix("  ").unwrap()).collect::<Vec<_>>().join("\n"), kxcore::ai::worker::heating::EXAMPLE.replace('\r', "").trim_end());
 }
+
+mod manifest;

@@ -1,4 +1,5 @@
 //! Offline contract discovery. Project access requires a separately authorised job.
+mod manifest;
 mod project;
 mod sample;
 use kxcore::ai::evidence::training::PRESETS;
@@ -54,7 +55,11 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["inspect", "--job", path, "--scope", "project"] => sample::inspect(path, false),
         ["validate", "--job", path] => sample::inspect(path, true),
         ["run", "--job", root, "--entry", entry, mode @ ("--preview" | "--draft")] => sample::run(root, entry, *mode == "--draft"),
-        ["run", "--manifest", _, "--preview" | "--draft"] => Err((3, "manifestUnavailable")),
+        ["run", "--manifest", file, "--draft", "--expect", token] => manifest::dispatch(file, None, Some(true), Some(token)),
+        ["run", "--manifest", file, "--job", job, "--draft", "--expect", token] => manifest::dispatch(file, Some(job), Some(true), Some(token)),
+        ["check", "--manifest", file] => manifest::dispatch(file, None, None, None),
+        ["run", "--manifest", file, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, None, Some(*mode == "--draft"), None),
+        ["run", "--manifest", file, "--job", job, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, Some(job), Some(*mode == "--draft"), None),
         ["open", file] => project::inspect(file),
         ["copy", file, "--job", target] => project::copy(file, target, None),
         ["copy", file, "--job", target, "--rename", id, label] => project::copy(file, target, Some((id, label))),
@@ -63,14 +68,14 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["capabilities"] => {
             let available = sample::isolated();
             Ok(
-                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","manifest":false,"nativeProjects":["open","copy","renameOnCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","manifest":available,"nativeProjects":["open","copy","renameOnCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
             )
         }
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","validate --job <directory>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
+            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","validate --job <directory>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

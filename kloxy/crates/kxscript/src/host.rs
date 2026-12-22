@@ -25,6 +25,7 @@ pub fn enter() {
 }
 
 pub struct Request<'a> {
+    pub modules: bool,
     pub body: &'a str,
     pub sdk: &'a str,
     pub bridge: &'a str,
@@ -50,7 +51,7 @@ pub fn application(body: &str, sdk: &str, tools: &[&str], limits: &Limits, call:
     if !installed() {
         return crate::run(body, tools, limits, call);
     }
-    execute(Request { body, sdk, bridge: "", tools, limits, check_only: false }, Arc::default(), call)
+    execute(Request { modules: false, body, sdk, bridge: "", tools, limits, check_only: false }, Arc::default(), call)
 }
 
 pub fn verify() -> Result<Value, Failure> {
@@ -70,7 +71,15 @@ pub fn diagnostics() -> Result<Value, Failure> {
     let run = |cancel: bool, limit: usize| {
         let stop = Arc::<AtomicBool>::default();
         let limits = Limits { calls: limit, time: std::time::Duration::from_secs(15), ..Default::default() };
-        let request = Request { body: "kx.step(); try { kx.step(); } catch {} return 1;", sdk: "declare const kx: {step():number};", bridge: "", tools: &["step"], limits: &limits, check_only: false };
+        let request = Request {
+            modules: false,
+            body: "kx.step(); try { kx.step(); } catch {} return 1;",
+            sdk: "declare const kx: {step():number};",
+            bridge: "",
+            tools: &["step"],
+            limits: &limits,
+            check_only: false,
+        };
         let mut count = 0;
         let result = execute(request, stop.clone(), |_, _| {
             count += 1;

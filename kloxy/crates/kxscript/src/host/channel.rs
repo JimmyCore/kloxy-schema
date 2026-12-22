@@ -10,6 +10,7 @@ const LIMIT: usize = 8 << 20;
 #[serde(deny_unknown_fields)]
 struct Start {
     probe: Option<(String, u16)>,
+    modules: bool,
     body: String,
     sdk: String,
     bridge: String,
@@ -58,15 +59,22 @@ pub(super) fn serve() -> Result<(), ()> {
         send(&mut out, &Message::Done(Ok(Outcome { calls: 0, log: vec![], value })))?;
         return Ok(());
     }
-    let result = super::check::strict(&start.body, &start.sdk).map_err(|e| failure(&e)).and_then(|()| {
+    let result = super::check::strict(&start.body, &start.sdk, start.modules).map_err(|e| failure(&e)).and_then(|checked| {
         if start.check_only {
-            return Ok(Outcome { calls: 0, log: vec![], value: Value::Null });
+            return Ok(Outcome { calls: 0, log: vec![], value: checked.history });
         }
-        let code = if start.bridge.is_empty() { start.body } else { format!("{}\nreturn ((kx)=>{{\n{}\n}})(api(globalThis.kx));", start.bridge, start.body) };
+        let body = checked.code.unwrap_or(start.body);
+        let code = if start.bridge.is_empty() { body } else { format!("{}\nreturn ((kx)=>{{\n{}\n}})(api(globalThis.kx));", start.bridge, body) };
         let names = start.tools.iter().map(String::as_str).collect::<Vec<_>>();
         crate::run(&code, &names, &start.limits, |name, args| {
             send(&mut out, &Message::Call(name.to_owned(), args)).map_err(|_| "workerOutputLimit")?;
             receive(&mut input, &mut left).map_err(|_| "workerResponseLimit")?
+        })
+        .map(|mut outcome| {
+            if start.modules {
+                outcome.value = checked.history;
+            }
+            outcome
         })
     });
     send(&mut out, &Message::Done(result))?;
@@ -80,7 +88,7 @@ pub(super) fn verify() -> Result<Value, Failure> {
     let file = std::fs::File::create_new(&path).map_err(fail)?;
     drop(file);
     let limits = Limits { time: Duration::from_secs(10), ..Default::default() };
-    let request = Request { body: "", sdk: "", bridge: "", tools: &[], limits: &limits, check_only: true };
+    let request = Request { modules: false, body: "", sdk: "", bridge: "", tools: &[], limits: &limits, check_only: true };
     let result = execute(request, Arc::default(), |_, _| Err("denied".into()), Some((path.to_string_lossy().into_owned(), socket.local_addr().map_err(fail)?.port())));
     std::fs::remove_file(path).map_err(fail)?;
     result.map(|r| r.value)
@@ -116,6 +124,7 @@ pub(super) fn execute(r: Request<'_>, stop: Arc<AtomicBool>, mut call: impl FnMu
             &mut input,
             &Start {
                 probe,
+                modules: r.modules,
                 body: r.body.into(),
                 sdk: r.sdk.into(),
                 bridge: r.bridge.into(),
