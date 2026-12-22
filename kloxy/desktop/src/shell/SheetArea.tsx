@@ -17,6 +17,7 @@ import { ListGrid } from "../lists/ListGrid";
 import { listTitle } from "../lists/listKinds";
 import { showSymbol } from "../plant/DeviceTree";
 import { applyFlags, refreshSheets, store, useUi, view } from "../state";
+import { selectionPatch } from "../selection";
 import { openContextMenu, openLocalMenu } from "./ContextMenu";
 import { HScroll } from "./HScroll";
 import { syncPage } from "../project/projectUi";
@@ -59,7 +60,7 @@ export function wireSheet(c: SheetController, tabId: string) {
   c.onNavButton = (back) => runCommand(back ? "nav.back" : "nav.forward");
   // Share one selection across all tabs.
   c.onSelection = (n, page) => {
-    store.set({ selection: n, selectionPage: page });
+    store.set(selectionPatch(c.selection, page));
     for (const o of view.all) {
       if (o === c) continue;
       if (o.selPage === page && o.selection.size === n && [...c.selection].every(id => o.selection.has(id))) continue;

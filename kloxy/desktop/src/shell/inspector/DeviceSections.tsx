@@ -5,7 +5,7 @@ import { showSymbol } from "../../plant/DeviceTree";
 import { DeviceViews, linkByTag } from "./DeviceViews";
 import { TextBox } from "./inputs";
 import { coilText, fieldTip, fieldValue, isMonoField, pinRows, textArg } from "./inspectorLogic";
-import { Field, Pair, ReadRow, Sec } from "./layout";
+import { Field, PagedRows, Pair, ReadRow, Sec } from "./layout";
 import { run } from "./run";
 
 export function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["device"]>; page: number }) {
@@ -28,29 +28,29 @@ export function DeviceSections({ d, page }: { d: NonNullable<InspectDetail["devi
       {d.views && <DeviceViews v={d.views} />}
       {d.pins.length > 0 && (
         <Sec id="pins" title="Anschlüsse" count={d.pins.length}>
-          {pinRows(d.pins).map(({ first, label, pins }) => (
+          <PagedRows rows={pinRows(d.pins)} label="Anschlussnummern">{({ first, label, pins }) => (
             <Pair key={d.pins[first].obj} label={label} tip="Anschlussnummern in Symbolreihenfolge">
               {pins.map((p, k) => (
                 <TextBox key={p.obj} label={`Anschluss ${first + k + 1}`} mono placeholder={String(first + k + 1)} value={p.text} onCommit={(v) => run("obj.text", textArg(p.obj, page, v))} />
               ))}
             </Pair>
-          ))}
+          )}</PagedRows>
         </Sec>
       )}
       {d.slots.length > 0 && (
         <Sec id="mirror" title="Kontaktspiegel" count={d.slots.length}>
-          {d.slots.map(([k, t], i) => (
+          <PagedRows rows={d.slots} label="Kontaktspiegel">{([k, t], i) => (
             <ReadRow key={i} label={k} value={t} mono />
-          ))}
+          )}</PagedRows>
         </Sec>
       )}
       {d.links.length > 0 && (
         <Sec id="links" title="Verweise" count={d.links.length}>
-          {d.links.map((l, i) => (
-            <div key={i} role="button" className="sg-row" title={`Springen: ${l.label}`} onClick={() => void showSymbol(l.page, l.sym)}>
+          <PagedRows rows={d.links} label="Verweise">{(l, i) => (
+            <button type="button" key={i} className="sg-row" title={`Springen: ${l.label}`} onClick={() => void showSymbol(l.page, l.sym)}>
               <span className="label sg-mono">→ {l.label}</span>
-            </div>
-          ))}
+            </button>
+          )}</PagedRows>
         </Sec>
       )}
     </>

@@ -5,6 +5,7 @@ import { drawingQueue } from "../sheet/inputQueue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { core, type CommandOut } from "../ipc";
 import { applyFlags, refreshSheets, setPanels, store, view } from "../state";
+import { selectionPatch } from "../selection";
 import { closeSheetTab, detachAtCursor, lastList, openListSheetTab, openSheetTab, stepSheetTab } from "../shell/sheetTabs";
 import { editorTarget, listFor, LISTS, type ListKind } from "../lists/listKinds";
 import { MENUS } from "../shell/ribbonLayout";
@@ -482,7 +483,7 @@ async function execKernelNow(id: string, arg?: string): Promise<CommandOut> {
   if (id === "edit.undo" || id === "edit.redo" || /^(proj\.plant\.|sheet\.(props|kind)|twin\.)/.test(id)) void syncPages();
   if (r.ghost) void loadSymbol(r.ghost).then((d) => view.sheet?.setGhost(d?.items ?? null));
   for (const c of view.all) c.setSelection(r.selection, store.get().selectionPage);
-  store.set({ selection: r.selection.length });
+  store.set(selectionPatch(r.selection, store.get().selectionPage));
   // paste, search, follow references: the core asks the view for a jump (page of the selection, scroll, choice)
   if (/^(edit\.(paste|find|replace)|xlink\.|nav\.)/.test(id)) await takeGoto();
   return r;

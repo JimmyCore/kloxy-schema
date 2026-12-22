@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   clamp,
+  inspectorPage,
   coilText,
   linkTarget,
   connTip,
@@ -172,4 +173,14 @@ test("a tag typed at a part symbol links it to a device it can join", () => {
   assert.equal(linkTarget(v, "Bezeichnung", "-101X1"), null, "only the tag field");
   assert.equal(linkTarget({ ...v, part: false }, "Kennzeichen", "-101X1"), null, "a main symbol is renamed, not linked");
   assert.equal(linkTarget(null, "Kennzeichen", "-101X1"), null);
+});
+
+test("inspector rows stay bounded and reachable after shrinking a large selection", () => {
+  const first = inspectorPage(501, 0);
+  const end = inspectorPage(501, first.last);
+  assert.equal(first.start, 0);
+  assert.equal(first.end, inspectorPage(501, 1).start);
+  assert.equal(end.end, 501);
+  assert.ok(end.end - end.start <= first.end);
+  assert.deepEqual(inspectorPage(5, first.last), { index: 0, last: 0, start: 0, end: 5 });
 });

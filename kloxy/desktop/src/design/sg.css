@@ -438,7 +438,9 @@ button.sg-mi { width: 100%; text-align: left; font: inherit; color: inherit; bac
    rechts Anzahl und Pfeil zum Einklappen; Werte in einer Spalte, Paare (X/Y, B/H) teilen sie in zwei Hälften. */
 .sg-insp { --form-pad: var(--space-4); --form-label: 76px; padding-bottom: 8px; }
 .sg-insp .sg-ins-head + .sg-isec, .sg-insp > .sg-isec:first-of-type { margin-top: 6px; }
-.sg-isec-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 var(--form-pad); color: var(--ink); font-weight: 600; white-space: nowrap; cursor: default; user-select: none; }
+.sg-insp-pages { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px var(--form-pad); }
+.sg-insp button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sg-isec-head { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 var(--form-pad); color: var(--ink); font-weight: 600; white-space: nowrap; cursor: default; user-select: none; }
 .sg-isec-head .ln { flex: 1; height: 1px; background: var(--line); }
 .sg-isec-head .n { color: var(--ink-muted); font-weight: 400; }
 .sg-isec-head .c { flex: none; color: var(--ink-muted); }

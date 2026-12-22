@@ -131,3 +131,11 @@ export function linkTarget(v: ViewsDetail | null | undefined, label: string, typ
   if (label !== "Kennzeichen" || !v?.part || !typed.trim()) return null;
   return v.offer.find((t) => bareTag(t) === bareTag(typed)) ?? null;
 }
+
+/** Keep the last available page when an edit removes rows. */
+export function inspectorPage(count: number, page: number) {
+  const size = 24;
+  const last = Math.max(0, Math.ceil(count / size) - 1);
+  const index = clamp(page, 0, last);
+  return { index, last, start: index * size, end: Math.min(count, (index + 1) * size) };
+}

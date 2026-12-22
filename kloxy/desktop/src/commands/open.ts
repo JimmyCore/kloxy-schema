@@ -6,12 +6,13 @@ import { loadProject } from "../project/sync";
 import { afterOpen } from "./check";
 import { docName } from "./docName";
 import { applyFlags, store, view } from "../state";
+import { selectionPatch } from "../selection";
 
 /** Takes over the state of an opened schematic (at start and after opening). */
 export function showWorkspace(w: Workspace) {
   const name = docName(w.path);
   applyFlags(w.flags);
-  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, selection: 0, message: w.error ?? w.notice ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
+  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, ...selectionPatch([], -1), selectionGeneration: 0, message: w.error ?? w.notice ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
   for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);
@@ -31,7 +32,7 @@ export function showWorkspace(w: Workspace) {
 /** Takes over the sheet list after a sheet change (new, moved, removed, undo) and jumps to `goto`. */
 export function applyPages(w: Workspace, goto: number, message?: string) {
   applyFlags(w.flags);
-  store.set({ pages: w.pages, selection: 0, ...(message ? { message } : {}) });
+  store.set({ pages: w.pages, ...selectionPatch([], -1), selectionGeneration: 0, ...(message ? { message } : {}) });
   for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);

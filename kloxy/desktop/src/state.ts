@@ -90,6 +90,8 @@ export interface UiState {
   zoom: number;
   pointer: { page: number; x: number; y: number } | null;
   selection: number;
+  selectionKey: string;
+  selectionGeneration: number;
   /** Auswahl in Einheiten (ein Gerät zählt einmal) */
   selectionUnits: number;
   /** Kennzeichnung nach Blatt und Pfad (Kern-Schalter) */
@@ -154,6 +156,8 @@ const initial: UiState = {
   zoom: 1,
   pointer: null,
   selection: 0,
+  selectionKey: "",
+  selectionGeneration: 0,
   selectionUnits: 0,
   tagRule: false,
   tagPattern: "{blatt}{bk}{pfad}",
@@ -220,6 +224,8 @@ export const view: { sheet: SheetController | null; all: SheetController[] } = {
 
 /** Geänderte Blätter in allen Ansichten neu laden, ausser in `except` (hat es schon selbst getan). */
 export function refreshSheets(changed: number[], gen: number, except?: SheetController) {
+  const current = store.get();
+  if (current.selection && changed.includes(current.selectionPage)) store.set({ selectionGeneration: gen });
   for (const c of view.all) if (c !== except) c.refresh(changed, gen);
 }
 

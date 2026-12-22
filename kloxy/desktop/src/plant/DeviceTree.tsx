@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { core } from "../ipc";
 import { structure, type DevTree, type PageObjects } from "./ipc_structure";
 import { applyFlags, store, useUi, view } from "../state";
+import { selectionPatch } from "../selection";
 
 /** Auswahl im Kern setzen (`sel.set`), danach Blatt zeigen, Stelle hervorheben und die Oberfläche nachführen. */
 async function selectKernel(page: number, arg: string, at?: [number, number]) {
@@ -21,7 +22,7 @@ async function selectKernel(page: number, arg: string, at?: [number, number]) {
     if (at) sh?.focusOn(page, at, [at[0] - 60, at[1] - 24, at[0] + 60, at[1] + 24]);
     else sh?.scrollToPage(page);
     sh?.setSelection(r.selection, page);
-    store.set({ selection: r.selection.length, selectionPage: page, message: r.message });
+    store.set({ ...selectionPatch(r.selection, page), message: r.message });
   } catch (e) {
     store.set({ message: String(e) });
   }

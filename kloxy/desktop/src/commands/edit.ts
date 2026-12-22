@@ -4,6 +4,7 @@
 import { edit, type Goto, type LinkChoice } from "../ipc_edit";
 import { openPanel } from "../shell/panels/index";
 import { store, view } from "../state";
+import { selectionPatch } from "../selection";
 import { execKernel } from "./registry";
 
 /** Einfügen (Strg+V) an der letzten Zeigerstelle auf dem Blatt; ohne Zeiger um zwei Rasterschritte versetzt. */
@@ -67,7 +68,7 @@ export function applyGoto(g: Goto) {
   const sh = view.sheet;
   if (!sh) return;
   sh.setSelection(g.selection, g.page);
-  store.set({ selection: g.selection.length, selectionPage: g.page });
+  store.set(selectionPatch(g.selection, g.page));
   if (g.focus) sh.focusOn(g.page, g.focus, g.flash);
   else if (g.scroll) sh.scrollToPage(g.page);
 }

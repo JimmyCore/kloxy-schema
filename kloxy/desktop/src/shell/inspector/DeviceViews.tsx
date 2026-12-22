@@ -12,7 +12,7 @@ import { view } from "../../state";
 import { dragToPlace } from "../../symbols/dragPlace";
 import { loadSymbol } from "../../symbols/SymbolPicker";
 import { connTip, linkTarget } from "./inspectorLogic";
-import { Field, ReadRow, Sec } from "./layout";
+import { Field, PagedRows, ReadRow, Sec } from "./layout";
 import { run } from "./run";
 
 /** A tag typed at a part symbol that names a device it can join links it there (one undo step); otherwise the
@@ -38,11 +38,11 @@ async function armChannel(c: ViewsDetail["channels"][number]) {
 /** Where a connection is drawn: a click jumps there. */
 function Places({ at }: { at: ViewsDetail["conns"][number]["at"] }) {
   return (
-    <span className="sg-mono" style={{ display: "flex", gap: 8, overflow: "hidden" }}>
+    <span className="sg-mono" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {at.map((a) => (
-        <span key={a.sym} role="button" className={a.here ? "sg-muted" : undefined} title={a.here ? "Dieses Symbol" : `Springen: ${a.label}`} onClick={() => !a.here && void showSymbol(a.page, a.sym)}>
+        <button type="button" key={a.sym} disabled={a.here} className={a.here ? "sg-muted" : undefined} title={a.here ? "Dieses Symbol" : `Springen: ${a.label}`} onClick={() => !a.here && void showSymbol(a.page, a.sym)}>
           {a.label}
-        </span>
+        </button>
       ))}
     </span>
   );
@@ -51,7 +51,7 @@ function Places({ at }: { at: ViewsDetail["conns"][number]["at"] }) {
 function CardChannels({ v }: { v: ViewsDetail }) {
   return (
     <Sec id="channels" title="Kanäle" count={v.channels.length}>
-      {v.channels.map((c) => (
+      <PagedRows rows={v.channels} label="Kanäle">{(c) => (
         <Field key={c.name} label={c.name} mono tip={`${c.kind}, Klemmen ${c.terminals}: Kanalzeile und Boxen`}>
           <div className="sg-pair">
             <Places at={c.at} />
@@ -62,7 +62,7 @@ function CardChannels({ v }: { v: ViewsDetail }) {
             )}
           </div>
         </Field>
-      ))}
+      )}</PagedRows>
     </Sec>
   );
 }
@@ -93,14 +93,14 @@ export function DeviceViews({ v }: { v: ViewsDetail }) {
         <Field label="Optionen">
           <div className="sg-seg" role="group" aria-label="Optionen">
             {v.options.map((o) => (
-              <span key={o.key} role="button" className={`sg-toggle${o.on ? " is-on" : ""}`} aria-pressed={o.on} onClick={() => run("dev.option", o.key)}>
+              <button type="button" key={o.key} className={`sg-toggle${o.on ? " is-on" : ""}`} aria-pressed={o.on} onClick={() => run("dev.option", o.key)}>
                 {o.label}
-              </span>
+              </button>
             ))}
           </div>
         </Field>
       )}
-      {v.conns.map((c) => (
+      <PagedRows rows={v.conns} label="Anschlüsse">{(c) => (
         <Field key={c.name} label={c.name} mono tip={connTip(c)}>
           {c.at.length ? (
             <Places at={c.at} />
@@ -113,7 +113,7 @@ export function DeviceViews({ v }: { v: ViewsDetail }) {
             </div>
           )}
         </Field>
-      ))}
+      )}</PagedRows>
       <Field label="Weiterer" tip="Anschluss eingeben und aufs Blatt ziehen (oder klicken, dann ins Blatt): eine Geräteklemme dieses Geräts">
         <div className="sg-pair">
           <input className="sg-input sg-mono" value={pin} placeholder="z. B. 14" spellCheck={false} aria-label="Weiterer Anschluss" onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void armTerminal(v, name)} />

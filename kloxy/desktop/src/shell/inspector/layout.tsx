@@ -3,6 +3,7 @@
 
 import { CaretDown, CaretRight } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
+import { inspectorPage } from "./inspectorLogic";
 
 export const Field = ({ label, tip, top, mono, children }: { label: string; tip?: string; top?: boolean; mono?: boolean; children: ReactNode }) => (
   <div className={`sg-field${top ? " is-top" : ""}`}>
@@ -22,9 +23,9 @@ export const Pair = ({ label, tip, mono, children }: { label: string; tip?: stri
 export const IconSeg = ({ label, items }: { label: string; items: { key: string | number; tip: string; icon: ReactNode; on?: boolean; off?: boolean; run: () => void }[] }) => (
   <div className="sg-seg is-icons" role="group" aria-label={label}>
     {items.map((it) => (
-      <span key={it.key} role="button" tabIndex={it.off ? -1 : 0} className={`sg-toggle${it.on ? " is-on" : ""}`} title={it.tip} aria-label={it.tip} aria-pressed={it.on} aria-disabled={it.off} onClick={() => !it.off && it.run()}>
+      <button type="button" key={it.key} disabled={it.off} className={`sg-toggle${it.on ? " is-on" : ""}`} title={it.tip} aria-label={it.tip} aria-pressed={it.on} aria-disabled={it.off} onClick={() => !it.off && it.run()}>
         {it.icon}
-      </span>
+      </button>
     ))}
   </div>
 );
@@ -45,9 +46,9 @@ export function Sec({ id, title, count, children }: { id: string; title: string;
   const Caret = open ? CaretDown : CaretRight;
   return (
     <div className="sg-isec">
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
+        data-testid={"inspector-section-" + id}
         aria-expanded={open}
         className="sg-isec-head"
         title={open ? "Einklappen" : "Aufklappen"}
@@ -60,7 +61,7 @@ export function Sec({ id, title, count, children }: { id: string; title: string;
         <span className="ln" />
         {count !== undefined && <span className="n sg-mono">{count}</span>}
         <Caret size={12} className="c" aria-hidden="true" />
-      </div>
+      </button>
       {open && <div className="sg-isec-body">{children}</div>}
     </div>
   );
@@ -73,5 +74,22 @@ export function Swatches({ colors, current, onPick, label }: { colors: [string, 
         <button key={code} type="button" title={name} aria-label={name} aria-pressed={current === code} onClick={() => onPick(code)} style={{ width: 18, height: 18, padding: 0, borderRadius: 3, background: hex, border: current === code ? "2px solid var(--ink)" : "1px solid var(--line-strong)", outline: current === code ? "1px solid var(--surface-1)" : "none", outlineOffset: -3 }} />
       ))}
     </div>
+  );
+}
+
+export function PagedRows<T>({ rows, label, children }: { rows: readonly T[]; label: string; children: (row: T, index: number) => ReactNode }) {
+  const [page, setPage] = useState(0);
+  const { index, last, start, end } = inspectorPage(rows.length, page);
+  return (
+    <>
+      {last > 0 && (
+        <div className="sg-insp-pages" role="group" aria-label={label}>
+          <button className="sg-btn" type="button" disabled={!index} aria-label={label + " zurück"} onClick={() => setPage(index - 1)}>‹</button>
+          <span role="status">{start + 1}–{end} / {rows.length}</span>
+          <button className="sg-btn" type="button" disabled={index === last} aria-label={label + " weiter"} onClick={() => setPage(index + 1)}>›</button>
+        </div>
+      )}
+      {rows.slice(start, end).map((row, i) => children(row, start + i))}
+    </>
   );
 }
