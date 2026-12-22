@@ -178,7 +178,9 @@ impl Document {
         art::best_matches(query, max, &src.paths())
             .into_iter()
             .map(|m| {
-                let resolved = if m.needs_mapping {
+                let resolved = if m.approximate {
+                    Err("Ähnlicher Treffer. Welche genaue Bestellnummer und Schnittstelle sind vorgesehen?".into())
+                } else if m.needs_mapping {
                     Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into())
                 } else if m.ambiguous {
                     Err(format!("Mehrere Artikel für {}. Bitte die Artikelkennung auswählen.", m.cand.typ))

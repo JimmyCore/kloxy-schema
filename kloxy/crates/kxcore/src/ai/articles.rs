@@ -217,16 +217,16 @@ impl Workspace {
     /// `search_article_master`: catalog and article data by words.
     pub(crate) fn ai_search_articles(&mut self, a: SearchArticles) -> Result<(Value, String), String> {
         let t = art::article_table(&ArtSources::default().paths());
-        let words: Vec<String> = a.query.trim().to_lowercase().split_whitespace().map(str::to_string).collect();
-        let hits: Vec<&ArticleItem> = t
-            .items
+        let hits = art::ArticleIndex::new(&t).query(&a.query);
+        let rows: Vec<Value> = hits
             .iter()
-            .filter(|a| {
-                let hay = format!("{} {} {} {} {} {} {} {}", a.id, a.maker, a.typ, a.article_no, a.name, a.group, a.supplier, a.etim).to_lowercase();
-                words.iter().all(|w| hay.contains(w))
+            .take(MAX_HITS)
+            .map(|hit| {
+                let mut r = row(hit.item);
+                r["match"] = json!({"order":hit.order(),"review":hit.review(),"approximate":hit.approximate,"ambiguous":hit.ambiguous,"score":hit.score,"clarification":hit.clarification()});
+                r
             })
             .collect();
-        let rows: Vec<Value> = hits.iter().take(MAX_HITS).map(|a| row(a)).collect();
         let n = hits.len();
         Ok((
             json!({ "articles": rows, "found": n, "total": t.items.len(), "read_only": t.read_only, "note": if n > MAX_HITS { format!("{n} Treffer, die ersten {MAX_HITS}: genauer suchen.") } else { String::new() } }),
