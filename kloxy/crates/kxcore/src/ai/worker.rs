@@ -44,10 +44,10 @@ fn call(draft: &mut impl PrivateDraft, id: &str, input: Value) -> Result<Value, 
     match id {
         EnsurePlant::ID => {
             let mut request = EnsurePlant::decode(1, input)?;
-            resolve(draft, &mut request.source)?;
             if draft.authorize(id, &request.key, None)?.protected {
                 return Err(JobError::ProtectedEdit {}.into());
             }
+            resolve(draft, &mut request.source)?;
             let key = request.key.clone();
             let result = draft.ensure_plant(request)?;
             draft.authorize(id, &key, None)?.check(&result)?;
@@ -55,13 +55,13 @@ fn call(draft: &mut impl PrivateDraft, id: &str, input: Value) -> Result<Value, 
         }
         EnsurePump::ID => {
             let mut request = EnsurePump::decode(1, input)?;
+            draft.authorize(id, &request.key, Some(&request.group))?.check(&request.group)?;
             resolve(draft, &mut request.source)?;
             if let Power::Conflicting { sources } = &mut request.power {
                 for source in sources {
                     resolve(draft, source)?;
                 }
             }
-            draft.authorize(id, &request.key, Some(&request.group))?.check(&request.group)?;
             let key = request.key.clone();
             let group = request.group.clone();
             let result = draft.ensure_pump(request)?;

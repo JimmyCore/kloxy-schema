@@ -34,6 +34,17 @@ CLI host (proposed kxcli)           Studio desktop (kxdesk)
 
 ### Contract and discovery
 
+The [internal inventory](../../kloxy/crates/kxcore/src/ai/catalogue.rs) separates commands, registered tools,
+dispatch and planner workflows from job contracts. Caller lists describe eligible entry points.
+The active session, assigned area, declared tools and permissions still restrict each call.
+The [v1 client](../../kloxy/crates/kxcli/tests/sdk/client.ts) is checked separately from the desktop.
+Its schema and declaration fixtures preserve compatibility with the previous CLI.
+The v1 discovery surface consists of `kx.plant.ensure` and `kx.plant.pump`. Run
+`kloxy-cli describe kx.plant.pump --json` to inspect the input, output, error variants,
+units, limits and example. Dynamic data in the legacy interface, including project-specific
+column values and observed evidence, stays JSON inside a typed result. These records grant no
+additional capabilities to an engineering job.
+
 - Each exported operation declares a stable qualified name, version, input, success and failure
   types, permissions, effect, applicable formats, dependencies, units, limits and one executable
   example. Generate the TypeScript and JSON descriptions together. Review exportability down to
@@ -78,6 +89,14 @@ principle ports, separate command and feedback pins, X2, the linked input on E0 
 corresponding data point row. `feedback.verified` applies only to this path. The report
 retains missing bindings in `feedback.gaps` and sets `issued` to false. The whole design
 remains incomplete. Exit 5 signals missing evidence or a failed check.
+
+The other public drawings use `l01` (ventilation), `k01` (cooling), `r01` (room type) and
+`combined` (water and air), each with `-ch` or `-compact`. For example, run
+`kloxy-cli example combined-compact --job SchoolCombined --json`. The
+[signal review](../../kloxy/crates/kxcore/src/ai/evidence/training.rs) compares the expected
+point IDs, source rows, principle links and drawn nets after reopening. `drawing.paths`
+distinguishes open bus assignments from open I/O channels. Two bus points can share a
+physical connector. The room example represents one type with a quantity of 24.
 
 ## Local workflow
 

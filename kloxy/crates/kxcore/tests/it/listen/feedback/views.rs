@@ -112,3 +112,24 @@ pub(super) fn consistent(views: &Value) -> bool {
                 && sample["missing"]["field"] == "path"
         })
 }
+
+#[test]
+fn public_drawing_reviews_refuse_a_broken_signal() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("drawing-reviews");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    for preset in ["l01-ch", "k01-compact", "r01-ch", "combined-compact"] {
+        let mut w = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
+        let report = kxcore::ai::evidence::training::review(&mut w, preset).unwrap_or_else(|error| panic!("{preset}: {error}"));
+        let path = &report.paths[0];
+        let field = path.field;
+        let model = w.doc.model(field).unwrap();
+        let target = model.devices.iter().find(|d| d.tag() == path.endpoint).unwrap().id;
+        crate::projekt::apply_edit(&mut w, field, |sheet| Edit::Delete { sheet, ids: vec![target] });
+        w.save().unwrap();
+        drop(w);
+        let mut reopened = Workspace::open(&temp.path().join(preset).join("Project.kxs"));
+        let error = kxcore::ai::evidence::training::review(&mut reopened, preset).err().unwrap();
+        assert!(error.contains(&path.key), "{preset}: {error}");
+    }
+}

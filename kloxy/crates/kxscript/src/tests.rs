@@ -103,3 +103,18 @@ fn a_script_cannot_catch_resource_exhaustion_or_cancellation() {
     .is_err());
     assert_eq!(attempts, 1);
 }
+
+#[test]
+fn undeclared_modules_are_rejected_before_dispatch() {
+    let mut calls = 0;
+    for suffix in ["if(false) import('./other.ts');", "void import(name);", "return import.meta.url;"] {
+        let result = run(&format!("kx.t(); {suffix}"), &["t"], &quick(), |_, _| {
+            calls += 1;
+            Ok(Value::Null)
+        });
+        assert!(result.is_err(), "{suffix}");
+    }
+    assert_eq!(calls, 0);
+    let literal = run("return \"import('sample')\";", &[], &quick(), |_, _| unreachable!()).unwrap();
+    assert_eq!(literal.value, "import('sample')");
+}

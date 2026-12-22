@@ -38,7 +38,9 @@ pub(crate) fn in_scripts(name: &str) -> bool {
 pub fn script_types() -> String {
     let specs = kxsdk::api::script_specs(&register::tools());
     let docs: Vec<kxscript::ToolDoc> = specs.iter().filter_map(|(name, doc, schema)| Some(kxscript::ToolDoc { name, doc, schema, result: super::catalogue::script_result(name)? })).collect();
-    kxscript::dts(&docs)
+    let mut declarations = kxscript::dts(&docs);
+    declarations.push_str(include_str!("catalogue/legacy.d.ts"));
+    declarations.replace('\r', "")
 }
 
 impl Workspace {
@@ -59,12 +61,24 @@ impl Workspace {
         // an aborted script also leaves the task on its sheet (open_page, add_page)
         let page = self.ai.sessions[si].ctx_page;
         let mut steps: Vec<String> = Vec::new();
+        // A caught host rejection must not turn a partially applied batch into a proposal.
+        let mut rejected = None;
         let r = kxscript::run(&a.code, &refs, &kxscript::Limits::default(), |name, args| {
+            if rejected.is_some() {
+                return Err("Auftrag abgebrochen.".into());
+            }
             let (r, _) = self.run_ruled(si, name, &args);
+            if let Err(reason) = &r {
+                rejected = Some(format!("{name}: {reason}"));
+            }
             r.map(|(v, line)| {
                 steps.push(line);
                 v
             })
+        });
+        let r = r.and_then(|outcome| match rejected {
+            Some(message) => Err(kxscript::Failure { message, line: None, calls: outcome.calls, log: outcome.log }),
+            None => Ok(outcome),
         });
         match r {
             Ok(o) => {

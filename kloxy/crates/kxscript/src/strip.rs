@@ -38,6 +38,12 @@ pub(crate) fn strip(ts: &str) -> Result<Stripped, (String, Option<u32>)> {
         let line = e.labels.as_ref().and_then(|l| l.first()).map(|l| line_at(ts, l.offset()));
         return Err((format!("Syntaxfehler: {}", e.message), line));
     }
+    // Script bodies have no declared modules. Reject imports even in dead branches,
+    // before the first host operation and before type erasure.
+    let modules = &parsed.module_record;
+    if modules.has_module_syntax || !modules.requested_modules.is_empty() || !modules.dynamic_imports.is_empty() || !modules.import_metas.is_empty() {
+        return Err(("Module sind in einem eigenständigen Skript nicht freigegeben.".into(), None));
+    }
     let mut program = parsed.program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let opts = TransformOptions::default();
