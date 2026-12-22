@@ -33,6 +33,20 @@ drawing alone. Adding another part reuses the existing pump identity. Studio rep
 Keep authored extensions separate from generated output. Record the source object, revision and template version
 for generated parts. Regeneration preserves manual work and flags conflicting changes for review.
 
+## Coding agents across modules
+
+The [engineering SDK](engineering-sdk.md#studio-extension-boundary) gives an authorised job one
+project revision and per-module capabilities. Reuse equipment, function and point identities from
+the schematic. A subsequent controller or HMI operation resolves the same bindings and reports
+unsupported targets, stale facts and affected artifacts through the same result contract.
+The core owns the change preview and publication. Target adapters own their implementation.
+
+Exercise these links during Schema development with contract tests for two substitute consumers.
+When Studio work starts, replace the control substitute with reviewed functions and a controller
+adapter, and the HMI substitute with a typed view adapter. Repeat the [H01 example](#first-end-to-end-example)
+through the SDK and editor before claiming equivalent results. Offline generation grants no permission
+to deploy, write a point or control an installation.
+
 ## Developing a module independently
 
 1. Define the inputs, outputs, owned facts, errors and required permissions for one use case. Give it a small

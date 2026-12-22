@@ -1,13 +1,13 @@
 # Kloxy documentation
 
 **[Kloxy Schema work packages](plans/checked-draft.md)** is the single plan on `main`.
-Read the [handoff](plans/checked-draft.md#handoff-for-parallel-work) and [26 release criteria](plans/checked-draft.md#release-table) first. In an older worktree
+Read the [handoff](plans/checked-draft.md#handoff-for-parallel-work) and [27 release criteria](plans/checked-draft.md#release-table) first. In an older worktree
 use `git show main:docs/plans/checked-draft.md`.
 
 | Assignment | Responsibility |
 |---|---|
-| [Agent 1](plans/checked-draft.md#agent-1) | Internal SDK, tools, checks, render evidence, Windows tests and release report |
-| [Agent 2](plans/checked-draft.md#agent-2) | Planning, verified products, symbols, editable CH templates and accessible desktop workflow |
+| [Agent 1](plans/checked-draft.md#agent-1) | Typed SDK, CLI, isolation, tools, independent checks, render evidence, Windows tests and release report |
+| [Agent 2](plans/checked-draft.md#agent-2) | Project jobs, engineering context, generation, catalogue, symbols, CH templates, editor and Studio bindings |
 
 [Remaining counts](STATUS.md) are generated. The plan separates implementation from
 [inputs](plans/checked-draft.md#engineering-inputs), [automated checks](plans/checked-draft.md#automated-verification),
@@ -21,6 +21,7 @@ and [measurements](plans/checked-draft.md#release-measurements). Use the
 | Question | Read |
 |---|---|
 | Which module owns a change? | [Blueprint](reference/architecture.md) and [Studio vision](reference/studio.md) |
+| How will a coding agent build a project? | [SDK handoff and packages](plans/checked-draft.md#coding-agent-workflow) and [local CLI, TypeScript and Studio contracts](reference/engineering-sdk.md) |
 | What should the agent understand? | [Plant context and JSON](reference/plant-context.md), [agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
 | How do we start without a customer? | [Test company, Swiss sources, control cases and five inputs](reference/schema-norms.md#company-test-standard) |
 | Which inputs and outputs are shared? | [Reference jobs and acceptance scenarios](reference/schematic-integration.md) |

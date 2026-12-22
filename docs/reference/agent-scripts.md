@@ -1,5 +1,9 @@
 # Agent scripts and automations
 
+This page documents the installed editor workflow. For the planned standalone project runner
+see the [engineering SDK contract](engineering-sdk.md). Its exported subset has its own version
+and permission checks. The internal declarations below describe the editor host.
+
 The app and its built-in agents use the Rust domain interface `kxsdk::api`. The host adds tools that need workspace
 state. The registry provides argument schemas for the [script types](kloxy.d.ts). Each call checks permissions, the
 current task mode and the assigned area. The entire script is a single proposal step. An uncaught error rolls it back.

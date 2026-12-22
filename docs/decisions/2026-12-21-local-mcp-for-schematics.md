@@ -1,6 +1,7 @@
 ---
 title: Offer a local MCP server for reviewed schematic work and keep the SDK internal
-status: accepted
+status: superseded
+superseded-by: 2026-12-22-local-engineering-sdk.md
 supersedes: 2026-12-16-sdk-for-the-agents-not-for-customers.md
 ---
 

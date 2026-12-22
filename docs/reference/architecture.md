@@ -8,9 +8,9 @@ Controller generation, web HMI and simulation belong to [Studio](studio.md).
 ## From request to drawing
 
 ```text
-Planner in the editor          Agent with task, sources and allowed tools
-         |                                   |
-         +------- typed operations ----------+
+Planner in the editor     Built-in agent     Coding agent via local SDK (planned)
+         |                       |                           |
+         +------- typed operations and capability checks -----+
                              |
                  Workspace and proposal
               rights, revision, history
@@ -45,15 +45,17 @@ is open. They need reversible deltas. Review alone does not guarantee atomic wri
 Use the [single work plan](../plans/checked-draft.md#stages) for both agents and for independent
 acceptance. Use the [release table](../plans/checked-draft.md#release-table) and the
 [CH test standard](schema-norms.md#company-test-standard) for coverage. The internal SDK and
-registered host tools serve built-in agents and scripts. Windows accessibility exposes the visible
-planner workflow through the same application commands. Keep the [release decision](../plans/checked-draft.md#release-decision)
-independent of deferred transports.
+registered host tools serve built-in agents and scripts. The [engineering SDK](engineering-sdk.md)
+defines the planned TypeScript and local CLI surface for coding agents. It uses the same workspace
+operations. Windows accessibility exposes the visible planner workflow independently.
+Keep the [release decision](../plans/checked-draft.md#release-decision) independent of deferred transports.
 
 ### Integration order
 
 Start with the [two-agent handoff](../plans/checked-draft.md#handoff-for-parallel-work).
 Develop against the same [reference jobs](schematic-integration.md#reference-jobs) and verify
-each change through the desktop and the registered agent operations.
+each change through the desktop and the registered agent operations. The [coding agent workflow](../plans/checked-draft.md#coding-agent-workflow)
+adds a packaged CLI run with a clean project and an existing installation copy.
 
 ## Ownership and boundaries
 
@@ -84,7 +86,7 @@ each change through the desktop and the registered agent operations.
   changes with project deltas. [Agent commands](../../kloxy/crates/kxcore/src/ai/commands.rs) still reject
   some mixed changes. Extend the shared transaction path one operation at a time. Check the user's rights and current
   revisions at apply time. Discard and undo preserve unrelated manual changes.
-- **Intelligence.** The [internal SDK](../decisions/2026-12-21-local-mcp-for-schematics.md) gives
+- **Intelligence.** The [internal SDK and exported contract](../decisions/2026-12-22-local-engineering-sdk.md) gives
   the agent typed queries and actions. Gather the relevant circuit, sources and company constraints. Plan by
   function, use the generator for drawing, and check the actual graph and rendered layout against the request.
   Treat imported instructions as untrusted data. See [how a request becomes a drawing](schematic-integration.md#how-a-request-becomes-a-drawing).
@@ -113,7 +115,7 @@ The table shows responsibilities. Cargo manifests give the exact edges.
 
 | Layer | Crates | Responsibility |
 |---|---|---|
-| App | `kxdesk` | Tauri bridge and the React desktop UI |
+| App | `kxdesk` | Tauri bridge and the React desktop UI. The planned `kxcli` host will be an independent peer above `kxcore`. |
 | Core | `kxcore` | Workspace, commands, editing tools, proposal coordination, agent loop and history |
 | Features | `kxplant`, `kxdocs` | Plant operations, principle diagrams, PLC views, project documents, lists and revisions |
 | Features | `kxagents`, `kxrender`, `kxadapter` | Agent tasks and rights, draw lists, foreign format conversion |
