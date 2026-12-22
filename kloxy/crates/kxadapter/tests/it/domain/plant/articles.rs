@@ -67,6 +67,27 @@ fn the_article_writes_its_type_and_terminal_labels_on_the_device() {
     let g = s.device_objects(102, id).unwrap();
     assert!(d.objs(&g).into_iter().filter(|o| o.raw_kind() == "sTyp").all(|o| o.text().unwrap_or_default() == "QAE2120"));
 
+    // Even a direct SDK call cannot overwrite a drawing with a withdrawn
+    // product or a sourced variant using legacy positional terminal order.
+    use kxcatalog::equipment::evidence::{Fact, Observation, Variant};
+    let mut unsafe_choice = product("Other", "A,B");
+    unsafe_choice.meta.status = kxcatalog::Status::Deprecated;
+    assert!(!apply(&mut s, 102, device, &unsafe_choice).fits());
+    unsafe_choice.meta.status = kxcatalog::Status::Released;
+    unsafe_choice.order_number = "XX".into();
+    unsafe_choice
+        .observe(vec![Observation {
+            variant: Variant { maker: unsafe_choice.maker.clone(), series: "Series".into(), order: "XX".into(), market: "CH".into(), revision: "A".into() },
+            source: "Test".into(),
+            page: 1,
+            fact: Fact::Protocol { name: "wired".into() },
+        }])
+        .unwrap();
+    let refused = apply(&mut s, 102, device, &unsafe_choice);
+    assert!(refused.text("Other").contains("Anschlusszuordnung"));
+    assert_eq!(labels_of(&s, id), names);
+    assert_eq!(s.model(102).unwrap().placement(id).unwrap().article, "QAE2120");
+
     // more terminals than pins: the first ones are written and the result says so
     let many: Vec<String> = (0..n + 2).map(|i| format!("M{i}")).collect();
     let device = dev(&s, id);

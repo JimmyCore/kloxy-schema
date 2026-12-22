@@ -14,6 +14,7 @@ use kxmodel::ElementId;
 /// What [`apply`] did.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Applied {
+    pub refusal: Option<String>,
     /// the device was found
     pub found: bool,
     /// pins of the symbol
@@ -27,11 +28,14 @@ pub struct Applied {
 impl Applied {
     /// The symbol has as many pins as the article has terminals.
     pub fn fits(&self) -> bool {
-        self.terminals == 0 || self.pins == self.terminals
+        self.refusal.is_none() && (self.terminals == 0 || self.pins == self.terminals)
     }
 
     /// A sentence for the status line.
     pub fn text(&self, typ: &str) -> String {
+        if let Some(reason) = &self.refusal {
+            return reason.clone();
+        }
         if !self.found {
             return format!("Artikel {typ}: Gerät nicht gefunden.");
         }
@@ -52,9 +56,24 @@ impl Applied {
     }
 }
 
+/// Variant records require a named mapping. Never convert their leads to
+/// legacy, position-based terminal names on the way into a drawing.
+pub fn require_legacy_mapping(product: &Product) -> Result<(), String> {
+    if !product.evidence.is_empty() {
+        return Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into());
+    }
+    if product.meta.status == Status::Deprecated {
+        return Err("Artikel zurückgezogen.".into());
+    }
+    Ok(())
+}
+
 /// Sets the article type of the device `device` (any part of it) and writes the terminal labels of the article on its
 /// pins, on either store. The caller makes the undo step.
 pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, device: ElementId, product: &Product) -> Applied {
+    if let Err(reason) = require_legacy_mapping(product) {
+        return Applied { refusal: Some(reason), ..Default::default() };
+    }
     let mut out = Applied::default();
     let pins: Vec<ElementId> = match s.open_sheet(page).and_then(|sheet| s.sheet(sheet)).and_then(|m| m.device_of(device).map(|d| d.pins.iter().map(|p| p.id).collect())) {
         Some(pins) => pins,

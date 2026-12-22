@@ -35,17 +35,7 @@ pub fn apply_type<S: Schematic + ?Sized>(s: &mut S, page: i64, obj: ElementId, t
     Ok(if typ.is_empty() { "Artikeltyp entfernt.".to_string() } else { format!("Artikeltyp {typ} gesetzt.") })
 }
 
-/// Variant records require a named mapping. Never convert their leads to
-/// legacy, position-based terminal names on the way into a drawing.
-pub fn require_legacy_mapping(product: &Product) -> Result<(), String> {
-    if !product.evidence.is_empty() {
-        return Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into());
-    }
-    if product.meta.status == Status::Deprecated {
-        return Err("Artikel zurückgezogen.".into());
-    }
-    Ok(())
-}
+pub use article::require_legacy_mapping;
 
 /// Before and after, if the device `d` got `product`.
 pub fn plan_for(d: &kxmodel::Placement, product: &str, src: &ArtPaths) -> Result<ArtPlan, String> {

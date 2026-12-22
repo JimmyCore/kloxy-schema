@@ -134,6 +134,32 @@ impl Workspace {
         art::plan_for(m.placement(d.sym).ok_or("Kein Gerät gewählt.")?, product, &src.paths())
     }
 
+    /// Resolve the selected electrical placement without editing its labels.
+    /// The caller supplies the controller and project facts for this exact revision.
+    pub fn preview_article_pins(
+        &mut self,
+        id: &str,
+        version: u32,
+        variant: &kxcatalog::equipment::evidence::Variant,
+        proposed: &[kxcatalog::equipment::evidence::Fact],
+        src: &ArtSources,
+    ) -> Result<Vec<article::interface::NamedPin>, String> {
+        use kxcatalog::repository::Articles;
+        let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
+        let m = self.doc.model(d.page).ok_or("Kein Blatt gewählt.")?;
+        if m.kind.is_estimated() || m.kind.value != kxmodel::SheetKind::Electrical {
+            return Err("Elektroblatt wählen.".into());
+        }
+        let place = m.placement(d.sym).ok_or("Kein Gerät gewählt.")?;
+        let cat = art::catalog_of(&src.paths());
+        let mut products = cat.products().iter().filter(|p| p.meta.id == id);
+        let product = products.next().ok_or("Artikel fehlt.")?;
+        if products.next().is_some() {
+            return Err("Artikelkennung mehrdeutig.".into());
+        }
+        article::interface::electrical_pins(product, version, variant, proposed, &place.symbol_name, &place.pins)
+    }
+
     /// Assigns a catalog product to the selected device: type and terminal names. One undo step.
     pub fn device_assign_article(&mut self, product: &str, src: &ArtSources) -> Result<String, String> {
         self.doc.proposal.guard()?;
