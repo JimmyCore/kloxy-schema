@@ -8,7 +8,7 @@ Controller generation, web HMI and simulation belong to [Studio](studio.md).
 ## From request to drawing
 
 ```text
-Planner in the editor     Built-in agent     Coding agent via local SDK (planned)
+Planner in the editor     Built-in agent     Coding agent via local SDK
          |                       |                           |
          +------- typed operations and capability checks -----+
                              |
@@ -35,10 +35,29 @@ Planner in the editor     Built-in agent     Coding agent via local SDK (planned
               EWF adapter for linked files
 ```
 
+The diagram shows the full authoring path. Each caller exposes a subset of the shared
+operations. A [private H01 job](engineering-sdk.md#multi-file-windows-heating-jobs) currently
+writes the plant plan. [Native project scripts](engineering-sdk.md#native-project-scripts)
+work on a selected KXP and publish changes to a separate copy. [Bundled examples](engineering-sdk.md#offline-contract-discovery)
+provide drawings for testing the later steps.
+
 A project can contain partial requirements before its first drawing. The
 [process, electrical and functional views](plant-context.md) refer to the same equipment.
 An engineer can draw directly in a standalone schematic. Project edits can persist while a proposal
 is open. They need reversible deltas. Review alone does not guarantee atomic writes across files.
+
+### Native project ownership
+
+The editor and generators use the same native device, placement, port and connection
+types. KXP holds the project facts and membership. KXS stores the drawing objects used
+by the editor and renderer. The project must remain editable after handover without a
+script, model account or conversation. A later agent reads the current saved project,
+including manual changes, before proposing another revision.
+
+A script is optional authoring input. A CLI job can also hold the only draft inside its
+own directory. Use the [native handover](engineering-sdk.md#script-independent-handover)
+to put the project outside that directory. Keep job inputs and reports separately when
+they are needed to reproduce a run.
 
 ## Work packages
 
@@ -46,8 +65,7 @@ Use the [single work plan](../plans/checked-draft.md#stages) for both agents and
 acceptance. Use the [release table](../plans/checked-draft.md#release-table) and the
 [CH test standard](schema-norms.md#company-test-standard) for coverage. The internal SDK and
 registered host tools serve built-in agents and scripts. The [engineering SDK](engineering-sdk.md)
-defines the planned TypeScript and local CLI surface for coding agents. It uses the same workspace
-operations. Windows accessibility exposes the visible planner workflow independently.
+lists the available TypeScript and CLI operations and the proposed drawing API. Windows accessibility exposes the visible planner workflow independently.
 Keep the [release decision](../plans/checked-draft.md#release-decision) independent of deferred transports.
 
 ### Integration order
@@ -115,7 +133,7 @@ The table shows responsibilities. Cargo manifests give the exact edges.
 
 | Layer | Crates | Responsibility |
 |---|---|---|
-| App | `kxdesk`, `kxcli` | Tauri bridge and React desktop UI, plus independent local contract discovery above `kxcore`. |
+| App | `kxdesk`, `kxcli` | Tauri bridge and React desktop UI, plus local CLI discovery, planning jobs and native copies above `kxcore`. |
 | Core | `kxcore` | Workspace, commands, editing tools, proposal coordination, agent loop and history |
 | Features | `kxplant`, `kxdocs` | Plant operations, principle diagrams, PLC views, project documents, lists and revisions |
 | Features | `kxagents`, `kxrender`, `kxadapter` | Agent tasks and rights, draw lists, foreign format conversion |

@@ -1,8 +1,10 @@
 # Kloxy documentation
 
 **[Kloxy Schema work packages](plans/checked-draft.md)** is the single plan on `main`.
-Read the [handoff](plans/checked-draft.md#handoff-for-parallel-work) and [27 release criteria](plans/checked-draft.md#release-table) first. In an older worktree
-use `git show main:docs/plans/checked-draft.md`.
+Start with [current capabilities](plans/checked-draft.md#current-capabilities), then read
+the [agent handoff](plans/checked-draft.md#handoff-for-parallel-work) and
+[27 release criteria](plans/checked-draft.md#release-table). From an older worktree use
+`git show main:docs/plans/checked-draft.md`.
 
 | Assignment | Responsibility |
 |---|---|
@@ -21,7 +23,8 @@ and [measurements](plans/checked-draft.md#release-measurements). Use the
 | Question | Read |
 |---|---|
 | Which module owns a change? | [Blueprint](reference/architecture.md) and [Studio vision](reference/studio.md) |
-| How will a coding agent build a project? | [SDK handoff and packages](plans/checked-draft.md#coding-agent-workflow) and [local CLI, TypeScript and Studio contracts](reference/engineering-sdk.md) |
+| What can a coding agent run? | [Available CLI workflows](reference/engineering-sdk.md#available-workflows) and [full SDK acceptance](plans/checked-draft.md#coding-agent-workflow) |
+| How do we hand over a project without scripts? | [Native KXP and KXS handover](reference/engineering-sdk.md#script-independent-handover) |
 | What should the agent understand? | [Plant context and JSON](reference/plant-context.md), [agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
 | How do we start without a customer? | [Test company, Swiss sources, control cases and five inputs](reference/schema-norms.md#company-test-standard) |
 | Which inputs and outputs are shared? | [Reference jobs and acceptance scenarios](reference/schematic-integration.md) |

@@ -1,14 +1,24 @@
 # Kloxy engineering SDK
 
-**Target contract for implementation.** The [shared plan](../plans/checked-draft.md#coding-agent-workflow)
-owns scheduling and acceptance. The examples below describe the proposed v1 experience.
-For scripts that work in the current editor see [agent scripts](agent-scripts.md).
-The [decision](../decisions/2026-12-22-local-engineering-sdk.md) defines the external boundary.
+The local CLI and the [editor script host](agent-scripts.md) share engineering operations.
+They expose different contracts. Start with `kloxy-cli help --json` and
+`kloxy-cli capabilities --json` on the machine that will run the job.
 
-A coding agent can start with an empty folder or a selected project, resolve a partial brief,
-generate related views, inspect failures, change its source and reproduce an editable draft.
-It needs the installed tools and permitted inputs. A project can be reopened and edited by a
-planner without the creating assistant, its conversation, a model account or the source repository.
+## Available workflows
+
+| Goal | Entry point | Result |
+|---|---|---|
+| Inspect contracts offline | [Discovery](#offline-contract-discovery) | Schemas, examples, types and input validation. |
+| Plan H01 from a partial brief | [Single file](#run-a-local-typescript-entry-on-windows) or [manifest](#multi-file-windows-heating-jobs) | A private planning draft. The KXS starts with an empty sheet. |
+| Inspect a planning decision | [Context queries](#context-for-a-coding-agent) | Read the saved revision from the CLI or inspect a staged proposal in the script. |
+| Open an example with drawings | [Bundled examples](#offline-contract-discovery) | Five training cases, each in two sheet profiles. |
+| Change an existing KXP | [Native project scripts](#native-project-scripts) | Propose facts, rename or detach a drawing and publish a reviewed copy. Session history ends when the script exits. |
+| Deliver a native project | [Copy and reopen](#script-independent-handover) | A KXP and its KXS drawings in a separate directory. |
+
+A successful job can still report `verdict: "incomplete"`. Check the actual drawing objects
+and unresolved requirements. The [full drawing script](#script-example) describes the target
+API. The [work plan](../plans/checked-draft.md#coding-agent-workflow) owns acceptance and the
+[SDK decision](../decisions/2026-12-22-local-engineering-sdk.md) defines the external boundary.
 
 ## One engineering core
 
@@ -69,7 +79,9 @@ Use `kloxy-cli capabilities --json` for the available contracts and executable o
 Use `describe kx.plant.pump --json` or `describe kx.plant.ensure --json` for a schema and example.
 Pass a JSON envelope with `version` and the example under `input` on standard input to
 `check-input <id> --json`. The limit is 64 KiB. Use `types --json` for TypeScript definitions.
-A successful check confirms the input shape only. Use the private Windows heating job below to execute a single supplied entry.
+A successful check confirms the input shape only. Check `execution`, `executionScope` and
+`manifest` before running a job. If the worker is unavailable, `isolation --json` reports the
+failure. Keep isolation enabled. The native `open` and `copy` commands do not run scripts.
 A caller's confirmation flag has no authority over the project or its evidence.
 
 The fixed [heating example](../../kloxy/crates/kxcore/src/ai/worker/heating.ts) runs with
@@ -100,24 +112,13 @@ physical connector. The room example represents one type with a quantity of 24.
 
 ## Local workflow
 
-The following commands illustrate the planned non-interactive workflow. Each invocation
-uses an explicit job root or a project selection. The caller never chooses a project by window focus.
-The command examples assume a host-authorised output root and a local copy of the CH inputs.
+Use the [available workflows](#available-workflows) for commands supported today.
+The following table specifies the complete workflow. Standalone `test`, `render` and `diff`
+are planned. Check `help --json` for the recovery commands supported by your build.
+Treat `executionUnavailable` as a failed operation. Select a job explicitly each time.
+The active editor window never selects a project for a CLI call.
 
-```sh
-kloxy-cli capabilities --json
-kloxy-cli init School --profile Kloxy-CH --json
-kloxy-cli inspect --job School --scope project --json
-kloxy-cli check --job School --entry engineering/main.ts --json
-kloxy-cli run --job School --entry engineering/main.ts --preview --json
-kloxy-cli run --job School --entry engineering/main.ts --draft --json
-kloxy-cli validate --job School --json
-kloxy-cli test --job School --json
-kloxy-cli render --job School --scope H01 --json
-kloxy-cli diff --job School --json
-```
-
-| Operation | Observable behaviour |
+| Operation | Target behaviour |
 |---|---|
 | `init`, `open` | Create a fresh draft with KXP membership and native KXS through [create_workspace](../../kloxy/crates/kxcore/src/plant/pages.rs), or snapshot an explicitly selected saved KXP, KXS or EWF via the registered adapter. Preserve standalone status. Refuse collisions, broken links and ambiguous membership. |
 | `inspect`, `trace`, `explain` | Return a project overview, one object graph or a decision with sources, conflicts, omitted scope and next queries. Mutate no project state. |
@@ -126,13 +127,11 @@ kloxy-cli diff --job School --json
 | `render`, `diff` | Return scoped images and changes by object, dependency, sheet and source. Include omitted or unsupported checks, asset references, sizes and digests. |
 | `resume`, `discard`, `restore` | Verify the base on restart. Discard only an owned proposal, or restore a retained draft revision as a new revision. Never remove a supplied original or another job's files. |
 
-The job contains human-editable scripts, declared data inputs, an SDK version and a small manifest.
-Keep generated type files, rebuildable indexes, run reports and temporary outputs distinct. KXP owns
-project facts, KXS owns drawing content. JSON inputs are proposed evidence. A script owns its
-declared intent and generated origins. A full project JSON mirror would introduce a second writer.
-Move or copy a job using relative paths and stable identities. Verify missing or changed dependencies
-before opening. Allow multiple schematics in a project. Adding, renaming or detaching a drawing
-updates membership and dependent references together and preserves unrelated files.
+Keep scripts, declared inputs, generated types and run reports separate from project data.
+KXP owns plant facts, stable identities, decisions and drawing membership. KXS owns the
+editable drawing objects. A script can propose changes. Persist the accepted facts and
+any origin keys needed for later edits in the native model. Reopening must never require
+replaying source code. Keep input evidence for audit and reproduction where required.
 
 ### Private heating draft in the core
 
@@ -152,7 +151,7 @@ to the private project. Only the host may choose the draft and protection policy
 the drawing in Studio needs neither the script nor a model. This slice handles one new native
 drawing. Existing multi-drawing jobs and cross-module publication are separate steps.
 
-### Native project copies
+### Initialise and inspect a heating job
 
 For the H01 job, `init School --profile Kloxy-CH` reads the same version, profile
 and heating brief JSON on standard input as `example heating`. It creates a blank native
@@ -199,6 +198,8 @@ tools or retain the private proposal. If process setup fails the application ret
 Standalone library fixtures still exercise the embedded engine directly. The startup probe
 checks a temporary sentinel and loopback. It does not certify all filesystem ACLs or networks.
 
+### Native project copies
+
 For native projects the installed executable supports explicit inspection and copying.
 These commands use the host directly and do not execute project scripts.
 
@@ -224,15 +225,13 @@ sidecars, unrelated files and EWF conversions are outside this operation.
 
 The host checks relative paths, collisions, source changes and membership after
 reopening the staged files. A changed source or a failed step leaves the target
-unpublished. Script access to these operations still needs typed contracts and
-permission checks. Keep file selection in the host.
-
-### Authoring and running a complete project
+unpublished. The host controls file selection and publication.
 
 ### Multi-file Windows heating jobs
 
-Place `school.job.json` beside the two source files and `inputs.json`. Use the same JSON
-envelope for `inputs.json` as for `init`. Version 1 selects the embedded H01 contracts.
+In a new `Scripts/` directory place `school.job.json` beside the two source files and
+`inputs.json`. Run the commands below from that directory. Use the same JSON
+envelope for `inputs.json` as for [initialisation](#initialise-and-inspect-a-heating-job). Version 1 selects the embedded H01 contracts.
 The host never takes a destination, a permission or an approval from the manifest.
 
 ```json
@@ -277,6 +276,9 @@ The optional `--expect` compares the returned preview ID against a fresh evaluat
 It covers the destination, manifest, inputs, file contents, base revision, repairs and
 proposed impact. A mismatch returns 4 without applying. It confers no authority.
 A fresh build stages the native project, reopens it and publishes the directory once.
+The output is `school.job.draft/` **beside the manifest**. It shares the lifetime of its
+parent directory. [Copy the native project](#script-independent-handover) before removing
+any job files.
 Preview and failed builds discard staging. Existing destinations return 4. For an
 existing private heating job omit `inputs` and specify `--job school.job.draft` after
 the manifest filename. This uses the existing project writer and its revision check.
@@ -292,10 +294,45 @@ The `repairs` array records the original diagnostic, file, line and replacement.
 Source files, evidence, units and equipment keys are never rewritten. This mechanism
 does not infer missing engineering facts or repair drawings.
 
+### Script-independent handover
 
-`kloxy-cli run --manifest school.job.json --draft --json` performs the same initialisation
-and checks as the explicit steps. The launcher supplies the allowed root and rights independently.
-Fail before publication on an invalid entry script, incompatible assets or a conflicting project.
+After a successful manifest build, run these commands from the **parent** of `Scripts/`.
+Choose a new destination outside the job directory. This example keeps the native project
+in `School/` even if the separate `Scripts/` directory is later removed.
+
+```text
+kloxy-cli copy "Scripts/school.job.draft/Project.kxp" --job "School" --json
+kloxy-cli open "School/Project.kxp" --json
+```
+
+```text
+School/
+  Project.kxp
+  Project.kxs/
+Scripts/
+  school.job.json
+  inputs.json
+  main.ts
+  pump.ts
+  school.job.draft/
+```
+
+`open` reports the drawing IDs, labels and relative paths. `inspect --job` and
+`validate --job` expect a heating job with its own `job.json`. The native copy excludes
+that file and the source scripts. Use `native info School/Project.kxp --json` to inspect its
+project revision. Retain the job separately if you need to rerun it.
+Never discard the only copy of a project or of required source evidence.
+
+For acceptance, work on disposable data. Compare the native files after an unchanged copy.
+Make the job directory unavailable, then open the copy in a fresh Studio session. Compare
+both views, object IDs, placements, ports, wires and point assignments. Move a terminal
+with the normal editor, save and reopen. A new agent must be able to read that change
+from the native project. A membership listing alone cannot prove a drawing is editable.
+
+### Authoring and running a complete project
+
+These namespaces describe the target contract for an editable drawing set. Check the
+installed capabilities before using any operation.
 
 | Proposed script namespace | Minimum supported actions |
 |---|---|
@@ -312,9 +349,10 @@ Keep example scripts outside the independent benchmark inputs.
 
 ### Script example
 
-A small script can declare a group without inventing values. The host supplies a typed `kx`
-for the selected job. These method names illustrate the contract and are subject to its first
-version freeze.
+**Design example.** The private heating SDK exposes `ensure`, `pump`, `assembly` and
+`context.query` for the bound brief. The separate valve and sensor methods,
+`kx.schema.generate` and `kx.context.trace` below are proposed. For a runnable script
+use the [manifest example](#multi-file-windows-heating-jobs).
 
 ```ts
 const source = kx.inputs.require("heating", { version: "1" })

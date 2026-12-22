@@ -10,64 +10,89 @@ status: active
 **Goal for this iteration.** Deliver an editable schematic from a partial brief or a retrofit,
 through the planner workspace, built-in tools, [coding agent SDK](#coding-agent-workflow) and desktop interactions. Measure the same
 saved project against the [Kloxy Schema CH test standard](../reference/schema-norms.md#company-test-standard)
-and independent references. The target is 100% of the [release table](#release-table).
+and independent references. Use the [release table](#release-table) to check all 27 areas.
 This is the single plan on `main`. Package counts in [STATUS](../STATUS.md) describe work remaining.
+
+## Current capabilities
+
+| Route | What works | What remains to prove |
+|---|---|---|
+| Planner in Studio | Create a standalone KXS or a KXP with linked schematics. Use native drawing tools, personal symbol folders and the EWF adapter. | Complete the manual retrofit, recovery and MacSchema acceptance cases. |
+| [Training drawings](../reference/engineering-sdk.md#offline-contract-discovery) | Five public cases in Standard and Compact produce editable project copies. The CLI reopens them and checks selected signal paths. | Verify the catalogue, controls, workshop outputs and protected edits for both profiles. |
+| [Authored heating job](../reference/engineering-sdk.md#multi-file-windows-heating-jobs) | The Windows CLI checks a TypeScript entry or declared modules, previews a private H01 plan, saves it and reads its revision back. | Generate both drawings from the authored job, then edit and verify the saved result in Studio. |
+| [Existing KXP](../reference/engineering-sdk.md#native-project-scripts) | A native script reads the selected project, proposes facts, renames or detaches drawings and publishes a reviewed copy. Undo and redo apply within the session. | Persist recovery history and regenerate affected geometry while preserving manual changes. |
+| [Native handover](../reference/engineering-sdk.md#script-independent-handover) | `copy` transfers KXP and its KXS files to a new directory. `open` can read that copy without scripts or job metadata. | Exercise the entire handover from authored drawings through a manual change and a later agent revision. |
+
+**The next milestone is an editable H01 drawing pair from a user-authored job.** The partial
+[heating brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json) yields five
+planning IDs (`H01`, `H01.PU001`, `H01.V01`, `H01.T01`, `H01.T02`). The new job's KXS
+still has a starter sheet with no placed equipment. A bundled drawing exercises a different
+path. Keep the two results separate even when the equipment names match.
 
 ## Handoff for parallel work
 
 ### Agent 1 closeout
 
-**First deliver one user-authored TypeScript job through the installed CLI.** Start with
-[the private H01 draft](../reference/engineering-sdk.md#private-heating-draft-in-the-core).
-Reuse SCHEMA-22 and SCHEMA-36, the shared [transaction](../../kloxy/crates/kxcore/src/ai/worker.rs)
-and Agent 2's project operations. This first test needs no additional products or plant families.
+Use the [single-entry tests](../../kloxy/crates/kxcli/tests/it/main.rs) and the
+[two-module test](../../kloxy/crates/kxcli/tests/it/manifest.rs) as the baseline. Preserve
+wrong-unit rejection, cancellation, a failed second call, stale preview rejection and an
+unchanged repeat. Extend the same cases through the installed application.
 
-1. **SCHEMA-23 and 44.** Extend the [transaction tests](../../kloxy/crates/kxcore/src/ai/worker/tests.rs)
-   across the restricted worker process. Have the host select the job, sources and rights.
-   Verify isolation, revocation, cancellation, resource limits, a failed second edit and
-   stale input. No failed attempt publishes a revision or changes the original. Keep execution
-   unavailable when [isolation](../reference/engineering-sdk.md#revision-and-permission-boundaries)
-   cannot be established. Return a specific diagnostic and a reproducible negative test.
-2. **SCHEMA-38.** Implement the [manifest and entry-script commands](../reference/engineering-sdk.md#local-workflow).
-   Strictly check the exact source that runs. Compare preview, draft and cold reopen. Change the
-   external script to request a different result or reject a wrong unit and verify the output
-   changes accordingly. This catches fallback to a bundled example. Preserve unknowns and
-   separate a completed run from an engineering pass.
-3. **SCHEMA-45.** Extend the [independent CLI test](../../kloxy/crates/kxcli/tests/it/main.rs)
-   from an empty directory without Studio or a checkout. Record the commands, exit codes,
-   resulting IDs and evidence. Prove a no-op repeat, a protected edit and correction after
-   failure. Use the existing training copies for drawing checks. Keep the full workflow open
-   until the agent-authored job itself produces the required views and passes its acceptance cases.
+1. **SCHEMA-23, 38 and 44.** Complete interruption and recovery, including resume, discard
+   and restore. Check cancellation, revoked rights, limits, stale input and a failed write
+   against the original, its linked files and the draft. Exercise approval, undo, redo and
+   reopen on the same revision. Deny execution if the worker cannot establish isolation.
+2. **SCHEMA-45.** Maintain a [script-independent handover](../reference/engineering-sdk.md#script-independent-handover)
+   regression. Check a fresh native copy after the disposable job directory is gone.
+   Exercise it on the existing training drawings now and on the authored drawing pair once
+   SCHEMA-39 supplies it. Test protected edits, correction after failure, a retrofit and offline
+   reinstall. Report exact commands, exit codes, object IDs and revisions to SCHEMA-28.
+3. **SCHEMA-24 and 26.** Provide scoped context and revisioned images to the checking tools.
+   Test incremental reads on 500 sheets, stale images, access filtering and unavailable model capabilities.
+4. **SCHEMA-18, 20, 25 and 41.** Compare actual endpoints, drawings, lists and issued data
+   against independent expectations. Reject a command echo and verify a bounded correction
+   after reopening. An SDK spelling correction provides no evidence of engineering repair.
+5. **SCHEMA-27 and 28.** Drive the packaged Windows application with SCHEMA-34. Publish the
+   comparison report with missing and failed cases visible. Keep human reviews, hardware
+   measurements and live model trials separate from offline tests.
 
-Then finish SCHEMA-24 and 26 for context and images, SCHEMA-25 and 41 for independent checks
-and repair, and SCHEMA-27 for the packaged Windows workflow. Integrate SCHEMA-18 and 20 before
-the final SCHEMA-28 report. If an input from Agent 2 is missing, name the exact operation, fixture,
-expected behaviour and failing test against its owning row. Continue independent work.
+### Agent 2 handoff
 
-**Handoff.** For each completed change follow the [test and merge procedure](../guides/testing.md#into-main).
+1. **SCHEMA-37, 39 and 40.** Build on the H01 assembly preview and native planning edits.
+   Connect the reviewed input variant to the native principle and electrical generators.
+   Return the saved device, port, sheet and point IDs so Agent 1 can trace the actual output.
+   Preserve unresolved fields in the partial variant.
+2. **SCHEMA-21 and 30–33.** Verify the exact article, signal range, ports and control evidence
+   on both profiles. Surface alternatives when the brief cannot select a unique variant.
+3. **SCHEMA-34, 35, 42 and 43.** Expose the saved result to the planner, compare revisions
+   and preserve a manually moved terminal during regeneration. Coordinate the accessible
+   controls with SCHEMA-27 and the image contract with SCHEMA-26.
+
+### Integration for both agents
+
+For each completed change follow the [test and merge procedure](../guides/testing.md#into-main).
 Report the merged commit, passing and failing cases, remaining implementation and next owner.
 Update only the rows that meet all their criteria. Keep manual review, office measurements and
 authorised live trials separate. An individual checkpoint does not close an entire package.
 
 ### Next shared result
 
-Work towards one **H01 heating group reopened from a private KXP/KXS draft**. Use the first
-unfinished exchange below. A producer can hand off a tested part of a package without marking
-the whole row done. The other agent can continue against the linked fixture while waiting.
-Read this section from `main` at the start of a package and before integrating another agent's work.
+Use one H01 project for the three exchanges. Repeat the first two as regression tests.
+For the third, record the script-generated revision separately from the [training copies](../reference/schema-norms.md#company-test-standard). When a dependency is missing,
+name the operation, fixture, expected behaviour and failing test, then continue independent work.
 
 | Exchange | Agent 1 · SDK | Agent 2 · Engineering | Proof needed to proceed |
 |---|---|---|---|
 | 1 · Bind the same inputs | SCHEMA-22 and 36. Use the [two typed contracts](../../kloxy/crates/kxsdk/src/tools/engineering.rs) for discovery, input checks and generated types. | SCHEMA-21 and 37. Load the [CH profile](../reference/schema-norms.md#company-test-standard), create the native school draft and supply the [partial H01 brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json). | Resolve `heating/main` and `circulation` once. Keep unknown power open. Reject a stale revision, wrong project, protected edit and unsupported unit. Check the explicit 2–10 V variant separately. |
-| 2 · Execute one safe change | SCHEMA-23 and 44. Bind the worker to the host-selected job and source revision. SCHEMA-38 may describe capabilities while execution is unavailable. | SCHEMA-37 and 39. Connect the plant and pump operations to the existing workspace. Return the actual project and equipment references and affected objects. | Run a normal draft, cancellation and a failed second edit. Reopen and compare. Zero source writes before acceptance, zero duplicates on retry. A caller-supplied `confirmed` flag cannot approve a fact. |
-| 3 · Verify both views | SCHEMA-18 and 20. Check the reopened drawing, connections and issue records against independent observations. | SCHEMA-21. Deliver editable principle and electrical examples plus a protected manual change. Use the same point and device IDs in the lists. | Trace a real run indication to the intended input. A command echo fails for the expected reason. Preserve the manual change and record missing evidence. Test the second sheet profile. |
+| 2 · Execute one safe change | SCHEMA-23 and 44. Bind the worker to the host-selected job and source revision. SCHEMA-38 reports the available operations and checks the reviewed preview ID. | SCHEMA-37 and 39. Connect the plant and pump operations to the existing workspace. Return the actual project and equipment references and affected objects. | Run a normal draft, cancellation and a failed second edit. Reopen and compare. Zero source writes before acceptance, zero duplicates on retry. A caller-supplied `confirmed` flag cannot approve a fact. |
+| 3 · Verify both views | SCHEMA-18 and 20. Check the reopened drawing, connections and issue records against independent observations. | SCHEMA-21 and 39. Generate the principle and electrical sheets from the reviewed script inputs and protect a manual change. Use the same point and device IDs in the lists. | Trace a real run indication to the intended input. A command echo fails for the expected reason. Preserve the manual change and record missing evidence. Test the second sheet profile. |
 
 **Integration responsibilities**
 
 - Agent 1 owns the operation inventory, result types, worker and CLI packaging. Keep the
   [CLI host independent of Tauri](../reference/engineering-sdk.md#one-engineering-core).
-  A discovery-only executable can prove input decoding. It cannot close SCHEMA-38 or SCHEMA-45.
-  A generic JSON fallback does not prove a typed operation result.
+  Check the packaged executable with only its documented files. A copied binary test covers
+  individual operations. Installation, upgrades and recovery need their own checks.
 - Agent 2 owns the project lifecycle, planning model, exact signal ranges and templates.
   Consume the shared operations before adding new ones. Keep the [SDK example](../reference/engineering-sdk.md#script-example)
   wrapper and the underlying `kx.plant.ensure` and `kx.plant.pump` contracts consistent.
@@ -93,7 +118,7 @@ Read this section from `main` at the start of a package and before integrating a
 |---|---|---|---|
 | 1 · Integrate H01 | Use the SCHEMA-22 contracts and continue SCHEMA-18 and SCHEMA-20. | Use SCHEMA-17 in the editor. Connect SCHEMA-21 and SCHEMA-37 to the same school project. | Follow the [three exchanges](#next-shared-result) and verify the changed revision. |
 | 2 · Build the common path | SCHEMA-23, 24, 36 and 44. Supply the strict types, query contracts and isolated worker. | SCHEMA-37 and 40. Continue SCHEMA-29 through 31 for exact product matches. | Agree on one job revision, method list, scopes and JSON fixtures. Test independently against these fixtures. |
-| 3 · Run a first project | SCHEMA-38 runs the first installed CLI example. Continue SCHEMA-25 and 26. Finish SCHEMA-20 when SCHEMA-21 lands. | SCHEMA-39 starts with H01. SCHEMA-32 and 33 provide verified content and control examples. Start SCHEMA-43 with the first two revisions. | Execute [the first project](#coding-agent-workflow) without a UI. Use the same reviewed identities and independent checks in Studio. |
+| 3 · Run a first project | Extend SCHEMA-38 to recovery and SCHEMA-45 to script-independent handover. Continue SCHEMA-25 and 26. Finish SCHEMA-20 with SCHEMA-21. | SCHEMA-39 starts with H01. SCHEMA-32 and 33 provide verified content and control examples. Start SCHEMA-43 with the first two revisions. | Generate [both views](#coding-agent-workflow) from an authored job without a UI. Use the same reviewed identities and independent checks in Studio. |
 | 4 · Complete and break the workflows | SCHEMA-27 and 41 test UI and SDK paths independently. SCHEMA-45 exercises the packaged runner. | SCHEMA-34, 35, 42 and 43 cover the editor, visual evidence, regeneration and Studio contracts. | Test the five families, retrofit, interrupted runs, deliberate faults and repeatability. |
 | 5 · Decide release | SCHEMA-28 integrates reports. Own automated, regression and hardware evidence. | Supply the catalogue and profile inputs. Coordinate application, model and workshop trials. | Run the [evidence stages](#engineering-inputs) on one candidate. Independent reviewers own their decisions. Fix failed cases and repeat affected comparisons. |
 
@@ -123,7 +148,8 @@ author and run TypeScript, create or update a project, inspect the saved result 
 draft from structured findings. No repository checkout, desktop automation, model provider
 inside Kloxy or MCP is needed. Follow the [SDK contract](../reference/engineering-sdk.md)
 and [architecture decision](../decisions/2026-12-22-local-engineering-sdk.md).
-The commands and script shown there are design examples until the packages pass.
+See [current capabilities](#current-capabilities) for runnable paths. The following steps
+define acceptance for the complete workflow.
 
 **First project to demonstrate before scaling up**
 
@@ -141,6 +167,9 @@ The commands and script shown there are design examples until the packages pass.
    An unchanged repeat produces no new objects or edits. A lost response causes no duplicate write.
 5. Reopen in Studio, review the exact diff and test decline, accept, undo and redo. Repeat on a
    saved retrofit with a concurrent manual change. The original stays intact until review.
+6. Hand over a [native copy](../reference/engineering-sdk.md#script-independent-handover).
+   Reopen it without the job or scripts. Edit the same kinds of objects as in a hand-drawn
+   project, save, reopen and let a fresh agent inspect the changed project from its native data.
 
 **Ownership.** Agent 1 owns the registry, checks, release report, exported contract, CLI entry point, isolated execution, independent
 test harness and package installation. Agent 2 owns the editor, catalogue, workspace use cases, engineering actions,
@@ -148,11 +177,10 @@ queries, artifact bindings and regeneration. Agent 1 supplies the renderer from 
 Agent 2 consumes it in SCHEMA-42. Each owner supplies the schema, examples and compatibility tests
 for their operations. Synchronise on the generated contract before editing shared files.
 
-**Dependency order.** Start SCHEMA-37 with the existing core while SCHEMA-22 inventories the
-operations. Start SCHEMA-38 with discovery and read-only fixtures. Enable script execution only
-after SCHEMA-44. The early H01 slice uses synthetic fixtures. Complete higher-level operations
-with verified data as it arrives. SCHEMA-45 consumes the finished slices. SCHEMA-28 consumes
-its report format and the other release inputs. No implementation row waits for a live trial.
+**Dependency order.** SCHEMA-22 and 36 supply the operation catalogue and typed contracts.
+SCHEMA-23 and 44 guard writes through SCHEMA-38. SCHEMA-37, 39 and 40 supply the project,
+drawing operations and queries. SCHEMA-45 combines these paths and passes results to
+SCHEMA-28. No implementation row waits for a live trial.
 
 The [Studio module contract](../reference/engineering-sdk.md#studio-extension-boundary) is
 tested with substitutes in this iteration. It feeds STUDIO-1 through STUDIO-4 later.
@@ -160,40 +188,39 @@ Keep deployed controllers, HMI runtimes and simulation outside Schema acceptance
 
 ## Release table
 
-The starting values are earlier engineering estimates. “Partial” and “open” mark areas without
-a numeric baseline. Keep them for comparison only. Each row below needs its implementation,
-the stated behaviour and the listed evidence on the same candidate. The target is **27 of 27**. The SDK adds one end-to-end criterion to the original 26.
-Never average the estimates or infer acceptance from the number of commits.
+This table maps the scope in the repository to the next acceptance check. Each row requires
+its implementation and evidence from the same candidate. See the [release calculation](#release-calculation)
+for scoring. The target is **27 of 27**. A partial implementation earns no release credit.
 
-| Area | Starting estimate | Implementation · SCHEMA IDs | Required result and evidence |
+| Area | Current scope | Implementation · SCHEMA IDs | Required result and evidence |
 |---|---|---|---|
-| Architecture | 90% | 1, 19, 22, 23, 38, 43 | Layer and adapter tests pass, one writer, no format or view dependency in engineering logic. SCHEMA-V. |
-| Native KXP and KXS | 90% | 14, 19, 35 | Open, change, interrupt, recover, undo and reopen without identity drift. PLANT-V, SCHEMA-V. |
-| EWF and other adapters | 85% | 19, 23, 35 | Standalone and linked round trips, unchanged bytes, losses explained, test adapter parity and MacSchema reopen. GEN-12, DELIVERY-3. |
-| CAD editing | 85% | 12, 13, 35 | Both sheet kinds editable at print scale, routing and manual positions survive changes. DELIVERY-4, PERF-6. |
-| Symbols and libraries | 85% | 31, 35 | Same motor across graphics, personal tree, authoring and port checks survive reopen. SCHEMA-CHECK, DELIVERY-2. |
-| Catalogue software | 80% | 29–32 | Import, technical search, version pin, replacement and rollback. SCHEMA-CHECK. |
-| Verified products | 15% | 29–32 | Every required variant on the frozen list has reviewed evidence and bindings. Publish actual verified / required counts by manufacturer. GEN-13, SCHEMA-DATA, GEN-14, SCHEMA-AGENT. |
-| PLC hardware and I/O | 80% | 8, 10, 11, 31 | Reconcile slot, channel, reserve, address, conductor and signal. GEN-7, GEN-10, DELIVERY-6. |
-| Project and plant model | 80% | 2–5, 17, 33, 37, 39 | Preserve partial facts, revisions, room exceptions and regulation clauses. PLAN-D, PLAN-V, PLAN-R. |
-| Principle and hydraulics | 75% | 6, 21, 25, 33 | Validate flows, ports, bypass and sensor positions independently across sheets. PLANT-D, PLANT-V, DELIVERY-4. |
-| Electrical generation | 75% | 7, 9–12, 21, 31 | Correct named terminals, switching and continuations, including combinations without an exact typical. GEN-7, GEN-10, GEN-14. |
-| Agent context and planning | 80% | 16, 24, 30, 40 | Retrieve just the authorised evidence, explain decisions, abstain on missing facts. PLAN-V, INT-6. |
-| Checks and repairs | 75% | 11, 13, 15, 25 | All required defects detected for the right reason. Valid cases pass, unsupported repairs stop. PLANT-V, SCHEMA-V. |
-| Swiss starter drawings | 35% | 21, 32, 33 | Five paired editable sets × two sheet profiles, protected change and repeat. GEN-13, DELIVERY-0, DELIVERY-4, DELIVERY-7. |
-| Standards and rule coverage | 40% | 18, 25, 33 | Each in-scope claim traced to applicable evidence and tests. NORM-1, NORM-1a, NORM-9. |
-| Workshop and handover | 70% | 18, 19, 20 | Every issued sheet and list reconciled, corrected and independently reopened. DELIVERY-3, DELIVERY-6. |
-| End-to-end workflow | 65% | 14, 17, 35 | Partial brief to reviewed issue and retrofit with no lost or repeated decisions. PLAN-R, PLANT-R. |
-| Office performance | 75% | 20, 24, 26–28, 35, 38, 40, 43 | Bounded reads, render and edits within frozen budgets on office hardware. EFF-4, PERF-1 through PERF-6, SCHEMA-CLI-P. |
-| Real model reliability | 40% | 20, 24, 28, 30, 45 | Meet the [paired targets](#measures) with independent tasks and recorded misses. AI-10, AI-10a, GEN-11, INT-6b, INT-6, PLANT-L, SCHEMA-L, SCHEMA-AGENT, SCHEMA-CLI-L. |
-| Internal SDK | Partial | 22, 23, 36 | Every supported action has a typed contract, lifecycle, example and denial case. SCHEMA-SDK. |
-| Structured tool calls | Partial | 22–24 | Schema, error, scope, dry run and single commit parity. SCHEMA-SDK. |
-| TypeScript automation | Partial | 22, 23, 36, 38, 41, 44 | Same rights, rollback, bounded runtime and generated types. SCHEMA-SDK. |
-| Model portability | Partial | 24, 26 | Each advertised provider passes its declared capability profile. SCHEMA-SDK, SCHEMA-L, SCHEMA-AGENT. |
-| Visual and multimodal checks | Partial | 26, 42 | Versioned render evidence catches seeded visual faults, with a tested fallback. SCHEMA-CHECK, SCHEMA-UI, SCHEMA-AGENT. |
-| Desktop automation tests | Partial | 27, 34, 35 | Shipping application passes the external interaction suite. SCHEMA-CHECK, SCHEMA-UI. |
-| Common desktop access for agents | Open | 27, 34 | A second client completes the same scoped Kloxy tasks via the visible UI. SCHEMA-UI, SCHEMA-AGENT. |
-| Coding agent SDK and local CLI | Open | 22–26, 36–45 | A coding agent independently produces, tests and revises an editable project through the installed SDK. SCHEMA-CLI, SCHEMA-CLI-R, SCHEMA-CLI-L, SCHEMA-CLI-P. |
+| Architecture | Shared engineering core and format adapters | 1, 19, 22, 23, 38, 43 | Layer and adapter tests pass, one writer, no format or view dependency in engineering logic. SCHEMA-V. |
+| Native KXP and KXS | Standalone KXS, KXP copies, scripted rename and detach | 14, 19, 35 | Open, change, interrupt, recover, undo and reopen without identity drift. PLANT-V, SCHEMA-V. |
+| EWF and other adapters | MacSchema adapter and linked-file checks | 19, 23, 35 | Standalone and linked round trips, unchanged bytes, losses explained, test adapter parity and MacSchema reopen. GEN-12, DELIVERY-3. |
+| CAD editing | Native tools, routing and layout checks | 12, 13, 35 | Both sheet kinds editable at print scale, routing and manual positions survive changes. DELIVERY-4, PERF-6. |
+| Symbols and libraries | Symbol classes, variants and personal folders | 31, 35 | Same motor across graphics, personal tree, authoring and port checks survive reopen. SCHEMA-CHECK, DELIVERY-2. |
+| Catalogue software | Variant records, ranked search and partial bindings | 29–32 | Import, technical search, version pin, replacement and rollback. SCHEMA-CHECK. |
+| Verified products | Reviewed pack and coverage counts pending | 29–32 | Every required variant on the frozen list has reviewed evidence and bindings. Publish actual verified / required counts by manufacturer. GEN-13, SCHEMA-DATA, GEN-14, SCHEMA-AGENT. |
+| PLC hardware and I/O | Station capacity, channel assignments and tracing | 8, 10, 11, 31 | Reconcile slot, channel, reserve, address, conductor and signal. GEN-7, GEN-10, DELIVERY-6. |
+| Project and plant model | Partial briefs, equipment and room exceptions | 2–5, 17, 33, 37, 39 | Preserve partial facts, revisions, room exceptions and regulation clauses. PLAN-D, PLAN-V, PLAN-R. |
+| Principle and hydraulics | Process paths and sample principle sheets | 6, 21, 25, 33 | Validate flows, ports, bypass and sensor positions independently across sheets. PLANT-D, PLANT-V, DELIVERY-4. |
+| Electrical generation | Built-in generation and training drawings | 7, 9–12, 21, 31 | Correct named terminals, switching and continuations, including combinations without an exact typical. GEN-7, GEN-10, GEN-14. |
+| Agent context and planning | H01 and native project queries, staged impact | 16, 24, 30, 40 | Retrieve just the authorised evidence, explain decisions, abstain on missing facts. PLAN-V, INT-6. |
+| Checks and repairs | Connectivity, readability and selected repairs | 11, 13, 15, 25 | All required defects detected for the right reason. Valid cases pass, unsupported repairs stop. PLANT-V, SCHEMA-V. |
+| Swiss starter drawings | Five training cases in two profiles | 21, 32, 33 | Five paired editable sets × two sheet profiles, protected change and repeat. GEN-13, DELIVERY-0, DELIVERY-4, DELIVERY-7. |
+| Standards and rule coverage | Public CH baseline with clause review pending | 18, 25, 33 | Each in-scope claim traced to applicable evidence and tests. NORM-1, NORM-1a, NORM-9. |
+| Workshop and handover | Output generation and partial comparisons | 18, 19, 20 | Every issued sheet and list reconciled, corrected and independently reopened. DELIVERY-3, DELIVERY-6. |
+| End-to-end workflow | Offline examples and a separate H01 planning job | 14, 17, 35 | Partial brief to reviewed issue and retrofit with no lost or repeated decisions. PLAN-R, PLANT-R. |
+| Office performance | [Drawing replay](../benchmarks/2026-12-19_tempo-office.md) on a proxy machine | 20, 24, 26–28, 35, 38, 40, 43 | Bounded reads, render and edits within frozen budgets on office hardware. EFF-4, PERF-1 through PERF-6, SCHEMA-CLI-P. |
+| Real model reliability | [Offline checks](../benchmarks/2026-12-18_int-offline.md) available, live trials pending | 20, 24, 28, 30, 45 | Meet the [paired targets](#measures) with independent tasks and recorded misses. AI-10, AI-10a, GEN-11, INT-6b, INT-6, PLANT-L, SCHEMA-L, SCHEMA-AGENT, SCHEMA-CLI-L. |
+| Internal SDK | Operation inventory and typed declarations | 22, 23, 36 | Every supported action has a typed contract, lifecycle, example and denial case. SCHEMA-SDK. |
+| Structured tool calls | Shared host transactions for selected calls | 22–24 | Schema, error, scope, dry run and single commit parity. SCHEMA-SDK. |
+| TypeScript automation | Isolated Windows entries and multi-file H01 jobs | 22, 23, 36, 38, 41, 44 | Same rights, rollback, bounded runtime and generated types. SCHEMA-SDK. |
+| Model portability | Provider capability checks pending across models | 24, 26 | Each advertised provider passes its declared capability profile. SCHEMA-SDK, SCHEMA-L, SCHEMA-AGENT. |
+| Visual and multimodal checks | Layout checks available, revisioned images pending | 26, 42 | Versioned render evidence catches seeded visual faults, with a tested fallback. SCHEMA-CHECK, SCHEMA-UI, SCHEMA-AGENT. |
+| Desktop automation tests | Packaged Windows workflow pending | 27, 34, 35 | Shipping application passes the external interaction suite. SCHEMA-CHECK, SCHEMA-UI. |
+| Common desktop access for agents | Selected accessible controls and inspector commands | 27, 34 | A second client completes the same scoped Kloxy tasks via the visible UI. SCHEMA-UI, SCHEMA-AGENT. |
+| Coding agent SDK and local CLI | Manifest, preview, planning draft and native handover | 22–26, 36–45 | A coding agent independently produces, tests and revises an editable project through the installed SDK. SCHEMA-CLI, SCHEMA-CLI-R, SCHEMA-CLI-L, SCHEMA-CLI-P. |
 
 External coding agents use the [local SDK](../reference/engineering-sdk.md) for reproducible jobs.
 Desktop agents use the visible Windows application and its accessibility tree. Both paths
