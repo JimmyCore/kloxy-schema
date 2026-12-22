@@ -1,6 +1,7 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+mod history;
 mod session;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
@@ -26,7 +27,8 @@ pub struct ProjectDraft {
 
 fn local_path(relative: &str) -> Result<PathBuf, String> {
     let parts = relative.split('/');
-    if !relative.to_ascii_lowercase().ends_with(".kxs")
+    if parts.clone().any(|p| p.eq_ignore_ascii_case("Project.kxp.history"))
+        || !relative.to_ascii_lowercase().ends_with(".kxs")
         || parts.clone().any(|p| p.is_empty() || p.trim() != p || p.ends_with('.') || p.contains(['\\', ':', '<', '>', '"', '|', '?', '*']) || p.chars().any(char::is_control))
     {
         return Err("Ungültiger relativer Zeichnungspfad.".into());
@@ -129,6 +131,9 @@ impl ProjectDraft {
     /// Attach a private copy of a standalone native drawing. Do not adopt
     /// files in place or resolve a name collision by changing the label.
     pub fn attach(&mut self, source: &Path, name: &str) -> Result<Id<Schematic>, String> {
+        self.attach_change(source, name).map(|(id, _)| id)
+    }
+    fn attach_change(&mut self, source: &Path, name: &str) -> Result<(Id<Schematic>, kxproject::Delta), String> {
         check_label(name)?;
         let file = source.file_name().and_then(|s| s.to_str()).ok_or("Dateiname fehlt.")?;
         let relative = local_path(file)?;
@@ -142,7 +147,7 @@ impl ProjectDraft {
         let added = kxsdk::api::project::solution::add_schematic(&mut self.draft, name, file).map_err(|e| e.to_string())?;
         let Some(ObjectId::Schematic(id)) = added.new else { unreachable!() };
         self.inputs.insert(relative, input);
-        Ok(id)
+        Ok((id, added.delta))
     }
 
     /// Rename the project label only. The relative path and all object ids stay fixed.
@@ -184,20 +189,29 @@ impl ProjectDraft {
     /// Publish in a fresh sibling folder. Neither a project directory nor
     /// a drawing may be used as a staging area for its own copy.
     pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
-        self.publish_guarded(target, || true)
+        self.publish_guarded(target, false, || true)
     }
 
-    /// Recheck the host's authority after copying and validating all linked drawings.
-    pub fn publish_guarded(&self, target: &Path, allowed: impl Fn() -> bool) -> Result<PathBuf, String> {
-        let guard = || if allowed() { Ok(()) } else { Err("Auftrag abgebrochen.".to_string()) };
-        guard()?;
-        self.publish_checked(target, |_| guard())
+    /// Private recovery archive. Unlike a handover this includes superseded content.
+    pub fn archive(&self, target: &Path) -> Result<PathBuf, String> {
+        self.publish_guarded(target, true, || true)
+    }
+
+    pub fn publish_guarded(&self, target: &Path, history: bool, allowed: impl Fn() -> bool) -> Result<PathBuf, String> {
+        self.publish_to(target, history, allowed, |_| Ok(()))
     }
 
     pub(super) fn publish_checked(&self, target: &Path, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+        self.publish_to(target, false, || true, verify)
+    }
+
+    fn publish_to(&self, target: &Path, history: bool, allowed: impl Fn() -> bool, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+        let guard = || if allowed() { Ok(()) } else { Err("Veröffentlichung abgebrochen.".to_string()) };
+        guard()?;
         if target.try_exists().map_err(io)? {
             return Err("Zielordner bereits vorhanden.".into());
         }
+        let included = |relative: &PathBuf| [&self.original, &self.draft].into_iter().any(|p| p.objects().schematics.iter().any(|(_, d)| local_path(&d.file()).as_ref().ok() == Some(relative)));
         let filename = self.file.file_name().ok_or("Projektdatei fehlt.")?;
         let parent = target.parent().ok_or("Zielordner fehlt.")?.canonicalize().map_err(io)?;
         if self.file.parent().is_some_and(|dir| parent.starts_with(dir)) || self.inputs.values().any(|i| parent.starts_with(&i.source)) {
@@ -205,7 +219,8 @@ impl ProjectDraft {
         }
         kxadapter::native::publish_import(target, |stage| {
             let project = stage.join(filename);
-            for (relative, input) in &self.inputs {
+            for (relative, input) in self.inputs.iter().filter(|(path, _)| included(path)) {
+                guard()?;
                 let dir = stage.join(relative);
                 validate_files(&input.source)?;
                 let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
@@ -229,7 +244,7 @@ impl ProjectDraft {
                 return Err("Projektkopie ungültig.".into());
             }
             let staged_file = project.canonicalize().map_err(io)?;
-            for relative in self.inputs.keys() {
+            for relative in self.inputs.keys().filter(|path| included(path)) {
                 let dir = stage.join(relative);
                 kxadapter::native::open_kxs(&dir, None)?;
                 let expected = self.draft.schematic_at(&project, &dir);
@@ -238,8 +253,13 @@ impl ProjectDraft {
                     return Err("Zuordnung in der Kopie stimmt nicht.".into());
                 }
             }
+            guard()?;
+            verify(stage)?;
+            if history {
+                self.save_history(&project)?;
+            }
             self.check()?;
-            verify(stage)
+            guard()
         })?;
         Ok(target.join(filename))
     }

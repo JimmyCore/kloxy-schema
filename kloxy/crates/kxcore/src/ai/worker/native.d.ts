@@ -27,6 +27,8 @@ export interface NativeApi {
   plant: { propose(actions:Proposal[]):NativeProject }
   project: {
     info():NativeProject
+    history():string[]
+    attach(name:string):NativeProject
     rename(drawing:number,name:string):NativeProject
     detach(drawing:number):NativeProject
     undo():NativeProject

@@ -301,15 +301,25 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let checks = std::cell::Cell::new(0);
     let before = crate::projekt::twin::snapshot(temp.path());
     assert!(draft
-        .publish_guarded(&target, || {
+        .publish_guarded(&target, false, || {
             checks.set(checks.get() + 1);
-            checks.get() == 1
+            checks.get() < 5
         })
         .is_err());
-    assert_eq!(checks.get(), 2);
+    assert_eq!(checks.get(), 5);
     assert!(!target.exists());
     assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(temp.path())).is_empty());
-    let copy = draft.publish(&target).unwrap();
+    let interrupted = temp.path().join("cancelled");
+    let checkpoints = std::cell::Cell::new(0);
+    assert!(draft
+        .publish_guarded(&interrupted, true, || {
+            checkpoints.set(checkpoints.get() + 1);
+            checkpoints.get() < 5
+        })
+        .is_err());
+    assert_eq!(checkpoints.get(), 5);
+    assert!(!interrupted.exists());
+    let copy = draft.archive(&target).unwrap();
     assert!(draft.publish(&target).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert_eq!(kxkxp::io::folder_files(&extra).unwrap(), unchanged);
@@ -322,13 +332,27 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let mut next = ProjectDraft::open(&copy).unwrap();
     next.detach(id).unwrap();
     let detached = temp.path().join("detached");
-    next.publish(&detached).unwrap();
+    next.archive(&detached).unwrap();
     let kept = detached.join("Extra.kxs");
     assert!(kxproject::find_project(&kept).unwrap().is_none());
     assert_eq!(kxkxp::io::folder_files(&kept).unwrap(), unchanged);
     let moved = temp.path().join("moved");
     std::fs::rename(&detached, &moved).unwrap();
     let moved_file = moved.join("Project.kxp");
+    let history = ProjectDraft::saved_revisions(&moved_file).unwrap();
+    assert_eq!(history.len(), 3);
+    let restored = ProjectDraft::restore(&moved_file, &history[1], &temp.path().join("recovered")).unwrap();
+    let back = ProjectDraft::open(&restored).unwrap();
+    assert_eq!(back.project().objects().schematics.get(id).unwrap().name, "Erweiterung");
+    assert_eq!(kxkxp::io::folder_files(&restored.parent().unwrap().join("Extra.kxs")).unwrap(), unchanged);
+    let original_copy = ProjectDraft::restore(&moved_file, &history[0], &temp.path().join("initial")).unwrap();
+    assert_eq!(std::fs::read(original_copy).unwrap(), original);
+    let history_dir = restored.with_extension("kxp.history");
+    let index: serde_json::Value = serde_json::from_slice(&std::fs::read(history_dir.join("index.json")).unwrap()).unwrap();
+    std::fs::write(history_dir.join(index[0]["project"].as_str().unwrap()), b"corrupt").unwrap();
+    let broken = temp.path().join("broken");
+    assert!(ProjectDraft::restore(&restored, &history[1], &broken).is_err());
+    assert!(!broken.exists());
     assert!(ProjectDraft::open(&moved_file).unwrap().project().objects().schematics.get(first).is_some());
     let mut pending = ProjectDraft::open(&moved_file).unwrap();
     pending.attach(&extra, "Zusatz").unwrap();

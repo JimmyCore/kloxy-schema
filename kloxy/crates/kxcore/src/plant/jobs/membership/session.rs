@@ -14,6 +14,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
     Info {},
+    History {},
+    Attach { name: String },
     Query { request: Query },
     Plan { actions: Vec<Action> },
     Rename { drawing: u32, name: String },
@@ -26,6 +28,7 @@ enum Operation {
 pub struct NativeJob {
     draft: ProjectDraft,
     base: String,
+    attachment: Option<std::path::PathBuf>,
     past: Vec<Delta>,
     future: Vec<Delta>,
 }
@@ -45,13 +48,18 @@ impl ProjectDraft {
             return Err("Projektstand geändert.".into());
         }
         self.check()?;
-        Ok(NativeJob { draft: self, base: base.into(), past: vec![], future: vec![] })
+        Ok(NativeJob { draft: self, attachment: None, base: base.into(), past: vec![], future: vec![] })
     }
 }
 
 impl NativeJob {
+    /// Grant access to exactly one standalone KXS, never to a script path.
+    pub fn with_attachment(mut self, path: &std::path::Path) -> Self {
+        self.attachment = Some(path.to_owned());
+        self
+    }
     pub(crate) fn staged_text(&self) -> String {
-        self.draft.project().to_text()
+        format!("{}:{}", self.draft.revision(), self.draft.project().to_text())
     }
     pub fn info(&self) -> Value {
         let p = self.draft.project();
@@ -96,6 +104,7 @@ impl NativeJob {
     fn change(&mut self, op: Operation) -> Result<Value, String> {
         let p = &mut self.draft.draft;
         match op {
+            Operation::History {} => return Ok(json!(self.draft.history()?)),
             Operation::Info {} => return Ok(self.info()),
             Operation::Query { request } => return self.query(request),
             Operation::Undo {} => {
@@ -120,6 +129,10 @@ impl NativeJob {
             return Err("Änderungslimit erreicht.".into());
         }
         let delta = match op {
+            Operation::Attach { name } => {
+                let path = self.attachment.as_deref().ok_or("Keine Zeichnung bereitgestellt.")?;
+                self.draft.attach_change(path, &name)?.1
+            }
             Operation::Plan { actions } => {
                 if actions.is_empty() || actions.len() > 256 || !actions.iter().all(|a| matches!(a, Action::Add { .. } | Action::Set { status: Status::Proposed, .. })) {
                     return Err("Nur Planungsvorschläge erlaubt.".into());

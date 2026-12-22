@@ -12,7 +12,7 @@ They expose different contracts. Start with `kloxy-cli help --json` and
 | Plan H01 from a partial brief | [Single file](#run-a-local-typescript-entry-on-windows) or [manifest](#multi-file-windows-heating-jobs) | A private planning draft. The KXS starts with an empty sheet. |
 | Inspect a planning decision | [Context queries](#context-for-a-coding-agent) | Read the saved revision from the CLI or inspect a staged proposal in the script. |
 | Open an example with drawings | [Bundled examples](#offline-contract-discovery) | Five training cases, each in two sheet profiles. |
-| Change an existing KXP | [Native project scripts](#native-project-scripts) | Propose facts, rename or detach a drawing and publish a reviewed copy. Session history ends when the script exits. |
+| Change an existing KXP | [Native project scripts](#native-project-scripts) | Propose facts, attach, rename or detach drawings and publish a reviewed copy or private recovery archive. |
 | Deliver a native project | [Copy and reopen](#script-independent-handover) | A KXP and its KXS drawings in a separate directory. |
 
 A successful job can still report `verdict: "incomplete"`. Check the actual drawing objects
@@ -487,8 +487,20 @@ return {project, group}
 Use `kx.plant.propose` to batch additions and proposed facts. Existing reviewed
 decisions remain subject to the planning rules. Use stable drawing IDs with
 `kx.project.rename` and `kx.project.detach`. Detach preserves the drawing files.
-Undo and redo operate on the last 32 staged edits within one session. Closing
-the session discards that history. The worker receives whole-project scope for
+To attach one standalone drawing, the host passes `--attach Extra.kxs` before
+`--preview` and again before `--copy`. The script calls `kx.project.attach("Reserve")`.
+The attachment is copied into the new project. The source remains standalone.
+Undo and redo operate on up to 32 staged edits within one session.
+
+For a private archive use `--archive NEW_DIRECTORY --expect PREVIEW_ID` instead of
+`--copy`. Ordinary handover copies omit history. Archives carry a sibling directory such as `Project.kxp.history`. Keep it
+with the KXP when moving the project. It contains earlier project and drawing
+contents, including data that may since have been removed. Identical files share
+one stored copy. Use `kx.project.history()` or `native history Project.kxp` for revision
+IDs and `native restore Project.kxp ID --copy NEW_DIRECTORY` to recover a selected
+revision into a separate folder. Recovery checks file digests and native membership
+before making the folder visible. A restored project starts with the selected
+revision. Its source retains the full history. The worker receives whole-project scope for
 the selected KXP. This entry point does not regenerate geometry or issue drawings.
 
 ## Context for a coding agent

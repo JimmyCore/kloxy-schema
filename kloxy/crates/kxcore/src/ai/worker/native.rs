@@ -16,6 +16,8 @@ const api = (host) => {
     context: {query: request => invoke({op:"query", request})},
     plant: {propose: actions => invoke({op:"plan", actions})},
     project: {
+      history: () => invoke({op:"history"}),
+      attach: name => invoke({op:"attach",name}),
       info: () => invoke({op:"info"}),
       rename: (drawing,name) => invoke({op:"rename",drawing,name}),
       detach: drawing => invoke({op:"detach",drawing}),
@@ -40,10 +42,10 @@ impl Preview<'_> {
         self.job.info()
     }
     /// Keep cancellation and the host permission check alive until publication.
-    pub fn publish(self, target: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    pub fn publish(self, target: &std::path::Path, history: bool) -> Result<std::path::PathBuf, String> {
         let allowed = self.allowed;
         let stop = self.stop.clone();
-        self.accept()?.publish_guarded(target, || allowed() && !stop.load(Ordering::Acquire))
+        self.accept()?.publish_guarded(target, history, || allowed() && !stop.load(Ordering::Acquire))
     }
     pub fn accept(self) -> Result<ProjectDraft, String> {
         if !(self.allowed)() || self.stop.load(Ordering::Acquire) {
