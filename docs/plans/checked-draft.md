@@ -15,9 +15,49 @@ This is the single plan on `main`. Package counts in [STATUS](../STATUS.md) desc
 
 ## Handoff for parallel work
 
+### Next shared result
+
+Work towards one **H01 heating group reopened from a private KXP/KXS draft**. Use the first
+unfinished exchange below. A producer can hand off a tested part of a package without marking
+the whole row done. The other agent can continue against the linked fixture while waiting.
+Read this section from `main` at the start of a package and before integrating another agent's work.
+
+| Exchange | Agent 1 · `sdk-delivery` | Agent 2 · `engineering-jobs` | Proof needed to proceed |
+|---|---|---|---|
+| 1 · Bind the same inputs | SCHEMA-22 and 36. Use the [two typed contracts](../../kloxy/crates/kxsdk/src/tools/engineering.rs) for discovery, input checks and generated types. | SCHEMA-21 and 37. Load the [CH profile](../reference/schema-norms.md#company-test-standard), create the native school draft and supply the [partial H01 brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json). | Resolve `heating/main` and `circulation` once. Keep unknown power open. Reject a stale revision, wrong project, protected edit and unsupported unit. Check the explicit 2–10 V variant separately. |
+| 2 · Execute one safe change | SCHEMA-23 and 44. Bind the worker to the host-selected job and source revision. SCHEMA-38 may describe capabilities while execution is unavailable. | SCHEMA-37 and 39. Connect the plant and pump operations to the existing workspace. Return the actual project and equipment references and affected objects. | Run a normal draft, cancellation and a failed second edit. Reopen and compare. Zero source writes before acceptance, zero duplicates on retry. A caller-supplied `confirmed` flag cannot approve a fact. |
+| 3 · Verify both views | SCHEMA-18 and 20. Check the reopened drawing, connections and issue records against independent observations. | SCHEMA-21. Deliver editable principle and electrical examples plus a protected manual change. Use the same point and device IDs in the lists. | Trace a real run indication to the intended input. A command echo fails for the expected reason. Preserve the manual change and record missing evidence. Test the second sheet profile. |
+
+**Integration responsibilities**
+
+- Agent 1 owns the operation inventory, result types, worker and CLI packaging. Keep the
+  [CLI host independent of Tauri](../reference/engineering-sdk.md#one-engineering-core).
+  A discovery-only executable can prove input decoding. It cannot close SCHEMA-38 or SCHEMA-45.
+  A generic JSON fallback does not prove a typed operation result.
+- Agent 2 owns the project lifecycle, planning model, exact signal ranges and templates.
+  Consume the shared operations before adding new ones. Keep the [SDK example](../reference/engineering-sdk.md#script-example)
+  wrapper and the underlying `kx.plant.ensure` and `kx.plant.pump` contracts consistent.
+  Agent 1 owns the independent expected failures. Keep them out of the generator.
+- When both branches change the inputs to a generated file, the second integrator brings
+  in the current `main` and regenerates from the combined sources. Check the operation
+  inventory, [script declarations](../reference/kloxy.d.ts) and [KXS schema](../reference/kxs.schema.json)
+  together. Specifically verify that `tool.build_typicals` and its inventory agree on the
+  `2-10V` choice. Run `the_type_file_follows_the_registers` and `the_schema_file_follows_the_types`
+  on the combined inputs. Do not resolve generated conflicts by picking a side.
+- For a handoff use the package ID, merged commit, callable operation or fixture, exact test,
+  remaining gap and next consumer. Put the evidence in the commit message or the relevant
+  benchmark. Keep only the current acceptance state in the package row. Never mark an
+  integration package complete for a partial implementation or an unmerged branch.
+- If an exchange fails, the producer fixes the failing case. The consumer can proceed on
+  independent rows in the sequence below. Use separate worktrees and the [normal merge
+  queue](../guides/testing.md#into-main). Preserve the other agent's rows and regenerate
+  the summary after reconciling the plan.
+
+### Sequence after the handoff
+
 | Sequence | [Agent 1](#agent-1) · SDK, checks and delivery | [Agent 2](#agent-2) · engineering content and desktop | Exchange |
 |---|---|---|---|
-| 1 · Agree on the first example | Finish SCHEMA-18, continue SCHEMA-20 and freeze the first SCHEMA-22 contract for H01. | Finish SCHEMA-17, start SCHEMA-21 and give SCHEMA-37 the empty project and H01 inputs. | Exchange a valid input, unknown pump rating, protected edit, example references and typed error. |
+| 1 · Integrate H01 | Use the SCHEMA-22 contracts and continue SCHEMA-18 and SCHEMA-20. | Use SCHEMA-17 in the editor. Connect SCHEMA-21 and SCHEMA-37 to the same school project. | Follow the [three exchanges](#next-shared-result) and verify the changed revision. |
 | 2 · Build the common path | SCHEMA-23, 24, 36 and 44. Supply the strict types, query contracts and isolated worker. | SCHEMA-37 and 40. Continue SCHEMA-29 through 31 for exact product matches. | Agree on one job revision, method list, scopes and JSON fixtures. Test independently against these fixtures. |
 | 3 · Run a first project | SCHEMA-38 runs the first installed CLI example. Continue SCHEMA-25 and 26. Finish SCHEMA-20 when SCHEMA-21 lands. | SCHEMA-39 starts with H01. SCHEMA-32 and 33 provide verified content and control examples. Start SCHEMA-43 with the first two revisions. | Execute [the first project](#coding-agent-workflow) without a UI. Use the same reviewed identities and independent checks in Studio. |
 | 4 · Complete and break the workflows | SCHEMA-27 and 41 test UI and SDK paths independently. SCHEMA-45 exercises the packaged runner. | SCHEMA-34, 35, 42 and 43 cover the editor, visual evidence, regeneration and Studio contracts. | Test the five families, retrofit, interrupted runs, deliberate faults and repeatability. |
@@ -134,8 +174,8 @@ programming API remains outside this claim.
 
 ### Agent 1
 
-**SDK, verification and delivery.** Finish SCHEMA-18 and continue SCHEMA-20.
-Start SCHEMA-22 on the existing operations. Keep expected results independent of generation.
+**SDK, verification and delivery.** Follow the [H01 exchanges](#next-shared-result).
+Keep expected results independent of generation.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
@@ -164,8 +204,8 @@ Start SCHEMA-22 on the existing operations. Keep expected results independent of
 
 ### Agent 2
 
-**Planning, catalogue, drawings and desktop.** Finish SCHEMA-17 and start SCHEMA-21.
-Share the H01 pair first. Keep the released catalogue separate from evaluation answers.
+**Planning, catalogue, drawings and desktop.** Supply the [H01 project and drawing pair](#next-shared-result).
+Keep the released catalogue separate from evaluation answers.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
