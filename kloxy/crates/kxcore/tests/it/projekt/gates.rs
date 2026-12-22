@@ -158,10 +158,27 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     wrong.id.push('9');
     assert!(verify(&issued, &wrong).is_err());
     let mut entries: Vec<_> = zip.names().map(|name| (name.to_string(), zip.bytes(name).unwrap().unwrap())).collect();
-    assert_eq!(manifest["format"], 3);
+    assert_eq!(manifest["format"], 4);
     let mut unsealed = revision.clone();
     unsealed.workshop_digest = None;
-    for field in ["/plants", "/lists/0/rows", "/sheets/0/file", "/lists/0/references"] {
+    let mut previous = manifest.clone();
+    previous["format"] = 3.into();
+    for table in previous["lists"].as_array_mut().unwrap() {
+        table.as_object_mut().unwrap().remove("records");
+        table.as_object_mut().unwrap().remove("header");
+    }
+    let mut older = entries.clone();
+    older.iter_mut().find(|e| e.0 == "Freigabe.json").unwrap().1 = serde_json::to_vec(&previous).unwrap();
+    assert_eq!(verify(&kxcatalog::zip::write(&older), &unsealed), Ok(Evidence::Legacy));
+    let mut swapped = manifest.clone();
+    let table = swapped["lists"].as_array_mut().unwrap().iter_mut().find(|t| t["references"].as_array().unwrap().windows(2).any(|p| p[0] != p[1])).unwrap();
+    let refs = table["references"].as_array_mut().unwrap();
+    let i = refs.windows(2).position(|p| p[0] != p[1]).unwrap();
+    refs.swap(i, i + 1);
+    let mut altered = entries.clone();
+    altered.iter_mut().find(|e| e.0 == "Freigabe.json").unwrap().1 = serde_json::to_vec(&swapped).unwrap();
+    assert!(verify(&kxcatalog::zip::write(&altered), &unsealed).unwrap_err().contains("Zeile"));
+    for field in ["/plants", "/lists/0/rows", "/lists/0/records", "/lists/0/header", "/sheets/0/file", "/lists/0/references"] {
         let mut changed = manifest.clone();
         *changed.pointer_mut(field).unwrap() = serde_json::json!("Schema.pdf");
         let mut altered = entries.clone();

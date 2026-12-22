@@ -31,7 +31,7 @@ pub fn io_spec(d: ListData) -> Result<TableSpec, String> {
 pub fn csv_text(d: &ListData) -> String {
     let mut text = String::from("\u{feff}");
     for r in std::iter::once(&d.headers).chain(d.rows.iter()) {
-        text.push_str(&r.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";"));
+        text.push_str(&csv_record(r));
         text.push_str("\r\n");
     }
     text
@@ -59,4 +59,8 @@ pub fn write_xlsx(lists: Vec<ListData>, to: &Path) -> Result<usize, String> {
         .collect();
     std::fs::write(to, kxcatalog::xlsx_write::write(&sheets)).map_err(|e| format!("{}: {e}", to.display()))?;
     Ok(n)
+}
+
+pub(crate) fn csv_record(row: &[String]) -> String {
+    row.iter().map(|c| kxcatalog::pricelist::csv_field(c)).collect::<Vec<_>>().join(";")
 }

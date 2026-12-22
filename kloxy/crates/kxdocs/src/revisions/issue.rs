@@ -1,6 +1,7 @@
 //! Reconcile the released files with the separately stored revision, never the live drawing.
 use super::Revision;
 use kxmodel::pipeline::{Report, StepStatus, Trigger};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -9,6 +10,40 @@ pub enum Evidence {
     Legacy,
     Exception,
     Checked,
+}
+
+fn row_digest(revision: &str, kind: &str, index: usize, source: &crate::lists::RowRef, record: &str) -> Result<String, String> {
+    let encoded = serde_json::to_vec(&(revision, kind, index, source, record)).map_err(|e| e.to_string())?;
+    Ok(crate::versions::digest(&encoded))
+}
+
+/// Bind ordered source identities to the projected cells before serialising the complete file.
+pub fn list_evidence(revision: &str, kind: &str, data: &crate::lists::ListData) -> Result<Value, String> {
+    if data.rows.len() != data.refs.len() {
+        return Err(format!("Quellen fehlen für {kind}"));
+    }
+    let rows = data.rows.iter().zip(&data.refs).enumerate().map(|(index, (row, source))| row_digest(revision, kind, index, source, &crate::lists::csv_record(row))).collect::<Result<Vec<_>, _>>()?;
+    Ok(serde_json::json!({"kind":kind,"rows":rows.len(),"references":data.refs,"records":rows,"header":crate::lists::csv_record(&data.headers)}))
+}
+
+fn verify_rows(revision: &str, kind: &str, table: &Value, csv: &str) -> Result<(), String> {
+    let refs = table["references"].as_array().ok_or("Quellen fehlen")?;
+    let records = table["records"].as_array().ok_or("Zeilenbelege fehlen")?;
+    let mut lines = csv.strip_prefix('\u{feff}').ok_or("CSV-Kennung fehlt")?.split_terminator("\r\n");
+    if records.len() != refs.len() || lines.next() != table["header"].as_str() {
+        return Err(format!("Spalten oder Zeilenbelege stimmen nicht für {kind}"));
+    }
+    for (index, (source, expected)) in refs.iter().zip(records).enumerate() {
+        let reference = crate::lists::RowRef::deserialize(source).map_err(|e| e.to_string())?;
+        let line = lines.next().ok_or("Zeile fehlt")?;
+        if serde_json::to_value(&reference).map_err(|e| e.to_string())? != *source || *expected != row_digest(revision, kind, index, &reference, line)? {
+            return Err(format!("{kind} · Zeile {} passt nicht zur Quelle", index + 1));
+        }
+    }
+    if lines.next().is_some() {
+        return Err("Zusätzliche Zeile".into());
+    }
+    Ok(())
 }
 
 pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
@@ -26,7 +61,8 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if manifest["format"] == 1 {
         return Ok(Evidence::Legacy);
     }
-    if manifest["format"] != 2 && manifest["format"] != 3 {
+    let traced = manifest["format"] == 4;
+    if !traced && manifest["format"] != 2 && manifest["format"] != 3 {
         return Err("Unbekanntes Werkstattformat".into());
     }
     let report = revision.check.as_ref().ok_or("Prüfung fehlt")?;
@@ -50,7 +86,7 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
             return Err(format!("Doppelte oder veraltete Ausgabe {name}"));
         }
         let data = archive.bytes(name)?.ok_or_else(|| format!("Ausgabe fehlt: {name}"))?;
-        if manifest["format"] == 3 {
+        if traced || manifest["format"] == 3 {
             if name.ends_with(".json") {
                 serde_json::from_slice::<Value>(&data).map_err(|_| format!("Ungültiges JSON in {name}"))?;
             }
@@ -78,6 +114,9 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
         }
         let rows = table["references"].as_array().ok_or("Quellen fehlen")?.len();
         let csv = archive.text(&format!("{kind}.csv"))?.ok_or("Liste fehlt")?;
+        if traced {
+            verify_rows(&revision.id, kind, table, &csv)?;
+        }
         if table["rows"] != rows || records(&csv) != Some(rows + 1) {
             return Err(format!("Zeilen oder Quellen stimmen nicht für {kind}"));
         }
@@ -98,12 +137,12 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if pages.is_empty() || names.iter().filter(|n| n.starts_with("Blaetter/")).count() != pages.len() {
         return Err("Keine Blätter".into());
     }
-    if manifest["format"] == 3 {
+    if traced || manifest["format"] == 3 {
         verify_scope(&manifest, &names, pages.len())?;
     }
     Ok(if exception {
         Evidence::Exception
-    } else if manifest["format"] == 2 {
+    } else if !traced {
         Evidence::Legacy
     } else {
         Evidence::Checked
