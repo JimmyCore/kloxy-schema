@@ -278,10 +278,38 @@ choice! {
     }
 }
 
+/// A linked principle symbol is checked separately from electrical terminals.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PrincipleView {
+    pub sheet: kxmodel::SheetId,
+    pub placement: kxmodel::PlacementId,
+    pub symbol: String,
+}
+
+/// Exact electrical mapping on a native drawing. This is a snapshot, never
+/// authority to approve a changed drawing or a new catalogue revision.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArticleMapping {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principle: Option<PrincipleView>,
+    pub sheet: kxmodel::SheetId,
+    pub placement: kxmodel::PlacementId,
+    pub symbol: String,
+    pub article: String,
+    pub version: u32,
+    pub variant: kxcatalog::equipment::evidence::Variant,
+    pub facts: Vec<kxcatalog::equipment::evidence::Fact>,
+    pub sources: Vec<kxcatalog::equipment::evidence::Record>,
+}
+
 /// One schematic document of the project (a cabinet, a trade).
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Schematic {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub article_mappings: Vec<ArticleMapping>,
     /// unique in the project
     pub name: String,
     /// where the file lies, relative to the project file and with `/` (`Schrank 1/Anlage.ewf`); unique in the project

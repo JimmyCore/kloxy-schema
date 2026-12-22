@@ -324,3 +324,74 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     assert!(!refused.exists());
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
+
+#[test]
+fn a_pinned_pump_survives_project_copy_and_rejects_catalog_drift() {
+    use kxcatalog::{
+        equipment::evidence::{Contact, Fact, Observation, Variant},
+        ConnRole, Connection, Current, Product,
+    };
+    use kxcore::jobs::ProjectDraft;
+    use kxmodel::Signal;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("pump-map");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    let w = HeatingJob::open_example_copy(temp.path(), "map", "h01-ch").unwrap();
+    let sheet = w.doc.page_nums().into_iter().filter_map(|n| w.doc.model(n)).find(|s| s.devices.iter().any(|d| d.symbol_name == "KCHM01" && d.pins.iter().any(|p| p.name == "R"))).unwrap();
+    let pump = sheet.devices.iter().find(|d| d.symbol_name == "KCHM01").unwrap();
+    let variant = Variant { maker: "Test".into(), series: "A".into(), order: "P1".into(), market: "CH".into(), revision: "1".into() };
+    let mut product = Product {
+        meta: kxcatalog::Meta::new("prod.test"),
+        maker: variant.maker.clone(),
+        typ: "Test-P1".into(),
+        order_number: variant.order.clone(),
+        connection: Some(Connection { symbol: "KCHM01".into(), terminals: Connection::parse_terminals("R:Run, S:Start"), ..Default::default() }),
+        ..Default::default()
+    };
+    product.meta.status = kxcatalog::Status::Released;
+    let mut facts = vec![Fact::Supply { millivolts: 24000, current: Current::Dc }, Fact::Protocol { name: "wired".into() }];
+    for (name, function, role, signal) in [("S", "Start", ConnRole::SignalIn, Signal::Di24), ("R", "Run", ConnRole::SignalOut, Signal::Do24)] {
+        facts.push(Fact::Endpoint { kind: Contact::Pin, name: name.into(), function: function.into(), role });
+        facts.push(Fact::Signal { function: function.into(), code: signal.code().into() });
+    }
+    for fact in facts.clone() {
+        let item = Observation { variant: variant.clone(), source: "Fixture".into(), page: 1, fact };
+        product.observe(vec![item.clone()]).unwrap();
+        product.review_observation(&item, "Test").unwrap();
+    }
+    let process = w.doc.page_nums().into_iter().filter_map(|n| w.doc.model(n)).find(|s| s.kind.value == kxmodel::SheetKind::Principle && s.devices.iter().any(|d| d.master == pump.placement)).unwrap();
+    let linked = process.devices.iter().find(|d| d.master == pump.placement).unwrap();
+    let mut mapping = kxproject::ArticleMapping {
+        principle: Some(kxproject::PrincipleView { sheet: process.id, placement: linked.placement.unwrap(), symbol: linked.symbol_name.clone() }),
+        sheet: sheet.id,
+        placement: pump.placement.unwrap(),
+        symbol: pump.symbol_name.clone(),
+        article: product.meta.id.clone(),
+        version: product.meta.version,
+        variant,
+        facts,
+        sources: vec![],
+    };
+    let mut catalog = kxcatalog::Catalog::open(&temp.path().join("TestCatalog"));
+    catalog.products.push(product);
+    drop(w);
+    let file = temp.path().join("map/Project.kxp");
+    let mut draft = ProjectDraft::open(&file).unwrap();
+    let id = draft.project().objects().schematics.iter().next().unwrap().0;
+    let mut wrong = mapping.clone();
+    let other = process.devices.iter().find(|d| d.master.is_some() && d.master != pump.placement).unwrap();
+    wrong.principle = Some(kxproject::PrincipleView { sheet: process.id, placement: other.placement.unwrap(), symbol: other.symbol_name.clone() });
+    assert!(draft.pin_article(id, wrong, &catalog).is_err());
+    draft.pin_article(id, mapping.clone(), &catalog).unwrap();
+    draft.pin_article(id, mapping.clone(), &catalog).unwrap();
+    mapping.version += 1;
+    assert!(draft.pin_article(id, mapping, &catalog).is_err());
+    draft.rename(id, "Heizung").unwrap();
+    let copy = draft.publish(&temp.path().join("copy")).unwrap();
+    let reopened = ProjectDraft::open(&copy).unwrap();
+    reopened.check_articles(&catalog).unwrap();
+    assert_eq!(reopened.project().objects().schematics.get(id).unwrap().article_mappings.len(), 1);
+    catalog.products[0].meta.version += 1;
+    assert!(reopened.check_articles(&catalog).is_err());
+    ProjectDraft::open(&file).unwrap().check_articles(&catalog).unwrap();
+}

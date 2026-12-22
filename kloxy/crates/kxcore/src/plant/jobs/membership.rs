@@ -1,5 +1,6 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
+mod articles;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
 use std::{
@@ -154,6 +155,9 @@ impl ProjectDraft {
     /// The original and the new copy retain the KXS. Domain checks reject
     /// removing a membership with live dependencies.
     pub fn detach(&mut self, id: Id<Schematic>) -> Result<(), String> {
+        if self.draft.objects().schematics.get(id).is_some_and(|d| !d.article_mappings.is_empty()) {
+            return Err("Zeichnung hat Artikelzuordnungen.".into());
+        }
         self.draft.apply(&Edit::Remove(id.into())).map_err(|e| e.to_string())?;
         Ok(())
     }
