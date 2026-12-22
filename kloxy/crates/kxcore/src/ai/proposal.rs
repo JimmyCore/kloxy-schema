@@ -150,7 +150,7 @@ impl Workspace {
 
     pub(super) fn accept_checked(&mut self, force: bool, version: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        if let Err(reason) = self.review_settings(&p).and_then(|()| self.verify_point_edits(&p)) {
+        if let Err(reason) = self.verify_authorities(&p).and_then(|()| self.review_settings(&p)).and_then(|()| self.verify_point_edits(&p)) {
             self.doc.proposal.current = Some(p);
             return Err(reason);
         }
@@ -269,16 +269,24 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn verify_authorities(&self, p: &Proposal) -> Result<(), String> {
+        for a in &p.authorities {
+            let i = self.session_index(a.task).ok_or("Auftrag für Änderung fehlt.")?;
+            let s = &self.ai.sessions[i];
+            if self.owner_of(i) != p.session_id || (s.agent, s.parent, s.area) != (a.agent, a.parent, a.area) {
+                return Err("Zuständigkeit oder Bereich für Änderung geändert.".into());
+            }
+            self.may_call(i, &a.tool, &serde_json::Value::Null)?;
+            if let Some(id) = &a.command {
+                self.allowed_command(i, id)?;
+            }
+        }
+        Ok(())
+    }
+
     fn verify_point_edits(&self, p: &Proposal) -> Result<(), String> {
         if p.point_edits.is_empty() {
             return Ok(());
-        }
-        for (task, name) in &p.point_authors {
-            let i = self.session_index(*task).ok_or("Auftrag für Datenpunktänderung fehlt.")?;
-            if self.owner_of(i) != p.session_id {
-                return Err("Zuständigkeit für Datenpunkt geändert.".into());
-            }
-            self.may_call(i, name, &serde_json::Value::Null)?;
         }
         let project = self.doc.objects_project().ok_or("Projekt nicht mehr geöffnet.")?;
         let disk = self.doc.project.as_ref().map(|link| kxproject::Project::read(&link.file)).transpose().map_err(|e| e.to_string())?;

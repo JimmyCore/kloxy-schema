@@ -102,19 +102,32 @@ impl Workspace {
             self.doc.proposal_began(unsaved);
         }
         if let (Ok((result, _)), Some(mark)) = (&mut r, &mark) {
-            if let Some(p) = self.doc.proposal.current.as_mut().filter(|p| p.point_edits.len() > mark.points) {
-                let author = (self.ai.sessions[si].id, name.to_owned());
-                if !p.point_authors.contains(&author) {
-                    p.point_authors.push(author);
+            let changes = self.doc.tool_changes(mark);
+            let project_changed = self.doc.proposal.project.len() > mark.project;
+            let owner = self.owner_of(si);
+            if let Some(p) = self.doc.proposal.current.as_mut().filter(|p| p.session_id == owner) {
+                let points = &p.point_edits[mark.points.min(p.point_edits.len())..];
+                if !points.is_empty() || !changes.is_empty() || project_changed || p.settings != mark.settings {
+                    let s = &self.ai.sessions[si];
+                    let authority = kxsdk::api::tools::EditAuthority {
+                        task: s.id,
+                        agent: s.agent,
+                        parent: s.parent,
+                        area: s.area,
+                        tool: name.into(),
+                        command: (name == "run_command").then(|| input["id"].as_str().unwrap_or_default().trim().to_owned()),
+                    };
+                    if !p.authorities.contains(&authority) {
+                        p.authorities.push(authority);
+                    }
                 }
-                if let Some(o) = result.as_object_mut() {
-                    o.insert("point_changes".into(), serde_json::json!(&p.point_edits[mark.points..]));
+                if !points.is_empty() {
+                    if let Some(o) = result.as_object_mut() {
+                        o.insert("point_changes".into(), serde_json::json!(points));
+                    }
                 }
             }
-        }
-        if let (Ok((serde_json::Value::Object(o), _)), Some(mark)) = (&mut r, &mark) {
-            let changes = self.doc.tool_changes(mark);
-            if !changes.is_empty() {
+            if let Some(o) = result.as_object_mut().filter(|_| !changes.is_empty()) {
                 o.insert("changes".into(), serde_json::json!(kxmodel::op::lines(&changes, CHANGE_LINES)));
             }
         }

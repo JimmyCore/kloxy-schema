@@ -185,3 +185,30 @@ fn the_ai_draws_a_device_at_another_size_with_percent() {
     w.discard_proposal().unwrap();
     assert_eq!(w.doc.model(page).unwrap().device_of(id).unwrap().scale, 100, "Verwerfen nimmt die Grösse zurück");
 }
+
+#[test]
+fn drawing_commands_require_current_authority_even_on_forced_acceptance() {
+    let (_p, mut w) = open_copy(Projekt::mehrzweckhalle("cmd-rights"));
+    let page = page_without_rails(&w);
+    let sid = w.ai_new_task(1).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
+    let before = all_bytes(&mut w);
+    let cmd = json!({"id":"insert.kit", "target":"Motorabgang 3~","x":400});
+    for (tool, args) in [("run_command", cmd.clone()), ("run_script", json!({"code":format!("kx.run_command({cmd});")}))] {
+        w.ai_tool(sid, tool, &args).unwrap();
+        let agent = w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap();
+        agent.perms.draw = false;
+        agent.perms.tag = true;
+        for force in [false, true] {
+            assert!(w.accept_proposal_with(force).unwrap_err().contains("nur Nummern"));
+        }
+        w.discard_proposal().unwrap();
+        assert_eq!(all_bytes(&mut w), before);
+        w.ai.agents.agents.iter_mut().find(|a| a.id == 1).unwrap().perms.draw = true;
+    }
+    let lead = w.ai_new_task(3).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().parent = Some(lead);
+    assert!(w.ai_tool(sid, "run_command", &cmd).unwrap_err().contains("nur Nummern"));
+    assert!(w.doc.proposal.current.is_none());
+    assert_eq!(all_bytes(&mut w), before);
+}
