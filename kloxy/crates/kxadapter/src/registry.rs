@@ -96,16 +96,55 @@ fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, Strin
         }
     };
     let result = write(&staged).and_then(|value| {
-        if target.try_exists().map_err(|e| e.to_string())? {
-            return Err(format!("{} gibt es schon.", target.display()));
-        }
-        std::fs::rename(&staged, target).map_err(|e| e.to_string())?;
+        publish_folder(target, || std::fs::rename(&staged, target))?;
         Ok(value)
     });
     if result.is_err() {
         let _ = std::fs::remove_dir_all(staged);
     }
     result
+}
+
+// Windows can temporarily deny a directory rename while another process inspects a new file.
+// Only retry publication. Never rerun the conversion or replace a competing import.
+fn publish_folder(target: &Path, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<(), String> {
+    let mut delays = [10, 20, 40, 80, 160, 320].into_iter();
+    loop {
+        if target.try_exists().map_err(|e| e.to_string())? {
+            return Err(format!("{} gibt es schon.", target.display()));
+        }
+        let Err(error) = rename() else { return Ok(()) };
+        if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
+            if let Some(ms) = delays.next() {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                continue;
+            }
+        }
+        return Err(format!("Import nach {} fehlgeschlagen: {error}", target.display()));
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn transient_lock_retries_only_publication_and_respects_new_targets() {
+    let dir = kxtest::Temp::new("import-lock");
+    let target = dir.path().join("drawing.kxs");
+    let mut calls = 0;
+    publish_folder(&target, || {
+        calls += 1;
+        if calls == 1 {
+            return Err(std::io::Error::from_raw_os_error(5));
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(calls, 2);
+    assert!(publish_folder(&target, || {
+        std::fs::create_dir(&target)?;
+        Err(std::io::Error::from_raw_os_error(32))
+    })
+    .is_err());
+    assert!(target.is_dir());
 }
 
 #[test]
