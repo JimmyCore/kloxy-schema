@@ -118,7 +118,7 @@ fn public_drawing_reviews_refuse_a_broken_signal() {
     let _settings = kxcore::settings::SettingsHere::enter();
     let temp = kxtest::Temp::new("drawing-reviews");
     let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
-    for preset in ["l01-ch", "k01-compact", "r01-ch", "combined-compact"] {
+    for &preset in kxcore::ai::evidence::training::PRESETS.iter().filter(|name| !name.starts_with("h01-")) {
         let mut w = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
         let report = kxcore::ai::evidence::training::review(&mut w, preset).unwrap_or_else(|error| panic!("{preset}: {error}"));
         let path = &report.paths[0];

@@ -53,6 +53,8 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         }
         ["check", "--job", root, "--entry", entry] => sample::check(root, entry),
         ["query", "--job", path, "--scope", "project", "--revision", base] => sample::query(path, base, input),
+        ["restore", "--job", path, "--revision", base, "--copy", target] => sample::restore(path, base, target),
+        ["resume", "--job", path, "--revision", base] => sample::resume(path, base),
         ["inspect", "--job", path, "--scope", "project"] => sample::inspect(path, false),
         ["validate", "--job", path] => sample::inspect(path, true),
         ["run", "--job", root, "--entry", entry, mode @ ("--preview" | "--draft")] => sample::run(root, entry, *mode == "--draft"),
@@ -65,10 +67,14 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["native", "history", file] => kxcore::jobs::ProjectDraft::saved_revisions(std::path::Path::new(file)).map(|revisions| json!({"revisions":revisions})).map_err(|_| (2, "invalidHistory")),
         ["native", "restore", file, id, "--copy", target] => project::restore(file, id, target),
         ["native", "run", file, "--revision", base, "--attach", source, "--preview"] => project::native(file, base, Some(source), None, input),
-        ["native", "run", file, "--revision", base, "--attach", source, "--copy", target, "--expect", token] => project::native(file, base, Some(source), Some((target, token)), input),
+        ["native", "run", file, "--revision", base, "--attach", source, mode @ ("--copy" | "--archive"), target, "--expect", token] => {
+            project::native(file, base, Some(source), Some((target, token, *mode == "--archive")), input)
+        }
         ["native", "info", file] => project::native_info(file),
         ["native", "run", file, "--revision", base, "--preview"] => project::native(file, base, None, None, input),
-        ["native", "run", file, "--revision", base, "--copy", target, "--expect", token] => project::native(file, base, None, Some((target, token)), input),
+        ["native", "run", file, "--revision", base, mode @ ("--copy" | "--archive"), target, "--expect", token] => {
+            project::native(file, base, None, Some((target, token, *mode == "--archive")), input)
+        }
         ["open", file] => project::inspect(file),
         ["copy", file, "--job", target] => project::copy(file, target, None),
         ["copy", file, "--job", target, "--rename", id, label] => project::copy(file, target, Some((id, label))),
@@ -84,7 +90,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--copy <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
+            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--copy|--archive <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

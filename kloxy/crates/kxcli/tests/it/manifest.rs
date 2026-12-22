@@ -75,6 +75,20 @@ export function main(kx: HeatingApi) {
     assert_eq!(saved["calls"], 4);
     assert_eq!(saved["pump"]["pump"], "H01.PU001");
     assert_eq!(fs::read_to_string(&main).unwrap(), entry);
+    let resume = |base: &Value, exit| run(&["resume", "--job", "plant.job.draft", "--revision", base.as_str().unwrap()], exit);
+    assert_eq!(resume(&preview["base"], 4)["code"], "draftChanged");
+    let restore = |base: &Value, target: &str, exit| run(&["restore", "--job", "plant.job.draft", "--revision", base.as_str().unwrap(), "--copy", target], exit);
+    assert_eq!(restore(&preview["base"], "Recovery", 4)["code"], "draftChanged");
+    assert_eq!(restore(&saved["revision"], "plant.job.draft/nested", 4)["code"], "restoreFailed");
+    let recovered = restore(&saved["revision"], "Recovery", 0);
+    assert_ne!(recovered["revision"], saved["revision"]);
+    assert_eq!(restore(&saved["revision"], "Recovery", 4)["code"], "targetExists");
+    let cold_copy = run(&["resume", "--job", "Recovery", "--revision", recovered["revision"].as_str().unwrap()], 0);
+    assert_eq!(fs::read(root.join("Recovery/Project.kxp")).unwrap(), fs::read(target.join("Project.kxp")).unwrap());
+    let resumed = resume(&saved["revision"], 0);
+    assert_eq!(cold_copy["items"], resumed["items"]);
+    assert_eq!(resumed["executed"], false);
+    assert_eq!(resumed["revision"], saved["revision"]);
     let cold = run(&["inspect", "--job", "plant.job.draft", "--scope", "project"], 0);
     assert_eq!(cold["revision"], saved["revision"]);
     assert_eq!(run(&draft, 4)["code"], "targetExists");
@@ -91,4 +105,8 @@ export function main(kx: HeatingApi) {
     spec["files"][1] = "../pump.ts".into();
     fs::write(&manifest, spec.to_string()).unwrap();
     assert_eq!(run(&check, 2)["code"], "invalidManifest");
+
+    let delivery = temp.join("Übergabe");
+    run(&["copy", "plant.job.draft/Project.kxp", "--job", delivery.to_str().unwrap()], 0);
+    super::native::handoff(&target, &delivery);
 }

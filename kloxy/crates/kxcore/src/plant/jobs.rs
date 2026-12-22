@@ -52,6 +52,8 @@ struct Manifest {
     format: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     starter: Option<Starter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restored_from: Option<String>,
     binding: HeatingInput,
     profile: Standard,
     brief: serde_json::Value,
@@ -198,19 +200,19 @@ pub fn open_training_copy(folder: &Path, name: &str, preset: &str) -> Result<Wor
     let starter = Starter::MixedHeatingV1;
     let (mut binding, brief) = starter::inputs(starter);
     binding.project = stem.into();
-    let manifest = Manifest { format: 1, binding, profile, brief, starter: Some(starter) };
+    let manifest = Manifest { format: 1, restored_from: None, binding, profile, brief, starter: Some(starter) };
     Ok(HeatingJob::create_private(&folder.join(stem), manifest)?.workspace)
 }
 
 impl HeatingJob {
     /// Reserve a new private directory under a trusted parent. Existing folders are never adopted.
     pub fn create(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value) -> Result<Self, String> {
-        Self::create_private(root, Manifest { format: 1, binding, profile, brief, starter: None })
+        Self::create_private(root, Manifest { format: 1, restored_from: None, binding, profile, brief, starter: None })
     }
 
     pub fn create_example(root: &Path, profile: Standard, starter: Starter) -> Result<Self, String> {
         let (binding, brief) = starter::inputs(starter);
-        Self::create_private(root, Manifest { format: 1, binding, profile, brief, starter: Some(starter) })
+        Self::create_private(root, Manifest { format: 1, restored_from: None, binding, profile, brief, starter: Some(starter) })
     }
 
     /// Heating-only entry point for hosts that verify a pump feedback circuit.
@@ -223,7 +225,7 @@ impl HeatingJob {
 
     /// Keep the initial project private through execution and cold verification.
     pub fn build<T>(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value, publish: bool, execute: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-        let manifest = Manifest { format: 1, binding, profile, brief, starter: None };
+        let manifest = Manifest { format: 1, restored_from: None, binding, profile, brief, starter: None };
         let (structure, actions) = manifest.read()?;
         kxadapter::native::stage_import(root, publish, |staged| {
             Self::initialise(staged, manifest, structure, actions)?;
@@ -289,6 +291,28 @@ impl HeatingJob {
             return Err("Projekt oder Blattprofil geändert.".into());
         }
         Ok(Self { drawing, root, workspace, binding: manifest.binding, actions, inputs, protected })
+    }
+
+    /// Fork a retained draft. Only the host metadata changes, never the native files.
+    pub fn restore(&self, base: &str, target: &Path) -> Result<String, String> {
+        if self.revision() != base {
+            return Err("Veralteter Entwurf.".into());
+        }
+        let mut manifest: Manifest = serde_json::from_slice(&self.inputs).map_err(|e| e.to_string())?;
+        manifest.restored_from = Some(base.to_owned());
+        let inputs = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+        let mut revision = String::new();
+        let source = ProjectDraft::open(&self.root.join(PROJECT))?;
+        source.publish_checked(target, |stage| {
+            fs::write(stage.join(INPUTS), inputs).map_err(|e| e.to_string())?;
+            let cold = Self::open(stage, true)?;
+            revision = cold.revision();
+            if revision == base || cold.drawing != self.drawing || cold.project() != self.project() {
+                return Err("Entwurf konnte nicht wiederhergestellt werden.".into());
+            }
+            self.current_source().map_err(|_| "Quelle geändert.".to_string())
+        })?;
+        Ok(revision)
     }
 
     pub fn project(&self) -> &Project {

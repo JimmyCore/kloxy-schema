@@ -26,11 +26,12 @@ pub fn list_evidence(revision: &str, kind: &str, data: &crate::lists::ListData) 
     Ok(serde_json::json!({"kind":kind,"rows":rows.len(),"references":data.refs,"records":rows,"header":crate::lists::csv_record(&data.headers)}))
 }
 
-fn verify_rows(revision: &str, kind: &str, table: &Value, csv: &str) -> Result<(), String> {
+/// Verify an exported list against its ordered source references and revision.
+pub fn verify_rows(revision: &str, kind: &str, table: &Value, csv: &str) -> Result<(), String> {
     let refs = table["references"].as_array().ok_or("Quellen fehlen")?;
     let records = table["records"].as_array().ok_or("Zeilenbelege fehlen")?;
     let mut lines = csv.strip_prefix('\u{feff}').ok_or("CSV-Kennung fehlt")?.split_terminator("\r\n");
-    if records.len() != refs.len() || lines.next() != table["header"].as_str() {
+    if table["kind"] != kind || table["rows"] != refs.len() || records.len() != refs.len() || lines.next() != table["header"].as_str() {
         return Err(format!("Spalten oder Zeilenbelege stimmen nicht für {kind}"));
     }
     for (index, (source, expected)) in refs.iter().zip(records).enumerate() {

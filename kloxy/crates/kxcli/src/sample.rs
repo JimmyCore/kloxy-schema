@@ -70,6 +70,31 @@ pub(super) fn query(path: &str, base: &str, input: impl Read) -> Response {
     Ok(json!(view))
 }
 
+pub(super) fn restore(path: &str, base: &str, target: &str) -> Response {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;
+    if job.revision() != base {
+        return Err((4, "draftChanged"));
+    }
+    let dest = std::path::absolute(target).map_err(|_| (2, "invalidTarget"))?;
+    if dest.try_exists().map_err(|_| (3, "inaccessibleTarget"))? {
+        return Err((4, "targetExists"));
+    }
+    let revision = job.restore(base, &dest).map_err(|_| (4, "restoreFailed"))?;
+    Ok(json!({"version":1,"status":"completed","verdict":"incomplete","base":base,"revision":revision,"job":dest,"executed":false}))
+}
+
+/// Reopen the saved base without rerunning an entry or restoring previous authority.
+pub(super) fn resume(path: &str, base: &str) -> Response {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;
+    let view = job.context(base, kxsdk::api::tools::context::Query::Overview { offset: 0 }, None).map_err(|_| (4, "draftChanged"))?;
+    let mut report = overview(&job);
+    report["context"] = json!(view);
+    report["executed"] = false.into();
+    Ok(report)
+}
+
 pub(super) fn inspect(path: &str, validate: bool) -> Response {
     let _settings = kxcore::settings::SettingsHere::enter();
     let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;

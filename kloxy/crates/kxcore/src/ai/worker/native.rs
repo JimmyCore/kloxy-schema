@@ -41,9 +41,9 @@ impl Preview<'_> {
     pub fn info(&self) -> Value {
         self.job.info()
     }
-    pub fn publish(self, target: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    pub fn publish(self, target: &std::path::Path, history: bool) -> Result<std::path::PathBuf, String> {
         self.job.validate()?;
-        self.job.finish().publish_checked(target, || (self.allowed)() && !self.stop.load(Ordering::Acquire))
+        self.job.finish().publish_guarded(target, history, || (self.allowed)() && !self.stop.load(Ordering::Acquire))
     }
     pub fn accept(self) -> Result<ProjectDraft, String> {
         if !(self.allowed)() || self.stop.load(Ordering::Acquire) {

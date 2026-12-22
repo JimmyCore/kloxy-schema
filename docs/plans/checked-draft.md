@@ -73,6 +73,23 @@ release report. Start with the [entry tests](../../kloxy/crates/kxcli/tests/it/m
 [manifest tests](../../kloxy/crates/kxcli/tests/it/manifest.rs). Preserve the typed contracts
 and the negative cases for wrong units, a failed second call and a stale preview.
 
+**Offline evidence.** The [manifest regression](../../kloxy/crates/kxcli/tests/it/manifest.rs)
+checks stale resume, restore to a new folder and protected destinations. It copies the
+authored H01 project, removes the entire authoring folder and exercises the
+[native editor](../../kloxy/crates/kxcli/tests/it/native.rs) with undo, redo, save and cold reopen.
+The independent CLI test repeats a sheet edit on all ten public training variants.
+The 500-sheet equipment and paged example tests cover functional equivalence only.
+
+**Remaining integration.** SCHEMA-39 must return the generated principle, field sheet,
+point and port IDs from the authored H01 assembly. The manifest test currently finds
+H01.PU001 in planning and edits sheet 1. Extend it to trace H01.PU001.R01 to E0 on
+the generated sheets. SCHEMA-42 must expose the revision-bound render and print regions
+and SCHEMA-43 the reviewed regeneration diff preserving a moved terminal. Training
+copies cannot substitute for these calls. Agent 1 still owns explicit proposal discard,
+interrupted publication and revocation tests, provider and image coverage, full issue
+and repair comparisons, installed UI automation, reinstall and release evidence ingestion.
+Keep signed reviews, office measurements and authorised live trials separate.
+
 #### 1A Transactions and isolation
 
 **SCHEMA-23, SCHEMA-44.** Use the existing host transaction and private heating draft.
@@ -594,7 +611,8 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 4 keeps the four development runs and adds separate
+KLOXY_CANDIDATE. Version 5 includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a
 command bridge and missing pin. The list records are previews. No workshop issue is implied.

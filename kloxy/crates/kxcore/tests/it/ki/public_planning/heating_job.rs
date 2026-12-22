@@ -301,7 +301,7 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let interrupted = temp.path().join("cancelled");
     let checkpoints = std::cell::Cell::new(0);
     assert!(draft
-        .publish_checked(&interrupted, || {
+        .publish_guarded(&interrupted, true, || {
             checkpoints.set(checkpoints.get() + 1);
             checkpoints.get() < 5
         })

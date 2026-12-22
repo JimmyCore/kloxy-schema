@@ -24,7 +24,7 @@ pub(super) fn copy(file: &str, target: &str, rename: Option<(&str, &str)>) -> Re
     if dir.try_exists().map_err(|_| (2, "invalidTarget"))? {
         return Err((4, "targetExists"));
     }
-    let published = draft.publish(&dir).map_err(|_| (4, "publicationFailed"))?;
+    let published = draft.publish_guarded(&dir, false, || true).map_err(|_| (4, "publicationFailed"))?;
     Ok(json!({"version":1,"project":published}))
 }
 
@@ -34,7 +34,7 @@ pub(super) fn native_info(file: &str) -> Response {
     Ok(draft.session(&base).map_err(|_| (4, "draftChanged"))?.info())
 }
 
-pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
+pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: Option<(&str, &str, bool)>, input: impl std::io::Read) -> Response {
     use kxcore::ai::worker::native;
     use std::io::Read;
     let _settings = kxcore::settings::SettingsHere::enter();
@@ -57,7 +57,7 @@ pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: 
     let bytes = serde_json::to_vec(&(base, &body, &result, preview.staged_text())).map_err(|_| (5, "invalidPreview"))?;
     let token = format!("{:x}", Sha256::digest(bytes));
     result["previewId"] = json!(token);
-    if let Some((target, expected)) = publish {
+    if let Some((target, expected, history)) = publish {
         if expected != token {
             return Err((4, "previewChanged"));
         }
@@ -69,7 +69,7 @@ pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: 
         if target.try_exists().map_err(|_| (2, "invalidTarget"))? {
             return Err((4, "targetExists"));
         }
-        let copy = preview.publish(&target).map_err(|_| (4, "publicationFailed"))?;
+        let copy = preview.publish(&target, history).map_err(|_| (4, "publicationFailed"))?;
         result["published"] = true.into();
         result["file"] = json!(copy);
     }

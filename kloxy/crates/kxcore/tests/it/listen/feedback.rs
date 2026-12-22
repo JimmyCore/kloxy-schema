@@ -1,4 +1,5 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod training;
 mod views;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::{
@@ -148,6 +149,8 @@ fn run(linked: bool, school: bool) -> Value {
     let view = kxcore::ai::visual::View { page: 102, revision: review["revision"].as_str().unwrap(), objects: &ids, rect: [send.at[0] - 100., send.at[1] - 100., 200., 200.] };
     let stop = std::sync::atomic::AtomicBool::new(false);
     assert!(w.reviewed_image(task, &view, &Default::default(), &stop).is_err());
+    let cancelled = std::sync::atomic::AtomicBool::new(true);
+    assert!(w.reviewed_image(task, &view, &scope, &cancelled).is_err());
     let before = w.reviewed_image(task, &view, &scope, &stop).unwrap();
     assert!(!before.svg.contains(&moved.tag()));
     call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":review["revision"]}));
@@ -159,7 +162,7 @@ fn run(linked: bool, school: bool) -> Value {
         json!({"revision":i.revision,"page":i.page,"objects":i.objects,"rect":i.rect,"clipped":i.clipped,
         "bytes":i.svg.len(),"elapsed_us":i.elapsed_us,"digest":kxdocs::versions::digest(i.svg.as_bytes())})
     };
-    let visuals = json!({"before":evidence(&before),"after":evidence(&after)});
+    let visuals = json!({"before":evidence(&before),"after":evidence(&after),"requested":ids,"initial":review["revision"],"repaired":latest["revision"]});
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
     let repaired = inspect(&mut w, task);
     verified(&repaired);
@@ -245,7 +248,9 @@ fn run(linked: bool, school: bool) -> Value {
 }
 
 fn inputs() -> Value {
-    json!({"reference_jobs":kxdocs::versions::digest(include_bytes!("reference_jobs.json")),
+    json!({"profile":kxdocs::versions::digest(include_bytes!("../../../../../../docs/reference/schema-norms.md")),
+        "presets":kxcore::ai::evidence::training::PRESETS,
+        "reference_jobs":kxdocs::versions::digest(include_bytes!("reference_jobs.json")),
         "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})
 }
 
@@ -285,12 +290,18 @@ fn observations_match(run: &Value) -> bool {
         && before["revision"].is_string()
         && after["revision"].is_string()
         && before["revision"] != after["revision"]
+        && before["revision"] == run["visuals"]["initial"]
+        && after["revision"] == run["visuals"]["repaired"]
+        && before["rect"] == after["rect"]
+        && before["objects"] == run["visuals"]["requested"]
+        && after["objects"] == before["objects"]
         && [before, after].iter().all(|v| v["page"] == 102 && v["digest"].is_string() && v["bytes"].as_u64().is_some_and(|n| n > 0))
 }
 
 fn consistent(report: &Value, candidate: &str) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 4
+        || report["version"] != 5
+        || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
         || report["coverage"] != super::release::coverage(candidate, &inputs())
         || report["scope"] != "H01"
@@ -331,10 +342,20 @@ fn consistent(report: &Value, candidate: &str) -> bool {
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
-    let report = json!({"version":4,"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":5,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate));
     assert!(!consistent(&report, &format!("{candidate}-stale")));
     for pointer in [
+        "/training/combined-ch/drawing/paths/0/pin",
+        "/training/l01-compact/drawing/paths/4/endpoint",
+        "/training/combined-compact/drawing/paths/5/field",
+        "/training/k01-compact/lists/kabel/csv",
+        "/training/r01-ch/lists/klemmen/table/rows",
+        "/training/k01-ch/lists/stueck/table/kind",
+        "/training/l01-ch/lists/datenpunkte/table/records/0",
+        "/training/r01-compact/drawing/revision",
+        "/training/h01-ch/drawing/issued",
         "/views/h01-ch",
         "/views/h01-compact/feedback/control/observed/channelLink/endpoint",
         "/views/h01-ch/feedback/control/observed/path/0/endpoint",
@@ -346,6 +367,9 @@ fn feedback_release_comparison() {
         "/release",
         "/not_run/0",
         "/inputs/brief",
+        "/runs/0/visuals/after/objects",
+        "/runs/1/visuals/after/revision",
+        "/runs/2/visuals/before/rect",
         "/runs/0/operations",
         "/runs/0",
         "/runs/1/reopened/0/observed",

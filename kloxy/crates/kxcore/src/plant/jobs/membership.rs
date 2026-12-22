@@ -189,10 +189,18 @@ impl ProjectDraft {
     /// Publish in a fresh sibling folder. Neither a project directory nor
     /// a drawing may be used as a staging area for its own copy.
     pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
-        self.publish_checked(target, || true)
+        self.publish_guarded(target, true, || true)
     }
 
-    pub fn publish_checked(&self, target: &Path, allowed: impl Fn() -> bool) -> Result<PathBuf, String> {
+    pub fn publish_guarded(&self, target: &Path, history: bool, allowed: impl Fn() -> bool) -> Result<PathBuf, String> {
+        self.publish_to(target, history, allowed, |_| Ok(()))
+    }
+
+    pub(super) fn publish_checked(&self, target: &Path, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+        self.publish_to(target, false, || true, verify)
+    }
+
+    fn publish_to(&self, target: &Path, history: bool, allowed: impl Fn() -> bool, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
         let guard = || if allowed() { Ok(()) } else { Err("Veröffentlichung abgebrochen.".to_string()) };
         guard()?;
         if target.try_exists().map_err(io)? {
@@ -241,7 +249,10 @@ impl ProjectDraft {
                 }
             }
             guard()?;
-            self.save_history(&project)?;
+            verify(stage)?;
+            if history {
+                self.save_history(&project)?;
+            }
             self.check()?;
             guard()
         })?;

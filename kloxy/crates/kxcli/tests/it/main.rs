@@ -158,14 +158,18 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             assert!(!folder.join("Native copy").exists());
             let published = run(&save, json!(code), 0);
             let copied = published["file"].as_str().unwrap();
-            let revisions = run(&["native", "history", copied], Value::Null, 0);
+            let archive = ["native", "run", &file, "--revision", base, "--archive", "Private archive", "--expect", staged["previewId"].as_str().unwrap()];
+            let saved = run(&archive, json!(code), 0);
+            let archived = saved["file"].as_str().unwrap();
+            let revisions = run(&["native", "history", archived], Value::Null, 0);
             assert_eq!(revisions["revisions"].as_array().unwrap().len(), 2);
-            let restored = run(&["native", "restore", copied, revisions["revisions"][0].as_str().unwrap(), "--copy", "Restored"], Value::Null, 0);
+            let restored = run(&["native", "restore", archived, revisions["revisions"][0].as_str().unwrap(), "--copy", "Restored"], Value::Null, 0);
             assert_eq!(run(&["native", "info", restored["file"].as_str().unwrap()], Value::Null, 0), info);
             let after = run(&["native", "info", copied], Value::Null, 0);
             assert_eq!(after["drawings"][0]["name"], "Heizung neu");
             let read = ["native", "run", copied, "--revision", after["revision"].as_str().unwrap(), "--preview"];
             assert_eq!(run(&read, json!("return kx.context.query({op:'resolve',key:'L03'});"), 0)["value"]["items"][0]["name"], "Test");
+            native::edit_published_copy(&folder.join("Native copy"));
             assert_eq!(run(&["native", "info", &file], Value::Null, 0), info);
         }
 
@@ -181,6 +185,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
         assert_eq!(reopened, expected);
         assert_eq!(run(&copy, Value::Null, 4)["code"], "targetExists");
         assert_eq!(run(&["open", &file], Value::Null, 0), original);
+        native::training(&folder.join(&name), preset);
         assert_eq!(result["feedback"]["principle"], page);
         assert_eq!(result["feedback"]["verified"], true);
         assert_eq!(result["feedback"]["issued"], false);
@@ -212,6 +217,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             let paths = response["drawing"]["paths"].as_array().unwrap();
             assert_eq!(paths.len(), count);
             assert_eq!(paths.iter().filter(|p| p["assignment"] == "busOpen").count(), if kind == "combined" { 2 } else { 0 });
+            native::training(&folder.join(&preset), &preset);
             assert_eq!(run(&request, Value::Null, 4)["code"], "targetExists");
         }
     }
@@ -229,3 +235,4 @@ fn installed_contracts_match_the_reviewed_v1_client() {
 }
 
 mod manifest;
+mod native;

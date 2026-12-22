@@ -12,7 +12,7 @@ They expose different contracts. Start with `kloxy-cli help --json` and
 | Plan H01 from a partial brief | [Single file](#run-a-local-typescript-entry-on-windows) or [manifest](#multi-file-windows-heating-jobs) | A private planning draft. The KXS starts with an empty sheet. |
 | Inspect a planning decision | [Context queries](#context-for-a-coding-agent) | Read the saved revision from the CLI or inspect a staged proposal in the script. |
 | Open an example with drawings | [Bundled examples](#offline-contract-discovery) | Five training cases, each in two sheet profiles. |
-| Change an existing KXP | [Native project scripts](#native-project-scripts) | Propose facts, attach, rename or detach drawings and publish a reviewed copy with recovery history. |
+| Change an existing KXP | [Native project scripts](#native-project-scripts) | Propose facts, attach, rename or detach drawings and publish a reviewed copy or private recovery archive. |
 | Deliver a native project | [Copy and reopen](#script-independent-handover) | A KXP and its KXS drawings in a separate directory. |
 
 A successful job can still report `verdict: "incomplete"`. Check the actual drawing objects
@@ -284,6 +284,20 @@ existing private heating job omit `inputs` and specify `--job school.job.draft` 
 the manifest filename. This uses the existing project writer and its revision check.
 Repeating an unchanged operation leaves the revision unchanged.
 
+To inspect a saved heating job after a restart, pass its exact returned revision.
+To recover a retained revision in another folder, choose a new sibling destination.
+
+```text
+kloxy-cli resume --job school.job.draft --revision REVISION --json
+kloxy-cli restore --job school.job.draft --revision REVISION --copy Recovered --json
+```
+
+Both commands return `executed: false`. They neither execute the script nor reinstate
+an approval. A stale base returns exit 4. Restore records the parent revision in
+the new job metadata and verifies the native drawing and project before publication.
+Keep the source folder for as long as its revision is needed. These commands do
+not reconstruct an overwritten version from a revision ID alone.
+
 Use at most 32 declared UTF-8 TypeScript files and 64 KiB for the serialized graph.
 All files must be reachable by static `./` imports. The isolated compiler rejects
 cycles, unused files, undeclared dependencies, dynamic imports and packages.
@@ -446,7 +460,8 @@ To attach one standalone drawing, the host passes `--attach Extra.kxs` before
 The attachment is copied into the new project. The source remains standalone.
 Undo and redo operate on up to 32 staged edits within one session.
 
-Published copies carry a sibling directory such as `Project.kxp.history`. Keep it
+For a private archive use `--archive NEW_DIRECTORY --expect PREVIEW_ID` instead of
+`--copy`. Ordinary handover copies omit history. Archives carry a sibling directory such as `Project.kxp.history`. Keep it
 with the KXP when moving the project. It contains earlier project and drawing
 contents, including data that may since have been removed. Identical files share
 one stored copy. Use `kx.project.history()` or `native history Project.kxp` for revision
