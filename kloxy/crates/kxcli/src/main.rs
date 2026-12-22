@@ -32,14 +32,15 @@ fn check(id: &str, mut input: impl Read) -> Response {
 
 fn dispatch(args: &[&str], input: impl Read) -> Response {
     match args {
+        ["example", preset @ ("h01-ch" | "h01-compact"), "--job", path] => sample::drawing(path, preset),
         ["example", "heating", "--job", path] => sample::create(path, input),
-        ["capabilities"] => Ok(json!({"version":1,"execution":false,"examples":["heating"],"operations":[],"contracts":[EnsurePlant::ID,EnsurePump::ID]})),
+        ["capabilities"] => Ok(json!({"version":1,"execution":false,"examples":["heating","h01-ch","h01-compact"],"operations":[],"contracts":[EnsurePlant::ID,EnsurePump::ID]})),
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
-        ["help"] | ["--help"] | [] => {
-            Ok(json!({"commands":["example heating --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"execution":false}))
-        }
+        ["help"] | ["--help"] | [] => Ok(
+            json!({"commands":["example heating --job <new-directory>","example <h01-ch|h01-compact> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"execution":false}),
+        ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),
     }

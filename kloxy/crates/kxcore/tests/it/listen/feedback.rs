@@ -1,4 +1,5 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod views;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::{
     edit::{Edit, Wires},
@@ -289,7 +290,8 @@ fn observations_match(run: &Value) -> bool {
 
 fn consistent(report: &Value, candidate: &str) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 3
+        || report["version"] != 4
+        || !views::consistent(&report["views"])
         || report["coverage"] != super::release::coverage(candidate, &inputs())
         || report["scope"] != "H01"
         || report["candidate"] != candidate
@@ -329,10 +331,16 @@ fn consistent(report: &Value, candidate: &str) -> bool {
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
-    let report = json!({"version":3,"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":4,"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(consistent(&report, &candidate));
     assert!(!consistent(&report, &format!("{candidate}-stale")));
     for pointer in [
+        "/views/h01-ch",
+        "/views/h01-compact/feedback/control/observed/channelLink/endpoint",
+        "/views/h01-ch/feedback/control/observed/path/0/endpoint",
+        "/views/h01-ch/feedback/issued",
+        "/views/h01-compact/missing/status",
+        "/views/h01-ch/unlinked/status",
         "/coverage/eligible",
         "/coverage/accepted",
         "/release",

@@ -396,7 +396,10 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Its scope remains four development runs.
+KLOXY_CANDIDATE. Version 4 keeps the four development runs and adds separate
+[checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
+The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a
+command bridge and missing pin. The list records are previews. No workshop issue is implied.
 
 Repair can insert an explicitly requested, unambiguous symbol at its approved position
 or reposition an unwired group. An article correction requires the reviewed type and

@@ -1,6 +1,7 @@
 //! Evidence is derived from the same checks as the acceptance gate.
 pub mod assertions;
 pub mod control;
+pub mod heating;
 mod path;
 use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;
