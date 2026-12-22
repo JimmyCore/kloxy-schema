@@ -52,10 +52,89 @@ pub fn check(product: &Product, variant: &Variant, proposed: &[Fact]) -> Result<
     Ok(())
 }
 
+/// Resolved against the current drawing. Never persist a session-local element ID
+/// as the identity of a manufacturer contact.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NamedPin {
+    pub id: kxmodel::ElementId,
+    pub kind: kxcatalog::equipment::evidence::Contact,
+    pub name: String,
+    pub function: String,
+    pub role: ConnRole,
+}
+
+/// Preview only. A type string alone cannot persist the variant and revision.
+pub fn electrical_pins(product: &Product, version: u32, variant: &Variant, proposed: &[Fact], symbol: &str, pins: &[kxmodel::Pin]) -> Result<Vec<NamedPin>, String> {
+    use kxcatalog::equipment::evidence::Contact;
+    if version == 0 || product.meta.version != version {
+        return Err("Artikelversion geändert. Bitte neu prüfen.".into());
+    }
+    check(product, variant, proposed)?;
+    let picture = product.connection.as_ref().filter(|c| !symbol.trim().is_empty() && c.symbol == symbol).ok_or("Elektrisches Symbol stimmt nicht überein.")?;
+    let mut result = Vec::new();
+    for fact in proposed {
+        let Fact::Endpoint { kind, name, function, role } = fact else { continue };
+        if *kind == Contact::Port {
+            return Err("Medienanschluss separat im Prinzip prüfen.".into());
+        }
+        let matching = picture.terminals.iter().filter(|t| t.name == *name && t.function == *function);
+        if matching.count() != 1 {
+            return Err(format!("Anschlussbild für {name} ({function}) prüfen."));
+        }
+        let mut found = pins.iter().filter(|p| p.name == *name);
+        let pin = found.next().ok_or_else(|| format!("Pin {name} fehlt."))?;
+        if found.next().is_some() || result.iter().any(|p: &NamedPin| p.id == pin.id) {
+            return Err(format!("Pin {name} ist nicht eindeutig."));
+        }
+        result.push(NamedPin { id: pin.id, kind: *kind, name: name.clone(), function: function.clone(), role: *role });
+    }
+    if result.len() != pins.len() || result.len() != picture.terminals.len() {
+        return Err("Weitere Anschlüsse prüfen.".into());
+    }
+    result.sort_by_key(|p| p.id);
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use kxcatalog::equipment::evidence::{Contact, Observation};
+
+    #[test]
+    fn a_named_electrical_preview_never_uses_pin_order() {
+        use kxcatalog::Connection;
+        use kxmodel::{ElementId, Pin};
+        let v = Variant { maker: "Test".into(), series: "A".into(), order: "AX".into(), market: "CH".into(), revision: "1".into() };
+        let mut product = Product {
+            maker: v.maker.clone(),
+            order_number: v.order.clone(),
+            connection: Some(Connection { symbol: "ACT".into(), terminals: Connection::parse_terminals("1:G0, 2:G, 3:Y, 5:U"), ..Default::default() }),
+            ..Default::default()
+        };
+        product.meta.version = 3;
+        product.meta.status = Status::Released;
+        let facts = actuator();
+        for fact in facts.clone() {
+            let item = Observation { variant: v.clone(), source: "Fixture".into(), page: 1, fact };
+            product.observe(vec![item.clone()]).unwrap();
+            product.review_observation(&item, "Test").unwrap();
+        }
+        let pins: Vec<_> = ["5", "3", "2", "1"].into_iter().enumerate().map(|(i, name)| Pin { id: ElementId::from_u32(i as u32 + 1), name: name.into(), at: [0., 0.] }).collect();
+        let preview = |pins: &[Pin]| electrical_pins(&product, 3, &v, &facts, "ACT", pins);
+        let mapped = preview(&pins).unwrap();
+        assert_eq!(mapped[0].function, "U");
+        assert_eq!(mapped[1].function, "Y");
+        assert!(preview(&pins[1..]).is_err());
+        let mut changed = pins.clone();
+        changed[0].name = "3".into();
+        assert!(preview(&changed).is_err());
+        changed[0].name = "4".into();
+        assert!(preview(&changed).is_err());
+        assert!(electrical_pins(&product, 2, &v, &facts, "ACT", &pins).is_err());
+        assert!(electrical_pins(&product, 3, &v, &facts, "ACT-BUS", &pins).is_err());
+        product.connection.as_mut().unwrap().terminals = Connection::parse_terminals("1:G0, 2:G, 3:U, 5:Y");
+        assert!(electrical_pins(&product, 3, &v, &facts, "ACT", &pins).is_err());
+    }
 
     fn actuator() -> Vec<Fact> {
         let mut facts = vec![Fact::Supply { millivolts: 24000, current: Current::AcDc }, Fact::Protocol { name: "wired".into() }];
