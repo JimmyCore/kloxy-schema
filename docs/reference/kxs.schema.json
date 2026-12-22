@@ -10439,7 +10439,8 @@
               "Ni1000LS",
               "Ni100",
               "NTC10k",
-              "NTC20k"
+              "NTC20k",
+              "2-10V"
             ],
             "type": "string"
           },
