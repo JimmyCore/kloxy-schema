@@ -99,9 +99,8 @@ Point counts depend on the selected device. Count logical functions separately f
 
 A concrete negative case comes from [Belimo LR24A-SR, p. 1](https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_LR24A-SR_datasheet_de-ch.pdf).
 Its Y operating range and U position feedback are both 2–10 V and have different directions.
-The [planning choices](../../kloxy/crates/kxproject/src/planning/decisions.rs) have a 0–10 V
-option without an exact 2–10 V choice. Preserve the evidence outside that field and leave the
-selection open until the exact range and controller scaling can be represented. Verify the actual
+The [planning choices](../../kloxy/crates/kxproject/src/planning/decisions.rs) distinguish 0–10 V from 2–10 V.
+Keep the selection open until the controller scaling and signal directions are verified. Verify the actual
 connection diagram before binding terminals. The [LR24A-MOD sheet](https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_LR24A-MOD_datasheet_de-ch.pdf) documents
 a different interface including BACnet MS/TP and Modbus RTU. A similar name cannot authorise a swap.
 

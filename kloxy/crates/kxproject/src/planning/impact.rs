@@ -102,7 +102,9 @@ impl Item {
         self.fields.iter().all(|(key, d)| match (key, &d.selected.value) {
             (Property::Communication, Some(Value::Text(s))) => s == a.connection.code(),
             (Property::Power, Some(Value::Number(_))) => a.params.get("power_kw").and_then(|s| s.parse::<f64>().ok()) == d.selected.power_kw(),
-            (Property::Actuation, Some(Value::Text(s))) => a.params.get("actuation") == Some(s) && (*s == "bus") == (a.connection == crate::Connection::Bus),
+            (Property::Actuation, Some(Value::Text(s))) => {
+                a.params.get("actuation").map(String::as_str) == Some(super::decisions::actuation_code(s)) && (*s == "bus") == (a.connection == crate::Connection::Bus)
+            }
             _ => false,
         })
     }
@@ -114,6 +116,7 @@ fn variants(key: Property) -> Vec<Variant> {
             let (consequence, reject_if) = match value {
                 "bus" => ("Busgerät, Profil und Adresse prüfen", "Kein kompatibles Profil oder Segment"),
                 "wired" => ("Hardwarekanäle je Signal prüfen", "Gerät hat keine Einzelkontakte"),
+                "2-10V" => ("Analogausgang und Skalierung 2–10 V prüfen", "Bereich oder Skalierung nicht belegt"),
                 "3-point" => ("Ausgänge für Auf und Zu prüfen", "Keine Dreipunktansteuerung"),
                 "on-off" => ("Schaltausgang prüfen", "Stetige Regelung erforderlich"),
                 _ => ("Analogausgang prüfen", "Spannungsbereich unpassend"),

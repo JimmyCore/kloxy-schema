@@ -22,12 +22,20 @@ impl Item {
             Kind::Sensor | Kind::RoomDevice => return Ok(()),
             Kind::Valve | Kind::Damper => {
                 let Some(Value::Text(signal)) = &self.fields[&Property::Actuation].selected.value else { return Err("Stellsignal fehlt.".into()) };
-                let compatible = ty.params.iter().any(|p| p.key == "actuation" && p.choices.contains(signal))
-                    || ty.expected_points(&a.params).iter().any(|p| p.template.signal == *signal && matches!(p.template.channel, Channel::Ao | Channel::Do));
+                let signal = super::decisions::actuation_code(signal);
+                let declared = ty.params.iter().find(|p| p.key == "actuation");
+                let allowed = declared.is_some_and(|p| p.choices.iter().any(|v| v == signal));
+                let compatible = if matches!(signal, "2-10V" | "0-10V") {
+                    let mut params = a.params.clone();
+                    params.insert("actuation".into(), signal.into());
+                    (declared.is_none() || allowed) && ty.expected_points(&params).iter().any(|p| p.template.signal == signal && p.template.channel == Channel::Ao)
+                } else {
+                    allowed || ty.expected_points(&a.params).iter().any(|p| p.template.signal == signal && matches!(p.template.channel, Channel::Ao | Channel::Do))
+                };
                 if !compatible {
                     return Err("Stellsignal im Katalog nicht belegt.".into());
                 }
-                ("actuation", signal.clone())
+                ("actuation", signal.to_owned())
             }
             _ => return Err(format!("{}: Geräteart nicht unterstützt.", a.tag())),
         };

@@ -333,7 +333,7 @@ fn article_texts_become_signals() {
     for (t, s) in [
         ("0…10 V", Signal::V0to10),
         ("0-10V", Signal::V0to10),
-        ("2–10 V", Signal::V0to10),
+        ("2–10 V", Signal::V2to10),
         ("4 - 20 mA", Signal::Ma4to20),
         ("Pt 1000", Signal::Pt1000),
         ("Ni1000 L&S", Signal::Ni1000Ls),

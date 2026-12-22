@@ -378,7 +378,7 @@ declare const kx: {
       /**
        * verlangtes Signal, wenn es nicht schon im Namen steht
        */
-      signal?: "0-10V" | "0-2.5V" | "+-10V" | "0-20mA" | "4-20mA" | "Pt1000" | "Pt500" | "Pt100" | "Ni1000" | "Ni1000LS" | "Ni100" | "NTC10k" | "NTC20k" | "DI24" | "DI12" | "DI5" | "DI48" | "DI230AC" | "KONTAKT" | "DO24" | "REL" | "TRIAC" | "R2500" | "R300k";
+      signal?: "0-10V" | "0-2.5V" | "+-10V" | "0-20mA" | "4-20mA" | "Pt1000" | "Pt500" | "Pt100" | "Ni1000" | "Ni1000LS" | "Ni100" | "NTC10k" | "NTC20k" | "2-10V" | "DI24" | "DI12" | "DI5" | "DI48" | "DI230AC" | "KONTAKT" | "DO24" | "REL" | "TRIAC" | "R2500" | "R300k";
       /**
        * Name aus list_typicals, z. B. 'Pumpe 3~' oder 'Fühler PT100'; ein Feldgerät auch nach Rolle ('Stellventil', 'Frostschutzthermostat')
        */

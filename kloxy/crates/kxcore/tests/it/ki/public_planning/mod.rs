@@ -107,10 +107,8 @@ fn five_briefs_preserve_unknowns_and_local_exceptions() {
             let mut exact = input.clone();
             exact["rows"][2]["key"] = json!("actuation");
             exact["rows"][2]["value"] = json!("2-10V");
-            match w.ai_tool(t, name, &exact) {
-                Err(e) => assert!(e.contains("Wert oder Einheit"), "{e}"),
-                Ok((proposal, _)) => assert_eq!(item(&proposal, "H01.V01")["fields"]["actuation"]["selected"]["value"], "2-10V"),
-            }
+            let (proposal, _) = w.ai_tool(t, name, &exact).unwrap();
+            assert_eq!(item(&proposal, "H01.V01")["fields"]["actuation"]["selected"]["value"], "2-10V");
         }
         input["rows"][1]["parent"] = json!("missing");
         assert!(w.ai_tool(t, name, &input).is_err(), "orphan or malformed evidence for {owner}");

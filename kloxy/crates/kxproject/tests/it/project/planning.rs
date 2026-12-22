@@ -201,7 +201,7 @@ fn heating_group_rejects_unverified_signals_and_compares_bus_to_wired() {
     let mut actions = pump();
     actions.extend([
         draft("V", Kind::Valve, Some("H")),
-        set("V", Property::Actuation, Status::Confirmed, Some(Value::Text("0-10V".into()))),
+        set("V", Property::Actuation, Status::Confirmed, Some(Value::Text("2–10 V".into()))),
         set("P", Property::Power, Status::Confirmed, Some(Value::Number(2.2))),
         Action::Review { id: "P".into(), key: Property::Communication, choice: Choice::Accept(0) },
     ]);
@@ -221,6 +221,9 @@ fn heating_group_rejects_unverified_signals_and_compares_bus_to_wired() {
     assert!(promote(&mut p, &cat, "wired").is_err());
     assert_eq!(p, original);
     cat.types.iter_mut().find(|x| x.code == "MV").unwrap().datapoints[0].signal = "0-10V".into();
+    assert!(promote(&mut p, &cat, "wired").is_err());
+    assert_eq!(p, original);
+    cat.types.iter_mut().find(|x| x.code == "MV").unwrap().datapoints[0].signal = "2-10V".into();
     let mut wired = p.clone();
     promote(&mut wired, &cat, "wired").unwrap();
     assert!(wired.objects().data_points.iter().all(|(_, x)| x.io != kxproject::IoKind::Bus));

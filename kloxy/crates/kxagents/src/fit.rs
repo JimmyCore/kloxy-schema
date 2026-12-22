@@ -31,7 +31,7 @@ impl Variant {
     pub fn of_signal(s: Signal) -> Option<Variant> {
         if s.is_binary() {
             Some(Variant::OnOff)
-        } else if matches!(s, Signal::V0to10 | Signal::V0to2p5 | Signal::Vpm10 | Signal::Ma0to20 | Signal::Ma4to20) {
+        } else if matches!(s, Signal::V0to10 | Signal::V2to10 | Signal::V0to2p5 | Signal::Vpm10 | Signal::Ma0to20 | Signal::Ma4to20) {
             Some(Variant::Modulating)
         } else {
             None
@@ -234,6 +234,7 @@ mod tests {
         assert_eq!(e.len(), 2, "{}", text(&e));
         assert!(text(&e).contains("verlangt stetig, Symbol „Magnetventil ext.“ ist Auf/Zu"), "{}", text(&e));
         assert_eq!(Variant::in_words("Magnetventil ext."), Some(Variant::OnOff));
+        assert_eq!(Variant::of_signal(Signal::V2to10), Some(Variant::Modulating));
         assert_eq!(Variant::of_signal(Signal::V0to10), Some(Variant::Modulating));
     }
 

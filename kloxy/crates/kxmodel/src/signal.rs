@@ -144,10 +144,12 @@ pub enum Signal {
     /// resistance 0…300 kΩ
     #[cfg_attr(feature = "serde", serde(rename = "R300k"))]
     R300k,
+    #[cfg_attr(feature = "serde", serde(rename = "2-10V"))]
+    V2to10,
 }
 
 impl Signal {
-    pub const ALL: [Signal; 24] = [
+    pub const ALL: [Signal; 25] = [
         Signal::Di24,
         Signal::Di12,
         Signal::Di5,
@@ -158,6 +160,7 @@ impl Signal {
         Signal::Relay,
         Signal::Triac,
         Signal::V0to10,
+        Signal::V2to10,
         Signal::V0to2p5,
         Signal::Vpm10,
         Signal::Ma0to20,
@@ -187,6 +190,7 @@ impl Signal {
             Signal::Relay => "REL",
             Signal::Triac => "TRIAC",
             Signal::V0to10 => "0-10V",
+            Signal::V2to10 => "2-10V",
             Signal::V0to2p5 => "0-2.5V",
             Signal::Vpm10 => "+-10V",
             Signal::Ma0to20 => "0-20mA",
@@ -217,6 +221,7 @@ impl Signal {
             Signal::Relay => "Relais",
             Signal::Triac => "Triac",
             Signal::V0to10 => "0–10 V",
+            Signal::V2to10 => "2–10 V",
             Signal::V0to2p5 => "0–2,5 V",
             Signal::Vpm10 => "±10 V",
             Signal::Ma0to20 => "0–20 mA",
@@ -248,7 +253,7 @@ impl Signal {
         match self {
             Signal::Di24 | Signal::Di12 | Signal::Di5 | Signal::Di48 | Signal::Di230Ac | Signal::Contact => &[IoClass::Di],
             Signal::Do24 | Signal::Relay | Signal::Triac => &[IoClass::Do],
-            Signal::V0to10 | Signal::V0to2p5 | Signal::Vpm10 | Signal::Ma0to20 | Signal::Ma4to20 => &[IoClass::Ai, IoClass::Ao],
+            Signal::V0to10 | Signal::V2to10 | Signal::V0to2p5 | Signal::Vpm10 | Signal::Ma0to20 | Signal::Ma4to20 => &[IoClass::Ai, IoClass::Ao],
             _ => &[IoClass::Ai],
         }
     }
@@ -302,7 +307,11 @@ impl Signal {
         if has("±10v") || has("+-10v") || has("-10-10v") || has("-10-+10v") {
             return Some(Signal::Vpm10);
         }
-        if has("0-10v") || has("2-10v") || t == "10v" {
+        let range = |span: &str| t.match_indices(span).any(|(i, _)| !t[..i].ends_with(|c: char| c.is_ascii_digit() || c == '.'));
+        if range("2-10v") {
+            return (!range("0-10v")).then_some(Signal::V2to10);
+        }
+        if range("0-10v") || t == "10v" {
             return Some(Signal::V0to10);
         }
         if has("0-2.5v") {
@@ -355,6 +364,11 @@ mod tests {
             assert_eq!(Signal::from_code(s.code()), Some(s));
         }
         assert_eq!(Signal::parse_loose("0…10 V"), Some(Signal::V0to10));
+        assert_eq!(Signal::parse_loose("Y 2…10 V"), Some(Signal::V2to10));
+        assert_eq!(Signal::parse_loose("0-10 V / 2-10 V"), None);
+        assert_eq!(Signal::parse_loose("12-10 V"), None);
+        assert!(!Signal::V0to10.covers(Signal::V2to10));
+        assert!(!Signal::V2to10.covers(Signal::V0to10));
         assert_eq!(Signal::parse_loose("Pt 1000"), Some(Signal::Pt1000));
         assert_eq!(Signal::parse_loose("SPS DP (Pot.frei) NO"), Some(Signal::Contact));
         assert_eq!(Signal::parse_loose("Störung"), None);

@@ -7,6 +7,16 @@ impl Source {
         Ok(())
     }
 }
+// Preserve the cited text in planning. Only the exact range code enters the device binding.
+pub(super) fn actuation_code(text: &str) -> &str {
+    use kxmodel::Signal;
+    match text.trim().replace(['–', '…'], "-").replace(' ', "").as_str() {
+        "2-10V" => Signal::V2to10.code(),
+        "0-10V" => Signal::V0to10.code(),
+        _ => text,
+    }
+}
+
 impl Property {
     pub fn allowed(self, kind: Kind) -> bool {
         kind.keys().contains(&self)
@@ -14,7 +24,7 @@ impl Property {
     pub fn choices(self) -> &'static [&'static str] {
         match self {
             Self::Communication => &["wired", "bus"],
-            Self::Actuation => &["0-10V", "3-point", "on-off", "bus"],
+            Self::Actuation => &["0-10V", "2-10V", "3-point", "on-off", "bus"],
             _ => &[],
         }
     }
@@ -34,6 +44,7 @@ impl Evidence {
             (None, _) => self.unit.is_empty(),
             (Some(Value::Number(n)), Property::Power) => n.is_finite() && *n >= 0.0 && matches!(self.unit.as_str(), "W" | "kW"),
             (Some(Value::Text(s)), Property::Medium | Property::Sensor | Property::Actuator) => !s.trim().is_empty() && s.len() <= 512 && self.unit.is_empty(),
+            (Some(Value::Text(s)), Property::Actuation) => key.choices().contains(&actuation_code(s)) && self.unit.is_empty(),
             (Some(Value::Text(s)), _) => key.choices().contains(&s.as_str()) && self.unit.is_empty(),
             (Some(Value::Flag(_)), _) => key.choices().is_empty() && !matches!(key, Property::Power | Property::Medium) && self.unit.is_empty(),
             _ => false,
