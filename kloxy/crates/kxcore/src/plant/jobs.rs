@@ -144,6 +144,7 @@ pub struct HeatingJob {
 
 /// Dropping the preview cancels it. Only the host can submit it to the private workspace.
 pub struct Preview {
+    projected: Project,
     request: Request,
     token: String,
     pump: PumpRef,
@@ -298,12 +299,36 @@ impl HeatingJob {
         format!("{}/{}/{:016x}", fingerprint(&self.inputs), self.project().planning_revision(), self.drawing)
     }
 
+    /// Host-selected job only. Reads are permitted on protected copies.
+    pub fn context(&self, base: &str, request: kxsdk::api::tools::context::Query, preview: Option<&Preview>) -> Result<kxsdk::api::tools::context::Context, JobError> {
+        if base != self.revision() {
+            return Err(JobError::StaleRevision {});
+        }
+        self.current_source()?;
+        if let Some(staged) = preview {
+            self.check(&staged.pump.group)?;
+        }
+        let trace = matches!(&request, kxsdk::api::tools::context::Query::Trace { .. });
+        let project = preview.map_or_else(|| self.project(), |p| &p.projected);
+        let mut result = kxsdk::api::tools::context::query(project, base, request, |_| true, preview.map(|p| p.affected.as_slice()))?;
+        if trace {
+            for item in &mut result.items {
+                self.workspace.engineering_trace(project, item).map_err(|_| JobError::InvalidInput {})?;
+            }
+        }
+        Ok(result)
+    }
+
     fn check(&self, group: &PlantRef) -> Result<(), JobError> {
         let revision = self.revision();
         EditScope { project: &self.binding.project, revision: &revision, protected: self.protected }.check(group)?;
         if group.plant != self.binding.group_id {
             return Err(JobError::InvalidInput {});
         }
+        self.current_source()
+    }
+
+    fn current_source(&self) -> Result<(), JobError> {
         if drawing_revision(&self.root).ok() != Some(self.drawing)
             || fs::read(self.root.join(INPUTS)).ok().as_ref() != Some(&self.inputs)
             || Project::read(&self.root.join(PROJECT)).ok().as_ref() != Some(self.project())
@@ -343,11 +368,11 @@ impl HeatingJob {
             _ => return Err(JobError::InvalidInput {}),
         }
         let request = Request { revision: self.project().planning_revision(), actions: self.actions.clone(), target: Target::Brief };
-        let view = self.workspace.planning_preview(&request, Authority::Proposal).map_err(|_| JobError::InvalidInput {})?;
+        let (view, projected) = self.workspace.planning_draft(&request, Authority::Proposal).map_err(|_| JobError::InvalidInput {})?;
         let token = view["token"].as_str().ok_or(JobError::InvalidInput {})?.into();
         let affected = serde_json::from_value(view["impact"]["affected"].clone()).map_err(|_| JobError::InvalidInput {})?;
         let pump = PumpRef { group: op.group.clone(), pump: b.pump_id.clone() };
-        Ok(Preview { request, token, pump, affected })
+        Ok(Preview { projected, request, token, pump, affected })
     }
 
     pub fn apply(&mut self, preview: Preview) -> Result<PumpRef, String> {

@@ -12,6 +12,10 @@ use std::{
 
 impl Workspace {
     pub(crate) fn planning_preview(&self, request: &Request, authority: Authority) -> Result<Value, String> {
+        self.planning_draft(request, authority).map(|(view, _)| view)
+    }
+
+    pub(crate) fn planning_draft(&self, request: &Request, authority: Authority) -> Result<(Value, Project), String> {
         let p = self.doc.objects_project().ok_or("Kein Projekt geöffnet.")?;
         let mut next = p.as_ref().clone();
         let schematic = self.doc.project.as_ref().map(|l| l.schematic);
@@ -70,7 +74,7 @@ impl Workspace {
         let mut hash = DefaultHasher::new();
         serde_json::to_vec(&(request, &view, self.doc.gen, self.doc.settings_revision(), self.doc.catalog_revision(), self.doc.rules_revision())).map_err(|e| e.to_string())?.hash(&mut hash);
         view["token"] = json!(format!("{:016x}", hash.finish()));
-        Ok(view)
+        Ok((view, next))
     }
 
     pub(crate) fn planning_commit(&mut self, request: &Request, authority: Authority, token: &str) -> Result<String, String> {

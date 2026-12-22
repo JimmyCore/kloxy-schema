@@ -27,6 +27,10 @@ impl PrivateDraft for Heating<'_> {
         Ok(EditScope { project: &self.job.project().head().number, revision: self.revision, protected: false })
     }
 
+    fn context(&self, request: context::Query) -> Result<context::Context, Failure> {
+        Ok(self.job.context(self.revision, request, self.preview.as_ref())?)
+    }
+
     fn source(&self, input: &str, version: &str) -> Result<Source, Failure> {
         // The job checks its manifest against both fields and supplies the actual evidence.
         Ok(Source { input: input.into(), version: version.into(), confirmed: false })
@@ -86,10 +90,17 @@ pub const EXAMPLE: &str = include_str!("heating.ts");
 /// The authoring interface keeps project references out of the script's argument lists.
 const BRIDGE: &str = r#"
 const api = (host) => ({
+    context: {query: (request) => host["kx.context.query"](request)},
     inputs: {require: (input, {version}) => ({input, version, confirmed:false})},
     plant: {ensure: (request) => {
         const group = host["kx.plant.ensure"](request);
-        return {ref:group, pump: (args) => ({ref:host["kx.plant.pump"]({...args, group})})};
+        const pump = (args) => ({ref:host["kx.plant.pump"]({...args, group})});
+        const assembly = (args) => {
+            const equipment = pump(args);
+            const plan = host["kx.context.query"]({op:"assembly", key:group.plant});
+            return {ref:equipment.ref, plan};
+        };
+        return {ref:group, pump, assembly};
     }}
 });
 "#;
@@ -114,7 +125,7 @@ pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules
         let limits = kxscript::Limits::default();
         let mut tx = Transaction::new(draft, 1, stop.clone(), &limits)?;
         let sdk = crate::ai::catalogue::declarations().map_err(Failure::Worker)?;
-        let request = host::Request { modules, body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID], limits: &limits, check_only: false };
+        let request = host::Request { modules, body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID, context::QUERY], limits: &limits, check_only: false };
         let result = host::execute(request, stop.clone(), |name, args| tx.dispatch(name, args));
         (tx.finish()?, result.map_err(|e| Failure::Worker(e.message))?)
     } else {

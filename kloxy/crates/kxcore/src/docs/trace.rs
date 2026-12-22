@@ -243,3 +243,25 @@ fn point_and_equipment_resolve_in_their_own_schematic() {
         }
     }
 }
+
+impl Workspace {
+    /// Only for hosts that authorised the complete project. The same tracer
+    /// supplies desktop evidence and private script results.
+    pub(crate) fn engineering_trace(&self, p: &Project, item: &mut kxsdk::api::tools::context::Entry) -> Result<(), String> {
+        let Some(source @ ObjectId::Aggregate(_)) = p.planning().items().get(&item.id).and_then(|i| i.binding) else {
+            item.gaps.push("aggregate".into());
+            return Ok(());
+        };
+        let trace = self.trace_in(p, source, &mut TraceInputs::default())?;
+        item.pages = trace.pages.into_iter().collect();
+        item.gaps = trace.gaps.into_iter().collect();
+        for fact in trace.facts {
+            if let Evidence::Point { key, channels, .. } = fact {
+                if let Some(point) = item.points.iter_mut().find(|point| point.key == key) {
+                    point.channels = channels.into_iter().map(|c| format!("{}/{}/{}", c.station, c.slot, c.channel)).collect();
+                }
+            }
+        }
+        Ok(())
+    }
+}

@@ -23,10 +23,15 @@ fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
 export function main(kx: HeatingApi) {
   const source = kx.inputs.require("heating",{version:"1"});
   const group = kx.plant.Ensure({key:"heating/main",label:"H01",type:"mixedHeating",source});
-  return pump(group,source);
+  const equipment = pump(group,source);
+  const changes = kx.context.query({op:"impact"});
+  if (!changes.staged || changes.affected === null) throw new Error("unstaged");
+  return equipment;
 }"#;
     let helper = r#"export function pump(group: ReturnType<HeatingApi["plant"]["ensure"]>,source: EnsurePlantInput["source"]) {
-  return group.pump({key:"circulation",connection:"wired",power:{state:"unknown"},source});
+  const equipment = group.assembly({key:"circulation",connection:"wired",power:{state:"unknown"},source});
+  if (!equipment.plan.staged) throw new Error("assembly missing");
+  return equipment;
 }"#;
     let main = root.join("main.ts");
     let file = root.join("pump.ts");
@@ -67,6 +72,7 @@ export function main(kx: HeatingApi) {
     assert_eq!(saved["previewId"], preview["previewId"]);
     assert_eq!(saved["repairs"], checked["repairs"]);
     assert_eq!(saved["affected"], preview["affected"]);
+    assert_eq!(saved["calls"], 4);
     assert_eq!(saved["pump"]["pump"], "H01.PU001");
     assert_eq!(fs::read_to_string(&main).unwrap(), entry);
     let cold = run(&["inspect", "--job", "plant.job.draft", "--scope", "project"], 0);
