@@ -1,6 +1,7 @@
 //! Create, change, set the status of and delete products.
 
 use super::access::{author, dir_or_default};
+use kxcatalog::equipment::evidence::{Fact, Observation};
 use kxcatalog::import;
 use kxcatalog::model::{valid_id, Connection, Meta, Product, Status};
 use kxcatalog::{repository::CatalogEditor, Severity};
@@ -45,6 +46,41 @@ pub struct ProductInput {
     pub terminals: String,
     /// `None`: draft for new products, otherwise unchanged
     pub status: Option<Status>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence_edit: Option<EvidenceEdit>,
+}
+
+/// Only the desktop host can submit a field decision. The author comes
+/// from the session. Incoming observations have no review state.
+#[derive(Deserialize, Serialize, Clone, Debug, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct EvidenceEdit {
+    pub add: Vec<Observation>,
+    pub review: Vec<Observation>,
+}
+
+impl EvidenceEdit {
+    fn apply(&self, p: &mut Product, expected: Option<u32>, created: bool) -> Result<(), String> {
+        if !crate::users::may(crate::users::Role::Catalog) {
+            return Err("Berechtigung für den Katalog fehlt.".into());
+        }
+        if !created && expected != Some(p.meta.version) {
+            return Err("Artikel inzwischen geändert. Bitte neu laden.".into());
+        }
+        let who = author().0;
+        for item in &self.review {
+            p.review_observation(item, &who)?;
+        }
+        for item in self.add.iter().chain(&self.review) {
+            if let Fact::Signal { code, .. } = &item.fact {
+                if kxmodel::Signal::from_code(code).map(|s| s.code()) != Some(code.as_str()) {
+                    return Err(format!("Unbekannter Signalcode {code}."));
+                }
+            }
+        }
+        p.observe(self.add.clone())?;
+        Ok(())
+    }
 }
 
 /// Result of saving.
@@ -61,6 +97,7 @@ pub struct SaveOut {
 pub fn input_of(p: &Product) -> ProductInput {
     let c = p.connection.clone().unwrap_or_default();
     ProductInput {
+        evidence_edit: None,
         id: p.meta.id.clone(),
         version: Some(p.meta.version),
         maker: p.maker.clone(),
@@ -87,6 +124,13 @@ pub fn input_of(p: &Product) -> ProductInput {
 /// Saves a new or changed product. Check errors and conflicts (someone was faster) come back as text, and nothing is
 /// saved then.
 pub fn save_product(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut, String> {
+    if input.evidence_edit.is_some() {
+        return Err("Produktbelege im Katalogdialog prüfen.".into());
+    }
+    save_from_form(dir, input)
+}
+
+pub fn save_from_form(dir: Option<&Path>, input: &ProductInput) -> Result<SaveOut, String> {
     let root = dir_or_default(dir);
     save_into(&mut kxcatalog::store::company(&root), input)
 }
@@ -169,6 +213,9 @@ fn save_into(cat: &mut dyn CatalogEditor, input: &ProductInput) -> Result<SaveOu
     if let Some(s) = input.status {
         p.meta.status = s;
     }
+    if let Some(e) = &input.evidence_edit {
+        e.apply(&mut p, input.version, created)?;
+    }
     let issues = kxcatalog::check::check_product(cat, &p);
     let errors: Vec<String> = issues.iter().filter(|i| i.severity == Severity::Error).map(|i| i.text.clone()).collect();
     if !errors.is_empty() {
@@ -176,6 +223,9 @@ fn save_into(cat: &mut dyn CatalogEditor, input: &ProductInput) -> Result<SaveOu
     }
     let warnings: Vec<String> = issues.into_iter().filter(|i| i.severity == Severity::Warning).map(|i| i.text).collect();
     let expected = if created { None } else { Some(input.version.unwrap_or(existing.as_ref().map(|e| e.meta.version).unwrap_or(1))) };
+    if input.evidence_edit.is_some() && existing.as_ref() == Some(&p) {
+        return Ok(SaveOut { id, version: p.meta.version, created: false, warnings });
+    }
     let note = if created { "angelegt (Katalog pflegen)" } else { "geändert (Katalog pflegen)" };
     let version = cat.save_product(p, expected, &author(), note).map_err(|e| e.to_string())?;
     Ok(SaveOut { id, version, created, warnings })

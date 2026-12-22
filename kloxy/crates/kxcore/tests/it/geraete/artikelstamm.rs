@@ -272,3 +272,48 @@ fn ambiguous_motor_graphics_and_missing_named_symbols_require_a_choice() {
     assert!(w.start_place_article("Motor doppelt", &src).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn product_evidence_requires_a_saved_observation_and_current_catalog_role() {
+    use kxcatalog::equipment::evidence::{Fact, Observation, Variant};
+    use kxcore::users::{Role, SignedIn, SignedInHere};
+    let dir = temp("variant");
+    let path = dir.join("Katalog");
+    let root = Some(path.as_path());
+    let _author = SignedInHere::enter(SignedIn::named("anna", "Anna Muster", &[Role::Catalog]));
+    let mut input = ce::ProductInput { maker: "Test".into(), typ: "Antrieb".into(), order_number: Some("AX".into()), ..Default::default() };
+    let saved = ce::save_product(root, &input).unwrap();
+    input.id = saved.id;
+    input.version = Some(saved.version);
+    let item = Observation {
+        variant: Variant { maker: "Test".into(), order: "AX".into(), series: "A".into(), market: "CH".into(), revision: "1".into() },
+        source: "Testblatt".into(),
+        page: 3,
+        fact: Fact::Signal { function: "Y".into(), code: "2-10V".into() },
+    };
+    let save = |request: &ce::ProductInput| ce::save_from_form(root, request);
+    input.evidence_edit = Some(ce::EvidenceEdit { add: vec![item.clone()], review: vec![item.clone()] });
+    assert!(save(&input).is_err());
+    input.evidence_edit.as_mut().unwrap().review.clear();
+    assert!(ce::save_product(root, &input).is_err());
+    {
+        let _draw = SignedInHere::enter(SignedIn::named("max", "Max", &[Role::Draw]));
+        assert!(save(&input).is_err());
+    }
+    let observed = save(&input).unwrap();
+    assert!(observed.warnings.iter().any(|msg| msg.contains("noch nicht geprüft")));
+    input.evidence_edit = Some(ce::EvidenceEdit { add: vec![], review: vec![item.clone()] });
+    assert!(save(&input).is_err());
+    input.version = Some(observed.version);
+    let mut replay = input.clone();
+    replay.evidence_edit = Some(ce::EvidenceEdit { add: vec![item.clone()], review: vec![] });
+    assert_eq!(save(&replay).unwrap().version, observed.version);
+    let _checker = SignedInHere::enter(SignedIn::named("eva", "Eva Muster", &[Role::Catalog]));
+    input.version = Some(save(&input).unwrap().version);
+    assert!(save(&input).is_err());
+    let catalog = kxcatalog::Catalog::open(&path);
+    let p = &catalog.products[0];
+    assert_eq!(p.evidence.len(), 1);
+    assert_eq!(p.evidence[0].reviewer(), Some("Eva Muster"));
+    assert_eq!(p.verified_facts(&item.variant).unwrap(), vec![&item.fact]);
+}

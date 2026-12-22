@@ -1,5 +1,6 @@
 // The product form of the catalog window: article data, technical data of the aggregate type, connection picture.
 
+import { ProductEvidence } from "./ProductEvidence";
 import { useEffect, useState } from "react";
 import { Row } from "../../project/PageDialogs";
 import { Btn, Section, useAction, Win } from "../../project/projectUi";
@@ -83,6 +84,8 @@ export function ProductForm({ data, initial, onBack }: { data: CatList | null; i
         <Row label="ETIM-Klasse"><input className="sg-input sg-mono" value={f.etim} placeholder="EC000000" aria-label="ETIM-Klasse" onChange={(e) => set({ etim: e.target.value })} /></Row>
       </div>
       <Row label="Datenblatt"><input className="sg-input" value={f.datasheet} placeholder="Link oder Pfad" aria-label="Datenblatt" onChange={(e) => set({ datasheet: e.target.value })} /></Row>
+
+      <ProductEvidence product={f} records={data?.products.find(p => p.id === initial.id)?.evidence ?? []} update={evidence_edit => set({ evidence_edit })} />
 
       {type && type.params.length > 0 && (
         <>

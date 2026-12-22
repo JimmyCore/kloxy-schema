@@ -27,4 +27,4 @@ pub(crate) use access::dir_or_default;
 pub use command::command;
 pub use export::export_csv;
 pub use list::{list, CatalogList, ProductRow, TypeRow};
-pub use product::{delete_product, input_of, save_product, set_status, set_status_text, ProductInput, SaveOut};
+pub use product::{delete_product, input_of, save_from_form, save_product, set_status, set_status_text, EvidenceEdit, ProductInput, SaveOut};

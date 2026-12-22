@@ -300,9 +300,18 @@ pub fn check_product(source: &(impl crate::repository::EngineeringCatalog + ?Siz
     let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
     {
         let id = p.meta.id.as_str();
+        let mut variants = Vec::new();
         for record in &p.evidence {
             if let Err(issue) = record.observation().validate(p) {
                 add(Severity::Error, id, issue);
+                continue;
+            }
+            let v = &record.observation().variant;
+            if !variants.contains(&v) {
+                variants.push(v);
+                if let Err(reason) = p.verified_facts(v) {
+                    add(Severity::Warning, id, format!("{} {} ({}): {reason}", v.series, v.market, v.revision));
+                }
             }
         }
         if !valid_id(id) {

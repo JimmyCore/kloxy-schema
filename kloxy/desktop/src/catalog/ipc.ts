@@ -31,6 +31,7 @@ export interface CatType {
 }
 
 export interface CatProduct {
+  evidence?: import("./evidence").RecordRow[];
   id: string;
   maker: string;
   typ: string;
@@ -70,6 +71,7 @@ export interface CatList {
 
 /** Input of the product dialog: empty `id` = new, `version` = state the edit started from. */
 export interface ProductInput {
+  evidence_edit?: import("./evidence").EvidenceEdit;
   id: string;
   version: number | null;
   maker: string;

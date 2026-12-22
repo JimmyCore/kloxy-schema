@@ -148,6 +148,13 @@ engineering records. Controller execution and field behaviour require separate t
 
 ### Product selection case
 
+In the catalogue product form, open **Variantenbelege**. Set manufacturer and order code
+on the product, then record series, market, revision, source and page for each observation.
+Select the physical contact kind separately from its device role. Record signals by their
+exact code and supply in volts. Save and reopen to review individual observations with
+catalogue rights. The host records the signed-in reviewer. Pending or contradictory facts
+block use of that variant. A review never authorises positional wiring or a project change.
+
 Use the query “Belimo stetig, vier Anschlüsse, mit Stellsignal”. Ask for the exact type or
 missing interface evidence. Then supply the [LR24A-SR data sheet, 16 November 2026, pp. 1 and 3](https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_LR24A-SR_datasheet_de-ch.pdf).
 Check the four lead identifiers **1, 2, 3, 5** against the connection drawing. A four-core

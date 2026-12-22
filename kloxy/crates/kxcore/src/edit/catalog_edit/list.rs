@@ -25,6 +25,7 @@ pub struct TypeRow {
 /// A product with all fields the dialog shows and edits.
 #[derive(Serialize, Clone, Debug)]
 pub struct ProductRow {
+    pub evidence: Vec<kxcatalog::equipment::evidence::Record>,
     pub id: String,
     pub maker: String,
     pub typ: String,
@@ -59,6 +60,7 @@ fn product_row(cat: &dyn kxcatalog::repository::CatalogView, p: &Product) -> Pro
     let c = p.connection.clone().unwrap_or_default();
     let type_label = cat.aggregate_type(&p.aggregate_type).map(|t| format!("{} {}", t.code, t.name)).unwrap_or_else(|| p.aggregate_type.clone());
     ProductRow {
+        evidence: p.evidence.clone(),
         id: p.meta.id.clone(),
         maker: p.maker.clone(),
         typ: p.typ.clone(),
