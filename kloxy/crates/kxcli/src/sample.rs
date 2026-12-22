@@ -8,7 +8,7 @@ use kxsdk::api::standard::drawing::Standard;
 use serde_json::{json, Value};
 use std::{io::Read, path::Path, sync::Arc};
 
-pub(super) fn create(path: &str, input: impl Read) -> Response {
+fn initialise(path: &str, input: impl Read) -> Result<HeatingJob, (u8, &'static str)> {
     let root = Path::new(path);
     if root.file_name().is_none() || root.try_exists().map_err(|_| (3, "inaccessibleTarget"))? {
         return Err((4, "targetExists"));
@@ -35,8 +35,45 @@ pub(super) fn create(path: &str, input: impl Read) -> Response {
         pump_key: "circulation".into(),
         pump_id: "H01.PU001".into(),
     };
+    HeatingJob::create(root, binding, profile, envelope["brief"].take()).map_err(|_| (2, "invalidDraft"))
+}
+
+fn overview(job: &HeatingJob) -> Value {
+    let project = job.project();
+    let ids = project.planning().items().keys().collect::<Vec<_>>();
+    json!({"version":1,"status":"completed","verdict":"incomplete","project":project.head().number,"revision":job.revision(),"items":ids,"profile":project.head().standard_profile})
+}
+
+pub(super) fn init(path: &str, input: impl Read) -> Response {
     let _settings = kxcore::settings::SettingsHere::enter();
-    let mut job = HeatingJob::create(root, binding, profile, envelope["brief"].take()).map_err(|_| (2, "invalidDraft"))?;
+    initialise(path, input).map(|job| overview(&job))
+}
+
+pub(super) fn inspect(path: &str, validate: bool) -> Response {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;
+    if validate {
+        let mut result = overview(&job);
+        let planning = job.project().planning();
+        let mut fields = Vec::new();
+        for (id, item) in planning.items() {
+            for &key in item.kind.keys() {
+                let decision = planning.effective(id, key).map(|(owner, d)| json!({"owner":owner,"status":d.status}));
+                fields.push(json!({"id":id,"property":key,"decision":decision}));
+            }
+        }
+        result["checks"] = json!({"nativeReopen":true,"engineeringRelease":false,"emptyPlan":planning.items().is_empty(),"fields":fields});
+        result["reason"] = "releaseEvidenceIncomplete".into();
+        result["status"] = "blocked".into();
+        return Ok(result);
+    }
+    Ok(overview(&job))
+}
+
+pub(super) fn create(path: &str, input: impl Read) -> Response {
+    let root = Path::new(path);
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let mut job = initialise(path, input)?;
     let base = job.revision();
     let trial = stage(&mut job, &base, kxcore::ai::worker::heating::EXAMPLE, Arc::default(), &|| true).map_err(|_| (5, "previewFailed"))?;
     let affected = trial.affected().to_vec();

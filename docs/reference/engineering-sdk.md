@@ -154,6 +154,22 @@ drawing. Existing multi-drawing jobs, the installed runner and publication are s
 
 ### Native project copies
 
+For the H01 job, `init School --profile Kloxy-CH` reads the same version, profile
+and heating brief JSON on standard input as `example heating`. It creates a blank native
+project. A second invocation targeting that directory returns 4 without replacing it.
+Run `inspect --job School --scope project` in a fresh process for the saved revision,
+profile and planning IDs. Run `validate --job School` for the required planning fields
+and effective decision owners. A null decision means the field is unresolved.
+The incomplete release evidence returns 5 even when native reopen succeeded.
+
+The installed process test `offline_contract_discovery_in_an_independent_process`
+checks both entry modes against the saved bytes. Until the launcher can establish
+an OS-restricted process, `run --job School --entry main.ts --preview` and
+`--draft` return 3 with `workerIsolationUnavailable` before reading the script.
+Manifest execution has the same boundary. Agent 1 owns the restricted launcher,
+strict source checking and binding the checked input to the host transaction.
+The bundled heating result cannot stand in for an externally authored run.
+
 For native projects the installed executable supports explicit inspection and copying.
 These commands use the host directly and do not execute project scripts.
 

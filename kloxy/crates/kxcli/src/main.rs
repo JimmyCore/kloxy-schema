@@ -34,19 +34,23 @@ fn check(id: &str, mut input: impl Read) -> Response {
 
 fn dispatch(args: &[&str], input: impl Read) -> Response {
     match args {
+        ["init", path, "--profile", "Kloxy-CH"] => sample::init(path, input),
+        ["inspect", "--job", path, "--scope", "project"] => sample::inspect(path, false),
+        ["validate", "--job", path] => sample::inspect(path, true),
+        ["run", "--job", _, "--entry", _, "--preview" | "--draft"] | ["run", "--manifest", _, "--preview" | "--draft"] => Err((3, "workerIsolationUnavailable")),
         ["open", file] => project::inspect(file),
         ["copy", file, "--job", target] => project::copy(file, target, None),
         ["copy", file, "--job", target, "--rename", id, label] => project::copy(file, target, Some((id, label))),
         ["example", preset, "--job", path] if PRESETS.contains(preset) => sample::drawing(path, preset),
         ["example", "heating", "--job", path] => sample::create(path, input),
         ["capabilities"] => Ok(
-            json!({"version":1,"execution":false,"nativeProjects":["open","copy","renameOnCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":[],"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+            json!({"version":1,"execution":false,"executionBlocker":"workerIsolationUnavailable","nativeProjects":["open","copy","renameOnCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":[],"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
         ),
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"execution":false}),
+            json!({"presets":PRESETS,"commands":["init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","validate --job <directory>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"execution":false}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),
@@ -60,6 +64,7 @@ fn main() -> ExitCode {
         args.pop();
     }
     let (code, value) = match dispatch(&args, std::io::stdin().lock()) {
+        Ok(value) if value["status"] == "blocked" => (5, value),
         Ok(value) => (0, value),
         Err((code, error)) => (code, json!({"status":"failed","code":error})),
     };

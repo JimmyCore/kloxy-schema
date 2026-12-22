@@ -49,6 +49,24 @@ fn offline_contract_discovery_in_an_independent_process() {
     let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
     let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
     let data = json!({"version":1,"profile":profile,"brief":brief});
+    let name = "Neubau Zürich";
+    let init = ["init", name, "--profile", "Kloxy-CH"];
+    let blank = run(&init, data.clone(), 0);
+    assert_eq!(blank["items"], json!([]));
+    assert_eq!(run(&init, data.clone(), 4)["code"], "targetExists");
+    let inspect = ["inspect", "--job", name, "--scope", "project"];
+    assert_eq!(run(&inspect, Value::Null, 0), blank);
+    let source = folder.join(name).join("Project.kxp");
+    let before = std::fs::read(&source).unwrap();
+    std::fs::write(folder.join(name).join("main.ts"), "throw new Error('no authority')").unwrap();
+    for mode in ["--preview", "--draft"] {
+        assert_eq!(run(&["run", "--job", name, "--entry", "main.ts", mode], Value::Null, 3)["code"], "workerIsolationUnavailable");
+        assert_eq!(run(&inspect, Value::Null, 0), blank);
+    }
+    assert_eq!(std::fs::read(source).unwrap(), before);
+    let check = run(&["validate", "--job", name], Value::Null, 5);
+    assert_eq!(check["checks"]["nativeReopen"], true);
+    assert_eq!(check["checks"]["engineeringRelease"], false);
     let request = ["example", "heating", "--job", "Primarschule Zürich"];
     let result = run(&request, data.clone(), 0);
     assert_eq!(result["calls"], 2);
@@ -56,6 +74,12 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(result["verdict"], "incomplete");
     assert_eq!(result["pump"]["pump"], "H01.PU001");
     assert_ne!(result["base"], result["revision"]);
+    let cold = run(&["inspect", "--job", request[3], "--scope", "project"], Value::Null, 0);
+    assert_eq!(cold["revision"], result["revision"]);
+    assert!(cold["items"].as_array().unwrap().contains(&result["pump"]["pump"]));
+    let checked = run(&["validate", "--job", request[3]], Value::Null, 5);
+    assert_eq!(checked["checks"]["emptyPlan"], false);
+    assert!(checked["checks"]["fields"].as_array().unwrap().iter().any(|f| f["id"] == "H01.PU001" && f["property"] == "power" && f["decision"].is_null()));
     let project = folder.join(request[3]).join("Project.kxp");
     let saved = std::fs::read(&project).unwrap();
     assert_eq!(run(&request, data, 4)["code"], "targetExists");
