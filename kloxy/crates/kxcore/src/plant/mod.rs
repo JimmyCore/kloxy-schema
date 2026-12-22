@@ -8,6 +8,7 @@ pub mod devtree;
 pub mod follow;
 pub mod inspector;
 pub mod io;
+pub mod jobs;
 pub mod pages;
 pub(crate) mod pipecmd;
 pub mod plantcmd;

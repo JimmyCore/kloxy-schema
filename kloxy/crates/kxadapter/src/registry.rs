@@ -82,8 +82,9 @@ impl Registry {
     }
 }
 
-// The folder writer may fail between files. Only expose a complete directory to the editor.
-fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+/// Write a new native folder beside its destination and expose it only after all files are complete.
+/// The writer must close every handle before returning and cannot retain staged paths.
+pub fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let parent = target.parent().ok_or("Projektordner fehlt.")?;

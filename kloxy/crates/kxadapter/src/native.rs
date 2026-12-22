@@ -1,5 +1,6 @@
 //! Native persistence with compatibility readers supplied at the application boundary.
 use crate::ewf::{read_symbol, EwfForms, EwfSymbols, SymbolLookupFn};
+pub use crate::registry::publish_import;
 use std::path::Path;
 
 /// Is `dir` a kloxy schematic folder (it has a `project.json`)?

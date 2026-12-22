@@ -26,7 +26,7 @@ pub use draw::{array, autoconnect, clipboard, insert, modify, moving, protect, s
 pub use edit::{catalog_edit, devtype_edit, symbol_edit, symbol_io};
 pub use plant::follow::{Ahead, AheadJob, FollowOut};
 pub use plant::project::{Lists, ListsJob};
-pub use plant::{context, devtree, inspector, io, pages, plantcmd, plc, principle, project, structure, templates};
+pub use plant::{context, devtree, inspector, io, jobs, pages, plantcmd, plc, principle, project, structure, templates};
 
 pub use commands::{exec, exec_arg, inspect, CommandOut, Inspect};
 pub use tools::{InputEv, InputOut, Tool};

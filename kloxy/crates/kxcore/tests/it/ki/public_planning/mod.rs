@@ -1,4 +1,5 @@
 //! Public synthetic briefs go through the same proposal preview as an agent request.
+mod heating_job;
 use crate::listen::engineering_plants::open;
 use kxcore::engineering_plants::NewPlantIn;
 use kxsdk::api::plant::sheet_plan::{default_width, plan_sheets};

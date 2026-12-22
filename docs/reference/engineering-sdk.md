@@ -97,6 +97,24 @@ Move or copy a job using relative paths and stable identities. Verify missing or
 before opening. Allow multiple schematics in a project. Adding, renaming or detaching a drawing
 updates membership and dependent references together and preserves unrelated files.
 
+### Private heating draft in the core
+
+The first [host implementation](../../kloxy/crates/kxcore/src/plant/jobs.rs) accepts a new
+directory, host bindings, a versioned standard and the [H01 brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json).
+The [executable example](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+uses both sheet presets. The host reserves a fresh private draft. A completed directory contains
+the relative pair `Project.kxp` and `Project.kxs` plus `job.json` with input evidence and the profile.
+The generation sheet structure is set at project scope. The profile name and version are recorded
+in the project header. This does not certify compliance with the profile.
+
+Resolve `heating/main` with `HeatingJob::ensure_plant`, then pass its reference to
+`preview_pump` for `circulation`. The preview covers the associated brief in one batch.
+The returned IDs are planning items H01 and H01.PU001. The script cannot confirm facts or
+promote unreviewed equipment to installed hardware. Drop the preview to cancel or apply it
+to the private project. Only the host may choose the draft and protection policy. Opening
+the drawing in Studio needs neither the script nor a model. This slice handles one new native
+drawing. Existing multi-drawing jobs, the installed runner and publication are separate steps.
+
 ### Authoring and running a complete project
 
 For a one-command build, allow a reviewed job manifest to declare a new project or a snapshot
