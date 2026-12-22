@@ -298,6 +298,16 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let target = temp.path().join("edition");
     assert!(draft.publish(&root).is_err());
     assert!(draft.publish(&root.join("inside")).is_err());
+    let interrupted = temp.path().join("cancelled");
+    let checkpoints = std::cell::Cell::new(0);
+    assert!(draft
+        .publish_checked(&interrupted, || {
+            checkpoints.set(checkpoints.get() + 1);
+            checkpoints.get() < 5
+        })
+        .is_err());
+    assert_eq!(checkpoints.get(), 5);
+    assert!(!interrupted.exists());
     let copy = draft.publish(&target).unwrap();
     assert!(draft.publish(&target).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), original);
@@ -318,6 +328,20 @@ fn membership_is_published_as_an_independent_reopenable_project() {
     let moved = temp.path().join("moved");
     std::fs::rename(&detached, &moved).unwrap();
     let moved_file = moved.join("Project.kxp");
+    let history = ProjectDraft::saved_revisions(&moved_file).unwrap();
+    assert_eq!(history.len(), 3);
+    let restored = ProjectDraft::restore(&moved_file, &history[1], &temp.path().join("recovered")).unwrap();
+    let back = ProjectDraft::open(&restored).unwrap();
+    assert_eq!(back.project().objects().schematics.get(id).unwrap().name, "Erweiterung");
+    assert_eq!(kxkxp::io::folder_files(&restored.parent().unwrap().join("Extra.kxs")).unwrap(), unchanged);
+    let original_copy = ProjectDraft::restore(&moved_file, &history[0], &temp.path().join("initial")).unwrap();
+    assert_eq!(std::fs::read(original_copy).unwrap(), original);
+    let history_dir = restored.with_extension("kxp.history");
+    let index: serde_json::Value = serde_json::from_slice(&std::fs::read(history_dir.join("index.json")).unwrap()).unwrap();
+    std::fs::write(history_dir.join(index[0]["project"].as_str().unwrap()), b"corrupt").unwrap();
+    let broken = temp.path().join("broken");
+    assert!(ProjectDraft::restore(&restored, &history[1], &broken).is_err());
+    assert!(!broken.exists());
     assert!(ProjectDraft::open(&moved_file).unwrap().project().objects().schematics.get(first).is_some());
     let mut pending = ProjectDraft::open(&moved_file).unwrap();
     pending.attach(&extra, "Zusatz").unwrap();

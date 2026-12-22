@@ -16,6 +16,8 @@ const api = (host) => {
     context: {query: request => invoke({op:"query", request})},
     plant: {propose: actions => invoke({op:"plan", actions})},
     project: {
+      history: () => invoke({op:"history"}),
+      attach: name => invoke({op:"attach",name}),
       info: () => invoke({op:"info"}),
       rename: (drawing,name) => invoke({op:"rename",drawing,name}),
       detach: drawing => invoke({op:"detach",drawing}),
@@ -38,6 +40,10 @@ impl Preview<'_> {
     }
     pub fn info(&self) -> Value {
         self.job.info()
+    }
+    pub fn publish(self, target: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        self.job.validate()?;
+        self.job.finish().publish_checked(target, || (self.allowed)() && !self.stop.load(Ordering::Acquire))
     }
     pub fn accept(self) -> Result<ProjectDraft, String> {
         if !(self.allowed)() || self.stop.load(Ordering::Acquire) {

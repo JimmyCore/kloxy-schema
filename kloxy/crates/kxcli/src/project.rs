@@ -34,7 +34,7 @@ pub(super) fn native_info(file: &str) -> Response {
     Ok(draft.session(&base).map_err(|_| (4, "draftChanged"))?.info())
 }
 
-pub(super) fn native(file: &str, base: &str, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
+pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
     use kxcore::ai::worker::native;
     use std::io::Read;
     let _settings = kxcore::settings::SettingsHere::enter();
@@ -49,6 +49,7 @@ pub(super) fn native(file: &str, base: &str, publish: Option<(&str, &str)>, inpu
     }
     let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
     let job = draft.session(base).map_err(|_| (4, "draftChanged"))?;
+    let job = if let Some(source) = attachment { job.with_attachment(Path::new(source)) } else { job };
     let allowed = || kxcore::users::may(kxcore::users::Role::Draw);
     let preview = native::stage(job, &body, Default::default(), &allowed).map_err(|_| (5, "previewFailed"))?;
     let mut result = json!({"project":preview.info(),"value":preview.value,"published":false});
@@ -68,9 +69,15 @@ pub(super) fn native(file: &str, base: &str, publish: Option<(&str, &str)>, inpu
         if target.try_exists().map_err(|_| (2, "invalidTarget"))? {
             return Err((4, "targetExists"));
         }
-        let copy = preview.accept().map_err(|_| (4, "draftChanged"))?.publish(&target).map_err(|_| (4, "publicationFailed"))?;
+        let copy = preview.publish(&target).map_err(|_| (4, "publicationFailed"))?;
         result["published"] = true.into();
         result["file"] = json!(copy);
     }
     Ok(result)
+}
+
+pub(super) fn restore(file: &str, id: &str, target: &str) -> Response {
+    let target = std::path::absolute(target).map_err(|_| (2, "invalidTarget"))?;
+    let path = ProjectDraft::restore(Path::new(file), id, &target).map_err(|_| (4, "restoreFailed"))?;
+    Ok(json!({"file":path}))
 }
