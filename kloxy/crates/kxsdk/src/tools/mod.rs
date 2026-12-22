@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub mod args;
+pub mod context;
 mod draw;
 pub mod engineering;
 mod field;

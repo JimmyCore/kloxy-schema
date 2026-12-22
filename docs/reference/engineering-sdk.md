@@ -325,6 +325,23 @@ choice. A script cannot remove an obligation, alter independent tests or accept 
 
 ## Context for a coding agent
 
+For a private H01 job, obtain the base revision with
+`inspect --job <directory> --scope project` and pass it to
+`query --job <directory> --scope project --revision <revision>`.
+Supply a query object on stdin. Use the same object in TypeScript.
+
+```ts
+const pump = kx.context.query({ op: "trace", key: "H01.PU001" })
+```
+
+Use overview, search, assembly and readiness with the returned next offset.
+Resolve, explain and trace accept a stable planning key or a unique short tag.
+The group method `assembly` accepts the same request as `pump`, stages the
+bound brief once and returns the pump reference and first page of the plan.
+Subsequent script queries read this proposal. Impact is available only then.
+The revision remains the base until host acceptance. An empty channel list
+is no proof of a connection. This scope has no manufacturer search or release authority.
+
 Use the [project context contract](plant-context.md#json-at-the-agent-boundary) and existing
 [scoped answers](../../kloxy/crates/kxagents/src/answer.rs). Keep the full graph on the host.
 Expose small, composable observations through the CLI and scripts.

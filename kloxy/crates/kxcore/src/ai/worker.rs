@@ -1,6 +1,7 @@
 //! A worker owns a disposable draft. Only the host can retain the successful result.
 pub mod heating;
 pub use kxscript::host;
+use kxsdk::api::tools::context;
 use kxsdk::api::tools::engineering::{EditScope, EnsurePlant, EnsurePump, JobError, Operation, PlantRef, Power, PumpRef, Source};
 use serde_json::Value;
 use std::sync::{
@@ -25,6 +26,9 @@ impl From<JobError> for Failure {
 /// Implementations operate on a private project copy and discard unpublished changes on drop.
 /// Authorisation also checks the selected job, source revision and current rights.
 pub trait PrivateDraft {
+    fn context(&self, _request: context::Query) -> Result<context::Context, Failure> {
+        Err(Failure::Denied)
+    }
     fn authorize(&self, operation: &str, key: &str, group: Option<&PlantRef>) -> Result<EditScope<'_>, Failure>;
     fn source(&self, input: &str, version: &str) -> Result<Source, Failure>;
     fn ensure_plant(&mut self, request: EnsurePlant) -> Result<PlantRef, Failure>;
@@ -43,6 +47,13 @@ fn resolve(draft: &impl PrivateDraft, source: &mut Source) -> Result<(), Failure
 fn call(draft: &mut impl PrivateDraft, id: &str, input: Value) -> Result<Value, Failure> {
     let invalid = |_| Failure::Contract(JobError::InvalidInput {});
     match id {
+        context::QUERY => {
+            draft.authorize(id, "", None)?;
+            let request = serde_json::from_value(input).map_err(invalid)?;
+            let result = draft.context(request)?;
+            draft.authorize(id, "", None)?;
+            serde_json::to_value(result).map_err(invalid)
+        }
         EnsurePlant::ID => {
             let mut request = EnsurePlant::decode(1, input)?;
             if draft.authorize(id, &request.key, None)?.protected {
@@ -142,7 +153,7 @@ pub fn preview_calls<D: PrivateDraft>(draft: D, version: u32, calls: Vec<(String
 pub fn preview<D: PrivateDraft>(draft: D, version: u32, code: &str, stop: Arc<AtomicBool>) -> Result<(D, kxscript::Outcome), Failure> {
     let limits = kxscript::Limits::default();
     let mut tx = Transaction::new(draft, version, stop.clone(), &limits)?;
-    let result = kxscript::run_until(code, &[EnsurePlant::ID, EnsurePump::ID], &limits, stop, |name, input| tx.dispatch(name, input));
+    let result = kxscript::run_until(code, &[EnsurePlant::ID, EnsurePump::ID, context::QUERY], &limits, stop, |name, input| tx.dispatch(name, input));
     Ok((tx.finish()?, result.map_err(|e| Failure::Worker(e.to_string()))?))
 }
 
