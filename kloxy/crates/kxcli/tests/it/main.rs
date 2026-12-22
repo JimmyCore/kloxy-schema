@@ -1,0 +1,42 @@
+//! Exercise the copied executable without a source tree, a project, or a developer toolchain.
+use serde_json::{json, Value};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+#[test]
+fn offline_contract_discovery_in_an_independent_process() {
+    let root = kxtest::Temp::new("offline-contract");
+    let folder = root.join("Schule Zürich");
+    std::fs::create_dir(&folder).unwrap();
+    let exe = folder.join(format!("kloxy-cli{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
+    let run = |args: &[&str], input: Value, exit: i32| {
+        let mut child = Command::new(&exe).current_dir(&folder).env("PATH", "").args(args).arg("--json").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        if !input.is_null() {
+            child.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
+        }
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let available = run(&["capabilities"], Value::Null, 0);
+    assert_eq!(available["execution"], false);
+    assert_eq!(available["operations"], json!([]));
+    let types = run(&["types"], Value::Null, 0);
+    assert!(types["declarations"].as_str().unwrap().contains("EnsurePumpInput"));
+    for id in ["kx.plant.ensure", "kx.plant.pump"] {
+        let description = run(&["describe", id], Value::Null, 0);
+        let mut envelope = json!({"version":description["version"],"input":description["example"]});
+        let checked = run(&["check-input", id], envelope.clone(), 0);
+        assert_eq!(checked["executed"], false);
+        if id == "kx.plant.pump" {
+            assert_eq!(envelope["input"]["power"]["state"], "unknown");
+            envelope["input"]["power"] = json!({"state":"known","value":2,"unit":"kW"});
+            assert_eq!(run(&["check-input", id], envelope.clone(), 2)["code"], "invalidInput");
+        }
+        envelope["version"] = json!(2);
+        assert_eq!(run(&["check-input", id], envelope, 2)["code"], "incompatibleVersion");
+    }
+    assert_eq!(run(&["run", "--draft"], Value::Null, 3)["code"], "executionUnavailable");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+}

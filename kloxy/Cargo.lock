@@ -2546,6 +2546,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxcli"
+version = "0.1.0"
+dependencies = [
+ "kxcore",
+ "kxsdk",
+ "kxtest",
+ "serde_json",
+]
+
+[[package]]
 name = "kxcore"
 version = "0.1.0"
 dependencies = [

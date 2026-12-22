@@ -302,6 +302,8 @@ fn delivery_workshop_requires_all_plant_outputs_even_when_the_remaining_digests_
     use kxdocs::revisions::issue::{verify, Evidence};
     let _settings = kxcore::settings::SettingsHere::enter();
     let (mut w, p) = open("plant-workshop");
+    std::fs::create_dir_all(p.firma.join("Standard")).unwrap();
+    std::fs::write(p.firma.join("Standard/standard.json"), include_bytes!("../ki/public_planning/company/Standard/standard.json")).unwrap();
     let _firm = kxcore::projdata::CompanyDirHere::enter(p.firma.clone());
     write_catalog(&p.firma.join("Katalog"));
     w.doc.engineering_plant_make(&new_plant("H01", "wired")).unwrap();
@@ -316,6 +318,13 @@ fn delivery_workshop_requires_all_plant_outputs_even_when_the_remaining_digests_
     assert_eq!(verify(&bytes, &revision), Ok(Evidence::Checked));
     let archive = kxcatalog::zip::Archive::open(&bytes, "package").unwrap();
     let manifest: serde_json::Value = serde_json::from_str(&archive.text("Freigabe.json").unwrap().unwrap()).unwrap();
+    let standard = &manifest["drawing_standard"];
+    assert_eq!(standard["name"], "Kloxy Schema CH");
+    assert_eq!(standard["version"], 1);
+    assert_eq!(standard["revision"], revision.id);
+    let profile = w.doc.std_load().unwrap();
+    assert_eq!(standard["digest"], kxdocs::versions::digest(&serde_json::to_vec(&profile).unwrap()));
+    assert!(standard["findings"].is_u64());
     let plant = manifest["plants"].as_array().unwrap().iter().find(|p| p["code"] == "H01").unwrap();
     let id = plant["id"].as_u64().unwrap();
     revision.workshop_digest = None;

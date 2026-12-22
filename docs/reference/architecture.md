@@ -115,7 +115,7 @@ The table shows responsibilities. Cargo manifests give the exact edges.
 
 | Layer | Crates | Responsibility |
 |---|---|---|
-| App | `kxdesk` | Tauri bridge and the React desktop UI. The planned `kxcli` host will be an independent peer above `kxcore`. |
+| App | `kxdesk`, `kxcli` | Tauri bridge and React desktop UI, plus independent local contract discovery above `kxcore`. |
 | Core | `kxcore` | Workspace, commands, editing tools, proposal coordination, agent loop and history |
 | Features | `kxplant`, `kxdocs` | Plant operations, principle diagrams, PLC views, project documents, lists and revisions |
 | Features | `kxagents`, `kxrender`, `kxadapter` | Agent tasks and rights, draw lists, foreign format conversion |

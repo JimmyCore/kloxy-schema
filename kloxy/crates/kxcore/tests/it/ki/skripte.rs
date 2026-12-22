@@ -36,6 +36,10 @@ fn delivery_sheet_workflow_is_repeatable_and_atomic() {
     let fail = script.replace("return { action: \"created\"", "throw new Error('Stop'); return { action: \"created\"");
     assert!(w.studio_run(1, &fail, page, true).is_err());
     assert_eq!(w.doc.book_pages(), before);
+    let exhausted = script.replace("return { action: \"created\"", "try { for (let n=0; n<401; ++n) kx.list_pages(); } catch (_) {} return { action: \"created\"");
+    assert!(w.studio_run(1, &exhausted, page, true).is_err());
+    assert_eq!(w.doc.book_pages(), before);
+    assert!(!w.proposal_open());
     let trial = w.studio_run(1, &script, page, true).unwrap();
     assert_eq!(trial["result"]["action"], "created");
     let owner = w.doc.proposal.current.as_ref().unwrap().session_id;

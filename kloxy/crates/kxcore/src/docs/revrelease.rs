@@ -183,9 +183,17 @@ impl Workspace {
             pages.push(serde_json::json!({"print_warnings":warnings,"id":id.as_u32(),"number":number,"file":name}));
             files.push((name, svg.into_bytes()));
         }
+        let standard = if let Some(profile) = self.doc.std_load() {
+            let bytes = serde_json::to_vec(&profile).map_err(|e| e.to_string())?;
+            let findings = self.doc.std_findings(&profile)?;
+            Some(serde_json::json!({"name":profile.name,"version":profile.version,"digest":kxdocs::versions::digest(&bytes),
+                "revision":revision.id,"findings":findings.len()}))
+        } else {
+            None
+        };
         let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
         let outputs: Vec<_> = files.iter().map(|(name, data)| serde_json::json!({"file":name,"digest":kxdocs::versions::digest(data),"revision":revision.id})).collect();
-        let manifest = serde_json::json!({"format":4,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+        let manifest = serde_json::json!({"format":4,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"drawing_standard":standard,"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
             "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
         files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
         Ok(kxcatalog::zip::write(&files))

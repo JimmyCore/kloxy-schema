@@ -1,0 +1,18 @@
+[package]
+name = "kxcli"
+description = "Offline contract discovery and validation"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "kloxy-cli"
+path = "src/main.rs"
+
+[dependencies]
+kxcore = { path = "../kxcore" }
+kxsdk = { path = "../kxsdk" }
+serde_json = "1"
+
+[dev-dependencies]
+kxtest = { path = "../kxtest" }

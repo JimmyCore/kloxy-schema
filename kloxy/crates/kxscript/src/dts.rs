@@ -1,32 +1,37 @@
-//! Typdatei der Skripte (`kloxy.d.ts`): aus Name, Beschreibung und JSON-Schema der Werkzeuge erzeugt, nicht
-//! abgeschrieben. Sie beschreibt `kx.<werkzeug>(args)` für Menschen, die Skripte schreiben, und für Editoren.
-
+//! Generate script declarations from the reviewed operation registry.
 use serde_json::Value;
 
-/// Ein Werkzeug, wie es im Skript erscheint.
+/// A reviewed method.
 pub struct ToolDoc<'a> {
     pub name: &'a str,
     pub doc: &'a str,
-    /// JSON-Schema der Argumente
+    /// Reviewed return type.
+    pub result: &'a str,
     pub schema: &'a Value,
 }
 
-/// Die Typdatei für alle `tools`, in ihrer Reihenfolge.
+/// Preserve registration order.
 pub fn dts(tools: &[ToolDoc]) -> String {
     let mut out = String::from(
-        "// Werkzeuge der Skripte von kloxy.ai: erzeugt aus den Registern der Werkzeuge, nicht von Hand ändern.\n\
-         // Jedes Werkzeug ist eine Funktion von `kx`; das Ergebnis ist das JSON, das das Werkzeug liefert. Ein Fehler des\n\
-         // Werkzeugs wirft eine Ausnahme mit seiner Meldung. Das Ergebnis des Skripts gibt `return`.\n\n\
-         declare const kx: {\n",
+        "// Generated from the reviewed script registry. Changes belong in the source contracts.\n\ntype KloxyJson = null | boolean | number | string | KloxyJson[] | { [key: string]: KloxyJson };\n\ntype KloxyRecord = { [key: string]: KloxyJson };\n\ntype KloxyPin = { at: string; device?: string; tag: string; pin: string; page: number; role: string };\n\ntype KloxyAnswer<T> = { revision: KloxyRecord; items: T[]; open?: KloxyRecord[]; ambiguous?: KloxyRecord[] };\n\ndeclare const kx: {\n",
     );
     for t in tools {
         out.push_str(&doc_comment(t.doc, 1));
         let args = ts_type(t.schema, t.schema, 1, 0);
         let optional = t.schema.get("required").and_then(Value::as_array).is_none_or(|r| r.is_empty());
-        out.push_str(&format!("  {}(args{}: {args}): any;\n", t.name, if optional { "?" } else { "" }));
+        out.push_str(&format!("  {}(args{}: {args}): {};\n", t.name, if optional { "?" } else { "" }, t.result));
     }
     out.push_str("};\n");
     out
+}
+
+/// Generate a type for a closed schema. Refuse unresolved or open result shapes.
+pub fn closed_type(schema: &Value) -> Result<String, String> {
+    let text = ts_type(schema, schema, 0, 0);
+    if text.replace("\"unknown\"", "").contains("unknown") {
+        return Err("Unvollständiges Schema".into());
+    }
+    Ok(text)
 }
 
 fn doc_comment(doc: &str, depth: usize) -> String {
@@ -39,7 +44,7 @@ fn doc_comment(doc: &str, depth: usize) -> String {
     format!("{pad}/**\n{}\n{pad} */\n", lines.join("\n"))
 }
 
-/// Ein Teil `s` des Schemas `root` als TypeScript-Typ; `depth` für die Einrückung, `refs` gegen Ringverweise.
+/// Expand nested schema references with a depth bound.
 fn ts_type(s: &Value, root: &Value, depth: usize, refs: usize) -> String {
     if let Some(r) = s.get("$ref").and_then(Value::as_str) {
         let name = r.rsplit('/').next().unwrap_or("");
@@ -84,7 +89,14 @@ fn one_type(t: &str, s: &Value, root: &Value, depth: usize, refs: usize) -> Stri
         "boolean" => "boolean".into(),
         "null" => "null".into(),
         "array" => {
+            if let Some(items) = s["items"].as_array() {
+                let types = items.iter().map(|item| ts_type(item, root, depth, refs)).collect::<Vec<_>>();
+                return format!("[{}]", types.join(", "));
+            }
             let item = s.get("items").map(|i| ts_type(i, root, depth, refs)).unwrap_or_else(|| "unknown".into());
+            if let Some(n) = s["minItems"].as_u64().filter(|n| *n <= 32 && Some(*n) == s["maxItems"].as_u64()) {
+                return format!("[{}]", vec![item; n as usize].join(", "));
+            }
             if item.contains(' ') && !item.starts_with('{') {
                 format!("({item})[]")
             } else {
@@ -94,6 +106,7 @@ fn one_type(t: &str, s: &Value, root: &Value, depth: usize, refs: usize) -> Stri
         "object" => {
             let Some(props) = s.get("properties").and_then(Value::as_object).filter(|p| !p.is_empty()) else {
                 return match s.get("additionalProperties") {
+                    Some(Value::Bool(false)) => "Record<string, never>".into(),
                     Some(v) if v.is_object() => format!("Record<string, {}>", ts_type(v, root, depth, refs)),
                     _ => "Record<string, unknown>".into(),
                 };
@@ -121,6 +134,15 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn closed_types_preserve_tuple_lengths_and_reject_open_nested_fields() {
+        let pair = json!({"type":"array","minItems":2,"maxItems":2,"items":{"type":"string"}});
+        assert_eq!(closed_type(&pair).unwrap(), "[string, string]");
+        assert!(closed_type(&json!({"type":"object","properties":{"inner":{"type":"object"}}})).is_err());
+        assert!(closed_type(&json!({"type":"object","properties":{"inner":{"$ref":"#/definitions/Missing"}}})).is_err());
+        assert!(closed_type(&json!({"enum":["unknown"]})).is_ok());
+    }
+
+    #[test]
     fn schemas_become_typescript() {
         let connect = json!({
             "type": "object",
@@ -133,12 +155,12 @@ mod tests {
             "$defs": { "Link": { "type": "object", "required": ["from", "to"], "properties": { "from": { "type": "string" }, "to": { "type": "string" } } } }
         });
         let none = json!({ "type": "object", "properties": {} });
-        let d = dts(&[ToolDoc { name: "connect", doc: "Verbindet nach Namen.", schema: &connect }, ToolDoc { name: "list_pages", doc: "", schema: &none }]);
+        let d = dts(&[ToolDoc { name: "connect", doc: "Verbindet nach Namen.", result: "KloxyJson", schema: &connect }, ToolDoc { name: "list_pages", doc: "", result: "KloxyJson", schema: &none }]);
         assert!(d.contains("  connect(args: {\n"), "{d}");
         assert!(d.contains("    links: {\n      from: string;\n      to: string;\n    }[];"), "{d}");
         assert!(d.contains("/**\n     * Verbindungen\n     */"), "{d}");
         assert!(d.contains("    mode?: \"a\" | \"b\";"), "{d}");
-        assert!(d.contains("  list_pages(args?: Record<string, unknown>): any;"), "{d}");
+        assert!(d.contains("  list_pages(args?: Record<string, unknown>): KloxyJson;"), "{d}");
         assert!(d.contains("   * Verbindet nach Namen."), "{d}");
     }
 }

@@ -1,33 +1,25 @@
-//! Skripte der KI: Ein Agent schreibt ein kurzes TypeScript-Skript gegen
-//! die Werkzeuge, statt jedes einzeln über das Modell aufzurufen; Schleifen über Blätter, Bedingungen und
-//! Zwischenergebnisse laufen im Skript. Hier fallen die Typen weg (oxc), und QuickJS führt es aus.
-//!
-//! Das Skript sieht nur die Werkzeuge (`kx.<name>(args)`), `console.log` und die Sprache: keine Dateien, kein Netz.
-//! Grenzen für Zeit, Speicher und Zahl der Aufrufe. Fehler nennen die Zeile, wie der Agent das Skript geschrieben hat.
-//!
-//! Die Kiste kennt keine andere des Programms: Wer sie nutzt, nennt die Werkzeuge und gibt eine Funktion, die eines
-//! ausführt. QuickJS läuft in einem eigenen Thread; jeder Aufruf geht über einen Kanal an den aufrufenden Thread
-//! zurück, der den Arbeitsbereich hält. Was ein Skript ändert, ist Sache des Aufrufers (Transaktion, Vorschlag).
+//! QuickJS runs stripped TypeScript on a worker thread. Only the calling thread owns
+//! the workspace, checks dispatch and rolls back a failed transaction.
 
 mod dts;
 mod strip;
 
-pub use dts::{dts, ToolDoc};
+pub use dts::{closed_type, dts, ToolDoc};
 
 use serde_json::Value;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Grenzen eines Skripts.
+/// Per-script resource limits.
 #[derive(Clone, Debug)]
 pub struct Limits {
-    /// ganze Laufzeit (die Werkzeuge eingerechnet)
+    /// Wall time including tools.
     pub time: Duration,
-    /// Speicher des Skripts in Byte
+    /// Script memory in bytes.
     pub memory: usize,
-    /// Aufrufe von Werkzeugen
+    /// Tool calls.
     pub calls: usize,
-    /// Zeilen von `console.log`
+    /// Console lines.
     pub log_lines: usize,
 }
 
@@ -37,20 +29,20 @@ impl Default for Limits {
     }
 }
 
-/// Ein Skript lief durch.
+/// Successful completion.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Outcome {
-    /// was das Skript mit `return` zurückgab (`null` ohne)
+    /// The script return value, null by default.
     pub value: Value,
     pub log: Vec<String>,
     pub calls: usize,
 }
 
-/// Ein Skript brach ab.
+/// Script failure.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Failure {
     pub message: String,
-    /// Zeile im Skript (ab 1)
+    /// One-based script line.
     pub line: Option<u32>,
     pub log: Vec<String>,
     pub calls: usize,
@@ -65,24 +57,23 @@ impl std::fmt::Display for Failure {
     }
 }
 
-/// Vom Skript-Thread an den Aufrufer.
+/// Message to the host thread.
 enum Msg {
     Call(String, String),
     Done(Result<(Value, Vec<String>), Thrown>),
 }
 
-/// Ein Abbruch im Skript-Thread: Meldung, Stelle im JavaScript (Zeile, Spalte), Ausgaben bis dahin.
+/// Worker failure with generated source position.
 struct Thrown {
     message: String,
     at: Option<(u32, u32)>,
     log: Vec<String>,
 }
 
-/// Dateiname des Skripts in QuickJS: an ihm erkennt man im Stapel die Zeilen des Skripts.
+/// Match only frames of the user script.
 const FILE: &str = "skript";
 
-/// Was jedes Skript vorfindet: `kx` mit einer Funktion je Werkzeug und `console.log`. `__call` und `__TOOLS` setzt
-/// [`run`]; ein Werkzeug antwortet mit `{"ok": …}` oder `{"err": "…"}`.
+/// Bind host tools before evaluating user code.
 const PRELUDE: &str = r#"
 (() => {
   const log = [];
@@ -107,10 +98,29 @@ const PRELUDE: &str = r#"
 })();
 "#;
 
-/// Führt `code` (TypeScript oder JavaScript, Ergebnis mit `return`) aus. `tools` sind die Namen, die als
-/// `kx.<name>(args)` erscheinen; `call(name, args)` führt eines aus und gibt sein Ergebnis oder seine Meldung.
-pub fn run(code: &str, tools: &[&str], limits: &Limits, mut call: impl FnMut(&str, Value) -> Result<Value, String>) -> Result<Outcome, Failure> {
-    // als Funktion, damit `return` geht; der Rahmen steht auf Zeile 1, die Zeilen des Skripts bleiben
+/// Run a script against the supplied tools.
+pub fn run(code: &str, tools: &[&str], limits: &Limits, call: impl FnMut(&str, Value) -> Result<Value, String>) -> Result<Outcome, Failure> {
+    run_until(code, tools, limits, std::sync::Arc::default(), call)
+}
+
+/// A cancelled or exhausted job cannot commit even if JavaScript caught the error.
+pub fn run_until(
+    code: &str,
+    tools: &[&str],
+    limits: &Limits,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mut call: impl FnMut(&str, Value) -> Result<Value, String>,
+) -> Result<Outcome, Failure> {
+    let start = Instant::now();
+    let stopped = || cancelled.load(std::sync::atomic::Ordering::Relaxed) || start.elapsed() >= limits.time;
+    let abort = |message: &str, calls| Failure { message: message.into(), calls, line: None, log: vec![] };
+    if stopped() || code.len() > limits.memory.min(1 << 20) {
+        return Err(abort("Skript abgebrochen oder zu gross.", 0));
+    }
+    let mut exhausted = false;
+    let mut remaining = limits.memory.min(8 << 20);
+    let interrupt = cancelled.clone();
+    // Keep the wrapper on the first line for source locations.
     let wrapped = format!("(() => {{{code}\n}})()");
     let js = strip::strip(&wrapped).map_err(|(message, line)| Failure { message, line, log: vec![], calls: 0 })?;
     let names = serde_json::to_string(tools).expect("Namen sind Text");
@@ -121,18 +131,34 @@ pub fn run(code: &str, tools: &[&str], limits: &Limits, mut call: impl FnMut(&st
     std::thread::scope(|sc| {
         let (code, lim) = (js.code.as_str(), limits.clone());
         sc.spawn(move || {
-            let r = engine(code, &names, &lim, to_host.clone(), from_host);
+            let r = engine(code, &names, &lim, to_host.clone(), from_host, interrupt);
             let _ = to_host.send(Msg::Done(r));
         });
         for m in from_js.iter() {
             match m {
                 Msg::Call(name, args) => {
                     calls += 1;
-                    let r = if calls > limits.calls {
+                    let r = if exhausted || stopped() || !tools.contains(&name.as_str()) || args.len() > remaining {
+                        exhausted = true;
+                        Err("Skript abgebrochen oder Grenze erreicht.".into())
+                    } else if calls > limits.calls {
                         Err(format!("mehr als {} Aufrufe in einem Skript; fasse zusammen (ein Aufruf kann mehrere Dinge tun)", limits.calls))
                     } else {
                         match serde_json::from_str(&args) {
-                            Ok(v) => call(&name, v).map(|v| v.to_string()),
+                            Ok(v) => {
+                                remaining -= args.len();
+                                let response = call(&name, v).map(|v| v.to_string());
+                                let bytes = match &response {
+                                    Ok(text) | Err(text) => text.len(),
+                                };
+                                if bytes > remaining {
+                                    exhausted = true;
+                                    Err("Datenlimit des Skripts erreicht.".into())
+                                } else {
+                                    remaining -= bytes;
+                                    response
+                                }
+                            }
                             Err(e) => Err(format!("Argumente sind kein JSON: {e}")),
                         }
                     };
@@ -146,14 +172,27 @@ pub fn run(code: &str, tools: &[&str], limits: &Limits, mut call: impl FnMut(&st
         }
     });
     match done {
-        Some(Ok((value, log))) => Ok(Outcome { value, log, calls }),
+        Some(Ok((value, log))) => {
+            if stopped() || exhausted || calls > limits.calls || value.to_string().len().saturating_add(log.iter().map(String::len).sum::<usize>()) > remaining {
+                Err(abort("Skript abgebrochen oder Grenze erreicht.", calls))
+            } else {
+                Ok(Outcome { value, log, calls })
+            }
+        }
         Some(Err(t)) => Err(Failure { message: t.message, line: t.at.and_then(|(l, c)| js.line_of(l, c)), log: t.log, calls }),
         None => Err(Failure { message: "Das Skript endete ohne Ergebnis.".into(), line: None, log: vec![], calls }),
     }
 }
 
-/// QuickJS: Vorspann, dann das Skript. Läuft im eigenen Thread.
-fn engine(code: &str, tools: &str, limits: &Limits, to_host: mpsc::Sender<Msg>, from_host: mpsc::Receiver<Result<String, String>>) -> Result<(Value, Vec<String>), Thrown> {
+/// Run the prelude and the script on the worker thread.
+fn engine(
+    code: &str,
+    tools: &str,
+    limits: &Limits,
+    to_host: mpsc::Sender<Msg>,
+    from_host: mpsc::Receiver<Result<String, String>>,
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<(Value, Vec<String>), Thrown> {
     use rquickjs::context::EvalOptions;
     use rquickjs::{Context, Ctx, Function, Runtime};
     let fail = |message: String| Thrown { message, at: None, log: vec![] };
@@ -162,7 +201,7 @@ fn engine(code: &str, tools: &str, limits: &Limits, to_host: mpsc::Sender<Msg>, 
     rt.set_max_stack_size(1 << 20);
     let start = Instant::now();
     let time = limits.time;
-    rt.set_interrupt_handler(Some(Box::new(move || start.elapsed() > time)));
+    rt.set_interrupt_handler(Some(Box::new(move || cancelled.load(std::sync::atomic::Ordering::Relaxed) || start.elapsed() > time)));
     let ctx = Context::full(&rt).map_err(|e| fail(e.to_string()))?;
     let (memory, secs) = (limits.memory, limits.time.as_secs());
     ctx.with(|ctx: Ctx| {
@@ -217,7 +256,7 @@ fn engine(code: &str, tools: &str, limits: &Limits, to_host: mpsc::Sender<Msg>, 
     })
 }
 
-/// Erste Stelle des Skripts im Stapel: `… (skript:3:5)`.
+/// First user frame on the stack.
 fn position(stack: &str) -> Option<(u32, u32)> {
     let at = stack.find(&format!("{FILE}:"))? + FILE.len() + 1;
     let mut nums = stack[at..].split(|c: char| !c.is_ascii_digit()).filter(|s| !s.is_empty());

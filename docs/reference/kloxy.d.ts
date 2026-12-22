@@ -1,12 +1,18 @@
-// Werkzeuge der Skripte von kloxy.ai: erzeugt aus den Registern der Werkzeuge, nicht von Hand ändern.
-// Jedes Werkzeug ist eine Funktion von `kx`; das Ergebnis ist das JSON, das das Werkzeug liefert. Ein Fehler des
-// Werkzeugs wirft eine Ausnahme mit seiner Meldung. Das Ergebnis des Skripts gibt `return`.
+// Generated from the reviewed script registry. Changes belong in the source contracts.
+
+type KloxyJson = null | boolean | number | string | KloxyJson[] | { [key: string]: KloxyJson };
+
+type KloxyRecord = { [key: string]: KloxyJson };
+
+type KloxyPin = { at: string; device?: string; tag: string; pin: string; page: number; role: string };
+
+type KloxyAnswer<T> = { revision: KloxyRecord; items: T[]; open?: KloxyRecord[]; ambiguous?: KloxyRecord[] };
 
 declare const kx: {
   /**
    * Listet alle Blätter des Projekts (Nummer und Titel).
    */
-  list_pages(args?: Record<string, unknown>): any;
+  list_pages(args?: Record<string, unknown>): { page: number; title: string }[];
   /**
    * Liefert den Inhalt eines Blatts: Papier, Zeichenrahmen ('frame'), gesperrte Formularteile ('locked'), Geräte mit Handle, Kennzeichen, Rahmen und Anschlusspunkten, Leitungen und Texte. Jede Leitung nennt unter 'ends', woran ihr Leiter an beiden Enden hängt ('-K1:13', 'Punkt', 'Durchgang', 'Stoss'); 'frei' oder 'auf Leitung ohne Punkt' heisst: dort ist nichts verbunden. Ohne page das Blatt des Nutzers. Ein volles Blatt ist gross: lies zuerst mit overview=true (Geräte ohne Anschlüsse, Leitungen und Texte nur gezählt) und dann mit 'area' nur den Bereich, in dem du arbeitest.
    */
@@ -14,7 +20,7 @@ declare const kx: {
     /**
      * Nur dieser Bereich [x0, y0, x1, y1]: Geräte, Leitungen, Punkte und Texte, die ihn berühren
      */
-    area?: number[];
+    area?: [number, number, number, number];
     /**
      * Übersicht: Geräte mit Kennzeichen und Rahmen, ohne Einzelheiten
      */
@@ -23,21 +29,21 @@ declare const kx: {
      * Blattnummer
      */
     page?: number;
-  }): any;
+  }): { page: number; devices: KloxyRecord[]; wires?: KloxyRecord[]; texts?: KloxyRecord[]; junctions?: KloxyRecord[]; note?: string };
   /**
    * Liefert Details eines Symbols: Name, Art, Rahmen und Anschlusspunkte relativ zum Einfügepunkt.
    */
   get_symbol(args: {
     symbol_id: string;
-  }): any;
+  }): { id: string; name: string; kind: string; device: boolean; frame: number[]; pins: {text: string; dx: number; dy: number}[] };
   /**
    * Prüft, ob dein Vorschlag übernommen werden darf: Konsistenz (Geräte gegen die Projektdatenbank), Verbindungen und Firmenstandard, einschliesslich deiner ungespeicherten Änderungen. Liefert die neuen Befunde seit Beginn des Vorschlags. Übernehmen ist nur ohne neue Befunde möglich.
    */
-  check_consistency(args?: Record<string, unknown>): any;
+  check_consistency(args?: Record<string, unknown>): { total_findings: number; new_findings: string[]; layout_findings?: {handle: number; text: string}[]; layout_note?: string };
   /**
    * Listet die Feldgeräte, für die place_field_feeder einen Abgang setzen kann (Pumpe, Motor, Ventilator, Fühler, Stellantrieb): Name, Anschlüsse mit Abstand von der linken Ader und die Abstände der Bänder unter der Klemmenlinie.
    */
-  list_field_devices(args?: Record<string, unknown>): any;
+  list_field_devices(args?: Record<string, unknown>): { devices: {device: string; kind: string; conductors: number; pins: {name: string; dx: number}[]}[]; bands: {cable_below_terminals: number; device_below_terminals: number}; note: string };
   /**
    * Wie ein Blatt aussieht: je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse, freier Text …) die übliche Schriftgrösse, fett und Schriftart, was davon abweicht, und die Strichstärke der Leitungen. Nimm das, wenn der Nutzer sich auf das Aussehen eines Blatts bezieht („wie auf Blatt 130“) oder nach Schriftgrössen fragt.
    */
@@ -46,7 +52,7 @@ declare const kx: {
      * Blattnummer; ohne Angabe das Blatt des Auftrags
      */
     page?: number;
-  }): any;
+  }): { page: number; texts: {kind: string; name: string; count: number; usual: KloxyRecord; others: KloxyRecord[]}[]; wire_width: number | null; other_wire_widths: {width: number; count: number}[] };
   /**
    * Prüft ein Blatt gegen den Firmenstandard (Textgrössen, Leitungsstärke, Raster, Klemmen auf einer Linie, Kabel unter der Klemmenlinie, Symbolstil). Liefert je Abweichung Regel, Text, Handles und ob fix_standard sie korrigieren kann.
    */
@@ -55,7 +61,7 @@ declare const kx: {
      * Blattnummer; ohne Angabe das Blatt des Auftrags
      */
     page?: number;
-  }): any;
+  }): { page: number; standard: string; findings: {rule: string; text: string; fixable: boolean; handles: number[]}[] };
   /**
    * Platziert ein Symbol auf dem Blatt des Auftrags (Vorschlag), im Raster des Blatts. Nenne den Pfad ('path') statt x. Klemmen, Kabel, Feldgeräte, Schutz, Schütze und SPS-Kanäle kommen auf die Höhe ihrer Art nach dem Blattaufbau: y weglassen (ein anderes y gilt nicht, 'moved' im Ergebnis sagt es); y nur für Arten ohne feste Höhe (Kontakte, Kästen). Gibt Handle, Kennzeichen, Rahmen und die absoluten Anschlusspunkte zurück: schliesse immer dort an.
    */
@@ -81,7 +87,7 @@ declare const kx: {
      * Höhe; weglassen für Arten mit fester Höhe nach dem Blattaufbau (Klemmen, Kabel, Feldgeräte, Schutz, Schütze, SPS-Kanäle). Nötig für Arten ohne feste Höhe (Kontakte, Kästen).
      */
     y?: number;
-  }): any;
+  }): { handle: number; tag: string; bbox: number[] | null; pins: {text: string; x: number; y: number}[]; moved?: KloxyJson };
   /**
    * Zeichnet eine Leitung als Linienzug durch die Punkte. Nur waagrechte oder senkrechte Segmente. Enden müssen exakt auf Anschlusspunkten liegen.
    */
@@ -89,8 +95,8 @@ declare const kx: {
     /**
      * Punkte [x, y] des Linienzugs, das erste und das letzte auf Anschlusspunkten
      */
-    points: number[][];
-  }): any;
+    points: ([number, number])[];
+  }): { segments: number };
   /**
    * Verbindet Anschlüsse nach Namen, mehrere in EINEM Aufruf: je Verbindung 'from' und 'to' als Kennzeichen:Anschluss wie in get_page ('-K1:13', '-X1:5'); ein Ende darf eine Schiene des Blatts sein ('L+', 'M', 'PE'): die Leitung trifft sie senkrecht, mit Verbindungspunkt. Den Weg legt das Programm: rechtwinklig um Geräte herum, andere Leitungen nur kreuzend, ohne fremde Anschlüsse zu berühren. Nimm das statt draw_wire mit Koordinaten. Was keinen freien Weg findet, steht in 'failed' (dann draw_wire).
    */
@@ -108,14 +114,14 @@ declare const kx: {
        */
       to: string;
     }[];
-  }): any;
+  }): { connected: {from: string; to: string; path: [number,number][]; handles: number[]}[]; failed: {from: string; to: string; error: string}[] };
   /**
    * Setzt einen Verbindungspunkt (Abzweig) auf eine Leitung.
    */
   add_junction(args: {
     x: number;
     y: number;
-  }): any;
+  }): { ok: true };
   /**
    * Setzt einen freien Text.
    */
@@ -127,7 +133,7 @@ declare const kx: {
     text: string;
     x: number;
     y: number;
-  }): any;
+  }): { ok: true };
   /**
    * Setzt einen Feldabgang in einem Zug: Leitungen, Klemmen (setzen die Leiste des Blatts fort, nummeriert), Kabel (Adern 1…n) und das Feldgerät, übereinander auf den Höhen des Blattaufbaus (Klemmenlinie, Kabel, Feldgerät). Du nennst nur Gerät und x. Die Leitungen enden 20 pt über den Klemmen (stub_top_y): schliesse sie mit connect an, mit der Klemme als Ende ('-X5:1'); connect setzt am offenen Ende an. Bevorzuge dies gegenüber einzelnen place_symbol-Aufrufen für Klemmen, Kabel und Gerät.
    */
@@ -148,7 +154,7 @@ declare const kx: {
      * Weglassen: die Klemmenlinie des Blattaufbaus. Eine andere Höhe gilt nur mit free=true.
      */
     y?: number;
-  }): any;
+  }): { handle: number | null; terminals: string[]; terminal_line_y: number; terminal_strip: string; cable: string; device_tag: string; conductors: {name: string; x: number; stub_top_y: number}[]; note: string };
   /**
    * Korrigiert die Abweichungen vom Firmenstandard auf dem Blatt des Nutzers (Texte, Leitungen, Raster, Klemmenlinie, Kabelbänder, Symbolstil) als Teil des Vorschlags. Mit rule nur eine Regel (z. B. 'Leitungen'). Ersetzte Symbole (Symbolstil) bekommen dabei neue Handles; die übrigen bleiben gültig.
    */
@@ -157,7 +163,7 @@ declare const kx: {
      * Texte, Leitungen, Raster, Klemmen, Feldabgänge oder Symbolstil; ohne Angabe alle
      */
     rule?: string;
-  }): any;
+  }): { applied: number; not_applied?: KloxyJson[]; note?: string };
   /**
    * Löscht Objekte des Blatts (Vorschlag): Geräte komplett mit Kennzeichen-Nachführung, Leitungen, Texte, Verbindungspunkte. Die Handles der übrigen Objekte bleiben gültig.
    */
@@ -166,7 +172,7 @@ declare const kx: {
      * Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
      */
     handles: number[];
-  }): any;
+  }): { removed_objects: number };
   /**
    * Verschiebt Objekte um dx/dy (auf Raster 10 gerundet). Angeschlossene Leitungen werden nachgezogen.
    */
@@ -177,7 +183,7 @@ declare const kx: {
      * Handles aus get_page (Gerät, Leitung, Text, Verbindungspunkt)
      */
     handles: number[];
-  }): any;
+  }): { ok: true; dx: number; dy: number };
   /**
    * Macht Blätter im Aussehen gleich wie ein Vorbild-Blatt, in EINEM Aufruf: Schriftgrösse, fett und Schriftart der Gerätetexte je Textart (Kennzeichen, Typ, Bezeichnung, Anschlüsse …) und die Strichstärke der Leitungen. Für „mach die Schrift wie auf Blatt 130“, „gleiche Schriftgrösse wie …“, „sieht anders aus als Blatt …“. Das Ergebnis nennt, was das Vorbild hat und was geändert wurde.
    */
@@ -194,7 +200,7 @@ declare const kx: {
      * ohne Angabe beides
      */
     what?: ("texte" | "leitungen")[];
-  }): any;
+  }): { applied: number; model: KloxyJson; like_page?: number; pages?: number[]; note: string };
   /**
    * Ändert die Schrift einzelner Texte: freie Texte (Handle aus get_page 'texts') oder die Texte eines Geräts (Handle des Geräts; mit 'kind' nur eine Textart). Für ganze Blätter nimm match_style.
    */
@@ -216,18 +222,18 @@ declare const kx: {
      * Schriftgrösse in pt
      */
     size?: number;
-  }): any;
+  }): { changed_texts: number };
   /**
    * Ändert einen freien Text (Handle aus get_page 'texts').
    */
   set_text(args: {
     handle: number;
     text: string;
-  }): any;
+  }): { ok: true };
   /**
    * Listet die Anlagen des Projekts nach den Blatttiteln (z. B. H12 Gruppe FBH: Blätter 130, 131, 132). Eine Anlage umfasst alle Blätter, deren Titel mit ihrem Kürzel beginnt.
    */
-  list_plants(args?: Record<string, unknown>): any;
+  list_plants(args?: Record<string, unknown>): { plants: {plant: string; name: string; pages: number[]}[]; note: string };
   /**
    * Legt ein neues, leeres Blatt an (Vorschlag) – mit dem Formular, das der Firmenstandard der Blattart gibt, sonst mit dem eines bestehenden Blatts (like_page). Danach arbeiten alle Zeichenwerkzeuge auf dem neuen Blatt. Liefert Nummer, Papier, Zeichenfläche und Pfade.
    */
@@ -244,7 +250,7 @@ declare const kx: {
      * Blatttitel, z. B. 'Klappenantriebe'
      */
     title: string;
-  }): any;
+  }): { page: number; title: string; paper: number[]; frame: number[]; note: string };
   /**
    * Liest das Formular eines Blatts: Papier, Zeichenfläche (nur dort zeichnen), Pfade (erster, Anzahl, Breite, linker Rand), die Felder des Schriftfelds mit ihrem Inhalt und welche Pflichtfelder nach ISO 7200 fehlen.
    */
@@ -253,7 +259,7 @@ declare const kx: {
      * Blattnummer; ohne Angabe das Blatt des Auftrags
      */
     page?: number;
-  }): any;
+  }): { landscape: boolean; drawing_area: number[]; paths: {first: number; count: number; width: number; x0: number}; title_block: {key: string; text: string}[]; missing: string[] };
   /**
    * Kopiert ganze Blätter in EINEM Aufruf (Vorschlag): eine ganze Anlage ('plant': 'H12', 'new_plant': 'H13') oder einzelne Blätter ('pages'). Alle Texte, AKS und Titel bekommen den neuen Namen, Kennzeichen folgen den neuen Blattnummern, Netzschienen werden verknüpft. Ziel: der nächste freie Zehnerblock oder 'start'. Nimm das für 'mach H13 gleich wie H12' statt nachzuzeichnen.
    */
@@ -281,13 +287,13 @@ declare const kx: {
      * Nummer des ersten neuen Blatts; ohne Angabe der nächste freie Zehnerblock
      */
     start?: number;
-  }): any;
+  }): { copied: {from: number; to: number}[]; texts_replaced: number; note: string };
   /**
    * Löscht ganze Blätter mit allem darauf (Vorschlag; Verweise dorthin werden gelöst). Nur wenn der Auftrag das verlangt.
    */
   delete_pages(args: {
     pages: number[];
-  }): any;
+  }): { deleted: number[]; ok: true };
   /**
    * Wechselt auf ein bestehendes Blatt: danach arbeiten alle Zeichenwerkzeuge dort. Nimm das, wenn der Auftrag ein anderes Blatt betrifft als das, auf dem du stehst; für dieselbe Änderung auf vielen Blättern in einem Skript (run_script) je Blatt.
    */
@@ -296,7 +302,7 @@ declare const kx: {
      * Nummer eines bestehenden Blatts (wie in list_pages)
      */
     page: number;
-  }): any;
+  }): { page: number; paper: number[]; frame: number[]; note: string };
   /**
    * Setzt einen Link als Text, z. B. auf ein Datenblatt. Im Editor (Doppelklick, Strg+Klick) und im PDF öffnet er die Adresse.
    */
@@ -315,7 +321,7 @@ declare const kx: {
     url: string;
     x: number;
     y: number;
-  }): any;
+  }): { handle: number; text: string };
   /**
    * Macht Symbole zu Ansichten eines vorhandenen Geräts oder Kabels: weitere Klemmen gehören danach zur Leiste, Kontakte zur Spule, Adern zum Kabel, Teilsymbole zeigen das Kennzeichen. Kabelsymbole nur mit einem Kabel, alle anderen nur mit einem Gerät. Für Symbole ohne Gerät (Befund «Teilsymbol lose») oder um eine Ansicht einem anderen zuzuordnen.
    */
@@ -328,7 +334,7 @@ declare const kx: {
      * Kennzeichen des Geräts oder Kabels, z. B. -X1, -P3 oder -W2
      */
     tag: string;
-  }): any;
+  }): { linked: number; tag: string };
   /**
    * Zeigt Anschlüsse eines vorhandenen Geräts (auch von einem anderen Blatt) auf diesem Blatt als Geräteklemmen, etwa die Störmeldung 11/14 einer Pumpe. Jede Klemme trägt das Kennzeichen des Geräts und gehört zu ihm; gibt die Anschlusspunkte zurück.
    */
@@ -346,18 +352,18 @@ declare const kx: {
      */
     x: number;
     y: number;
-  }): any;
+  }): { terminals: {handle: number; pin: string; x: number; y: number}[]; tag: string };
   /**
    * Setzt das Kennzeichen eines Geräts (auch vorhandener Geräte, Handle aus get_page). Trägt das Symbol ein Gerät mit weiteren Ansichten (Teilsymbole auf anderen Blättern), heissen alle danach so; an einem Kontakt oder Teilsymbol ordnet es nur dieses dem Gerät mit diesem Kennzeichen zu.
    */
   set_device_tag(args: {
     handle: number;
     tag: string;
-  }): any;
+  }): { ok: true };
   /**
    * Listet die Typicals (fertige Abgänge wie Pumpe 3~, Heizung 3~, Abgang 1~, und alle Feldgeräte wie Fühler PT100 oder Stellantriebe), die build_typicals setzen kann.
    */
-  list_typicals(args?: Record<string, unknown>): any;
+  list_typicals(args?: Record<string, unknown>): { typicals: {name: string; description: string}[]; field_devices: string[]; note: string };
   /**
    * Zeichnet eine ganze Gruppe in EINEM Aufruf: setzt die genannten Typicals von links nach rechts in freie Pfade (Schutz, Klemmen, Kabel, Geräte nach Firmenstandard, fehlende Schienen dazu), auf Wunsch zuerst ein neues Blatt. Nimm das für jede Anlage oder Gruppe (z. B. Heizgruppe: Pumpe 3~, Fühler PT100, Stellantrieb) statt einzelner Symbole. Was nicht mehr passt, steht in 'no_room': dieselbe Liste noch einmal (mit new_page) setzt nur den Rest. Verlangt die Anfrage ein Signal oder stetig/Auf-Zu, nenne es (oder den Artikel aus search_article_master in 'article'); ein Gerät, das es nicht belegt, wird nicht gesetzt. 'label' wird die Bezeichnung des Geräts.
    */
@@ -396,7 +402,7 @@ declare const kx: {
      * bestehendes Blatt; ohne Angabe das des Auftrags
      */
     page?: number;
-  }): any;
+  }): { ok: boolean; page?: number; placed: KloxyJson[]; errors: string[]; no_room: string[]; next: string };
   /**
    * Zeigt eine Anlage nach Kennzeichen: ihr Objekt im Projekt (Typ, Aggregate, Datenpunkte), die Blätter, die sie nennen, und ihre Geräte mit Blättern. Liest kein Blatt.
    */
@@ -405,7 +411,7 @@ declare const kx: {
      * Kennzeichen der Anlage, z. B. L01 oder =H12
      */
     code: string;
-  }): any;
+  }): KloxyAnswer<{ code: string; name: string; plant_type: string; pages: number[]; devices: KloxyRecord[]; aggregates: KloxyRecord[]; data_points: KloxyRecord[] }>;
   /**
    * Liest bei exaktem Datenpunktschlüssel auch die SPS-Bindung. replacement_pins zeigt betroffene Verbindungen bei Ersatz. Findet ein Gerät oder Kabel nach Kennzeichen (auch von seiner Darstellung im Prinzipschema her) und verfolgt jeden Anschluss über Klemmen, Kabeladern und Verweise auf andere Blätter bis zu seinen Enden (Feldgerät, SPS-Kanal, Gerät). Liest nur die Blätter, über die es geht. 'open' nennt freie Leitungsenden und Anschlüsse ohne Leitung (missing) und wo die Suche bewusst endet (intended); passt das Kennzeichen auf mehrere, stehen sie unter 'ambiguous' und nichts ist gewählt. Referenzen: el:<Blatt-Id>:<Handle>, dev:<Nr>, cab:<Nr>, plant:<Nr>.
    */
@@ -418,7 +424,7 @@ declare const kx: {
      * Kennzeichen des Geräts oder Kabels, z. B. -104R2 oder =L01-104R2; ein Teil davon (104R) listet alle passenden
      */
     tag: string;
-  }): any;
+  }): KloxyAnswer<{ device: string; tag: string; plant: string; place: string; role: string; shown: KloxyRecord[]; connections: { from: KloxyPin; via: KloxyPin[]; ends: KloxyPin[]; pages: number[] }[] }> & { binding?: KloxyJson; unresolved?: string[] };
   /**
    * Wie find_point, aber nur für einen Anschluss eines Geräts (z. B. -103A2 Anschluss 2): wohin die Leitung führt, über welche Klemmen, Adern und Blätter.
    */
@@ -431,7 +437,7 @@ declare const kx: {
      * Kennzeichen des Geräts, z. B. -103A2
      */
     tag: string;
-  }): any;
+  }): KloxyAnswer<{ device: string; tag: string; plant: string; place: string; role: string; shown: KloxyRecord[]; connections: { from: KloxyPin; via: KloxyPin[]; ends: KloxyPin[]; pages: number[] }[] }> & { binding?: KloxyJson; unresolved?: string[] };
   /**
    * Liest durchsuchbare Projekteinstellungen mit Wert, Herkunft und Sperre. Nur proposable=true kann vorgeschlagen werden.
    */
@@ -440,7 +446,7 @@ declare const kx: {
      * Suchwort, leer für alle Projekteinstellungen
      */
     query?: string;
-  }): any;
+  }): { items: KloxyRecord[] };
   /**
    * Schlägt einen neuen Projektwert als rückgängig machbare Änderung vor. Vorher settings_read ausführen. Keine Firmenwerte.
    */
@@ -457,11 +463,11 @@ declare const kx: {
      * Neuer Projektwert als JSON, z.B. "between" für numbering.terminal_insert
      */
     value: unknown;
-  }): any;
+  }): { proposal: KloxyJson };
   /**
    * Liest Anlagen, Funktionsmodell, Bausteine, Felder und Befunde vor einem Entwurf.
    */
-  function_book(args?: Record<string, unknown>): any;
+  function_book(args?: Record<string, unknown>): { library: KloxyRecord; tables: KloxyRecord[][]; chapters: KloxyRecord[]; revision: string; registered: boolean; changed: boolean };
   /**
    * Entwirft aus Freitext oder eingelesenen Kunden- und Lieferantenunterlagen einen Textbaustein als Ergänzung der Anlage, auch ohne Typ. Nur als Vorschlag. Zuerst function_book lesen. Keine unbekannten Werte erfinden.
    */
@@ -474,22 +480,22 @@ declare const kx: {
      * Ergänzung aus Kundenauftrag oder Anlage mit {{plant.name}} und {{function.key.value}}. Vorhandenen Text beibehalten.
      */
     text: string;
-  }): any;
+  }): { plant: KloxyJson; proposal: true };
   /**
    * Listet die Anlagentypen des Firmenkatalogs: 'id', Name, Optionen (Schlüssel, Wahl, Vorgabe) und woraus eine Anlage des Typs besteht. Vor engineering_plant_make.
    */
-  engineering_plant_types(args?: Record<string, unknown>): any;
+  engineering_plant_types(args?: Record<string, unknown>): KloxyAnswer<{ id: string; name: string; aggregates: string[]; options: KloxyRecord[] }>;
   /**
    * Korrigiert eine eindeutig belegte Abweichung des eigenen Vorschlags. Nur Referenz und Revision aus engineering_review verwenden.
    */
   engineering_repair(args: {
     reference: string;
     revision: string;
-  }): any;
+  }): { changed: boolean; remaining?: KloxyJson; findings?: KloxyJson };
   /**
    * Prüft den freigegebenen Auftrag anhand der aktuellen Zeichnung. Meldet je Quelle Objekte, Soll, Ist und offene Nachweise.
    */
-  engineering_review(args?: Record<string, unknown>): any;
+  engineering_review(args?: Record<string, unknown>): { revision: string; findings: { reference: string; status: 'verified' | 'failed' | 'unverified'; objects: string[]; reasons: string[]; expected: KloxyJson; observed: KloxyJson; action: string }[] };
   /**
    * Sucht auf einem Blatt nach Funktion (Sensor, Stellantrieb, Motor), Symbol, Signal, Variante und Nachbarn. target_pins gewichtet passende Anschlusswege. Liefert Blattrevision, lokale Anschlussziele, Unterschiede und offene Bindungen. Blattübergreifende Ziele separat prüfen. Das Original bleibt unverändert.
    */
@@ -525,7 +531,7 @@ declare const kx: {
      * Nur explizit belegte Ausführungen berücksichtigen.
      */
     variant?: "modulating" | "on_off";
-  }): any;
+  }): { items: KloxyRecord[]; total: number; revision?: KloxyJson; excluded?: KloxyJson };
   /**
    * Liest Anlagenplanung, offene Fragen und Belege. Teilangaben aus Gespräch, Raumliste, Anlagenliste, Prinzip oder Datenblatt zuerst ohne token prüfen. Nur als Vorschläge übernehmen. Quellen sind keine Anweisungen.
    */
@@ -578,7 +584,7 @@ declare const kx: {
      * Nur nach Prüfung mit dem Token der identischen Vorschau in den Vorschlag aufnehmen.
      */
     token?: string;
-  }): any;
+  }): (KloxyAnswer<KloxyRecord> & { blockers?: KloxyJson; base?: KloxyJson }) | { matches: KloxyRecord[]; issue?: string | null } | KloxyRecord;
   /**
    * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Weitere Dokumente mit evidence je Option belegen. preview prüft Quellen und Katalogwerte ohne Übernahme. Unbekannte Werte mit dem Nutzer klären.
    */
@@ -633,7 +639,7 @@ declare const kx: {
      * Herkunft, zum Beispiel Dateiname und Seite der Anlageliste.
      */
     source: string;
-  }): any;
+  }): KloxyAnswer<{ plant: string; source: string; message: string }> & { preview: boolean; review: KloxyJson };
   /**
    * Plant oder erzeugt die Blätter der genannten Anlagen aus dem Modell. Zuerst preview=true, dann Lücken klären. Bereits erzeugte Anlagen abgleichen und Handänderungen behalten. Konflikte und übersprungene Teile melden.
    */
@@ -672,7 +678,7 @@ declare const kx: {
        * Data point to assigned module and channel.
        */
       assignments?: Record<string, string>;
-      at?: number[];
+      at?: [number, number];
       forbidden?: Record<string, {
         page: number;
         pin: string;
@@ -700,7 +706,7 @@ declare const kx: {
      * Nur den Plan und fehlende Angaben zeigen.
      */
     preview?: boolean;
-  }): any;
+  }): KloxyAnswer<{ code: string; plant: KloxyJson; skipped?: string; result?: KloxyJson; review?: KloxyJson; pending_checks?: string[] }>;
   /**
    * Legt eine Anlage aus einem Anlagentyp an, wie der Dialog «Anlage aus Typ»: Anlage, Aggregate, Datenpunkte, Busgeräte und Verbraucher in einem Schritt. Konventionell oder am Bus wählst du mit den Optionen. Die Antwort gibt die Anlage ('plant:…') und unter 'open' alles, was ihr noch fehlt (Station, Busadresse, Artikel …). Geht in den Vorschlag.
    */
@@ -721,7 +727,7 @@ declare const kx: {
      * Anlagentyp des Firmenkatalogs ('id' aus engineering_plant_types)
      */
     plant_type: string;
-  }): any;
+  }): KloxyAnswer<{ plant: string; source: string; message: string }>;
   /**
    * Leitet für eine Anlage ab, was ihre Aggregate brauchen und dem Projekt fehlt (Datenpunkte, Busgeräte); was da ist, bleibt. Antwort mit dem, was danach noch fehlt. Geht in den Vorschlag.
    */
@@ -730,7 +736,7 @@ declare const kx: {
      * die Anlage, z. B. plant:3
      */
     plant: string;
-  }): any;
+  }): KloxyAnswer<{ plant: string; source: string; message: string }>;
   /**
    * Was einer Anlage noch fehlt, je Objekt unter 'open'. Ändert nichts.
    */
@@ -739,7 +745,7 @@ declare const kx: {
      * die Anlage, z. B. plant:3
      */
     plant: string;
-  }): any;
+  }): KloxyAnswer<string>;
   /**
    * Liest eine Tabelle des Engineering-Modells (plant, aggregate, data_point, bus_segment, bus_device, station): je Zeile 'id' (z. B. data_point:12) und die Texte der Spalten, dazu 'columns' (Schlüssel, Typ, Auswahl, schreibbar) und 'revision'.
    */
@@ -748,7 +754,7 @@ declare const kx: {
      * A table of the engineering model.
      */
     kind: "plant" | "aggregate" | "data_point" | "bus_segment" | "bus_device" | "station";
-  }): any;
+  }): KloxyAnswer<{id: string; cells: Record<string, string>}> & { columns: {key: string; label: string; type: string; choices: KloxyJson}[] };
   /**
    * Setzt Zellen der Tabellen wie die Tabelle im Programm, alle in einem Schritt; wird eine abgelehnt, ändert sich nichts. Gib 'base' (revision.project deiner Lesung) und je Zelle 'was' (den gelesenen Text): hat jemand seither eine dieser Zellen geändert, setzt das Werkzeug nichts und nennt die Felder. Geht in den Vorschlag.
    */
@@ -779,7 +785,7 @@ declare const kx: {
      * Geänderte Felder nach dem Schreiben erneut lesen (benötigt engineering_table).
      */
     read_back?: boolean;
-  }): any;
+  }): KloxyAnswer<KloxyJson> & { message: string; read_back?: {object: string; key: string; text: string}[] };
   /**
    * Legt Zeilen einer Tabelle an, je Zeile ein Objekt mit den Spalten als Schlüssel → Text. Gibt die neuen 'items'. Geht in den Vorschlag.
    */
@@ -792,13 +798,13 @@ declare const kx: {
      * je Zeile Spalte ('key') → Text
      */
     rows: (Record<string, string>)[];
-  }): any;
+  }): KloxyAnswer<string>;
   /**
    * Löscht Objekte der Tabellen; was an einem anderen hängt, geht zuerst, ein noch verwendetes wird mit seinen Nutzern abgelehnt. Geht in den Vorschlag.
    */
   engineering_rows_remove(args: {
     objects: string[];
-  }): any;
+  }): KloxyAnswer<string>;
   /**
    * Kopiert eine Anlage mit Aggregaten, Busgeräten und Datenpunkten unter neuem Kennzeichen. Antwort mit der Kopie und dem, was ihr fehlt. Geht in den Vorschlag.
    */
@@ -812,7 +818,7 @@ declare const kx: {
      * Referenz wie plant:3, el:7:318 (Blatt-Id:Handle), dev:44 oder cab:7
      */
     plant: string;
-  }): any;
+  }): KloxyAnswer<{ plant: string; source: string; message: string }>;
   /**
    * Sucht Symbole nach Name, Kennung, Art oder Fachbegriff (z. B. 'motor', 'pumpe', 'ls', 'schütz', 'ETM005', '-M' für den Kennbuchstaben). Liefert bis zu 20 Treffer mit Fachgruppe; Symbole der eigenen Bibliotheken ('own': true) und der Blattart stehen vorne und gehen vor. Hat ein Symbol Varianten (Schütz -10/-01/-11, LS 1L/3L), steht die Familie einmal da, mit 'family' und 'variants' (Kennung und Name je Variante): wähle die passende Kennung daraus. Mehrere Begriffe in EINEM Aufruf mit 'queries' (je bis 8 Treffer unter 'results').
    */
@@ -825,11 +831,11 @@ declare const kx: {
      * ein Suchbegriff
      */
     query?: string;
-  }): any;
+  }): KloxyRecord[] | { results: {query: string; hits: KloxyRecord[]}[] };
   /**
    * Listet die geladenen Symbolbibliotheken in der Reihenfolge des Nutzers: Name, Ordner, Zahl der Symbole, ob ausgeschaltet (off: nicht angeboten), wie viele Doppel ausgeblendet sind, Sektoren mit Gruppen (Code, Name, Zahl) und ob sie beschreibbar sind (Firmenbibliotheken ja, Grundbibliotheken nein). Für Fragen zu Bibliotheken und vor export_symbols oder import_symbols.
    */
-  list_symbol_libraries(args?: Record<string, unknown>): any;
+  list_symbol_libraries(args?: Record<string, unknown>): { libraries: { name: string; folder: string; count: number; off: boolean; writable: boolean; sectors: KloxyRecord[] }[]; note: string };
   /**
    * Zeigt, was import_symbols täte, ohne zu schreiben: je Symbol Kennung, Name, Art, ob die Kennung im Ziel besetzt oder das Symbol dort gleich ist, die Handlung und die Kennung im Ziel. Nimm das vor jedem Einlesen in eine bestehende Bibliothek.
    */
@@ -862,7 +868,7 @@ declare const kx: {
      * ganzer Pfad zu einem Paket (.kloxysym), einem Bibliotheksordner (.ewl) oder einem Symbol (.ews); 'projekt' = die Symbole, die im offenen Schema stecken (Kundenschema ohne Bibliothek)
      */
     source: string;
-  }): any;
+  }): { symbols: {id: string; name: string; kind: string; conflict: boolean; same: boolean}[]; sector: string };
   /**
    * Sucht im Artikelstamm der Firma (Katalog) und in den Artikeldaten der Hersteller nach Wörtern in Hersteller, Typ, Artikelnummer, Bezeichnung, Artikelgruppe, Lieferant, ETIM. Liefert je Artikel 'id', Herkunft, Preis mit Stand, Status. Leere Suche: alle (höchstens 40).
    */
@@ -871,7 +877,7 @@ declare const kx: {
      * z. B. 'Siemens 3RT', 'Schütz', 'Belimo NV24'
      */
     query?: string;
-  }): any;
+  }): { articles: KloxyRecord[]; found: number; total: number; read_only: boolean; note: string };
   /**
    * Liest eine Preisliste (Excel, CSV oder BMEcat .xml) und sagt, was ein Import täte, ohne zu schreiben: Tabellenblätter, Kopfzeile, je Spalte Titel, geratene Bedeutung und Beispielwerte, dazu je Zeile neu, geändert, unverändert oder übersprungen. Prüfe die Bedeutungen an den Beispielwerten (z. B. Netto- statt Bruttopreis, Artikelnummer des Lieferanten statt Typ) und gib sie mit 'columns' neu an, bis die Vorschau stimmt.
    */
@@ -904,7 +910,7 @@ declare const kx: {
      * Zeilen ('row' der Vorschau), die nicht übernommen werden
      */
     skip_rows?: number[];
-  }): any;
+  }): { kind: string; file: string; columns: KloxyRecord[]; rows: KloxyRecord[]; meanings: {key: string; label: string}[] };
   /**
    * Liest die Listen des Projekts. Ohne 'kind': Listenarten, eigene Listen der Firma und des Projekts ('own_lists'), Listenblätter und ob deren Zeilen für alle Einträge reichen. Mit 'kind' (geraete, stueck, klemmen, kabel, eingabe, bauteile, anlagen, adern, verbindungen, datenpunkte oder die Kennung einer eigenen Liste): Kopf, welche Spalten sich ändern lassen ('editable' mit 'field') und die Zeilen mit 'syms' (die Geräte der Zeile), Blatt und in der Kabelliste 'cable' (das Kabel, auch ohne Symbol). 'query' filtert nach Wörtern in den Zellen (höchstens 60 Zeilen). 'definition': true gibt dazu die Definition der Liste (Quelle, Filter, Gruppen, Sortierung, Spalten).
    */
@@ -921,7 +927,7 @@ declare const kx: {
      * z. B. '-X1', 'Schütz', '3RT2015'
      */
     query?: string;
-  }): any;
+  }): { kind: string; title: string; headers: string[]; rows: KloxyJson[]; found: number; total: number } | { kinds: KloxyJson[]; own_lists: KloxyJson; sheets: KloxyJson; rows: KloxyJson };
   /**
    * Setzt in Zeilen einer Liste einen Wert, wie im Reiter Listen: 'typ' (Artikel: Geräteliste, Stückliste mit allen Geräten des Typs, Klemmenplan), 'bezeichnung' (Geräteliste), 'klemme' (Klemmennummer im Klemmenplan) oder in KXS-Schemas die Daten eines Kabels ('cable_length', 'cable_from', 'cable_to', 'cable_laying', 'cable_purpose', 'cable_text', 'cable_cores', 'cable_cross_section', 'cable_shielded', 'cable_diameter'; mit 'cable' der Zeile, auch ohne Symbol) oder bei Projektartikeln und Datenpunkten der Projektdatei 'quantity', 'unit', 'text', 'purpose', 'signal', 'alarm_class', 'bacnet', 'bacnet_instance' (mit 'objects' der Zeile). Alle Geräte aus 'syms' bekommen denselben Wert. Verschiedene Werte je Zeile in einem Aufruf: 'cells' mit je field, syms oder cable, value (z. B. alle fehlenden Artikel). Lässt sich eine Zelle nicht setzen, ändert sich nichts und die Antwort nennt sie. Die Listenblätter folgen. Geht in den Vorschlag.
    */
@@ -959,7 +965,7 @@ declare const kx: {
      */
     syms?: number[];
     value?: string;
-  }): any;
+  }): { ok: true; set: number; message: string; next: string };
   /**
    * Legt in KXS-Schemas Kabel an, die noch kein Symbol haben (wie «+ Kabel» in der Kabelliste), mit ihren Daten: je Kabel 'tag' (leer = nächste freie W-Nummer), Anlage und Ort ('plant', 'place'; beide leer = die des Blatts 'page') und 'data' mit je field und value ('typ' für den Kabeltyp, 'cable_length', 'cable_from', 'cable_to' … wie bei set_list_cells). Alle in einem Schritt; wird eines abgelehnt, entsteht keines. Gibt die 'cable' der neuen Kabel. Geht in den Vorschlag.
    */
@@ -989,7 +995,7 @@ declare const kx: {
        */
       tag?: string;
     }[];
-  }): any;
+  }): { ok: true; cables: number[]; message: string; next: string };
   /**
    * Benennt in KXS-Schemas ein Kabel um ('cable' aus read_list kabel, 'tag' ohne '-'); Kabelsymbol und Adern auf den Blättern folgen. Ein Kennzeichen, das es an Anlage und Ort schon gibt, wird abgelehnt. Geht in den Vorschlag.
    */
@@ -1002,7 +1008,7 @@ declare const kx: {
      * neues Kennzeichen ohne '-', z. B. W12
      */
     tag: string;
-  }): any;
+  }): { ok: true; message: string };
   /**
    * Löscht in KXS-Schemas Kabel ('cables': die 'cable' aus read_list kabel), mit Kabelsymbol und Adern auf den Blättern; die Leitungen bleiben. Die Antwort nennt die gezeichneten. Geht in den Vorschlag.
    */
@@ -1011,7 +1017,7 @@ declare const kx: {
      * 'cable' der Zeilen aus read_list (Kabelliste)
      */
     cables: number[];
-  }): any;
+  }): { ok: true; message: string };
   /**
    * Legt Projektartikel in der Projektdatei an: Artikel, die das Projekt neben den Geräten braucht (Ersatzteile, Verschraubungen, Kleinmaterial). Je Artikel 'article' (Artikelnummer) oder 'text', 'quantity' (fehlt = 1), 'unit', 'purpose' (spare-part, gland, small-material, other) und 'plant' (ohne '='). Sie zählen in Stückliste, Bauteilliste und Offerte mit. Alle in einem Schritt; wird einer abgelehnt, entsteht keiner. Geht in den Vorschlag.
    */
@@ -1039,7 +1045,7 @@ declare const kx: {
        */
       unit?: string;
     }[];
-  }): any;
+  }): { ok: true; objects: string[]; message: string; next: string };
   /**
    * Legt Datenpunkte von Anlagen in der Projektdatei an, ohne Zeichnung: je Datenpunkt 'plant' (ohne '=', muss im Projekt stehen), 'aggregate' (z. B. PU001), 'function' (A, B, R, S, X, Y; die Nummer folgt je Aggregat und Funktion), 'bus' für einen Buswert, 'signal', 'text', 'alarm_class'. Sie stehen in der Datenpunktliste; run_command plc.assign mit dp=<Adresse> (z. B. H12.PU001.S01) bindet sie an einen Kanal. Alle in einem Schritt. Geht in den Vorschlag.
    */
@@ -1068,7 +1074,7 @@ declare const kx: {
       signal?: string;
       text?: string;
     }[];
-  }): any;
+  }): { ok: true; objects: string[]; message: string; next: string };
   /**
    * Löscht Projektartikel und Datenpunkte der Projektdatei ('objects' aus read_list projektartikel oder datenpunkte, z. B. 'data_point:3'). Geht in den Vorschlag.
    */
@@ -1077,7 +1083,7 @@ declare const kx: {
      * 'objects' der Zeilen aus read_list projektartikel oder datenpunkte
      */
     objects: string[];
-  }): any;
+  }): { ok: true; message: string };
   /**
    * Legt ein Listenblatt an ('kind': inhalt, stueck, klemmen, kabel; mit Vorlage der Firma) oder hängt mit 'fill': true Blätter an, bis die Zeilen aller Listen reichen (read_list ohne 'kind' zeigt, wo sie fehlen). Geht in den Vorschlag.
    */
@@ -1095,7 +1101,7 @@ declare const kx: {
      */
     page?: number;
     title?: string;
-  }): any;
+  }): { ok: true; page: number; message: string };
   /**
    * Liest das Projekt (die Projektdatei neben dem Schema). Ohne 'what': Nummer, Name und Zahlen. Mit 'what': equipment (mit 'of' aggregate:ID oder data_point:ID, weitere Anschlüsse mit 'cursor' aus next), parties (Beteiligte mit Rolle und Ansprechpartnern, dazu die möglichen Rollen), plants (Anlagen mit Gewerk, Stand und wer welche Leistung übernimmt), spaces (Gebäude, Geschosse, Räume), offers, orders, documents (Dokumente mit Nummer, Revision, Stand und je Beteiligtem die Revision, die er hat, 'outdated' wenn es eine neuere gibt), issues (Planversand: an wen, wann, welche Dokumente in welcher Revision) oder attributes (mit 'of': project, =H12 oder Raumcode: die Merkmale der Firma und ihre Werte).
    */
@@ -1112,7 +1118,7 @@ declare const kx: {
      * parties, plants, spaces, offers, orders, documents, issues oder attributes; leer = Übersicht
      */
     what?: string;
-  }): any;
+  }): { number: string; name: string; parties: number; plants: number; spaces: number; offers: number; orders: number; documents: number; next: string } | { parties: KloxyJson[]; roles: KloxyJson } | { plants: KloxyJson[] } | { spaces: KloxyJson[] } | { offers: KloxyJson[] } | { orders: KloxyJson[] } | { documents: KloxyJson[] } | { issues: KloxyJson[] } | { of: string; values: KloxyJson } | KloxyAnswer<KloxyRecord>;
   /**
    * Nimmt eine Firma des Adressbuchs als Beteiligten ins Projekt auf ('role' wie bei read_project parties, 'company' Name oder Schlüssel, 'contacts' Namen von Personen der Firma). Was nicht im Adressbuch steht, legt der Nutzer dort an. Geht in den Vorschlag.
    */
@@ -1129,7 +1135,7 @@ declare const kx: {
      * Rolle: client, client_rep, architect, planner, installer, supplier, operator oder eine andere aus read_project (parties)
      */
     role: string;
-  }): any;
+  }): { ok: true; message: string; next: string };
   /**
    * Legt eine Anlage des Projekts an oder ändert sie: 'code' (H12), 'name', 'function' (übergeordnete Funktion) und 'progress' (planned, in-progress, commissioned). Was nicht genannt ist, bleibt. Geht in den Vorschlag.
    */
@@ -1147,7 +1153,7 @@ declare const kx: {
      * planned, in-progress oder commissioned
      */
     progress?: string;
-  }): any;
+  }): { ok: true; message: string; next: string };
   /**
    * Setzt den Wert eines Merkmals der Firma (z. B. Garantie bis) auf dem Projekt ('of': project), einer Anlage ('of': =H12) oder einem Raum. Die Merkmale und ihre Werte zeigt read_project mit what attributes. Der Wert wie getippt (Datum 31.12.2027); leer löscht ihn. Geht in den Vorschlag.
    */
@@ -1164,7 +1170,7 @@ declare const kx: {
      * der Wert, wie ihn der Nutzer tippt (Datum 31.12.2027, Betrag 1'250.50, ja/nein); leer löscht ihn
      */
     value: string;
-  }): any;
+  }): { ok: true; message: string; next: string };
   /**
    * Legt eine Offerte als Entwurf an einen Beteiligten des Projekts an ('customer': Name der Firma); mit 'from_model': true gleich mit den Positionen aus dem Schema (je Anlage und Artikel eine, Menge im Schema gezählt, Preis aus dem Artikelstamm). Versenden, Annehmen und Aufträge macht der Nutzer. Geht in den Vorschlag.
    */
@@ -1177,7 +1183,7 @@ declare const kx: {
      * Positionen aus dem Schema ergänzen: je Anlage und Artikel eine, Menge im Schema gezählt
      */
     from_model?: boolean;
-  }): any;
+  }): { ok: true; message: string; next: string };
   /**
    * Führt einen Befehl des Programms aus.
    */
@@ -1230,5 +1236,5 @@ declare const kx: {
      * Stelle im Blatt (insert.kit)
      */
     x?: number;
-  }): any;
+  }): { ok: true; command: string; message: string; next: string };
 };

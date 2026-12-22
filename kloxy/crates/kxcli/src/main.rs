@@ -1,0 +1,77 @@
+//! Offline contract discovery. Project access requires a separately authorised job.
+use kxsdk::api::tools::engineering::{plant_contracts, EnsurePlant, EnsurePump, Operation};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::process::ExitCode;
+
+type Response = Result<Value, (u8, &'static str)>;
+
+fn check(id: &str, mut input: impl Read) -> Response {
+    let mut bytes = Vec::new();
+    input.by_ref().take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
+    if bytes.len() > 65536 {
+        return Err((6, "inputLimit"));
+    }
+    let envelope: Value = serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))?;
+    if envelope.as_object().is_none_or(|o| o.len() != 2 || !o.contains_key("input")) {
+        return Err((2, "invalidInput"));
+    }
+    if envelope["version"] != 1 {
+        return Err((2, "incompatibleVersion"));
+    }
+    let args = envelope["input"].clone();
+    match id {
+        EnsurePlant::ID => EnsurePlant::decode(1, args).map(|_| ()),
+        EnsurePump::ID => EnsurePump::decode(1, args).map(|_| ()),
+        _ => return Err((2, "unknownOperation")),
+    }
+    .map_err(|_| (2, "invalidInput"))?;
+    Ok(json!({"status":"completed","operation":id,"version":1,"verdict":"notEvaluated","executed":false}))
+}
+
+fn dispatch(args: &[&str], input: impl Read) -> Response {
+    match args {
+        ["capabilities"] => Ok(json!({"version":1,"execution":false,"operations":[],"contracts":[EnsurePlant::ID,EnsurePump::ID]})),
+        ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
+        ["check-input", id] => check(id, input),
+        ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
+        ["help"] | ["--help"] | [] => Ok(json!({"commands":["capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"execution":false})),
+        ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
+        _ => Err((2, "invalidArguments")),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut args: Vec<_> = args.iter().map(|s| s.to_str().unwrap_or("")).collect();
+    if args.last() == Some(&"--json") {
+        args.pop();
+    }
+    let (code, value) = match dispatch(&args, std::io::stdin().lock()) {
+        Ok(value) => (0, value),
+        Err((code, error)) => (code, json!({"status":"failed","code":error})),
+    };
+    if writeln!(std::io::stdout().lock(), "{value}").is_err() {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::from(code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn offline_checks_never_execute() {
+        for contract in plant_contracts() {
+            let id = contract["id"].as_str().unwrap();
+            let request = json!({"version":1,"input":contract["example"]}).to_string();
+            let result = dispatch(&["check-input", id], request.as_bytes()).unwrap();
+            assert_eq!(result["executed"], false);
+            assert_eq!(dispatch(&["describe", id], &[][..]).unwrap(), contract);
+        }
+        assert!(dispatch(&["types"], &[][..]).is_ok());
+        assert_eq!(dispatch(&["run", "--draft"], &[][..]), Err((3, "executionUnavailable")));
+        assert_eq!(check(EnsurePump::ID, &[0u8; 65537][..]), Err((6, "inputLimit")));
+        assert_eq!(check(EnsurePump::ID, br#"{"version":2,"input":{}}"#.as_slice()), Err((2, "incompatibleVersion")));
+    }
+}

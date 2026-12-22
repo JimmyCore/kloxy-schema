@@ -6,7 +6,7 @@ use std::path::Path;
 
 /// Layers from top to bottom. Crates in the same layer do not know each other.
 const LAYERS: &[(&str, &[&str])] = &[
-    ("app", &["kxdesk"]),
+    ("app", &["kxdesk", "kxcli"]),
     ("core", &["kxcore"]),
     ("features", &["kxadapter", "kxagents", "kxdocs", "kxplant", "kxrender"]),
     ("domain", &["kxsdk"]),

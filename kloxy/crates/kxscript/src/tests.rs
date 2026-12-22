@@ -80,3 +80,26 @@ fn a_script_sees_no_files_no_net_and_cannot_change_kx() {
     let r = run("'use strict'; try { kx.t = 1; } catch (e) { return 'fest'; } return 'offen';", &["t"], &quick(), |_, _| Ok(Value::Null)).unwrap();
     assert_eq!(r.value, json!("fest"));
 }
+
+#[test]
+fn a_script_cannot_catch_resource_exhaustion_or_cancellation() {
+    let mut limit = quick();
+    limit.calls = 1;
+    let code = "try { kx.t(); kx.t(); } catch (_) {} return true;";
+    let mut attempts = 0;
+    assert!(run(code, &["t"], &limit, |_, _| {
+        attempts += 1;
+        Ok(Value::Null)
+    })
+    .is_err());
+    assert_eq!(attempts, 1);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    attempts = 0;
+    assert!(run_until(code, &["t"], &quick(), stop.clone(), |_, _| {
+        attempts += 1;
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(Value::Null)
+    })
+    .is_err());
+    assert_eq!(attempts, 1);
+}

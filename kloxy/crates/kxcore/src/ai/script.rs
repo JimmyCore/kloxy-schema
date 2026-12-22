@@ -31,13 +31,13 @@ pub(crate) struct RunScript {
 
 /// May a script take the tool `name`? Only what stays in the proposal; scripts do not nest.
 pub(crate) fn in_scripts(name: &str) -> bool {
-    name != "run_script" && register::info(name).is_some_and(|i| i.reach == Reach::Sheet)
+    super::catalogue::script_result(name).is_some() && register::info(name).is_some_and(|i| i.reach == Reach::Sheet)
 }
 
 /// The type file of the scripts for all tools a script can take.
 pub fn script_types() -> String {
     let specs = kxsdk::api::script_specs(&register::tools());
-    let docs: Vec<kxscript::ToolDoc> = specs.iter().map(|(name, doc, schema)| kxscript::ToolDoc { name, doc, schema }).collect();
+    let docs: Vec<kxscript::ToolDoc> = specs.iter().filter_map(|(name, doc, schema)| Some(kxscript::ToolDoc { name, doc, schema, result: super::catalogue::script_result(name)? })).collect();
     kxscript::dts(&docs)
 }
 

@@ -37,6 +37,8 @@ pub enum Part {
     Changed { page: i64, lines: Vec<String> },
     /// sheets of the task that did not change since the last request
     Unchanged(Vec<i64>),
+    /// Additional pages require an explicit, scoped read.
+    Omitted(usize),
 }
 
 /// The context of the next request and the revision it was read from.
@@ -60,6 +62,7 @@ impl Context {
                 Part::Evidence(v) => format!("\n[Belege] {}", v.join("; ")),
                 Part::Sheet { state, .. } => state.clone(),
                 Part::Changed { page, lines } => format!("\n[Geändert seit deiner letzten Nachricht] Blatt {page}: {}", lines.join("; ")),
+                Part::Omitted(count) => format!("\n[Ausgelassen] {count} weitere Blätter. Bei Bedarf einzeln mit get_page lesen."),
                 Part::Unchanged(v) => format!("\n[Unverändert seit deiner letzten Nachricht] Blatt {}.", pages(v)),
             })
             .collect()

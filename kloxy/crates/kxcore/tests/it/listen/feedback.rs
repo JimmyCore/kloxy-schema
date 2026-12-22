@@ -131,13 +131,34 @@ fn run(linked: bool, school: bool) -> Value {
     assert!(w.ai_persist().is_empty());
     w.ai.sessions.retain(|s| s.id != task);
     w.ai_open_task(task).unwrap();
+    let suite = kxcore::ai::evidence::assertions::Suite::freeze(&w, task).unwrap();
     call(&mut w, task, "draw_wire", json!({"points":[pin.at,other.at]}));
     let shown = w.ai_snapshot();
     assert_eq!(shown.proposal.as_ref().unwrap().session, task);
     let review = call(&mut w, task, "engineering_review", json!({}));
     assert_eq!(review["findings"][0]["status"], "failed", "{review}");
     assert!(w.accept_proposal().is_err());
+    let failed = suite.assess(&mut w, task).unwrap();
+    assert!(!failed.passed());
+    assert!(suite.repair(&mut w, "old", "feedback").is_err());
+    assert!(suite.repair(&mut w, &failed.revision, "principle").is_err());
+    let scope = std::collections::BTreeSet::from([(102, send.symbol)]);
+    let ids = std::collections::BTreeSet::from([send.symbol]);
+    let view = kxcore::ai::visual::View { page: 102, revision: review["revision"].as_str().unwrap(), objects: &ids, rect: [send.at[0] - 100., send.at[1] - 100., 200., 200.] };
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    assert!(w.reviewed_image(task, &view, &Default::default(), &stop).is_err());
+    let before = w.reviewed_image(task, &view, &scope, &stop).unwrap();
+    assert!(!before.svg.contains(&moved.tag()));
     call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":review["revision"]}));
+    assert!(w.reviewed_image(task, &view, &scope, &stop).is_err());
+    let latest = call(&mut w, task, "engineering_review", json!({}));
+    let current = kxcore::ai::visual::View { revision: latest["revision"].as_str().unwrap(), ..view };
+    let after = w.reviewed_image(task, &current, &scope, &stop).unwrap();
+    let evidence = |i: &kxcore::ai::visual::Image| {
+        json!({"revision":i.revision,"page":i.page,"objects":i.objects,"rect":i.rect,"clipped":i.clipped,
+        "bytes":i.svg.len(),"elapsed_us":i.elapsed_us,"digest":kxdocs::versions::digest(i.svg.as_bytes())})
+    };
+    let visuals = json!({"before":evidence(&before),"after":evidence(&after)});
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
     let repaired = inspect(&mut w, task);
     verified(&repaired);
@@ -153,11 +174,33 @@ fn run(linked: bool, school: bool) -> Value {
     drop(w);
     let mut w = Workspace::open(&path);
     let task = approve(&mut w, &brief);
+    assert!(suite.assess(&mut w, task).unwrap().passed());
     let checked = call(&mut w, task, "engineering_review", json!({}));
     verified(&checked["findings"]);
+    use kxcore::ai::evidence::{control::RunContact, Status};
+    let command_end: kxsdk::api::tools::Endpoint = serde_json::from_value(endpoints[0].clone()).unwrap();
+    let mut contact = RunContact {
+        source: "heating/2".into(),
+        point: serde_json::from_value(json!(point)).unwrap(),
+        key: "H01.PU001.R01".into(),
+        station: 1,
+        slot: 0,
+        channel: "E2".into(),
+        command: command_end.clone(),
+        path: Vec::new(),
+    };
+    let missing = contact.assess(&mut w, task);
+    assert!(missing.status == Status::Unverified);
+    contact.path = serde_json::from_value(endpoints.clone()).unwrap();
+    let echo = contact.assess(&mut w, task);
+    assert!(echo.status == Status::Failed && echo.field == "commandEcho");
+    contact.command.tag = wrong.tag();
+    let unrelated = contact.assess(&mut w, task);
+    assert!(unrelated.status == Status::Failed && unrelated.field == "input");
     let mut physical = brief.clone();
     physical["clauses"][0]["requirement"] = json!({"path":{"pins":endpoints,"forbidden":false}});
     let path_task = approve(&mut w, &physical);
+    assert!(suite.assess(&mut w, path_task).is_err());
     assert_eq!(inspect(&mut w, path_task)[0]["status"], "verified");
     physical["clauses"][0]["requirement"]["path"]["forbidden"] = json!(true);
     let forbidden = approve(&mut w, &physical);
@@ -196,7 +239,7 @@ fn run(linked: bool, school: bool) -> Value {
         assert_eq!(before, snapshot(sample.path()), "external changes must not be overwritten");
     }
     json!({"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
-        "expected":brief,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
+        "control":{"missing":missing,"echo":echo,"unrelated":unrelated},"expected":brief,"visuals":visuals,"protected_at":moved.at,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
         "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null,"operations":metrics.into_inner()})
 }
 
@@ -205,9 +248,49 @@ fn inputs() -> Value {
         "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})
 }
 
+/// Compare the observed endpoints and assignments without consuming the checker's verdict.
+fn observations_match(run: &Value) -> bool {
+    let required = &run["expected"];
+    let rows = &run["reopened"];
+    let circuit = &required["clauses"][0]["requirement"]["circuit"];
+    let medium = &required["clauses"][1]["requirement"]["medium"];
+    let binding = &required["binding"];
+    let port = &rows[1]["observed"][0];
+    let point = &rows[2]["observed"];
+    let channel = &point["channels"][0];
+    let placement = &rows[3]["observed"];
+    let before = &run["visuals"]["before"];
+    let after = &run["visuals"]["after"];
+    circuit["links"] == json!({"A1":[{"page":102,"tag":"-102K4","pin":"A1"}]})
+        && rows[0]["observed"]["links"] == circuit["links"]
+        && rows[0]["observed"]["symbol"] == circuit["symbol"]
+        && port["connected"] == true
+        && port["page"] == medium["page"]
+        && port["pin"] == medium["port"]
+        && port["peers"].as_array().is_some_and(|v| v.contains(&medium["peer"]))
+        && port["media"].as_array().is_some_and(|v| v.contains(&medium["medium"]))
+        && point["key"] == "H01.PU001.R01"
+        && point["key"] == binding["key"]
+        && point["io"] == "DI"
+        && point["channels"].as_array().is_some_and(|v| v.len() == 1)
+        && channel["station"] == binding["station"]
+        && channel["slot"] == binding["slot"]
+        && channel["channel"] == "E2"
+        && channel["module"] == "-990D1"
+        && binding["address"] == "-990D1 E2"
+        && placement["at"].is_array()
+        && placement["at"] == run["protected_at"]
+        && placement["labels"][0] == required["keep"][0]["tag"]
+        && before["revision"].is_string()
+        && after["revision"].is_string()
+        && before["revision"] != after["revision"]
+        && [before, after].iter().all(|v| v["page"] == 102 && v["digest"].is_string() && v["bytes"].as_u64().is_some_and(|n| n > 0))
+}
+
 fn consistent(report: &Value, candidate: &str) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 2
+        || report["version"] != 3
+        || report["coverage"] != super::release::coverage(candidate, &inputs())
         || report["scope"] != "H01"
         || report["candidate"] != candidate
         || report["release"] != "open"
@@ -224,6 +307,10 @@ fn consistent(report: &Value, candidate: &str) -> bool {
                     r["format"] == format
                         && r["case"] == case
                         && r["operations"].as_array().is_some_and(|ops| ops.iter().any(|op| op["tool"] == "engineering_repair"))
+                        && r["control"]["missing"]["status"] == "unverified"
+                        && r["control"]["echo"]["field"] == "commandEcho"
+                        && r["control"]["echo"]["status"] == "failed"
+                        && observations_match(r)
                         && r["first_shown_ok"] == false
                         && r["first_displayed"][0]["status"] == "failed"
                         && r["saved"] == r["repaired"]
@@ -242,13 +329,31 @@ fn consistent(report: &Value, candidate: &str) -> bool {
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
-    let report = json!({"version":2,"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":3,"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(consistent(&report, &candidate));
     assert!(!consistent(&report, &format!("{candidate}-stale")));
-    for pointer in ["/release", "/not_run/0", "/inputs/brief", "/runs/0/operations", "/runs/0", "/runs/1/reopened/0/observed", "/runs/2/first_displayed/0/status", "/runs/3/saved"] {
+    for pointer in [
+        "/coverage/eligible",
+        "/coverage/accepted",
+        "/release",
+        "/not_run/0",
+        "/inputs/brief",
+        "/runs/0/operations",
+        "/runs/0",
+        "/runs/1/reopened/0/observed",
+        "/runs/2/first_displayed/0/status",
+        "/runs/3/saved",
+    ] {
         let mut bad = report.clone();
         *bad.pointer_mut(pointer).unwrap() = json!("verified");
         assert!(!consistent(&bad, &candidate), "{pointer}");
+    }
+    for path in ["/0/observed/links", "/1/observed/0/connected", "/2/observed/channels/0/channel", "/3/observed/at"] {
+        let mut bad = report.clone();
+        for stage in ["repaired", "saved", "reopened"] {
+            *bad["runs"][0][stage].pointer_mut(path).unwrap() = Value::Null;
+        }
+        assert!(!consistent(&bad, &candidate), "{path}");
     }
     println!("KLOXY_H01 {report}");
 }

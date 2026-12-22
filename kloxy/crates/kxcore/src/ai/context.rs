@@ -13,6 +13,15 @@ use std::collections::BTreeSet;
 
 /// At most this many change lines per sheet.
 const CHANGE_LINES: usize = 25;
+const CONTEXT_PAGES: usize = 16;
+
+fn window(page: i64, mut pages: BTreeSet<i64>) -> (Vec<i64>, usize) {
+    pages.remove(&page);
+    let omitted = pages.len().saturating_sub(CONTEXT_PAGES - 1);
+    let mut selected: Vec<_> = pages.into_iter().take(CONTEXT_PAGES - 1).chain([page]).collect();
+    selected.sort_unstable();
+    (selected, omitted)
+}
 /// At most this many citations.
 const CITATIONS: usize = 12;
 
@@ -24,15 +33,22 @@ impl Workspace {
         let sid = self.ai.sessions[i].id;
         let prev = self.ai.seen.get(&sid).cloned();
         // the task's sheet, the sheets of its placed items and those its last request read
-        let mut pages: BTreeSet<i64> = BTreeSet::from([page]);
+        let mut pages = BTreeSet::new();
         pages.extend(self.ai.sessions[i].requests.items.iter().filter_map(|r| if let ItemState::Placed { page, .. } = r.state { Some(page) } else { None }));
         if let Some(p) = &prev {
-            let numbers: Vec<(kxmodel::SheetId, i64)> = self.doc.page_nums().into_iter().filter_map(|n| Some((self.doc.sheet_id(n)?, n))).collect();
-            pages.extend(p.revision.sheets.iter().filter_map(|(id, _)| numbers.iter().find(|x| x.0 == *id).map(|x| x.1)));
+            let numbers: std::collections::HashMap<kxmodel::SheetId, i64> = self.doc.page_nums().into_iter().filter_map(|n| Some((self.doc.sheet_id(n)?, n))).collect();
+            pages.extend(p.revision.sheets.iter().filter_map(|(id, _)| numbers.get(id).copied()));
         }
-        let pages: Vec<i64> = pages.into_iter().filter(|n| self.doc.have_page(*n)).collect();
+        pages.retain(|n| self.doc.have_page(*n));
+        let (mut pages, omitted) = window(page, pages);
+        if !self.doc.have_page(page) {
+            pages.retain(|n| *n != page);
+        }
         let revision = self.doc.revision_of(&pages);
         let mut parts = Vec::new();
+        if omitted > 0 {
+            parts.push(Part::Omitted(omitted));
+        }
 
         let plant = self.doc.plant_and_place(page).0;
         if !plant.is_empty() && prev.as_ref().is_none_or(|p| p.plant != plant) {
@@ -52,16 +68,24 @@ impl Workspace {
         let mut sheets = std::collections::HashMap::new();
         let mut unchanged = Vec::new();
         for n in &pages {
-            let (Some(id), Some(now)) = (self.doc.sheet_id(*n), self.doc.model(*n)) else { continue };
+            let Some(id) = self.doc.sheet_id(*n) else { continue };
             let was = prev.as_ref().and_then(|p| Some((p.revision.sheet(id)?, p.sheets.get(&id)?.clone())));
+            if let Some((rev, before)) = &was {
+                if revision.sheet(id) == Some(*rev) {
+                    unchanged.push(*n);
+                    sheets.insert(id, before.clone());
+                    continue;
+                }
+            }
+            let Some(now) = self.doc.model(*n) else { continue };
             match was {
-                Some((rev, _)) if revision.sheet(id) == Some(rev) => unchanged.push(*n),
                 Some((_, before)) => {
                     let ops = kxmodel::op::diff(&before, &now);
                     // a changed device says which of its texts changed and to what
-                    let texts: Vec<String> = ops.iter().filter(|o| matches!(o.elem, Elem::Device { .. }) && o.act == Act::Change).flat_map(|o| device_texts(&before, &now, o.id)).collect();
+                    let texts: Vec<_> =
+                        ops.iter().filter(|o| matches!(o.elem, Elem::Device { .. }) && o.act == Act::Change).flat_map(|o| device_texts(&before, &now, o.id)).take(CHANGE_LINES).collect();
                     let mut lines = kxmodel::op::lines(&[kxmodel::op::Change::Page { page: *n, ops }], CHANGE_LINES);
-                    lines.extend(texts);
+                    lines.extend(texts.into_iter().take(CHANGE_LINES.saturating_sub(lines.len())));
                     if !lines.is_empty() {
                         parts.push(Part::Changed { page: *n, lines });
                     }
@@ -161,4 +185,18 @@ fn device_texts(before: &Sheet, after: &Sheet, id: ElementId) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn context_keeps_the_requested_sheet_even_at_the_end_of_a_large_project() {
+        let (pages, omitted) = window(500, (1..=500).collect());
+        assert_eq!(pages.len(), CONTEXT_PAGES);
+        assert_eq!(pages.last(), Some(&500));
+        assert_eq!(pages.len() + omitted, 500);
+        assert_eq!(window(42, BTreeSet::new()), (vec![42], 0));
+        assert!(Context { parts: vec![Part::Omitted(omitted)], ..Default::default() }.render().contains(&omitted.to_string()));
+    }
 }

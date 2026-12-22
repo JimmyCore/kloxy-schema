@@ -51,6 +51,16 @@ CLI host (proposed kxcli)           Studio desktop (kxdesk)
   Keep old approved desktop automations working. Test the previous supported SDK against the
   new binary and incompatible requests against an older capability set.
 
+## Offline contract discovery
+
+Build the [independent host](../../kloxy/crates/kxcli/src/main.rs) with `cargo build -p kxcli`.
+Use `kloxy-cli capabilities --json` for the available contracts and executable operations.
+Use `describe kx.plant.pump --json` or `describe kx.plant.ensure --json` for a schema and example.
+Pass a JSON envelope with `version` and the example under `input` on standard input to
+`check-input <id> --json`. The limit is 64 KiB. Use `types --json` for TypeScript definitions.
+A successful check confirms the input shape only. Execution is disabled. A caller's confirmation
+flag has no authority over the project or its evidence.
+
 ## Local workflow
 
 The following commands illustrate the planned non-interactive workflow. Each invocation
