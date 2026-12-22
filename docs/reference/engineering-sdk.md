@@ -154,6 +154,21 @@ drawing. Existing multi-drawing jobs, the installed runner and publication are s
 
 ### Native project copies
 
+For native projects the installed executable supports explicit inspection and copying.
+These commands use the host directly and do not execute project scripts.
+
+```text
+kloxy-cli open "School/Project.kxp" --json
+kloxy-cli copy "School/Project.kxp" --job "School draft" --rename 1 "Heating" --json
+kloxy-cli open "School draft/Project.kxp" --json
+```
+
+Use an actual drawing ID returned by `open` in place of 1. Omit the entire
+`--rename` option for an unchanged copy. Inspection returns the member IDs,
+labels and relative paths. Copy returns the new project path. Invalid projects,
+IDs and labels return exit code 2. Publication failures and existing destinations
+return 4. Copy does not grant approval or release documents.
+
 The trusted Rust host can open an existing native KXP with
 [ProjectDraft](../../kloxy/crates/kxcore/src/plant/jobs/membership.rs). Inspect the draft
 with `project()`, attach a standalone KXS, rename a drawing label or detach an unused
