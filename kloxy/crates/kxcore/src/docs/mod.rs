@@ -39,6 +39,7 @@ pub mod projdata;
 pub mod projecttree;
 mod projsettings;
 pub mod projtrans;
+pub(crate) mod readings;
 pub mod recent;
 pub mod revisions;
 pub(crate) mod revrelease;
