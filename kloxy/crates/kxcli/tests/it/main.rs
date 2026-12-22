@@ -162,6 +162,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             assert_eq!(after["drawings"][0]["name"], "Heizung neu");
             let read = ["native", "run", copied, "--revision", after["revision"].as_str().unwrap(), "--preview"];
             assert_eq!(run(&read, json!("return kx.context.query({op:'resolve',key:'L03'});"), 0)["value"]["items"][0]["name"], "Test");
+            native::edit_published_copy(&folder.join("Native copy"));
             assert_eq!(run(&["native", "info", &file], Value::Null, 0), info);
         }
 
@@ -177,6 +178,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
         assert_eq!(reopened, expected);
         assert_eq!(run(&copy, Value::Null, 4)["code"], "targetExists");
         assert_eq!(run(&["open", &file], Value::Null, 0), original);
+        native::training(&folder.join(&name), preset);
         assert_eq!(result["feedback"]["principle"], page);
         assert_eq!(result["feedback"]["verified"], true);
         assert_eq!(result["feedback"]["issued"], false);
@@ -208,6 +210,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             let paths = response["drawing"]["paths"].as_array().unwrap();
             assert_eq!(paths.len(), count);
             assert_eq!(paths.iter().filter(|p| p["assignment"] == "busOpen").count(), if kind == "combined" { 2 } else { 0 });
+            native::training(&folder.join(&preset), &preset);
             assert_eq!(run(&request, Value::Null, 4)["code"], "targetExists");
         }
     }
@@ -225,3 +228,4 @@ fn installed_contracts_match_the_reviewed_v1_client() {
 }
 
 mod manifest;
+mod native;

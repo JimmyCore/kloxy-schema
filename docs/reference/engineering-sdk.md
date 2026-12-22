@@ -284,6 +284,20 @@ existing private heating job omit `inputs` and specify `--job school.job.draft` 
 the manifest filename. This uses the existing project writer and its revision check.
 Repeating an unchanged operation leaves the revision unchanged.
 
+To inspect a saved heating job after a restart, pass its exact returned revision.
+To recover a retained revision in another folder, choose a new sibling destination.
+
+```text
+kloxy-cli resume --job school.job.draft --revision REVISION --json
+kloxy-cli restore --job school.job.draft --revision REVISION --copy Recovered --json
+```
+
+Both commands return `executed: false`. They neither execute the script nor reinstate
+an approval. A stale base returns exit 4. Restore records the parent revision in
+the new job metadata and verifies the native drawing and project before publication.
+Keep the source folder for as long as its revision is needed. These commands do
+not reconstruct an overwritten version from a revision ID alone.
+
 Use at most 32 declared UTF-8 TypeScript files and 64 KiB for the serialized graph.
 All files must be reachable by static `./` imports. The isolated compiler rejects
 cycles, unused files, undeclared dependencies, dynamic imports and packages.

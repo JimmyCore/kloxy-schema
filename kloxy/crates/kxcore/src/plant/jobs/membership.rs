@@ -184,6 +184,10 @@ impl ProjectDraft {
     /// Publish in a fresh sibling folder. Neither a project directory nor
     /// a drawing may be used as a staging area for its own copy.
     pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
+        self.publish_checked(target, |_| Ok(()))
+    }
+
+    pub(super) fn publish_checked(&self, target: &Path, verify: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
         if target.try_exists().map_err(io)? {
             return Err("Zielordner bereits vorhanden.".into());
         }
@@ -227,6 +231,7 @@ impl ProjectDraft {
                     return Err("Zuordnung in der Kopie stimmt nicht.".into());
                 }
             }
+            verify(stage)?;
             self.check()
         })?;
         Ok(target.join(filename))

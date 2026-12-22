@@ -20,6 +20,8 @@ struct Observation<'a> {
     id: &'a str,
     key: &'a str,
     path: &'a str,
+    executed: bool,
+    waived: bool,
     passed: bool,
     reviewed: bool,
     within_budget: bool,
@@ -36,6 +38,8 @@ fn reconcile<'a>(ids: impl IntoIterator<Item = &'a str>, key: &str, observations
             (None, _) => "missing",
             (_, Some(_)) => "duplicate",
             (Some(o), _) if key.is_empty() || o.key != key => "stale",
+            (Some(o), _) if !o.executed => "skipped",
+            (Some(o), _) if o.waived => "waived",
             (Some(o), _) if !o.passed => "failed",
             (Some(o), _) if !o.reviewed => "unreviewed",
             (Some(o), _) if !o.within_budget => "overBudget",
@@ -66,7 +70,11 @@ fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) 
             assert!(packages_done.insert(id, row[4] == "done").is_none());
         }
     }
-    let key = kxdocs::versions::digest(json!([candidate, inputs, table.replace("\r\n", "\n")]).to_string().as_bytes());
+    let key = if candidate.trim().is_empty() || inputs["profile"].as_str().is_none_or(|s| s.trim().is_empty()) {
+        String::new()
+    } else {
+        kxdocs::versions::digest(json!([candidate, inputs, table.replace("\r\n", "\n"), trials.replace("\r\n", "\n")]).to_string().as_bytes())
+    };
     let mut areas = BTreeMap::new();
     for row in rows(table).skip(1) {
         let open: Vec<_> = packages(row[3]).filter(|id| !packages_done[id.as_str()]).collect();
@@ -87,7 +95,7 @@ fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) 
 
 #[test]
 fn incomplete_trials_never_count_as_accepted() {
-    let ok = Observation { id: "trial", key: "current", path: "observations/1", passed: true, reviewed: true, within_budget: true };
+    let ok = Observation { id: "trial", key: "current", path: "observations/1", executed: true, waived: false, passed: true, reviewed: true, within_budget: true };
     let score = |items: &[Observation<'_>]| reconcile(["trial"], "current", items);
     assert_eq!(score(&[ok])["complete"], true);
     assert_eq!(reconcile([], "current", &[])["complete"], false);
@@ -98,19 +106,24 @@ fn incomplete_trials_never_count_as_accepted() {
         (Observation { path: "", ..ok }, "missingLink"),
         (Observation { passed: false, ..ok }, "failed"),
         (Observation { reviewed: false, ..ok }, "unreviewed"),
+        (Observation { executed: false, ..ok }, "skipped"),
+        (Observation { waived: true, ..ok }, "waived"),
         (Observation { within_budget: false, ..ok }, "overBudget"),
     ] {
         assert_eq!(score(&[bad])["issues"]["trial"], reason);
     }
-    let report = coverage("local", &json!({}));
+    let report = coverage("local", &json!({"profile":"public"}));
     let key = report["baseline"].as_str().unwrap();
     let mut observations: Vec<_> = report["crossChecks"]["required"].as_array().unwrap().iter().map(|id| Observation { id: id.as_str().unwrap(), key, ..ok }).collect();
-    let scored = calculate("local", &json!({}), &observations);
+    let scored = calculate("local", &json!({"profile":"public"}), &observations);
     assert_eq!(scored["crossChecks"]["complete"], true);
     assert_eq!(scored["areas"]["Internal SDK"]["complete"], true);
-    assert_eq!(calculate("other", &json!({}), &observations)["accepted"], 0);
+    assert_eq!(calculate("other", &json!({"profile":"public"}), &observations)["accepted"], 0);
+    for (candidate, inputs) in [("local", json!({})), ("  ", json!({"profile":"public"})), ("local", json!({"profile":"changed"}))] {
+        assert_eq!(calculate(candidate, &inputs, &observations)["crossChecks"]["passed"], 0);
+    }
     observations.retain(|o| o.id != "NORM-1");
-    assert_eq!(calculate("local", &json!({}), &observations)["areas"]["Standards and rule coverage"]["issues"]["NORM-1"], "missing");
+    assert_eq!(calculate("local", &json!({"profile":"public"}), &observations)["areas"]["Standards and rule coverage"]["issues"]["NORM-1"], "missing");
     assert_eq!(report["eligible"], false);
     assert_eq!(report["crossChecks"]["required"].as_array().unwrap().len(), 47);
 }
