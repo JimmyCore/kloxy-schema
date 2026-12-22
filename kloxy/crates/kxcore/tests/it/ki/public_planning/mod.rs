@@ -141,3 +141,5 @@ fn sheet_profiles_reserve_existing_numbers_and_keep_unbound_equipment_visible() 
         assert_eq!(covers, [("H01", first + 1), ("H02", second), ("L01", existing)]);
     }
 }
+
+mod heating_worker;

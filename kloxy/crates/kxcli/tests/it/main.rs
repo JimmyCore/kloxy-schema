@@ -39,4 +39,18 @@ fn offline_contract_discovery_in_an_independent_process() {
     }
     assert_eq!(run(&["run", "--draft"], Value::Null, 3)["code"], "executionUnavailable");
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+    let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
+    let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    let data = json!({"version":1,"profile":profile,"brief":brief});
+    let request = ["example", "heating", "--job", "Primarschule Zürich"];
+    let result = run(&request, data.clone(), 0);
+    assert_eq!(result["calls"], 2);
+    assert_eq!(result["reopened"], true);
+    assert_eq!(result["verdict"], "incomplete");
+    assert_eq!(result["pump"]["pump"], "H01.PU001");
+    assert_ne!(result["base"], result["revision"]);
+    let project = folder.join(request[3]).join("Project.kxp");
+    let saved = std::fs::read(&project).unwrap();
+    assert_eq!(run(&request, data, 4)["code"], "targetExists");
+    assert_eq!(std::fs::read(project).unwrap(), saved);
 }

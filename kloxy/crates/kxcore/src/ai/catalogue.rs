@@ -65,6 +65,7 @@ pub fn declarations() -> Result<String, String> {
             text.push_str(&format!("export type {name}{part} = {ty};\n"));
         }
     }
+    text.push_str(include_str!("worker/heating.d.ts"));
     Ok(text)
 }
 

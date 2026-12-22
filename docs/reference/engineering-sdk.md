@@ -58,8 +58,16 @@ Use `kloxy-cli capabilities --json` for the available contracts and executable o
 Use `describe kx.plant.pump --json` or `describe kx.plant.ensure --json` for a schema and example.
 Pass a JSON envelope with `version` and the example under `input` on standard input to
 `check-input <id> --json`. The limit is 64 KiB. Use `types --json` for TypeScript definitions.
-A successful check confirms the input shape only. Execution is disabled. A caller's confirmation
-flag has no authority over the project or its evidence.
+A successful check confirms the input shape only. Execution of supplied scripts is disabled.
+A caller's confirmation flag has no authority over the project or its evidence.
+
+The fixed [heating example](../../kloxy/crates/kxcore/src/ai/worker/heating.ts) runs with
+`kloxy-cli example heating --job School --json` in a new directory. Pass one JSON object on
+standard input with `version` set to 1, the [test standard](../../kloxy/crates/kxcore/tests/it/ki/public_planning/company/Standard/standard.json)
+as `profile` and the [heating brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json)
+as `brief`. The host stages the two operations, applies them only to that private draft and
+checks the reopened revision. Existing targets are refused. A failed run may leave a private
+draft for inspection. The resulting proposal still requires engineering review.
 
 ## Local workflow
 
