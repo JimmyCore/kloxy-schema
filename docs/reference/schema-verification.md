@@ -1,6 +1,6 @@
 # Schema verification
 
-Use the [evidence rows](../plans/checked-draft.md#engineering-inputs) for the required inputs
+Use the [evidence rows](../README.md#engineering-inputs) for the required inputs
 and individual checks. Keep the development cases separate from blind jobs. The
 [offline example](../benchmarks/2026-12-22_schema.md) shows how to interpret a partial run.
 
@@ -51,7 +51,7 @@ links to observations, deviations, reviewer and measured costs. Keep private mat
   declared primary workflow. Require a median time to independent acceptance of at most 30 minutes
   for repeat attempts, assigning uncompleted attempts infinite time. Require zero accepted seeded
   critical faults on every path. Publish raw rates even when all release criteria are met. Preserve
-  [interaction budgets](../archive/tempo.md) and use [release measurements](../plans/checked-draft.md#release-measurements)
+  [interaction budgets](../archive/tempo.md) and use [release measurements](../README.md#release-measurements)
   for hardware acceptance. Apply the paired comparison below as an additional condition.
 
 For the coding path, capture the script and the first draft before correction, the first displayed
@@ -75,7 +75,7 @@ is optional for the product comparison. Source checks, offline regressions, hard
 and authorised model trials can use the public baseline. A named customer, physical field or
 commissioning claim needs evidence from that installation and its responsible reviewers.
 
-Require all 27 [release rows](../plans/checked-draft.md#release-table) to pass. Close the schematic scope only when both implementation columns and every required evidence row
+Require all 27 [release rows](../README.md#release-table) to pass. Close the schematic scope only when both implementation columns and every required evidence row
 except SCHEMA-R itself are accepted for the same candidate. SCHEMA-R is the final independent decision.
 Keep editor, desktop agent, coding agent and built-in tool results separate. A successful offline run establishes only the
 tested operations. Record live evaluation, workshop review and actual field checks separately.

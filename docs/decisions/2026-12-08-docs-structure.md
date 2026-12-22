@@ -1,6 +1,7 @@
 ---
 title: Docs as decisions, plans, guides and reference
-status: accepted
+status: superseded
+superseded-by: 2026-12-23-one-schema-work-plan.md
 ---
 
 ## Context

@@ -18,7 +18,7 @@ They expose different contracts. Start with `kloxy-cli help --json` and
 
 A successful job can still report `verdict: "incomplete"`. Check the actual drawing objects
 and unresolved requirements. The [full drawing script](sdk-contract.md#script-example) describes the target
-API. The [work plan](../plans/checked-draft.md#coding-agent-workflow) owns acceptance and the
+API. The [work plan](../README.md#coding-agent-workflow) owns acceptance and the
 [SDK decision](../decisions/2026-12-22-local-engineering-sdk.md) defines the external boundary.
 
 ## Offline contract discovery
@@ -303,7 +303,7 @@ that file and the source scripts. Use `native info School/Project.kxp --json` to
 project revision. Retain the job separately if you need to rerun it.
 Never discard the only copy of a project or of required source evidence.
 
-For the [drawing acceptance case](../guides/schema-delivery.md#first-project), use a populated
+For the [drawing acceptance case](../README.md#first-project), use a populated
 project on disposable data. Compare the native files after an unchanged copy.
 Make the job directory unavailable, then open the copy in a fresh Studio session. Compare
 both views, object IDs, placements, ports, wires and point assignments. Move a terminal

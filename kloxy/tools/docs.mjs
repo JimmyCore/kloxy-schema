@@ -1,7 +1,7 @@
-// Checks docs/ and code comments against the rules in docs/README.md and generates docs/STATUS.md.
+// Checks the work plan, supporting documents and code comments.
 //
 //   node kloxy/tools/docs.mjs           check only, exit code 1 on any problem
-//   node kloxy/tools/docs.mjs --write   also rewrite docs/STATUS.md
+//   node kloxy/tools/docs.mjs --write   refresh the work summary in docs/README.md
 
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, dirname, resolve, relative, basename } from "node:path";
@@ -84,25 +84,18 @@ function checkLinks(file, body) {
 
 // ---------------------------------------------------------------- plans
 
-const plans = [];
-const stageIds = new Map();
-for (const file of mdFiles(join(docs, "plans"))) {
+const handbook = join(docs, "README.md");
+function readPlan(file) {
   const { meta, body } = frontMatter(file);
   if (!meta) {
     problem(file, "missing front matter");
-    continue;
+    return [];
   }
-  if (meta.redirect) {
-    checkLinks(file, body);
-    const target = meta.redirect;
-    const path = resolve(dirname(file), target);
-    if (dirname(path) !== dirname(file) || path === file || !existsSync(path) ||
-        !target.endsWith(".md") || !frontMatter(path).meta?.id ||
-        !body.includes(`](${target})`) || /^\|/m.test(body)) {
-      problem(file, "invalid plan redirect");
-    }
-    continue;
+  const headings = new Set([...body.matchAll(/^#+ (.+)$/gm)].map((m) => slug(m[1])));
+  for (const [, anchor] of body.matchAll(/\]\(#([^)]+)\)/g)) {
+    if (!headings.has(anchor)) problem(file, `missing work plan section #${anchor}`);
   }
+  const stageIds = new Set();
   for (const key of ["id", "title", "status"]) if (!meta[key]) problem(file, `missing ${key}`);
   if (meta.status && !PLAN_STATUS.includes(meta.status)) problem(file, `status must be one of ${PLAN_STATUS.join(", ")}`);
   if (meta.status === "done") problem(file, "a done plan belongs in docs/archive/");
@@ -113,8 +106,8 @@ for (const file of mdFiles(join(docs, "plans"))) {
     const [id, stage, acceptance, status = ""] = fields;
     if (fields.length !== 4 || !id || !stage || !acceptance) problem(file, "each stage needs an id, title, acceptance criteria and status");
     if (!id || !/^[A-Z]+-[\w-]+$/.test(id) || !prefixes.has(id.split("-")[0])) problem(file, `invalid stage or undeclared prefix: ${id}`);
-    if (stageIds.has(id)) problem(file, `stage ${id} also in ${stageIds.get(id)}`);
-    stageIds.set(id, basename(file));
+    if (stageIds.has(id)) problem(file, `duplicate stage ${id}`);
+    stageIds.add(id);
     const word = status.split(/[\s;,(]/)[0];
     if (!STAGE_STATUS.includes(word)) problem(file, `stage ${id}: status must start with one of ${STAGE_STATUS.join(", ")}`);
     const label = status.match(/^(?:open|active|unclear)\s+\(([a-z]+)\)$/)?.[1];
@@ -128,9 +121,16 @@ for (const file of mdFiles(join(docs, "plans"))) {
   if (!stages.length) problem(file, "no stages (## Stages with a table)");
   noLogbook(file, body);
   checkLinks(file, body);
-  plans.push({ file, meta, stages });
+  return stages;
 }
-if (plans.length !== 1) problem(join(docs, "plans"), "expected one work plan");
+const stages = readPlan(handbook);
+for (const file of mdFiles(join(docs, "plans"))) {
+  const { meta, body } = frontMatter(file);
+  if (meta?.redirect !== "../README.md" || !body.includes("](../README.md)") || /^\|/m.test(body)) {
+    problem(file, "work packages belong in docs/README.md");
+  }
+  checkLinks(file, body);
+}
 
 // ---------------------------------------------------------------- decisions
 
@@ -161,12 +161,11 @@ for (const file of mdFiles(join(docs, "archive"))) {
   const { meta } = frontMatter(file);
   if (!meta || meta.status !== "archived" || !meta.summary) problem(file, "archive files start with status: archived and a summary");
 }
-const allowed = new Set(["README.md", "STATUS.md"]);
 for (const entry of readdirSync(docs)) {
   const path = join(docs, entry);
-  if (statSync(path).isFile() && !allowed.has(entry)) problem(path, "loose file in docs/: use plans/, decisions/, guides/, reference/ or archive/");
+  if (statSync(path).isFile() && path !== handbook) problem(path, "loose file in docs/: use README.md or a reference folder");
 }
-for (const file of [join(docs, "README.md"), ...mdFiles(join(docs, "guides")), ...mdFiles(join(docs, "reference"))]) {
+for (const file of [...mdFiles(join(docs, "guides")), ...mdFiles(join(docs, "reference"))]) {
   if (existsSync(file)) checkLinks(file, frontMatter(file).body);
 }
 
@@ -214,49 +213,45 @@ for (const file of [...codeRoots].flatMap((r) => [...codeFiles(r)])) {
 }
 if (commentRefs > 40) problems.push(`... ${commentRefs - 40} more comments with references`);
 
-// ---------------------------------------------------------------- STATUS.md
+// ---------------------------------------------------------------- work summary
 
-const link = (file) => relative(docs, file).replaceAll("\\", "/");
+const pending = stages.filter((s) => !["done", "dropped", "idea"].includes(s.word));
+const code = pending.filter((s) => s.kind === "code").length;
+const remaining = (heading) => pending.filter((s) => s.heading === heading).length;
+const group = (name, label = name) => `[${label}](#${slug(name)}) ${remaining(name)}`;
+const evidence = [...workKinds]
+  .filter(([kind]) => kind !== "code" && kind !== "idea")
+  .map(([, name]) => group(name));
+const open = decisions.filter((d) => d.meta.status === "open");
+const totals = DECISION_STATUS.map((status) => `${decisions.filter((d) => d.meta.status === status).length} ${status}`);
 const lines = [
-  "# Work summary",
+  "<!-- summary:start -->",
+  `**${code} implementation packages** remain · ${group("Agent 1", "A")} · ${group("Agent 2", "B")}`,
   "",
-  "Generated by `node kloxy/tools/docs.mjs --write`. Edit the linked work plan.",
+  `**${pending.length - code} evidence items** remain · ${evidence.join(" · ")}`,
+  "",
+  "[Deferred work](#deferred) is excluded from these counts.",
+  "",
+  `[Decisions](decisions/) · ${totals.join(" · ")}`,
+  ...open.map((d) => `- [${d.meta.title}](decisions/${d.name})`),
+  "<!-- summary:end -->",
 ];
-for (const plan of plans) {
-  const path = link(plan.file);
-  const pending = plan.stages.filter((s) => !["done", "dropped", "idea"].includes(s.word));
-  const count = (kind) => pending.filter((s) => s.kind === kind).length;
-  const heading = (name) => `[${name}](${path}#${slug(name)})`;
-  lines.push("", `## [${plan.meta.title}](${path})`);
-  if (plan.meta.status === "idea") {
-    lines.push("", "Deferred.");
-    continue;
-  }
-  lines.push("", `**${count("code")} implementation packages** and **${pending.length - count("code")} evidence items** remain.`,
-    "", "| Section | Remaining |", "|---|---:|");
-  const sections = new Set(plan.stages.filter((s) => s.heading !== "Deferred").map((s) => s.heading));
-  for (const name of sections) {
-    lines.push(`| ${heading(name)} | ${pending.filter((s) => s.heading === name).length} |`);
-  }
-  if (plan.stages.some((s) => s.heading === "Deferred")) {
-    lines.push("", heading("Deferred") + " work is excluded from the totals.");
+const text = readFileSync(handbook, "utf8");
+const region = /^<!-- summary:start -->\r?\n[\s\S]*?^<!-- summary:end -->$/m;
+const block = text.match(region)?.[0];
+if (text.split("<!-- summary:start -->").length !== 2 || text.split("<!-- summary:end -->").length !== 2 || !block || /^(?:#|\||<<<<<<<)/m.test(block)) {
+  problem(handbook, "expected one work summary block");
+} else {
+  const updated = text.replace(region, () => lines.join(text.includes("\r\n") ? "\r\n" : "\n"));
+  if (updated !== text && !problems.length) {
+    if (write) writeFileSync(handbook, updated);
+    else problem(handbook, "summary out of date: run node kloxy/tools/docs.mjs --write");
   }
 }
-lines.push("", "## Open decisions", "");
-const open = decisions.filter((d) => d.meta.status === "open");
-if (!open.length) lines.push("None.");
-for (const d of open) lines.push(`- [${d.meta.title}](${link(d.file)})`);
-const count = (s) => decisions.filter((d) => d.meta.status === s).length;
-lines.push("", "## Decisions", "", `${count("accepted")} accepted, ${count("open")} open, ${count("superseded")} superseded, ${count("rejected")} rejected, in [decisions/](decisions/).`, "");
-const status = lines.join("\n");
-
-const statusFile = join(docs, "STATUS.md");
-if (write) writeFileSync(statusFile, status);
-else if (!existsSync(statusFile) || readFileSync(statusFile, "utf8").replace(/\r\n/g, "\n") !== status) problem(statusFile, "out of date: run node kloxy/tools/docs.mjs --write");
 
 if (problems.length) {
   console.log(problems.join("\n"));
   console.log(`\n${problems.length} problem(s) in docs. Rules: docs/README.md`);
   process.exit(1);
 }
-console.log(`docs ok: ${plans.length} plan, ${decisions.length} decisions, no references in comments`);
+console.log(`docs ok: 1 plan, ${decisions.length} decisions, no references in comments`);

@@ -44,7 +44,7 @@ against the command registry. Only outer Rust Option arguments may be omitted. N
 a client mapping and unmapped results remain opaque. Engineering table and plant payloads are generated from Rust fields.
 The index reuses sheet facts. Offer quantities share the device register. PDF links depend on sheet revisions and resolved targets.
 Manual kits and generated groups share the placement transaction and defer net construction. Generation records fingerprints in the same undo step after tagging. Follow-up skips empty reference edits.
-Verify the reference targets in [release acceptance](../plans/checked-draft.md#release-measurements).
+Verify the reference targets in [release acceptance](../README.md#release-measurements).
 
 ## Notes
 

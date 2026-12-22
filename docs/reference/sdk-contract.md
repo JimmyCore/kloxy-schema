@@ -2,7 +2,7 @@
 
 Use the [CLI guide](engineering-sdk.md#available-workflows) for commands available now.
 This document defines implementation boundaries and target behaviour. Check the
-[work plan](../plans/checked-draft.md#coding-agent-workflow) before claiming support.
+[work plan](../README.md#coding-agent-workflow) before claiming support.
 
 ## One engineering core
 

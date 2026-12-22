@@ -264,7 +264,7 @@ The core commands (open, place, move, undo, follow-up, nets, save, PDF …) have
 including the 500-sheet column. A missed budget fails verification. Development checks and merges skip
 these timing runs. The generated project is cached in `kloxy/target/tempo/`.
 Change thresholds only in a commit explaining the reason. Keep the release hardware and desktop
-measurements in [release measurements](../plans/checked-draft.md#release-measurements).
+measurements in [release measurements](../README.md#release-measurements).
 
 ## 6. Ratchets
 

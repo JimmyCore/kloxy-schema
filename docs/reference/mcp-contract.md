@@ -1,6 +1,6 @@
 # Local MCP contract for schematic work
 
-[MCP work is on hold](../plans/checked-draft.md#deferred). This contract describes the target design. The
+[MCP work is on hold](../README.md#deferred). This contract describes the target design. The
 [decision](../decisions/2026-12-21-local-mcp-for-schematics.md) limits the external interface
 to selected schematic operations. No client compatibility is claimed until tested.
 
@@ -123,7 +123,7 @@ of protocol lifecycle.
 ## Connect a standard MCP client
 
 This is an implementation target. The executable and commands below are examples for testing after
-packaging and [MCP-P](../plans/checked-draft.md#deferred) clearance. They do not configure a client today.
+packaging and [MCP-P](../README.md#deferred) clearance. They do not configure a client today.
 
 The deliverable is a standalone MCP server executable called `kloxy-mcp.exe`. The client starts it
 directly and communicates with it using standard MCP. Only the connection from that executable
@@ -255,7 +255,7 @@ run feedback from a command. A source handle resolves to the approved citation i
    can persist KXP immediately. Block any operation without isolated execution. Never rely on
    compensating undo to protect original files. Disable automations and side effects in previews.
 3. Keep confirmation of planning facts and acceptance of drawing changes separate. The desktop
-   binds the approved scope to the original sources and protected objects. Reuse [DRAFT](../plans/checked-draft.md)
+   binds the approved scope to the original sources and protected objects. Reuse [DRAFT](../README.md)
    findings. Every repair invalidates approval of the old diff. Cap repairs at the existing PLANT
    budget. Stop on a repeated finding, ambiguity, missing required evidence or a lost grant.
 4. At local approval bind the action to the displayed diff and current revisions. Repeat checks
@@ -277,7 +277,7 @@ two concurrent reads, one active draft per workspace and eight queued requests. 
 per grant, 60 calls per minute, a 60-second job deadline and two retained snapshots per workspace. Test every boundary and reject overflow
 before expensive work. Approval never extends limits silently.
 
-Use [draft measures](../plans/checked-draft.md#measures) and [office measurements](schematic-integration.md#office-measurements)
+Use [draft measures](../README.md#measures) and [office measurements](schematic-integration.md#office-measurements)
 on identical 53- and 500-sheet fixtures. Compare direct tools with MCP, including calls, outgoing bytes,
 sheets touched, retries, time to first useful draft, interactive latency, memory and CPU. Keep client
 and provider time separate. Report the first proposal, later repairs and human effort independently.

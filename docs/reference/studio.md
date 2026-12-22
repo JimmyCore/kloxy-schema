@@ -94,7 +94,7 @@ ordinary language. Present a reviewable set of typed functions, conflicting sour
 before generating software. Keep the [text-only workflow](../decisions/2026-12-11-function-descriptions-without-function-model.md)
 available. Unresolved prose remains documentation.
 
-The [deferred Studio packages](../plans/checked-draft.md#deferred) define the implementation sequence and evidence.
+The [deferred Studio packages](../README.md#deferred) define the implementation sequence and evidence.
 Once the behaviour has an independent test, the controller and HMI teams can work in parallel against
 the same point bindings and recorded inputs. Bring both results together on one revision.
 
