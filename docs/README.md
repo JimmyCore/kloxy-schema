@@ -1,8 +1,8 @@
 # Kloxy documentation
 
 **[Kloxy Schema work packages](plans/checked-draft.md)** is the single plan on `main`.
-Choose one [implementation package](plans/checked-draft.md#implementation-packages) per agent.
-Stages 1–6 group the remaining implementation by owner. Start the baseline work for
+Follow the [next iteration](plans/checked-draft.md#next-iteration) across both columns.
+One implementation owner covers stages 1–6. Start the baseline work for
 [stage 7](plans/checked-draft.md#acceptance-packages) in parallel. See [current capabilities](plans/checked-draft.md#current-capabilities)
 and [27 release criteria](plans/checked-draft.md#release-table). From an older worktree use
 `git show main:docs/plans/checked-draft.md`.

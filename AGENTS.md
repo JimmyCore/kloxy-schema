@@ -1,12 +1,10 @@
 # Kloxy schematic engineering
 
 Start with the [schematic blueprint](docs/reference/architecture.md) and the
-[one current work plan](docs/plans/checked-draft.md). Read the [implementation packages](docs/plans/checked-draft.md#implementation-packages)
-and take the next ready package in your column. Own it through implementation, tests and merge.
-Follow the [acceptance assignments](docs/plans/checked-draft.md#acceptance-packages) for evidence.
-
-- [Agent 1](docs/plans/checked-draft.md#agent-1-closeout) owns 1A–6A for the SDK, checks, repairs and release report.
-- [Agent 2](docs/plans/checked-draft.md#agent-2-handoff) owns 1B–6B for projects, catalogue, generation and the editor.
+[one current work plan](docs/plans/checked-draft.md). Follow the [next iteration](docs/plans/checked-draft.md#next-iteration)
+across both [implementation columns](docs/plans/checked-draft.md#implementation-packages).
+One engineer owns 1A–6A and 1B–6B through review, tests and merge. Coordinate the
+[acceptance packages](docs/plans/checked-draft.md#acceptance-packages) while preserving independent review.
 
 Use the [public Swiss baseline and original templates](docs/reference/schema-norms.md) for development
 and offline checks without customer data. Keep unseen cases separate.

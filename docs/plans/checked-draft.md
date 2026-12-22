@@ -11,8 +11,8 @@ status: active
 through the planner workspace, built-in tools, [coding agent SDK](#coding-agent-workflow) and desktop interactions. Measure the same
 saved project against the [Kloxy Schema CH test standard](../reference/schema-norms.md#company-test-standard)
 and independent references. Use the [release table](#release-table) to check all 27 areas.
-Use the [implementation packages](#implementation-packages) to assign one agent a complete
-piece of work. The [acceptance packages](#acceptance-packages) cover the separate evidence
+Follow the [next iteration](#next-iteration) across both columns of the
+[implementation packages](#implementation-packages). The [acceptance packages](#acceptance-packages) cover the separate evidence
 and final release. [STATUS](../STATUS.md) counts the remaining rows in this plan.
 
 ## Current capabilities
@@ -22,7 +22,7 @@ and final release. [STATUS](../STATUS.md) counts the remaining rows in this plan
 | Planner in Studio | Create a standalone KXS or a KXP with linked schematics. Use native drawing tools, personal symbol folders and the EWF adapter. | Complete the manual retrofit, recovery and MacSchema acceptance cases. |
 | [Training drawings](../reference/engineering-sdk.md#offline-contract-discovery) | Five public cases in Standard and Compact produce editable project copies. The CLI reopens them and checks selected signal paths. | Verify the catalogue, controls, workshop outputs and protected edits for both profiles. |
 | [Authored heating job](../reference/engineering-sdk.md#multi-file-windows-heating-jobs) | The Windows CLI checks a TypeScript entry or declared modules, previews a private H01 plan, saves it and reads its revision back. | Generate both drawings from the authored job, then edit and verify the saved result in Studio. |
-| [Existing KXP](../reference/engineering-sdk.md#native-project-scripts) | A native script reads the selected project, proposes facts, renames or detaches drawings and publishes a reviewed copy. Undo and redo apply within the session. | Persist recovery history and regenerate affected geometry while preserving manual changes. |
+| [Existing KXP](../reference/engineering-sdk.md#native-project-scripts) | A native script reads the selected project, proposes facts, attaches, renames or detaches drawings and publishes a reviewed copy. Optional archives support revision recovery. | Prove recovery across process termination and regenerate affected geometry while preserving manual changes. |
 | [Native handover](../reference/engineering-sdk.md#script-independent-handover) | `copy` transfers KXP and its KXS files to a new directory. `open` can read that copy without scripts or job metadata. | Exercise the entire handover from authored drawings through a manual change and a later agent revision. |
 
 **The next milestone is an editable H01 drawing pair from a user-authored job.** The partial
@@ -35,8 +35,8 @@ path. Keep the two results separate even when the equipment names match.
 
 ### Implementation packages
 
-Assign **one complete package** to one agent. The number gives the stage. A belongs to
-[Agent 1](#agent-1) and B to [Agent 2](#agent-2). The SCHEMA IDs below
+The number gives the stage. A covers [verification and delivery](#agent-1)
+and B covers [engineering and desktop](#agent-2). The SCHEMA IDs below
 refer to the existing [implementation rows](#stages). Each row has one owner and one
 status. Use the full acceptance tests in those rows together with the package exit test.
 Keep work already merged and finish the missing behaviour.
@@ -51,24 +51,56 @@ Keep work already merged and finish the missing behaviour.
 | 6 | [6A · Installed workflow and release report](#6a-installed-workflow-and-release-report) | [6B · Review and regeneration](#6b-review-and-regeneration) | Complete a new project and a retrofit, with a reproducible report for every release criterion. |
 | 7 | [7A · Verification and measurements](#7a-verification-and-measurements) | [7B · Reference data and review coordination](#7b-reference-data-and-review-coordination) | [Independent release](#release-decision) on one candidate after all 27 criteria pass. |
 
-**Start with 1A and 1B.** Keep compatible work in progress. Use the stages for
-integration order. Start [baseline work](#acceptance-packages) immediately. An early
-handoff can unblock the next owner while the producer's package stays open.
+### Next iteration
 
-**One owner from implementation to merge.** Take the first ready package in your column.
-Implement its missing behaviour, add positive and negative tests, update the relevant
-contracts and merge the checked changes. Continue with the next ready package until your
-column is complete. Each package closes when every assigned SCHEMA row is `done` on
-`main` and its exit test passes. Report the test and merged commit at handover.
-[STATUS](../STATUS.md) counts the individual rows only.
+One engineer takes both columns through review and merge. A and B identify responsibilities
+and preserve the existing links, IDs and evidence assignments. There is no wait for a
+second development session. References to Agent 1 and Agent 2 below identify columns A and B, including in the
+evidence rows. The [stage rows](#stages) remain the only status register.
+Keep independent answers outside production code and keep approval with the named reviewers.
 
-If work depends on another package, name the missing operation, input and failing test.
-Continue the independent cases on the shared fixtures. The producer owns the fix and
-the consumer reruns the integration case. Never mark a dependency complete on a preview.
+**First integration test.** Extend the [manifest test](../../kloxy/crates/kxcli/tests/it/manifest.rs)
+with two runs from the same brief. The existing partial job must still leave unknown power
+open and must not create equipment on its own. In the second run, explicitly request drawings
+with reviewed choices. Assert both native views and returned IDs, remove the disposable job
+folder and reopen the handover. Trace `H01.PU001.R01` to E0 and reject a command echo.
+Change a source value in the script and verify the affected objects change. Calling the
+training preset would fail this test. Keep this case in the suite through the last merge.
+
+**Execution order.** Start the test with the first change and complete it in step 4.
+Keep the existing partial case green. Add each new assertion with the operation it checks.
+The steps below connect the existing package exit tests. They add no separate status or
+release credit. Complete prerequisites before closing a dependent row. When a reviewed
+input is unavailable, use labelled fixtures for development, leave that check open and
+continue with the next independent case.
+
+| Step and packages | Implementation in the existing architecture | Integration test before closing the work |
+|---|---|---|
+| 1 · 1A + 1B · SCHEMA-23, SCHEMA-44, SCHEMA-37 | Retain the manifest review pipe, guarded publication and optional history. Join the [worker](../../kloxy/crates/kxcore/src/ai/worker/native.rs), project draft and permitted workspace edits under one revision, authority check, audit and reversible change. Use storage adapters at the boundary. | Exercise typed, tool, script and permitted desktop paths. Kill a separate process during staging and publication, then recover. Include a second failed call, revoked rights, refused isolation and exhausted limits. Compare originals, linked files and caches. Reopen the complete old or approved new revision, undo and redo. Hand over just KXP and its relative KXS files. |
+| 2 · 2A + 2B · SCHEMA-24, SCHEMA-38, SCHEMA-30, SCHEMA-31 | Integrate the shared order-code search from `engineering-jobs` and verify it against `main`. Complete CLI recovery and offline packaging, paged scope checks and provider capability handling. Resolve permitted catalogue variants and graphics once for both clients. Bind named pins, view, revision and exact signal range. | Resume or discard after interruption on a non-ASCII path with spaces. Replay partial provider replies without a duplicate write. Compare scoped cold and incremental queries on 500 sheets. Cover conflicting codes in both orders, two motor graphics, wrong actuator, swapped Y/U, missing pins, stale evidence and 2–10 V after reopen. |
+| 3 · 3B + 3A · SCHEMA-32, SCHEMA-21, SCHEMA-26, SCHEMA-18 | Import the reviewed versioned pack and pin the project to its sources. Diff template, supplier and company changes. Bind existing editor and print views and workshop rows to the same stored revision, object IDs and scale. | Start with H01, then reopen all five families under both profiles. Repeat import, withdraw a variant, conflict with a local override, roll back and reopen offline. Check every output in SCHEMA-18. Reject stale or clipped crops, private neighbours, a missing terminal and a forced issue. Accept a documented exception only within scope. |
+| 4 · 4A + 4B · SCHEMA-25, SCHEMA-41, SCHEMA-40, SCHEMA-33, SCHEMA-39 | Implement the scoped context and independent finding contract first. Bind reviewed control cases to real paths. Extract reusable placement and wiring from the [starter](../../kloxy/crates/kxcore/src/plant/jobs/starter/examples.rs) so [jobs](../../kloxy/crates/kxcore/src/plant/jobs.rs) pass resolved assemblies instead of preset names. Expose typed batches and named edits through the shared registry. Finish the bounded repair loop against reopened results. | Pass the first integration test and the [family cases](../reference/schema-norms.md#control-and-drawing-cases) in both profiles. Compare built-in and SDK answers in the same scope. Verify rooms, points, products, channels, ports, sheets and stable keys. Inject one fault per case. Stop on ambiguous, stale, repeated or empty checks. Recheck neighbours and require an unchanged rerun. |
+| 5 · 5B + 5A · SCHEMA-34, SCHEMA-35, SCHEMA-27, SCHEMA-20 | Expose scoped selection, revision, allowed actions, comparison and focus in the visible desktop. Extend the [Windows driver](../../kloxy/tools/desktop-access.ps1) from navigation to the installed workflow. Feed first display, corrections, save and reopen into the independent comparison. | Run keyboard and pointer journeys on standalone KXS, KXP and linked EWF. Press Escape during routing and immediately start another wire. Deliver a late result from the old route and verify it cannot change either wire. Choose a specific channel from the box menu, verify its point and list row after undo, redo and reopen. Exercise unsaved edits, interrupted save, zoom, DPI, wrong window and blocked approval. Fail skipped or stale comparisons. |
+| 6 · 6B then 6A · SCHEMA-42, SCHEMA-43, SCHEMA-45, SCHEMA-28 | Produce a bounded revision-specific review bundle. Compare generated base, current manual edits and new proposal by origin and dependency. Publish one reviewed change. Run the installed CLI from an external process and ingest its evidence into the existing release report. | Move a terminal, change a specification, decline, accept, undo, redo and repeat after restart. Preserve manual edits, unrelated sheets and unknown data with both Studio substitutes. Reject stale or partial publication. Test clean start, retrofit, correction, upgrade and offline reinstall. Complete SCHEMA-45 before SCHEMA-28. Inject missing, duplicate and stale evidence and require the report to stay incomplete. |
+
+**Review and completion.** For each change, reproduce the failure through the public entry
+point. Review permissions, ownership, cancellation and recovery alongside the happy path.
+Fix findings and rerun affected checks. At package end run the [repository checks](../guides/testing.md),
+inspect the staged diff and merge through the queue. Record the exact tests and covered IDs
+in the commit. Mark a row done only with its full acceptance criteria and merged implementation.
+Keep the first display distinct from automatic repairs and the final reopened result.
+
+**Acceptance preparation and sign-off.** Prepare [7B inputs](#7b-reference-data-and-review-coordination)
+and freeze the [7A workloads](#7a-verification-and-measurements), versions and limits before scoring.
+Keep the 120 development identities, ten CH combinations and blind tasks separate. Run the
+performance package at the end against the fixed baseline. Include failed attempts, costs and
+missing approvals. Recheck affected evidence after a fix. Use the [release calculation](#release-calculation)
+on one candidate. Implementation ends with zero open code rows. Release also requires every
+evidence row, 27/27 and the independent SCHEMA-R decision last.
 
 ### Agent 1 closeout
 
-Agent 1 owns the CLI, worker, permissions, independent checks, renderer, test drivers and
+Column A covers the CLI, worker, permissions, independent checks, renderer, test drivers and
 release report. Start with the [entry tests](../../kloxy/crates/kxcli/tests/it/main.rs) and
 [manifest tests](../../kloxy/crates/kxcli/tests/it/manifest.rs). Preserve the typed contracts
 and the negative cases for wrong units, a failed second call and a stale preview.
@@ -162,7 +194,7 @@ must keep missing, duplicate and stale evidence visible even before stage 7.
 
 ### Agent 2 handoff
 
-Agent 2 owns project persistence, engineering actions and queries, catalogue content,
+Column B covers project persistence, engineering actions and queries, catalogue content,
 generation, bindings and editor behaviour. Start with a [native copy](../reference/engineering-sdk.md#native-project-scripts).
 Use the [public Swiss cases](../reference/schema-norms.md#five-original-briefs) for development.
 Keep independent answers outside generation and retrieval.
@@ -223,23 +255,22 @@ stale publication. Test both Studio substitutes without losing unknown module da
 
 ### Integration for both agents
 
-- Agent 1 owns the [CLI host](../reference/engineering-sdk.md#one-engineering-core),
+- Column A covers the [CLI host](../reference/engineering-sdk.md#one-engineering-core),
   operation inventory, result types, packaging and independent expected failures.
-  Agent 2 supplies the project operations, exact ranges, templates, bindings and their
+  Column B supplies the project operations, exact ranges, templates, bindings and their
   examples. Keep the [SDK examples](../reference/engineering-sdk.md#script-example)
   consistent with the registered contracts. Test each action through its public entry point.
 - Exchange the transaction interface from 1A before 1B finishes recovery, the finding
   interface from 4A before 4B finishes the control cases and the accessible controls
   from 5B before 5A completes external tests. Finish 6B before signing off 6A.
-- When both branches change generated inputs, the second integrator merges the current
-  `main` and regenerates the inventory, [script declarations](../reference/kloxy.d.ts)
+- When generated inputs change, integrate the current `main` and regenerate the inventory, [script declarations](../reference/kloxy.d.ts)
   and [KXS schema](../reference/kxs.schema.json) together. Check the `2-10V` choice
   in `tool.build_typicals`. Run `the_type_file_follows_the_registers` and
   `the_schema_file_follows_the_types` on the combined inputs.
-- Work in separate worktrees and use the [normal merge queue](../guides/testing.md#into-main).
+- Work in a dedicated worktree and use the [normal merge queue](../guides/testing.md#into-main).
   Report the package, SCHEMA IDs, merged commit, callable operation or fixture, exact
-  test, remaining gap and next owner. Keep evidence in the commit or the relevant
-  benchmark. Preserve the other agent's rows and run `node kloxy/tools/docs.mjs --write`
+  test, remaining gap and next step. Keep evidence in the commit or the relevant
+  benchmark. Preserve existing row IDs and run `node kloxy/tools/docs.mjs --write`
   after reconciling the plan.
 
 ### Next shared result
@@ -264,8 +295,8 @@ or authorised operator in each row still performs and records the evaluation.
 
 #### 7A Verification and measurements
 
-Agent 1 owns reproducible execution and the evidence report. Start the hardware baseline
-with stage 1. Freeze workloads, budgets, independent answers and versions before scoring.
+The implementation owner coordinates reproducible execution and the evidence report. Prepare the hardware baseline
+with stage 1 and run the measurements in the final performance package. Freeze workloads, budgets, independent answers and versions before scoring.
 
 | Work | Evidence rows | Exit test |
 |---|---|---|
@@ -275,7 +306,7 @@ with stage 1. Freeze workloads, budgets, independent answers and versions before
 
 #### 7B Reference data and review coordination
 
-Agent 2 assembles the inputs and prepares disposable project copies for the reviewers.
+The implementation owner assembles the inputs and prepares disposable project copies for the reviewers.
 Start the first two lines alongside stage 1. Keep the independent reference answers out
 of the catalogue, generated examples and agent context.
 
@@ -288,7 +319,7 @@ of the catalogue, generated examples and agent context.
 
 #### Final release
 
-**SCHEMA-R** belongs to the planner and trade reviewers. The two agents supply evidence.
+**SCHEMA-R** belongs to the planner and trade reviewers. The implementation owner supplies evidence.
 Close the implementation when every required code row in both agent sections is `done` on
 `main`. For release, all preceding evidence rows must also pass for the candidate and the
 [release calculation](#release-calculation) must show **27/27**. Record the independent
@@ -341,11 +372,9 @@ define acceptance for the complete workflow.
    Reopen it without the job or scripts. Edit the same kinds of objects as in a hand-drawn
    project, save, reopen and let a fresh agent inspect the changed project from its native data.
 
-**Ownership.** Agent 1 owns the registry, checks, release report, exported contract, CLI entry point, isolated execution, independent
-test harness and package installation. Agent 2 owns the editor, catalogue, workspace use cases, engineering actions,
-queries, artifact bindings and regeneration. Agent 1 supplies the renderer from SCHEMA-26.
-Agent 2 consumes it in SCHEMA-42. Each owner supplies the schema, examples and compatibility tests
-for their operations. Synchronise on the generated contract before editing shared files.
+**Ownership.** Follow the [next iteration](#next-iteration) for both columns. Use the
+SCHEMA-26 renderer in SCHEMA-42. Supply the schema, examples and compatibility tests
+for each operation. Synchronise on the generated contract before editing shared files.
 
 **Dependency order.** SCHEMA-22 and 36 supply the operation catalogue and typed contracts.
 SCHEMA-23 and 44 guard writes through SCHEMA-38. SCHEMA-37, 39 and 40 supply the project,
