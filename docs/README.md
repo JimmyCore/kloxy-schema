@@ -1,6 +1,6 @@
 # Kloxy Schema
 
-[What is open?](STATUS.md) · [What works?](plans/checked-draft.md#current-capabilities) · [What was tested?](benchmarks/2026-12-22_schema.md)
+[Complete scope](plans/checked-draft.md#what-counts-as-complete) · [What is open?](STATUS.md) · [What works?](plans/checked-draft.md#current-capabilities) · [What was tested?](benchmarks/2026-12-22_schema.md)
 
 **Next milestone** · Generate both H01 drawings from an authored job. Start with
 [the two input cases](guides/schema-delivery.md#first-project). Keep the partial brief
@@ -21,7 +21,8 @@ open and use the reviewed variant to verify the real pump feedback.
 One engineer covers both columns. The [plan](plans/checked-draft.md#stages) holds the only
 status rows. Keep IDs stable. For new work add a unique `SCHEMA-…` row with four fields
 (`Id | Work | Done when | Status`), its dependencies and a testable outcome. Put long
-implementation checks in the linked guide. Keep evidence separate.
+implementation checks in the linked guide. Assign each new code ID to a step and each affected
+[release area](plans/checked-draft.md#release-table). Keep evidence separate.
 
 Use `open`, `active` or `unclear` with the section tag in parentheses, e.g. `active (code)`.
 Tags are `code`, `data`, `check`, `review`, `live` and `hardware`. Use `done` after acceptance,

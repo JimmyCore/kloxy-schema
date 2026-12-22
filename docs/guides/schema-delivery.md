@@ -82,6 +82,17 @@ Verify ordinary copies exclude superseded content and exercise the 1A transactio
 manifests, relative paths, source revisions, collision handling, move, copy, restore and
 interrupted work. Show that a planner can reopen the result without the script.
 
+### SCHEMA-46
+
+**Exchange standalone and linked projects.**
+Extend SCHEMA-19 and SCHEMA-37 at the format registry. Offer native open, conversion and explicit
+exchange export. Show the supported operations and object-level losses before writing. Preserve
+unchanged bytes and unknown content where the adapter promises preservation. Keep originals
+untouched on refusal or failure. Detect a moved link and a simultaneous external edit. Compare,
+relink or decline without silently replacing a newer file. Exercise standalone and linked EWF,
+native KXS and the test adapter with the same edit, interruption and cold reopen. Reserve the
+independent MacSchema check for DELIVERY-3.
+
 ## Step 2
 
 **Run jobs and select products.** Verify the shared order-code search on the integrated build.
@@ -98,7 +109,10 @@ copy with optional drawing rename use ProjectDraft. Enable script execution only
 Support explicit project selection, [manifest builds](../reference/engineering-sdk.md#multi-file-windows-heating-jobs), previews, draft
 runs, resume, machine-readable output, help, interruption and documented exit codes. Exercise the
 installed binary and paths containing spaces or non-ASCII characters with no developer environment.
-Later capabilities register as they land.
+Register later capabilities as they land. Exercise every [job operation](../reference/sdk-contract.md#job-operations)
+through discovery, typed input, help and machine errors. Cover preview, test, validate, render,
+diff, resume, discard and restore with the owning packages. Check previous-client compatibility
+and refuse unsupported versions. SCHEMA-45 runs the complete contract on the installed build.
 
 ### SCHEMA-24
 
@@ -110,6 +124,18 @@ capabilities for structured calls, images and streaming. Replay recorded synthet
 supported provider, including partial calls, invalid units, retries, cancellation, timeouts,
 poisoned source text and unavailable capabilities. No implicit provider switch or duplicate edit.
 
+### SCHEMA-47
+
+**Turn briefs and source documents into project decisions.**
+Use SCHEMA-3, SCHEMA-23 and SCHEMA-24. Accept a German request, an authorised PDF and a room
+schedule through the same typed proposal as manual entry. Keep source revision, page or row,
+original units and edited values. Treat document text as data. Show unsupported pages and
+conflicting claims. Group questions by blocked output and let the user defer or exclude a choice.
+Preview quantities, alternatives, capacity and affected sheets before promoting a reviewed option.
+Persist the decision in KXP. Reimport the school schedule with four matched rooms and one
+renumbering. Keep 24 rooms, 23 cooling demands and the protected exception. Verify the three-plant
+PDF task, changed rating, unknown pump power and missing valve signal after reopen.
+
 ### SCHEMA-30
 
 **Search the reviewed catalogue in engineering language.**
@@ -119,6 +145,17 @@ request](../reference/schema-norms.md#product-selection-case). Explain ranking, 
 one useful clarification. Return alternatives without binding on ambiguity. Require exact match or
 explicit refusal on the frozen queries. Distinguish verified products from legacy guesses. Measure
 warm and cold queries offline.
+
+### SCHEMA-48
+
+**Author company and personal symbol libraries.**
+Use the shared equipment type and port identities from SCHEMA-2. Ship a default tree and support
+creating, naming, moving, copying and removing personal folders. Keep source, licence, version,
+equipment class, representation and user grouping distinct. Create a local symbol with named ports
+and a preview. Reference it from several folders. Bind one motor to two compatible graphics via
+SCHEMA-31 and reject a visually similar incompatible one. Moving a folder or removing a shortcut
+must preserve placed devices. Reopen on a second machine with a missing optional library. Preserve
+the pinned drawing and explain any unavailable replacements.
 
 ### SCHEMA-31
 
@@ -162,6 +199,16 @@ case](../reference/schema-norms.md#from-brief-to-drawing). Offer a copy for loca
 conflicts and keep older projects pinned. Integrate SCHEMA-9, SCHEMA-10 and SCHEMA-12. Verify both
 presets, reopen, an unsupported interface and a repeat without duplicate objects.
 
+### SCHEMA-49
+
+**Edit and version company rules and templates.**
+Build on SCHEMA-21 and SCHEMA-32. Copy the CH baseline into a company profile. Edit naming,
+sheet settings, defaults, typicals and approved rule overrides without changing the distributed
+baseline. Show the effective source and version, lock, permitted exception and affected objects.
+Compare the same project in Standard and Compact. Preview an upgrade, reject a forbidden override,
+apply an allowed change once and restore the previous version. An unrelated project stays pinned.
+Test profile export and import in a fresh configuration before DELIVERY-7.
+
 ### SCHEMA-26
 
 **Give agents revisioned visual evidence.**
@@ -173,12 +220,15 @@ electrical continuity or approve issue from pixels. Measure render time, bytes a
 
 ### SCHEMA-18
 
-**Reconcile every workshop and handover output.**
-After SCHEMA-11 through SCHEMA-14 extend existing release comparisons across drawing PDF, cabinet,
+**Generate and reconcile every workshop output.**
+After SCHEMA-11 through SCHEMA-14 generate the supported issue package from one approved revision.
+Preview the pages and lists. Block stale or incomplete issue, retain the previous issue and
+publish the corrected revision with its change record. Independently compare drawing PDF, cabinet,
 materials, cables, terminals, I/O, registers, EDE, function descriptions, test records and revision
 changes. Trace each supported row to a source and revision. Flag missing, stale, extra and
 unverified outputs. Exercise the approved NORM profile, a legitimate recorded exception and an
-invalid forced issue. A bypass never earns a verified result.
+invalid forced issue. A bypass never earns a verified result. Reimport the EDE and trace an
+as-built correction from the changed point to its terminal, drawing and replacement list.
 
 ## Step 4
 
@@ -241,6 +291,18 @@ with field paths, object IDs, revisions and sources. Add bounded repairs for sup
 Test a correct refusal, false pass, empty suite, changed requirement, repeated fault, budget stop
 and stale repair. Revalidate neighbours and cold results.
 
+### SCHEMA-50
+
+**Run a whole project request in the built-in agent.**
+Compose SCHEMA-24, SCHEMA-39 through SCHEMA-41 and SCHEMA-47 into the planner conversation.
+Resolve scope and revision, retrieve only relevant authorised examples and facts, explain the
+proposed sequence and collect blocking choices together. Preview both views, checks and changes on
+a private revision. Record the initial result before automatic repair. Bound retries, time and
+context. Stop on ambiguity, repeated failures, revoked rights or unavailable tools. Offer decline,
+resume or a fresh comparison after a manual edit. Only the planner can approve the exact change.
+Run H01 and a changed L01 without a prepared script. Compare against independent expectations.
+Prove an unapproved example, another project's data and hidden answers never enter retrieval.
+
 ## Step 5
 
 **Edit and test in Windows.** Expose selection ID, revision, allowed actions, focus and comparison controls before
@@ -278,6 +340,17 @@ the accessible tree, focus and redacted evidence on failure. Test DPI, language,
 stale selection, blocked approval and cancellation. Avoid internal IPC and coordinate-only
 assertions.
 
+### SCHEMA-51
+
+**Compare native results across authoring paths.**
+After SCHEMA-35, SCHEMA-39 and SCHEMA-50 make the same reviewed change by hand, with the built-in
+agent and with a self-contained SDK job. Check the visible desktop path with SCHEMA-27 up to review.
+Hand over ordinary KXP/KXS copies outside the job, remove disposable scripts and disconnect the
+provider. Reopen each copy, move a terminal, add a wire, undo, redo, save and reopen. Compare native
+object types, device roles, named pins, connectivity, editable geometry, lists and printed result.
+Match independent creations by engineering role. Require stable IDs within each project. Allow
+documented provenance and layout differences only where the profile permits them.
+
 ### SCHEMA-20
 
 **Automate the complete release comparison.**
@@ -286,7 +359,10 @@ DRAFT-8. Drive the desktop and built-in agent operations on copies through produ
 Compare expected, first displayed, repaired, saved and reopened results. Include cancellation,
 bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent
 findings, costs where available and the original matrix outcomes. Preserve unresolved fields for
-SCHEMA-28. Test that a skipped case, stale report or false success prevents closure.
+SCHEMA-28. Execute each [development identity](../reference/schema-verification.md#verification-handoff)
+across five families, four scenarios, three storage contexts and two callers. Replace each pending
+entry only with its actual observation. Run the ten CH sets separately. Reject a skipped case,
+stale report, empty comparison or false success. Keep the authored SDK results separate.
 
 ## Step 6
 
@@ -316,22 +392,65 @@ owners, duplicate requests, cancellation, deleted parts, no-op reruns and restar
 contract tests](../reference/sdk-contract.md#studio-extension-boundary) with two substitutes.
 Preserve unknown module data and reject partial publication across modules.
 
+### SCHEMA-52
+
+**Deliver the Windows installation and upgrade path.**
+Prepare a test package for SCHEMA-27. Finish with SCHEMA-38 and SCHEMA-43. Deliver a versioned
+Windows distribution containing Studio, CLI, worker, declarations, examples, approved data,
+templates and offline help. Check component compatibility and package integrity before activation.
+On a clean standard account exercise first launch, paths with spaces, offline use, upgrade from
+the previous supported version, migration preview, interruption, rollback and reinstall.
+Keep user libraries, projects, settings and history recoverable. Reject a mismatched worker
+before running a job. Give the resulting package identity to SCHEMA-45.
+
 ### SCHEMA-45
 
 **Automate the installed coding agent workflow.**
 Start the [first project](#first-project) with SCHEMA-38 and the H01 operations. Complete after
-SCHEMA-36 through SCHEMA-44. Drive the packaged CLI from an independent process with only
+SCHEMA-36 through SCHEMA-44 and SCHEMA-52. Drive the packaged CLI from an independent process with only
 documented commands, generated types and permitted inputs. Test blank start, saved retrofit,
 editing a script, failure and correction, cold reopen in Studio, rollback, repeated run, version
 upgrade and offline reinstall. Emit machine-readable results for SCHEMA-28. Keep scripted replay,
 human review and actual agent trials distinct.
 
+### SCHEMA-53
+
+**Keep large projects responsive on office hardware.**
+Profile SCHEMA-24, SCHEMA-26, SCHEMA-35 and SCHEMA-43 from the first H01 run. Use PERF-1 to
+set the [office budgets](../reference/schematic-integration.md#office-measurements) before tuning.
+Instrument sheet reads, dirty regions, rewrites, cache size, queue depth and child processes.
+Remove idle redraws, cancel obsolete jobs and bound caches. Batch room work and recompute only
+affected dependencies. Compare cold and warm output on 500 sheets with a full rebuild. Include
+an edit burst, repeat undo, linked EWF, cancellation and restart. Fix overruns and retain a
+regression per cause. Reserve the independent machine run for PERF-2 through PERF-6 and SCHEMA-CLI-P.
+
+### SCHEMA-54
+
+**Capture and compare independent agent attempts.**
+Instrument SCHEMA-20, SCHEMA-45 and SCHEMA-50 at the caller boundary. Keep the answer key
+outside the agent session. Record task, build, path, model, tool and profile versions, attempt,
+initial draft, first displayed result, corrections, final verdict, usage, elapsed time and failures.
+Redact private content. Compare paired builds by family with the [scoring rules](../reference/schema-verification.md#measures).
+Exercise correct abstention, unnecessary refusal, timeout, a repaired first miss and an accepted
+critical fault using offline fixtures. Reject duplicate attempts and leakage from retrieval.
+Send misses back to the owning feature with a separate public regression. Reserve fresh unseen
+cases for the next comparison. A recorded replay never supplies a live result.
+
 ### SCHEMA-28
 
 **Calculate release coverage and prevent false passes.**
-Extend SCHEMA-20 after SCHEMA-22 through SCHEMA-27 and SCHEMA-29 through SCHEMA-45. Implement the
+Extend SCHEMA-20 after SCHEMA-22 through SCHEMA-27 and SCHEMA-29 through SCHEMA-54. Implement the
 [release calculation](../reference/schema-verification.md#release-calculation) in the existing
 comparison report. Record expected and executed identities, evidence links, revision, path,
 performance and model metrics. Inject a missing profile, stale render, duplicate run, empty product
 role, unreviewed clause and a skipped or failed trial. Verify the affected row stays open. The
 calculation runs with incomplete evidence before the first acceptance run.
+
+Connect [the scorer](../../kloxy/crates/kxcore/tests/it/listen/release.rs) to actual observations
+from the runners and reviewers. Keep an empty run at zero. Match each case to the frozen candidate
+and validate evidence links. Reject unknown or duplicate IDs and missing package mappings.
+Keep the immutable test definition separate from changing progress and signatures. A status update
+alone must neither invalidate matching observations nor prove a pass. Changing a requirement,
+input or build must invalidate affected evidence. Demonstrate the transition from a missing result
+to 27 accepted areas with sign-off pending, then a separately recorded SCHEMA-R. Use synthetic
+records for this test only. Never let an agent or the reporter sign its own results.
