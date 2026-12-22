@@ -18,6 +18,36 @@ pub(super) fn pin_key(name: &str, id: kxmodel::ElementId) -> String {
 }
 
 impl Workspace {
+    fn reviewed_owner(&self, revision: &str) -> Result<u64, String> {
+        let task = self.doc.proposal.current.as_ref().ok_or("Kein Vorschlag offen.")?.session_id;
+        if self.repair_revision(task) != revision {
+            return Err("Vorschlag geändert. Bitte erneut prüfen.".into());
+        }
+        Ok(task)
+    }
+
+    pub fn decide_reviewed_proposal(&mut self, revision: &str, accept: bool, force: bool) -> Result<String, String> {
+        self.reviewed_owner(revision)?;
+        if accept {
+            self.accept_proposal_with(force)
+        } else {
+            self.discard_proposal().ok_or_else(|| "Kein Vorschlag offen.".into())
+        }
+    }
+
+    /// The planner can request one advertised correction without starting a model run.
+    pub fn repair_reviewed_proposal(&mut self, revision: &str, reference: &str) -> Result<String, String> {
+        let task = self.reviewed_owner(revision)?;
+        if self.ai.sessions.iter().any(|s| s.id == task && s.status == Status::Running) {
+            return Err("Auftrag läuft noch.".into());
+        }
+        if !self.reviewed_evidence(task).iter().any(|f| f.reference == reference && f.action == "request_repair") {
+            return Err("Keine eindeutige Korrektur verfügbar.".into());
+        }
+        let input = serde_json::json!({"reference":reference,"revision":revision});
+        self.ai_tool(task, "engineering_repair", &input).map(|(_, message)| message)
+    }
+
     /// Called explicitly by a reviewer after correcting a proposed point rename.
     /// The current project must independently confirm the requested key.
     pub fn review_point_correction(&mut self, proposal: &kxproject::points::Change, wanted: &str, start_revision: u64, proposal_revision: u64) -> bool {

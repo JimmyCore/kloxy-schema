@@ -28,7 +28,8 @@ export function RemovePage() {
   };
   const discard = async () => {
     try {
-      await core.aiDecide(false);
+      if (!proposal) return;
+      await core.aiDecide(proposal.revision, false);
       setErr("");
     } catch (e) {
       setErr(String(e));

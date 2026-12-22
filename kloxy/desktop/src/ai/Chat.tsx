@@ -237,18 +237,20 @@ export function ChatPanel() {
     void syncAi();
   };
   // the check gate blocked accepting: then "Trotzdem übernehmen" (the user decides)
-  const [blocked, setBlocked] = useState<number | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
   const decide = async (accept: boolean, force = false) => {
     setErr("");
+    const revision = ai?.proposal?.revision;
+    if (!revision) return;
     try {
-      store.set({ message: await core.aiDecide(accept, force) });
+      store.set({ message: await core.aiDecide(revision, accept, force) });
       setBlocked(null);
     } catch (e) {
       const m = String(e);
       setErr(m);
       // in voice mode the history is hidden: the message goes into the status line
       if (voiceViewRef.current) setNote(m);
-      if (accept && m.includes("gesperrt")) setBlocked(ai?.proposal?.session ?? null);
+      if (accept && m.includes("gesperrt")) setBlocked(revision);
     }
     void syncAi();
   };

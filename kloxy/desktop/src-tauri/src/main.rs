@@ -472,6 +472,7 @@ fn main() {
             ai_cmds::ai_stop,
             ai_cmds::ai_reset,
             ai_cmds::ai_decide,
+            ai_cmds::ai_repair_proposal,
             // bench: Prüfstand
             bench::bench_target,
             bench::bench_resources,

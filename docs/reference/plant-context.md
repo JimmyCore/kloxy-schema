@@ -113,6 +113,11 @@ existing project commands and retain their own scope. In planning, use the arrow
 between decisions. Blockers come first, with the selected object first within each group.
 Deferred decisions stay available. Finish or discard a pending preview before leaving it.
 
+In an open proposal, expand the findings and compare the requested and observed
+values. An eligible finding offers a local correction on the proposal. The existing
+repair budget, permissions and protected inputs apply. Review the changed revision
+before accepting or discarding it. Neither action carries over to a newer revision.
+
 Selecting a pump in either drawing should highlight the same equipment in the project explorer.
 Show affected objects by discipline, the source for each choice, a preview of changed sheets and
 the outstanding checks. A planner can correct a single binding and re-run just the affected checks.

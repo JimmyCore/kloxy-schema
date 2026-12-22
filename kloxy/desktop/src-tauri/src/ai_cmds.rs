@@ -166,8 +166,13 @@ pub async fn ai_reset(core: State<'_, CoreHandle>, session: u64) -> Result<(), S
 
 /// Vorschlag übernehmen (`true`) oder verwerfen (`false`); Text für die Befehlszeile.
 #[tauri::command]
-pub async fn ai_decide(core: State<'_, CoreHandle>, accept: bool, force: Option<bool>) -> Result<String, String> {
-    core.call_r(move |c| if accept { c.accept_proposal_with(force.unwrap_or(false)) } else { c.discard_proposal().ok_or_else(|| "Kein Vorschlag offen.".to_string()) }).await
+pub async fn ai_decide(core: State<'_, CoreHandle>, revision: String, accept: bool, force: Option<bool>) -> Result<String, String> {
+    core.call_r(move |c| c.decide_reviewed_proposal(&revision, accept, force.unwrap_or(false))).await
+}
+
+#[tauri::command]
+pub async fn ai_repair_proposal(core: State<'_, CoreHandle>, revision: String, reference: String) -> Result<String, String> {
+    core.call_r(move |c| c.repair_reviewed_proposal(&revision, &reference)).await
 }
 
 /// Nur für Prüfstand-Läufe (`--top`): ein Werkzeug des Agenten ohne Modell ausführen, wie in den Kerntests.

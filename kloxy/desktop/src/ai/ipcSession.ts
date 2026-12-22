@@ -98,7 +98,7 @@ export interface ProposalFinding {
   observed: unknown;
 }
 
-export interface AiProposal { findings?: ProposalFinding[]; session: number; agent: string; page: number; settings: { key: string; previous: unknown; value: unknown }[]; new_objects: number; removed: number; modified: number; new: number[] }
+export interface AiProposal { revision: string; findings?: ProposalFinding[]; session: number; agent: string; page: number; settings: { key: string; previous: unknown; value: unknown }[]; new_objects: number; removed: number; modified: number; new: number[] }
 /** A place where an agent worked with a tool (sheet coordinates, y up). */
 export interface AiPointerStep { seq: number; page: number; rect: [number, number, number, number]; point: [number, number]; path: [number, number][]; tool: string }
 /** Pointer of an agent that is working or just finished. */
@@ -133,5 +133,6 @@ export const coreAi = {
   aiNotify: (title: string, body: string) => invoke("ai_notify", { title, body }),
   aiStop: (session: number) => invoke("ai_stop", { session }),
   aiReset: (session: number) => invoke("ai_reset", { session }),
-  aiDecide: (accept: boolean, force?: boolean) => invoke("ai_decide", { accept, force: force ?? null }),
+  aiRepairProposal: (revision: string, reference: string) => invoke("ai_repair_proposal", { revision, reference }),
+  aiDecide: (revision: string, accept: boolean, force?: boolean) => invoke("ai_decide", { revision, accept, force: force ?? null }),
 };

@@ -98,7 +98,7 @@ export interface Commands<T> {
   agents_overview: [args: undefined, result: Named<T, "AgentsOverview">];
   agents_restore_standard: [args: undefined, result: number];
   ai_answer: [args: { session: number, answer: Input<T, "kxagents :: flow :: Answer">, page: number }, result: void];
-  ai_decide: [args: { accept: boolean, force?: boolean | null }, result: string];
+  ai_decide: [args: { revision: string, accept: boolean, force?: boolean | null }, result: string];
   ai_dispatch_call: [args: { name: string, input: Input<T, "serde_json :: Value"> }, result: string];
   ai_dispatch_log: [args: { user: boolean, text: string }, result: void];
   ai_dispatch_session: [args: undefined, result: number];
@@ -115,6 +115,7 @@ export interface Commands<T> {
   ai_providers: [args: undefined, result: Array<Named<T, "kxagents :: access :: ProviderInfo">>];
   ai_queue_remove: [args: { session: number, index: number }, result: string];
   ai_remove_key: [args: { provider: string }, result: void];
+  ai_repair_proposal: [args: { revision: string, reference: string }, result: string];
   ai_reset: [args: { session: number }, result: void];
   ai_send: [args: { session: number, text: string, page: number }, result: void];
   ai_session: [args: { agent: number }, result: number];

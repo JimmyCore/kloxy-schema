@@ -39,7 +39,7 @@ export function Leitstand() {
   if (!ai) return <div className="sg-muted" style={{ padding: 12 }}>KI wird geladen …</div>;
   const name = (id: number) => ai.agents.find((a) => a.id === id)?.name ?? "Agent";
   const chosen = rows.find(row => row.t.id === sel)?.t ?? null;
-  const owner = proposalOwner(ai, chosen);
+  const proposal = proposalOwner(ai, chosen) ? ai.proposal : null;
 
   const run = async (f: () => Promise<unknown>) => {
     setErr("");
@@ -62,8 +62,8 @@ export function Leitstand() {
         <button type="button" className="sg-btn" disabled={!chosen} onClick={() => chosen && open(chosen)} title="Auftrag in der KI-Spalte öffnen (Doppelklick, Enter)">Öffnen</button>
         <button type="button" className="sg-btn" disabled={!chosen || chosen.status !== "arbeitet"} onClick={() => chosen && void run(() => core.aiStop(chosen.id))} title="Den Agenten anhalten. Ein Vorschlag bleibt stehen.">Anhalten</button>
         <span className="ls-sep" />
-        <button type="button" className="sg-btn" disabled={!owner} onClick={() => void run(() => core.aiDecide(true))} title="Den Vorschlag dieses Auftrags übernehmen (ein Rückgängig-Schritt)">Übernehmen</button>
-        <button type="button" className="sg-btn" disabled={!owner} onClick={() => void run(() => core.aiDecide(false))} title="Den Vorschlag dieses Auftrags verwerfen">Verwerfen</button>
+        <button type="button" className="sg-btn" disabled={!proposal} onClick={() => proposal && void run(() => core.aiDecide(proposal.revision, true))} title="Den Vorschlag dieses Auftrags übernehmen (ein Rückgängig-Schritt)">Übernehmen</button>
+        <button type="button" className="sg-btn" disabled={!proposal} onClick={() => proposal && void run(() => core.aiDecide(proposal.revision, false))} title="Den Vorschlag dieses Auftrags verwerfen">Verwerfen</button>
         <input className="sg-input ls-search" type="search" value={q} placeholder="Chat oder Agent suchen" aria-label="Aufträge filtern" onChange={(e) => setQ(e.target.value)} />
         <span className="sg-muted ls-err" title={err}>{err}</span>
         <span className="sg-muted ls-day" title={`${shown === 1 ? "1 Auftrag" : `${shown} Aufträge`} in diesem Schema. Die Tagessumme zählt alle Aufträge aller Schemas seit Mitternacht.`}>

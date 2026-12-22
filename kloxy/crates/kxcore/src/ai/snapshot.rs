@@ -88,6 +88,7 @@ pub struct PlanStepInfo {
 
 #[derive(Serialize)]
 pub struct ProposalInfo {
+    pub revision: String,
     pub findings: Vec<super::evidence::Finding>,
     pub session: u64,
     pub agent: String,
@@ -216,6 +217,7 @@ impl Workspace {
         let proposal = self.doc.proposal.current.as_ref().map(|p| {
             let c = self.doc.proposal_count(p);
             ProposalInfo {
+                revision: self.repair_revision(p.session_id),
                 findings,
                 session: p.session_id,
                 agent: p.agent.clone(),

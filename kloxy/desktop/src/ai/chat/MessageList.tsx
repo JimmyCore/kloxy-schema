@@ -18,8 +18,8 @@ export interface MessageListProps {
   session: ChatSession | undefined;
   working: boolean;
   proposal: AiProposal | null;
-  /** session whose proposal the check gate blocked */
-  blocked: number | null;
+  /** revision whose proposal the check gate blocked */
+  blocked: string | null;
   err: string;
   onError: (m: string) => void;
   onOpenTask: (id: number) => void;
@@ -71,7 +71,7 @@ export function MessageList({ listRef, hidden, ai, agent, session, working, prop
       )}
       {session && ai && <SubTaskRows tasks={ai.tasks.filter((t) => t.parent === session.id)} agentName={(id) => ai.agents.find((a) => a.id === id)?.name ?? "Agent"} onOpen={(t) => onOpenTask(t.id)} />}
       {session?.card && <CardView card={session.card} plan={session.plan} busy={working} onAnswer={onAnswer} onWrite={onWrite} />}
-      {proposal && <ProposalCard proposal={proposal} blocked={blocked} working={working} decide={decide} />}
+      {proposal && <ProposalCard key={proposal.revision} proposal={proposal} blocked={blocked} working={working} decide={decide} />}
       {session?.status === "unterbrochen" && !working && (
         <div className="ch-resume">
           <button type="button" className="sg-btn sg-btn--primary" disabled={!!agent?.problem} onClick={onResume}>Fortsetzen</button>

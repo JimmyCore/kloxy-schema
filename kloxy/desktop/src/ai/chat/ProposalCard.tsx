@@ -1,10 +1,27 @@
 import { EvidenceValue } from "./EvidenceValue";
 // The AI proposal of a task as a card: counts, accept, discard, jump to the sheet.
 
-import type { AiProposal } from "../../ipc";
+import { useState } from "react";
+import { syncAi } from "../sync";
+import { core, type AiProposal } from "../../ipc";
 import { view } from "../../state";
 
-export function ProposalCard({ proposal, blocked, working, decide }: { proposal: AiProposal; blocked: number | null; working: boolean; decide: (accept: boolean, force?: boolean) => Promise<void> }) {
+export function ProposalCard({ proposal, blocked, working, decide }: { proposal: AiProposal; blocked: string | null; working: boolean; decide: (accept: boolean, force?: boolean) => Promise<void> }) {
+  const [repairing, setRepairing] = useState(false);
+  const [error, setError] = useState("");
+  const busy = working || repairing;
+  const repair = async (reference: string) => {
+    setRepairing(true);
+    setError("");
+    try {
+      await core.aiRepairProposal(proposal.revision, reference);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setRepairing(false);
+      void syncAi();
+    }
+  };
   const settings = proposal.settings ?? [];
   const drawing = proposal.new_objects + proposal.removed + proposal.modified > 0;
   return (
@@ -19,12 +36,17 @@ export function ProposalCard({ proposal, blocked, working, decide }: { proposal:
               {f.reasons.map((reason, j) => <p key={j}>{reason}</p>)}
               <div style={{ overflowWrap: "anywhere" }}>Soll <EvidenceValue value={f.expected} /></div>
               <div style={{ overflowWrap: "anywhere" }}>Ist {f.observed == null ? "Nachweis fehlt" : <EvidenceValue value={f.observed} />}</div>
-              {f.action === "request_repair" && <p>Agent kann eine Korrektur prüfen</p>}
+              {f.action === "request_repair" && (
+                <button type="button" className="sg-btn" disabled={busy} onClick={() => void repair(f.reference)}>
+                  Im Vorschlag korrigieren
+                </button>
+              )}
               {f.action === "review" && <p>Manuell prüfen</p>}
             </details>
           ))}
         </details>
       )}
+      {error && <p role="alert">{error}</p>}
       <div className="head">{settings.length ? "Projekteinstellungen prüfen" : `Vorschlag für Blatt ${proposal.page}`}</div>
       <ul>
         {settings.map(change => (
@@ -39,12 +61,12 @@ export function ProposalCard({ proposal, blocked, working, decide }: { proposal:
       </ul>
       <div className="checks">{settings.length ? "Gilt nur für dieses Projekt. Übernahme erfordert deine Bestätigung." : "Im Blatt grün. Übernehmen erst nach bestandener Prüfung."}</div>
       <div className="acts">
-        {blocked === proposal.session ? (
-          <button type="button" className="sg-btn sg-btn--ai" disabled={working} title="Die Prüfung meldet neue Befunde; sie bleiben in der Prüfung stehen" onClick={() => void decide(true, true)}>Trotzdem übernehmen</button>
+        {blocked === proposal.revision ? (
+          <button type="button" className="sg-btn sg-btn--ai" disabled={busy} title="Die Prüfung meldet neue Befunde; sie bleiben in der Prüfung stehen" onClick={() => void decide(true, true)}>Trotzdem übernehmen</button>
         ) : (
-          <button type="button" className="sg-btn sg-btn--ai" disabled={working} onClick={() => void decide(true)}>Übernehmen</button>
+          <button type="button" className="sg-btn sg-btn--ai" disabled={busy} onClick={() => void decide(true)}>Übernehmen</button>
         )}
-        <button type="button" className="sg-btn" disabled={working} onClick={() => void decide(false)}>Verwerfen</button>
+        <button type="button" className="sg-btn" disabled={busy} onClick={() => void decide(false)}>Verwerfen</button>
         <button type="button" className="sg-btn" title="Zum Blatt springen und den Bereich des Vorschlags markieren" onClick={() => void view.sheet?.focusProposal(proposal.page, proposal.new)}>Im Blatt zeigen</button>
       </div>
     </div>
