@@ -63,7 +63,7 @@ impl Workspace {
         let mut steps: Vec<String> = Vec::new();
         // A caught host rejection must not turn a partially applied batch into a proposal.
         let mut rejected = None;
-        let r = kxscript::run(&a.code, &refs, &kxscript::Limits::default(), |name, args| {
+        let r = kxscript::host::application(&a.code, &script_types(), &refs, &kxscript::Limits::default(), |name, args| {
             if rejected.is_some() {
                 return Err("Auftrag abgebrochen.".into());
             }

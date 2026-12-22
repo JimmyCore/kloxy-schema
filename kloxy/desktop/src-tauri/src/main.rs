@@ -29,6 +29,7 @@ mod startup;
 mod voice_rec;
 
 fn main() {
+    kxcore::ai::worker::host::enter();
     let cli = startup::Cli::parse();
     let is_bench = cli.is_bench();
     if !is_bench {

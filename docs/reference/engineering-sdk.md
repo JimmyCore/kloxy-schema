@@ -69,7 +69,7 @@ Use `kloxy-cli capabilities --json` for the available contracts and executable o
 Use `describe kx.plant.pump --json` or `describe kx.plant.ensure --json` for a schema and example.
 Pass a JSON envelope with `version` and the example under `input` on standard input to
 `check-input <id> --json`. The limit is 64 KiB. Use `types --json` for TypeScript definitions.
-A successful check confirms the input shape only. Execution of supplied scripts is disabled.
+A successful check confirms the input shape only. Use the private Windows heating job below to execute a single supplied entry.
 A caller's confirmation flag has no authority over the project or its evidence.
 
 The fixed [heating example](../../kloxy/crates/kxcore/src/ai/worker/heating.ts) runs with
@@ -150,7 +150,7 @@ The returned IDs are planning items H01 and H01.PU001. The script cannot confirm
 promote unreviewed equipment to installed hardware. Drop the preview to cancel or apply it
 to the private project. Only the host may choose the draft and protection policy. Opening
 the drawing in Studio needs neither the script nor a model. This slice handles one new native
-drawing. Existing multi-drawing jobs, the installed runner and publication are separate steps.
+drawing. Existing multi-drawing jobs and cross-module publication are separate steps.
 
 ### Native project copies
 
@@ -162,13 +162,43 @@ profile and planning IDs. Run `validate --job School` for the required planning 
 and effective decision owners. A null decision means the field is unresolved.
 The incomplete release evidence returns 5 even when native reopen succeeded.
 
+### Run a local TypeScript entry on Windows
+
+Install the locked desktop dependencies before building. The compiler and standard library
+are embedded at build time. The copied CLI needs no Node installation or network service.
+Run `kloxy-cli isolation --json` to exercise restricted file, network and process access,
+cancellation, permission loss, call limits and a Studio tool in disposable processes.
+
+Use the blank H01 directory created by `init` above. Save the following as `School/main.ts`.
+
+~~~ts
+const source = kx.inputs.require("heating", {version: "1"})
+const circuit = kx.plant.ensure({type: "mixedHeating", label: "H01", key: "heating/main", source})
+return circuit.pump({connection: "wired", key: "circulation", source, power: {state: "unknown"}})
+~~~
+
+~~~text
+kloxy-cli check --job School --entry main.ts --json
+kloxy-cli run --job School --entry main.ts --preview --json
+kloxy-cli run --job School --entry main.ts --draft --json
+kloxy-cli inspect --job School --scope project --json
+kloxy-cli validate --job School --json
+~~~
+
 The installed process test `offline_contract_discovery_in_an_independent_process`
-checks both entry modes against the saved bytes. Until the launcher can establish
-an OS-restricted process, `run --job School --entry main.ts --preview` and
-`--draft` return 3 with `workerIsolationUnavailable` before reading the script.
-Manifest execution has the same boundary. Agent 1 owns the restricted launcher,
-strict source checking and binding the checked input to the host transaction.
-The bundled heating result cannot stand in for an externally authored run.
+compares the preview, affected IDs, unchanged source on failure, reopened revision and
+empty repeat. Only the two private H01 operations are supported. No imports, additional
+files or manifests are accepted. A supplied entry is a TypeScript function body up to 64 KiB.
+The worker checks its immutable source before evaluating it. Wrong units return 2.
+A denied operation or failed isolation returns 3. A busy writer returns 4.
+The final command returns 5 until release evidence exists.
+
+Studio and CLI start their own executable with a private worker argument. Windows
+creates an AppContainer without capabilities and a one-process job with a memory limit.
+The application sends bounded frames over two inherited pipes. Only the host can dispatch
+tools or retain the private proposal. If process setup fails the application returns an error.
+Standalone library fixtures still exercise the embedded engine directly. The startup probe
+checks a temporary sentinel and loopback. It does not certify all filesystem ACLs or networks.
 
 For native projects the installed executable supports explicit inspection and copying.
 These commands use the host directly and do not execute project scripts.

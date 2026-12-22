@@ -20,8 +20,8 @@ fn offline_contract_discovery_in_an_independent_process() {
         serde_json::from_slice::<Value>(&out.stdout).unwrap()
     };
     let available = run(&["capabilities"], Value::Null, 0);
-    assert_eq!(available["execution"], false);
-    assert_eq!(available["operations"], json!([]));
+    assert_eq!(available["execution"], true);
+    assert_eq!(available["operations"], available["contracts"]);
     let types = run(&["types"], Value::Null, 0);
     assert_eq!(types["declarations"].as_str().unwrap().replace('\r', ""), include_str!("../sdk/engineering.d.ts").replace('\r', ""));
     let prior: Vec<Value> = serde_json::from_str(include_str!("../sdk/v1.json")).unwrap();
@@ -58,15 +58,42 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(run(&inspect, Value::Null, 0), blank);
     let source = folder.join(name).join("Project.kxp");
     let before = std::fs::read(&source).unwrap();
-    std::fs::write(folder.join(name).join("main.ts"), "throw new Error('no authority')").unwrap();
-    for mode in ["--preview", "--draft"] {
-        assert_eq!(run(&["run", "--job", name, "--entry", "main.ts", mode], Value::Null, 3)["code"], "workerIsolationUnavailable");
-        assert_eq!(run(&inspect, Value::Null, 0), blank);
-    }
-    assert_eq!(std::fs::read(source).unwrap(), before);
+    let script = folder.join(name).join("main.ts");
     let check = run(&["validate", "--job", name], Value::Null, 5);
-    assert_eq!(check["checks"]["nativeReopen"], true);
+    assert_eq!(check["checks"]["emptyPlan"], true);
     assert_eq!(check["checks"]["engineeringRelease"], false);
+    let probe = run(&["isolation"], Value::Null, 0);
+    assert_eq!(probe, json!({"readDenied":true,"writeDenied":true,"studioTools":true,"childDenied":true,"cancelled":true,"revoked":true,"bounded":true,"loopbackDenied":true}));
+    let source_text = r#"const building: string = "H01";
+const source = kx.inputs.require("heating", {version:"1"});
+const circuit = kx.plant.ensure({type:"mixedHeating",label:building,key:"heating/main",source});
+const equipment = circuit.pump({connection:"wired",key:"circulation",source,power:{state:"unknown"}});
+if (equipment.ref.pump !== building + ".PU001") throw new Error("unexpected identity");
+return equipment;"#;
+    let draft = ["run", "--job", name, "--entry", "main.ts", "--draft"];
+    let preview = ["run", "--job", name, "--entry", "main.ts", "--preview"];
+    let verify = ["check", "--job", name, "--entry", "main.ts"];
+    assert_eq!(run(&["check", "--job", name, "--entry", "../main.ts"], Value::Null, 2)["code"], "invalidEntry");
+    std::fs::write(&script, source_text.replace(r#"state:"unknown""#, r#"state:"known",value:10,unit:"V""#)).unwrap();
+    assert_eq!(run(&verify, Value::Null, 2)["code"], "typeError");
+    assert_eq!(run(&draft, Value::Null, 2)["code"], "typeError");
+    for failed in [source_text.replace("circulation", "foreign"), source_text.replace("return equipment;", "throw new Error('cancel');")] {
+        std::fs::write(&script, failed).unwrap();
+        assert_eq!(run(&draft, Value::Null, 5)["code"], "previewFailed");
+        assert_eq!(run(&inspect, Value::Null, 0), blank);
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+    }
+    std::fs::write(&script, source_text).unwrap();
+    assert_eq!(run(&verify, Value::Null, 0)["checked"], true);
+    let trial = run(&preview, Value::Null, 0);
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    let applied = run(&draft, Value::Null, 0);
+    assert_eq!(trial["affected"], applied["affected"]);
+    assert_eq!(applied["pump"]["pump"], "H01.PU001");
+    assert_eq!(run(&inspect, Value::Null, 0)["revision"], applied["revision"]);
+    let repeat = run(&draft, Value::Null, 0);
+    assert_eq!(repeat["affected"], json!([]));
+    assert_eq!(repeat["revision"], applied["revision"]);
     let request = ["example", "heating", "--job", "Primarschule Zürich"];
     let result = run(&request, data.clone(), 0);
     assert_eq!(result["calls"], 2);

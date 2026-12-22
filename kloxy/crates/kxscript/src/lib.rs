@@ -2,6 +2,9 @@
 //! the workspace, checks dispatch and rolls back a failed transaction.
 
 mod dts;
+pub mod host;
+#[cfg(windows)]
+mod isolate;
 mod strip;
 
 pub use dts::{closed_type, dts, ToolDoc};
@@ -11,7 +14,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// Per-script resource limits.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Limits {
     /// Wall time including tools.
     pub time: Duration,
@@ -30,7 +33,7 @@ impl Default for Limits {
 }
 
 /// Successful completion.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Outcome {
     /// The script return value, null by default.
     pub value: Value,
@@ -39,7 +42,7 @@ pub struct Outcome {
 }
 
 /// Script failure.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Failure {
     pub message: String,
     /// One-based script line.

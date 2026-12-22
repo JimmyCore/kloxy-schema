@@ -113,3 +113,87 @@ pub(super) fn drawing(path: &str, preset: &str) -> Response {
     }
     Ok(json!({"version":1,"operation":"example.drawing","preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"feedback":report}))
 }
+
+pub(super) fn check(root: &str, entry: &str) -> Response {
+    use kxcore::ai::worker::host;
+    let body = entry_source(root, entry)?;
+    let sdk = kxcore::ai::catalogue::declarations().map_err(|_| (1, "schemaError"))?;
+    let request = host::Request { body: &body, sdk: &sdk, tools: &[], limits: &Default::default(), bridge: "", check_only: true };
+    match host::execute(request, Arc::default(), |_, _| Err("denied".into())) {
+        Ok(_) => Ok(json!({"version":1,"status":"completed","executed":false,"checked":true})),
+        Err(e) if e.message == "workerIsolationUnavailable" => Err((3, "workerIsolationUnavailable")),
+        Err(e) if e.message.starts_with("worker") => Err((3, "workerProtocol")),
+        Err(e) => Ok(json!({"status":"invalid","code":"typeError","message":e.message,"executed":false})),
+    }
+}
+
+fn entry_source(root: &str, entry: &str) -> Result<String, (u8, &'static str)> {
+    use std::path::Component;
+    let relative = Path::new(entry);
+    let invalid = (2, "invalidEntry");
+    if root.is_empty() || entry.contains(':') || relative.extension().is_none_or(|ext| ext != "ts") || relative.components().any(|part| !matches!(part, Component::Normal(_))) {
+        return Err(invalid);
+    }
+    let root = Path::new(root).canonicalize().map_err(|_| invalid)?;
+    let path = root.join(relative);
+    if path.canonicalize().map_err(|_| invalid)? != path || !path.is_file() {
+        return Err(invalid);
+    }
+    let mut body = String::new();
+    std::fs::File::open(path).map_err(|_| invalid)?.take(65537).read_to_string(&mut body).map_err(|_| invalid)?;
+    if body.len() > 65536 {
+        return Err((6, "inputLimit"));
+    }
+    Ok(body)
+}
+
+#[cfg(windows)]
+fn writer(root: &Path) -> Result<std::fs::File, (u8, &'static str)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let path = root.join("job.json");
+    let denied = (3, "invalidBinding");
+    if path.canonicalize().map_err(|_| denied)? != path {
+        return Err(denied);
+    }
+    // Allow readers while excluding competing writers for the entire reopen/apply cycle.
+    std::fs::OpenOptions::new().read(true).write(true).share_mode(1).open(path).map_err(|_| (4, "jobBusy"))
+}
+
+pub(super) fn isolated() -> bool {
+    use kxcore::ai::worker::host;
+    host::installed() && host::verify().is_ok_and(|probe| ["childDenied", "readDenied", "writeDenied", "loopbackDenied"].iter().all(|key| probe[*key] == true))
+}
+pub(super) fn run(root: &str, entry: &str, apply: bool) -> Response {
+    use kxcore::ai::worker::Failure;
+    let denied = (3, "workerIsolationUnavailable");
+    if !isolated() {
+        return Err(denied);
+    }
+    let body = entry_source(root, entry)?;
+    let dir = Path::new(root).canonicalize().map_err(|_| (2, "invalidJob"))?;
+    #[cfg(windows)]
+    let _writer = if apply { Some(writer(&dir)?) } else { None };
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let mut job = HeatingJob::open(&dir, false).map_err(|_| (2, "invalidJob"))?;
+    let base = job.revision();
+    let allowed = || entry_source(root, entry).is_ok_and(|current| current == body);
+    let trial = match stage(&mut job, &base, &body, Arc::default(), &allowed) {
+        Ok(trial) => trial,
+        Err(Failure::Worker(reason)) if reason.starts_with("TS") => return Err((2, "typeError")),
+        Err(Failure::Worker(reason)) if reason.starts_with("worker") => return Err((3, "workerFailed")),
+        Err(Failure::Denied) => return Err((3, "operationDenied")),
+        Err(_) => return Err((5, "previewFailed")),
+    };
+    let affected = trial.affected().to_vec();
+    let calls = trial.calls;
+    if !apply {
+        return Ok(json!({"status":"completed","verdict":"incomplete","mode":"preview","base":base,"pump":trial.pump(),"affected":affected,"calls":calls}));
+    }
+    let pump = trial.apply().map_err(|_| (4, "draftChanged"))?;
+    drop(job);
+    let cold = HeatingJob::open(&dir, true).map_err(|_| (5, "reopenFailed"))?;
+    if cold.revision() != pump.group.revision || !cold.project().planning().items().contains_key(&pump.pump) {
+        return Err((5, "missingEvidence"));
+    }
+    Ok(json!({"status":"completed","verdict":"incomplete","mode":"draft","base":base,"revision":cold.revision(),"pump":pump,"affected":affected,"calls":calls,"reopened":true}))
+}

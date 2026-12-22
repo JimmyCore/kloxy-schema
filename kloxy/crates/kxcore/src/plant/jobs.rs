@@ -121,6 +121,7 @@ impl Manifest {
 // The private example owns one small drawing. Include saved sheet edits even
 // when the linked project and its planning revision have not changed.
 fn drawing_revision(root: &Path) -> std::io::Result<u64> {
+    membership::validate_files(&root.join(DRAWING)).map_err(std::io::Error::other)?;
     drawing_digest(&root.join(DRAWING))
 }
 

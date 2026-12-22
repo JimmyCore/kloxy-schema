@@ -65,7 +65,7 @@ impl Input {
 
 // A drawing may have sidecars. Copy only native format files. Reject links
 // before the native reader follows them, including the sheets directory.
-fn validate_files(dir: &Path) -> Result<(), String> {
+pub(super) fn validate_files(dir: &Path) -> Result<(), String> {
     let check = |path: &Path| -> Result<(), String> {
         if path.canonicalize().map_err(io)? != path {
             return Err("Externe Zeichnungsverknüpfung.".into());

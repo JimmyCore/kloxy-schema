@@ -102,8 +102,17 @@ pub fn stage<'a>(job: &'a mut HeatingJob, base: &str, code: &str, stop: Arc<Atom
         return Err(JobError::StaleRevision {}.into());
     }
     let draft = Heating { job, revision: base, allowed, group: None, preview: None };
-    let entry = format!("{BRIDGE}\nreturn ((kx)=>{{\n{code}\n}})(api(globalThis.kx));");
-    let (draft, outcome) = preview(draft, 1, &entry, stop.clone())?;
+    let (draft, outcome) = if host::installed() {
+        let limits = kxscript::Limits::default();
+        let mut tx = Transaction::new(draft, 1, stop.clone(), &limits)?;
+        let sdk = crate::ai::catalogue::declarations().map_err(Failure::Worker)?;
+        let request = host::Request { body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID], limits: &limits, check_only: false };
+        let result = host::execute(request, stop.clone(), |name, args| tx.dispatch(name, args));
+        (tx.finish()?, result.map_err(|e| Failure::Worker(e.message))?)
+    } else {
+        let entry = format!("{BRIDGE}\nreturn ((kx)=>{{\n{code}\n}})(api(globalThis.kx));");
+        preview(draft, 1, &entry, stop.clone())?
+    };
     let staged = draft.preview.ok_or(Failure::Denied)?;
     Ok(HeatingPreview { job, staged, allowed, stop, calls: outcome.calls })
 }

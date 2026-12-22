@@ -2716,6 +2716,7 @@ dependencies = [
 name = "kxscript"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "oxc_allocator",
  "oxc_codegen",
  "oxc_parser",
@@ -2723,6 +2724,7 @@ dependencies = [
  "oxc_span",
  "oxc_transformer",
  "rquickjs",
+ "serde",
  "serde_json",
 ]
 

@@ -22,7 +22,7 @@ impl Document {
         let code = read(&file(&folder, name, "ts")?)?;
         let sheets = self.book().ok_or("Kein Schema geöffnet.")?.sheets();
         let limits = kxscript::Limits { time: std::time::Duration::from_secs(2), calls: 32, ..Default::default() };
-        let output = kxscript::run(&code, &["list_pages"], &limits, |tool, _| match tool {
+        let output = kxscript::host::application(&code, "declare const kx:{list_pages():{page:number,title:string}[]};", &["list_pages"], &limits, |tool, _| match tool {
             "list_pages" => Ok(serde_json::Value::Array(sheets.iter().map(|p| json!({"page":p.number,"title":p.title})).collect())),
             _ => Err("Unbekannte Prüffunktion.".into()),
         })

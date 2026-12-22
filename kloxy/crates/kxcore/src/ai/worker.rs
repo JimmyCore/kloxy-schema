@@ -1,5 +1,6 @@
 //! A worker owns a disposable draft. Only the host can retain the successful result.
 pub mod heating;
+pub use kxscript::host;
 use kxsdk::api::tools::engineering::{EditScope, EnsurePlant, EnsurePump, JobError, Operation, PlantRef, Power, PumpRef, Source};
 use serde_json::Value;
 use std::sync::{
