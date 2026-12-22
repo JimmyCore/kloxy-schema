@@ -27,3 +27,50 @@ pub(super) fn copy(file: &str, target: &str, rename: Option<(&str, &str)>) -> Re
     let published = draft.publish(&dir).map_err(|_| (4, "publicationFailed"))?;
     Ok(json!({"version":1,"project":published}))
 }
+
+pub(super) fn native_info(file: &str) -> Response {
+    let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
+    let base = draft.revision();
+    Ok(draft.session(&base).map_err(|_| (4, "draftChanged"))?.info())
+}
+
+pub(super) fn native(file: &str, base: &str, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
+    use kxcore::ai::worker::native;
+    use std::io::Read;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let mut bytes = Vec::new();
+    input.take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
+    if bytes.len() > 65536 {
+        return Err((6, "inputLimit"));
+    }
+    let body: String = serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))?;
+    if !super::sample::isolated() {
+        return Err((3, "workerIsolationUnavailable"));
+    }
+    let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
+    let job = draft.session(base).map_err(|_| (4, "draftChanged"))?;
+    let allowed = || kxcore::users::may(kxcore::users::Role::Draw);
+    let preview = native::stage(job, &body, Default::default(), &allowed).map_err(|_| (5, "previewFailed"))?;
+    let mut result = json!({"project":preview.info(),"value":preview.value,"published":false});
+    use sha2::{Digest, Sha256};
+    let bytes = serde_json::to_vec(&(base, &body, &result, preview.staged_text())).map_err(|_| (5, "invalidPreview"))?;
+    let token = format!("{:x}", Sha256::digest(bytes));
+    result["previewId"] = json!(token);
+    if let Some((target, expected)) = publish {
+        if expected != token {
+            return Err((4, "previewChanged"));
+        }
+
+        if target.is_empty() {
+            return Err((2, "invalidTarget"));
+        }
+        let target = std::path::absolute(target).map_err(|_| (2, "invalidTarget"))?;
+        if target.try_exists().map_err(|_| (2, "invalidTarget"))? {
+            return Err((4, "targetExists"));
+        }
+        let copy = preview.accept().map_err(|_| (4, "draftChanged"))?.publish(&target).map_err(|_| (4, "publicationFailed"))?;
+        result["published"] = true.into();
+        result["file"] = json!(copy);
+    }
+    Ok(result)
+}

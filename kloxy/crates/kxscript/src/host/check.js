@@ -1,5 +1,5 @@
 (() => {
-  const parameter = sdk.includes("interface HeatingApi") ? "kx: HeatingApi" : "";
+  const parameter = sdk.includes("interface NativeApi {") ? "kx: NativeApi" : sdk.includes("interface HeatingApi") ? "kx: HeatingApi" : "";
   const source = "function author(" + parameter + ") {\n" + body + "\n}";
   const files = new Map([["entry.ts", source], ["sdk.d.ts", sdk + "\ndeclare const console: { log(...args:unknown[]):void; info(...args:unknown[]):void; warn(...args:unknown[]):void; error(...args:unknown[]):void };"], ["lib.d.ts", library]]);
   const options = {strict:true, noEmit:true, noLib:true, types:[], target:ts.ScriptTarget.ES2022,

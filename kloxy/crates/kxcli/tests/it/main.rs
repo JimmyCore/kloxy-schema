@@ -130,6 +130,41 @@ return equipment;"#;
         let result = run(&args, Value::Null, 0);
         let file = format!("{name}/Project.kxp");
         let original = run(&["open", &file], Value::Null, 0);
+        if page == 101 {
+            let info = run(&["native", "info", &file], Value::Null, 0);
+            let base = info["revision"].as_str().unwrap();
+            let preview = ["native", "run", &file, "--revision", base, "--preview"];
+
+            let code = r#"
+const first=kx.project.info().drawings[0];
+if (!first) throw new Error("drawing missing");
+kx.project.rename(first.id,"Heizung neu");
+kx.project.undo();
+kx.project.redo();
+const source={document:"Test",version:"1",location:"1",author:"Test"};
+kx.plant.propose([{op:"add",id:"L03",kind:"plant",name:"Test",source}]);
+return kx.context.query({op:"trace",key:"H01.PU001"});
+"#;
+            assert_eq!(run(&["native", "run", &file, "--revision", "old", "--preview"], json!(code), 4)["code"], "draftChanged");
+            let failed = code.replace("kx.project.undo();", "try { kx.project.rename(9999999,'Bad'); } catch {}");
+            assert_eq!(run(&preview, json!(failed), 5)["code"], "previewFailed");
+            assert!(!folder.join("Native copy").exists());
+            let staged = run(&preview, json!(code), 0);
+            assert_eq!(staged["project"]["undo"], 2);
+            assert_eq!(staged["published"], false);
+            assert_eq!(staged["value"]["items"][0]["id"], "H01.PU001");
+            let save = ["native", "run", &file, "--revision", base, "--copy", "Native copy", "--expect", staged["previewId"].as_str().unwrap()];
+            assert_eq!(run(&save, json!(code.replace("Heizung neu", "Heizung anders")), 4)["code"], "previewChanged");
+            assert!(!folder.join("Native copy").exists());
+            let published = run(&save, json!(code), 0);
+            let copied = published["file"].as_str().unwrap();
+            let after = run(&["native", "info", copied], Value::Null, 0);
+            assert_eq!(after["drawings"][0]["name"], "Heizung neu");
+            let read = ["native", "run", copied, "--revision", after["revision"].as_str().unwrap(), "--preview"];
+            assert_eq!(run(&read, json!("return kx.context.query({op:'resolve',key:'L03'});"), 0)["value"]["items"][0]["name"], "Test");
+            assert_eq!(run(&["native", "info", &file], Value::Null, 0), info);
+        }
+
         let id = original["drawings"][0]["id"].as_u64().unwrap().to_string();
         let target = format!("Kopie Zürich {page}");
         let copy = ["copy", &file, "--job", &target, "--rename", &id, "Heizung Süd"];
@@ -160,6 +195,16 @@ return equipment;"#;
             assert_eq!(response["verdict"], "incomplete");
             assert_eq!(response["reopened"], true);
             assert_eq!(response["drawing"]["issued"], false);
+            let file = format!("{preset}/Project.kxp");
+            let info = run(&["native", "info", &file], Value::Null, 0);
+            let preview = ["native", "run", &file, "--revision", info["revision"].as_str().unwrap(), "--preview"];
+            let overview = run(&preview, json!("return kx.context.query({op:'overview'});"), 0);
+            assert!(!overview["value"]["items"].as_array().unwrap().is_empty());
+            if kind == "combined" {
+                assert_eq!(run(&preview, json!("return kx.context.query({op:'resolve',key:'T01'});"), 5)["code"], "previewFailed");
+                let water = run(&preview, json!("return kx.context.query({op:'trace',key:'H02.T01'});"), 0);
+                assert_eq!(water["value"]["items"][0]["parent"], "H02");
+            }
             let paths = response["drawing"]["paths"].as_array().unwrap();
             assert_eq!(paths.len(), count);
             assert_eq!(paths.iter().filter(|p| p["assignment"] == "busOpen").count(), if kind == "combined" { 2 } else { 0 });

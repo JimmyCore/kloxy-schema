@@ -1,8 +1,10 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+mod session;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
+pub use session::NativeJob;
 use std::{
     collections::BTreeMap,
     fs,
@@ -145,21 +147,28 @@ impl ProjectDraft {
 
     /// Rename the project label only. The relative path and all object ids stay fixed.
     pub fn rename(&mut self, id: Id<Schematic>, name: &str) -> Result<(), String> {
+        self.rename_change(id, name).map(drop)
+    }
+    fn rename_change(&mut self, id: Id<Schematic>, name: &str) -> Result<kxproject::Delta, String> {
         check_label(name)?;
         let mut item = self.draft.objects().schematics.get(id).ok_or("Zeichnung fehlt.")?.clone();
+        if item.name == name {
+            return Ok(Default::default());
+        }
         item.name = name.into();
-        self.draft.apply(&Edit::Set(id.into(), Object::Schematic(item))).map_err(|e| e.to_string())?;
-        Ok(())
+        self.draft.apply(&Edit::Set(id.into(), Object::Schematic(item))).map(|r| r.delta).map_err(|e| e.to_string())
     }
 
     /// The original and the new copy retain the KXS. Domain checks reject
     /// removing a membership with live dependencies.
     pub fn detach(&mut self, id: Id<Schematic>) -> Result<(), String> {
+        self.detach_change(id).map(drop)
+    }
+    fn detach_change(&mut self, id: Id<Schematic>) -> Result<kxproject::Delta, String> {
         if self.draft.objects().schematics.get(id).is_some_and(|d| !d.article_mappings.is_empty()) {
             return Err("Zeichnung hat Artikelzuordnungen.".into());
         }
-        self.draft.apply(&Edit::Remove(id.into())).map_err(|e| e.to_string())?;
-        Ok(())
+        self.draft.apply(&Edit::Remove(id.into())).map(|r| r.delta).map_err(|e| e.to_string())
     }
 
     fn check(&self) -> Result<(), String> {

@@ -1,0 +1,156 @@
+//! Native project transactions. The host owns the KXP and every drawing path.
+//! Script edits only change the staged project. Drawings remain immutable inputs.
+use super::{local_path, ProjectDraft};
+use kxproject::{
+    planning::{Action, Authority, Request, Status, Target},
+    Delta,
+};
+use kxsdk::api::tools::context::{self, Query};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
+enum Operation {
+    Info {},
+    Query { request: Query },
+    Plan { actions: Vec<Action> },
+    Rename { drawing: u32, name: String },
+    Detach { drawing: u32 },
+    Undo {},
+    Redo {},
+}
+
+/// Only the host can construct or publish a session. History is local to the script.
+pub struct NativeJob {
+    draft: ProjectDraft,
+    base: String,
+    past: Vec<Delta>,
+    future: Vec<Delta>,
+}
+
+impl ProjectDraft {
+    pub fn revision(&self) -> String {
+        let mut hash = DefaultHasher::new();
+        self.source_text.hash(&mut hash);
+        for (relative, input) in &self.inputs {
+            relative.hash(&mut hash);
+            input.revision.hash(&mut hash);
+        }
+        format!("{:016x}", hash.finish())
+    }
+    pub fn session(self, base: &str) -> Result<NativeJob, String> {
+        if self.original != self.draft || self.revision() != base {
+            return Err("Projektstand geändert.".into());
+        }
+        self.check()?;
+        Ok(NativeJob { draft: self, base: base.into(), past: vec![], future: vec![] })
+    }
+}
+
+impl NativeJob {
+    pub(crate) fn staged_text(&self) -> String {
+        self.draft.project().to_text()
+    }
+    pub fn info(&self) -> Value {
+        let p = self.draft.project();
+        let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len()})).collect::<Vec<_>>();
+        json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original})
+    }
+    fn query(&self, request: Query) -> Result<Value, String> {
+        let p = self.draft.project();
+        let trace = matches!(&request, Query::Trace { .. });
+        let affected = if matches!(&request, Query::Impact { .. }) { Some(self.draft.original.planning_preview(p, Target::Brief).impact.affected.into_iter().collect::<Vec<_>>()) } else { None };
+        let mut result = context::query(p, &self.base, request, |_| true, affected.as_deref()).map_err(|_| "Kontext nicht eindeutig oder nicht verfügbar.")?;
+        result.staged = p != &self.draft.original;
+        if trace {
+            for item in &mut result.items {
+                let drawing = p
+                    .planning()
+                    .items()
+                    .get(&item.id)
+                    .and_then(|row| row.binding)
+                    .and_then(|id| match id {
+                        kxproject::ObjectId::Aggregate(a) => p.objects().aggregates.get(a),
+                        _ => None,
+                    })
+                    .and_then(|a| p.objects().plants.get(a.plant))
+                    .and_then(|plant| plant.schematic)
+                    .and_then(|id| p.objects().schematics.get(id));
+                if let Some(drawing) = drawing {
+                    let input = self.draft.inputs.get(&local_path(&drawing.file())?).ok_or("Zeichnung fehlt.")?;
+                    input.check()?;
+                    let w = super::super::Workspace::open(&input.source);
+                    if w.doc.project.as_ref().is_none_or(|l| l.project != self.draft.original) {
+                        return Err("Quellprojekt geändert.".into());
+                    }
+                    w.engineering_trace(p, item)?;
+                } else {
+                    item.gaps.push("drawing".into());
+                }
+            }
+        }
+        Ok(json!(result))
+    }
+    fn change(&mut self, op: Operation) -> Result<Value, String> {
+        let p = &mut self.draft.draft;
+        match op {
+            Operation::Info {} => return Ok(self.info()),
+            Operation::Query { request } => return self.query(request),
+            Operation::Undo {} => {
+                let delta = self.past.pop().ok_or("Keine Änderung.")?;
+                if p.revert(&delta).map_err(|e| e.to_string())?.kept != 0 {
+                    return Err("Projektkonflikt.".into());
+                }
+                self.future.push(delta);
+                return Ok(self.info());
+            }
+            Operation::Redo {} => {
+                let delta = self.future.pop().ok_or("Keine Wiederholung.")?;
+                if p.reapply(&delta).map_err(|e| e.to_string())?.kept != 0 {
+                    return Err("Projektkonflikt.".into());
+                }
+                self.past.push(delta);
+                return Ok(self.info());
+            }
+            _ => {}
+        }
+        if self.past.len() >= 32 {
+            return Err("Änderungslimit erreicht.".into());
+        }
+        let delta = match op {
+            Operation::Plan { actions } => {
+                if actions.is_empty() || actions.len() > 256 || !actions.iter().all(|a| matches!(a, Action::Add { .. } | Action::Set { status: Status::Proposed, .. })) {
+                    return Err("Nur Planungsvorschläge erlaubt.".into());
+                }
+                let request = Request { revision: p.planning_revision(), actions, target: Target::Brief };
+                let catalog = kxcatalog::store::company(&crate::plant::principle::catalog_dir());
+                p.plan_batch(&request, Authority::Proposal, "SDK", None, &catalog, &kxproject::derive::DeriveRules { bacnet_first: None })?
+            }
+            Operation::Rename { drawing, .. } | Operation::Detach { drawing } => {
+                let id = p.objects().schematics.iter().find(|(id, _)| id.as_u32() == drawing).map(|(id, _)| id).ok_or("Zeichnung fehlt.")?;
+                if let Operation::Rename { name, .. } = op {
+                    self.draft.rename_change(id, &name)?
+                } else {
+                    self.draft.detach_change(id)?
+                }
+            }
+            _ => unreachable!(),
+        };
+        if !delta.is_empty() {
+            self.past.push(delta);
+            self.future.clear();
+        }
+        Ok(self.info())
+    }
+    pub(crate) fn operation(&mut self, input: Value) -> Result<Value, String> {
+        self.change(serde_json::from_value(input).map_err(|_| "Ungültiger Projektauftrag.")?)
+    }
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        self.draft.check()
+    }
+    pub(crate) fn finish(self) -> ProjectDraft {
+        self.draft
+    }
+}

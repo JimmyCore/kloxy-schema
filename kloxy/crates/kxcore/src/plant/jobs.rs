@@ -15,7 +15,7 @@ use kxsdk::api::{
     standard::{drawing::Standard, sheet_structure::SheetStructure},
     tools::engineering::{EditScope, EnsurePlant, EnsurePump, JobError, Operation, PlantRef, Power, PumpRef},
 };
-pub use membership::ProjectDraft;
+pub use membership::{NativeJob, ProjectDraft};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

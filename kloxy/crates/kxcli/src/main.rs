@@ -61,6 +61,10 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["check", "--manifest", file] => manifest::dispatch(file, None, None, None),
         ["run", "--manifest", file, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, None, Some(*mode == "--draft"), None),
         ["run", "--manifest", file, "--job", job, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, Some(job), Some(*mode == "--draft"), None),
+        ["native", "types"] => Ok(json!({"declarations":kxcore::ai::worker::native::TYPES})),
+        ["native", "info", file] => project::native_info(file),
+        ["native", "run", file, "--revision", base, "--preview"] => project::native(file, base, None, input),
+        ["native", "run", file, "--revision", base, "--copy", target, "--expect", token] => project::native(file, base, Some((target, token)), input),
         ["open", file] => project::inspect(file),
         ["copy", file, "--job", target] => project::copy(file, target, None),
         ["copy", file, "--job", target, "--rename", id, label] => project::copy(file, target, Some((id, label))),
@@ -69,14 +73,14 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["capabilities"] => {
             let available = sample::isolated();
             Ok(
-                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"nativeProjects":["open","copy","renameOnCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"nativeProjects":["open","copy","renameOnCopy","nativeInfo","nativePreview","nativeCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
             )
         }
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","query --job <directory> --scope project --revision <revision>","validate --job <directory>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
+            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native run <project.kxp> --revision <revision> --preview|--copy <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

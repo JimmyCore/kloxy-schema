@@ -384,6 +384,29 @@ Revalidate neighbours and printed pages. Stop when the same finding repeats, evi
 the budget is exhausted or a manual edit conflicts. Report one actionable question for a shared
 choice. A script cannot remove an obligation, alter independent tests or accept its own result.
 
+## Native project scripts
+
+For a host-selected native KXP, use `native types` for the single-entry TypeScript API.
+Read the project revision with `native info Project.kxp`. Pass a JSON string containing
+the script body on stdin to `native run Project.kxp --revision BASE --preview`.
+Review the returned project state and script value. Repeat the same request with
+`--copy NEW_DIRECTORY --expect PREVIEW_ID` in place of `--preview`. The host compares
+the source revision, script, result and staged project before publishing a new KXP/KXS
+copy. Original files remain available for recovery. The script cannot select files.
+
+```ts
+const project = kx.project.info()
+const group = kx.context.query({op: "assembly", key: "H01"})
+return {project, group}
+```
+
+Use `kx.plant.propose` to batch additions and proposed facts. Existing reviewed
+decisions remain subject to the planning rules. Use stable drawing IDs with
+`kx.project.rename` and `kx.project.detach`. Detach preserves the drawing files.
+Undo and redo operate on the last 32 staged edits within one session. Closing
+the session discards that history. The worker receives whole-project scope for
+the selected KXP. This entry point does not regenerate geometry or issue drawings.
+
 ## Context for a coding agent
 
 For a private H01 job, obtain the base revision with
