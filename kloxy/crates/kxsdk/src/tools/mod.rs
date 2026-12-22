@@ -23,6 +23,7 @@ use std::rc::Rc;
 
 pub mod args;
 mod draw;
+pub mod engineering;
 mod field;
 mod pages;
 mod pagesummary;
