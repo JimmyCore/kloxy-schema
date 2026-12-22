@@ -273,6 +273,7 @@ pub async fn new_project(
     discard: Option<bool>,
     format: Option<String>,
     project: Option<bool>,
+    starter: Option<String>,
 ) -> Result<WorkspaceInfo, String> {
     let format = match format.as_deref() {
         None | Some("") => kxcore::pages::ProjectFormat::preferred()?,
@@ -286,7 +287,13 @@ pub async fn new_project(
         if c.info().dirty && discard != Some(true) {
             return Err("Es gibt Ungespeichertes: erst speichern (Strg+S).".to_string());
         }
-        let new = kxcore::pages::create_workspace(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format, project.unwrap_or(false))?;
+        let new = match starter.as_deref() {
+            None => kxcore::pages::create_workspace(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format, project.unwrap_or(false))?,
+            Some(preset) if project == Some(true) && format == kxcore::pages::ProjectFormat::Kloxy && template.is_empty() && form.is_empty() => {
+                kxcore::jobs::HeatingJob::open_example_copy(std::path::Path::new(&folder), &name, preset)?
+            }
+            Some(_) => return Err("Die Übungsvorlage benötigt ein neues KXS-Projekt ohne eigene Vorlage.".into()),
+        };
         let info = new.info();
         match &info.error {
             Some(e) => Err(e.clone()),

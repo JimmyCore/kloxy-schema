@@ -30,6 +30,13 @@ cases on copies of both revisions. A customer can adopt a copy without editing t
 
 ## Start a project
 
+In **Neues Schema**, select KXS and **Neues Projekt**, then choose **Übungsanlage H01 · CH**
+or **CH kompakt**. Use a fresh project name. The new subfolder contains Project.kxp,
+Project.kxs and job.json. Open the copy to edit the principle, control and field sheets.
+Only the pump run indication is assigned to an input. Five channels, the power rating
+and protection remain open. The example is a training draft with explicit assumptions.
+Loading the partial brief alone does not select this example.
+
 1. Load the [test company](#company-test-standard) and use its `values["generation.sheet_structure"]`.
    To exercise the second configuration, replace only that [setting](../../kloxy/crates/kxcore/src/base/settings/catalog/project.rs)
    in an isolated copy with the [compact variant](../../kloxy/crates/kxcore/tests/it/ki/public_planning/compact.json).

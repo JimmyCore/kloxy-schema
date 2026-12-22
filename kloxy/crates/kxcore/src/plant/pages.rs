@@ -267,7 +267,7 @@ pub fn create_workspace(name: &str, folder: &Path, template: &Path, form: &Path,
     Ok(new)
 }
 
-fn schematic_name(name: &str) -> Result<&str, String> {
+pub(super) fn schematic_name(name: &str) -> Result<&str, String> {
     let n = name.trim().trim_end_matches(".ewf").trim_end_matches(".kxs").trim_end_matches(".kxp");
     if n.is_empty() || n.contains(['/', '\\', ':']) {
         return Err("Der Projektname ist leer oder enthält ungültige Zeichen.".into());

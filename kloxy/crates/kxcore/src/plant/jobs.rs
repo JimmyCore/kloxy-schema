@@ -1,4 +1,5 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
+mod starter;
 use super::pages::{create_workspace, ProjectFormat};
 use crate::{
     base::settings::{admin::fingerprint, Scope, GENERATION_SHEET_STRUCTURE},
@@ -24,6 +25,12 @@ const PROJECT: &str = "Project.kxp";
 const INPUTS: &str = "job.json";
 const STRUCTURE: &str = "generation.sheet_structure";
 
+/// Only a host can explicitly choose a training example. A partial brief alone draws nothing.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub enum Starter {
+    MixedHeatingV1,
+}
+
 /// Keys and document identity are bound by the host, independently of script arguments.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +48,8 @@ pub struct HeatingInput {
 #[serde(deny_unknown_fields)]
 struct Manifest {
     format: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    starter: Option<Starter>,
     binding: HeatingInput,
     profile: Standard,
     brief: serde_json::Value,
@@ -107,7 +116,17 @@ impl Manifest {
     }
 }
 
+// The private example owns one small drawing. Include saved sheet edits even
+// when the linked project and its planning revision have not changed.
+fn drawing_revision(root: &Path) -> std::io::Result<u64> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    kxkxp::io::folder_files(&root.join(DRAWING))?.hash(&mut hash);
+    Ok(hash.finish())
+}
+
 pub struct HeatingJob {
+    drawing: u64,
     root: PathBuf,
     workspace: Workspace,
     binding: HeatingInput,
@@ -133,7 +152,37 @@ impl Preview {
 impl HeatingJob {
     /// Reserve a new private directory under a trusted parent. Existing folders are never adopted.
     pub fn create(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value) -> Result<Self, String> {
-        let manifest = Manifest { format: 1, binding, profile, brief };
+        Self::create_private(root, Manifest { format: 1, binding, profile, brief, starter: None })
+    }
+
+    pub fn create_example(root: &Path, profile: Standard, starter: Starter) -> Result<Self, String> {
+        let (binding, brief) = starter::inputs(starter);
+        Self::create_private(root, Manifest { format: 1, binding, profile, brief, starter: Some(starter) })
+    }
+
+    /// Create an independent native example inside a new, named subdirectory.
+    pub fn open_example_copy(folder: &Path, name: &str, preset: &str) -> Result<Workspace, String> {
+        let stem = super::pages::schematic_name(name)?;
+        if !folder.is_dir() || stem.ends_with(['.', ' ']) || stem.contains(['<', '>', '"', '|', '?', '*']) {
+            return Err("Ungültiger Projektordner.".into());
+        }
+        let mut profile: Standard = serde_json::from_str(include_str!("jobs/starter/standard.json")).map_err(|e| e.to_string())?;
+        match preset {
+            "h01-ch" => {}
+            "h01-compact" => {
+                let layout = serde_json::from_str(include_str!("jobs/starter/compact.json")).map_err(|e| e.to_string())?;
+                profile.values.insert(STRUCTURE.into(), layout);
+            }
+            _ => return Err("Unbekannte Übungsvorlage.".into()),
+        }
+        let starter = Starter::MixedHeatingV1;
+        let (mut binding, brief) = starter::inputs(starter);
+        binding.project = stem.into();
+        let manifest = Manifest { format: 1, binding, profile, brief, starter: Some(starter) };
+        Ok(Self::create_private(&folder.join(stem), manifest)?.workspace)
+    }
+
+    fn create_private(root: &Path, manifest: Manifest) -> Result<Self, String> {
         if root.try_exists().map_err(|e| e.to_string())? {
             return Err("Auftragsordner bereits vorhanden.".into());
         }
@@ -160,7 +209,11 @@ impl HeatingJob {
         })?;
         let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
         let request = Request { revision: project.planning_revision(), actions, target: Target::Brief };
-        w.planning_preview(&request, Authority::Proposal)?;
+        let preview = w.planning_preview(&request, Authority::Proposal)?;
+        if let Some(template) = manifest.starter {
+            w.planning_commit(&request, Authority::Proposal, preview["token"].as_str().ok_or("Vorschau fehlt.")?)?;
+            starter::draw(&mut w, template)?;
+        }
         w.save()?;
         drop(w);
         fs::write(root.join(INPUTS), inputs).map_err(|e| e.to_string())?;
@@ -183,6 +236,7 @@ impl HeatingJob {
         if !matches!(members.next(),Some((_,sheet)) if sheet.path==DRAWING) || members.next().is_some() {
             return Err("Unerwartete Schema-Zuordnung.".into());
         }
+        let drawing = drawing_revision(&root).map_err(|e| e.to_string())?;
         let workspace = Workspace::open(&root.join(DRAWING));
         if workspace.doc.kloxy.is_none() || workspace.doc.error.is_some() {
             return Err("Schema kann nicht geöffnet werden.".into());
@@ -198,7 +252,7 @@ impl HeatingJob {
         {
             return Err("Projekt oder Blattprofil geändert.".into());
         }
-        Ok(Self { root, workspace, binding: manifest.binding, actions, inputs, protected })
+        Ok(Self { drawing, root, workspace, binding: manifest.binding, actions, inputs, protected })
     }
 
     pub fn project(&self) -> &Project {
@@ -206,7 +260,7 @@ impl HeatingJob {
     }
 
     pub fn revision(&self) -> String {
-        format!("{}/{}", fingerprint(&self.inputs), self.project().planning_revision())
+        format!("{}/{}/{:016x}", fingerprint(&self.inputs), self.project().planning_revision(), self.drawing)
     }
 
     fn check(&self, group: &PlantRef) -> Result<(), JobError> {
@@ -215,7 +269,10 @@ impl HeatingJob {
         if group.plant != self.binding.group_id {
             return Err(JobError::InvalidInput {});
         }
-        if fs::read(self.root.join(INPUTS)).ok().as_ref() != Some(&self.inputs) || Project::read(&self.root.join(PROJECT)).ok().as_ref() != Some(self.project()) {
+        if drawing_revision(&self.root).ok() != Some(self.drawing)
+            || fs::read(self.root.join(INPUTS)).ok().as_ref() != Some(&self.inputs)
+            || Project::read(&self.root.join(PROJECT)).ok().as_ref() != Some(self.project())
+        {
             return Err(JobError::StaleRevision {});
         }
         Ok(())

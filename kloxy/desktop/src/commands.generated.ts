@@ -297,7 +297,7 @@ export interface Commands<T> {
   macro_delete: [args: { kind: string, name: string }, result: string];
   macro_list: [args: undefined, result: Array<Named<T, "MacroInfo">>];
   nav_rows: [args: undefined, result: Array<Named<T, "kxplant :: lists :: NavInfo">>];
-  new_project: [args: { name: string, folder: string, template: string, form: string, title: string, discard?: boolean | null, format?: string | null, project?: boolean | null }, result: Named<T, "WorkspaceInfo">];
+  new_project: [args: { name: string, folder: string, template: string, form: string, title: string, discard?: boolean | null, format?: string | null, project?: boolean | null, starter?: string | null }, result: Named<T, "WorkspaceInfo">];
   object_links: [args: { id: Input<T, "ObjectId"> }, result: Named<T, "ObjectLinks">];
   offer: [args: { id: Input<T, "ObjectId"> }, result: Named<T, "OfferView">];
   offer_decide: [args: { id: Input<T, "ObjectId">, accepted: boolean }, result: Named<T, "CommandOut">];

@@ -111,3 +111,89 @@ fn a_private_heating_brief_reopens_in_studio_and_retries_without_approval_or_dup
         assert_eq!(saved(), manual);
     }
 }
+
+#[test]
+fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
+    use kxcore::jobs::Starter;
+    use kxproject::{ObjectId, PointFunction};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("job-example");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    for name in ["", ".", "..", "a/b", "a\\b", "D:weg", "a."] {
+        assert!(HeatingJob::open_example_copy(temp.path(), name, "h01-ch").is_err());
+    }
+    assert!(HeatingJob::open_example_copy(temp.path(), "example", "unsupported").is_err());
+    for first in [100, 500] {
+        let root = temp.path().join(first.to_string());
+        let mut profile = company();
+        if first == 500 {
+            profile.values.insert("generation.sheet_structure".into(), serde_json::from_str(include_str!("compact.json")).unwrap());
+        }
+        let preset = if first == 500 { "h01-compact" } else { "h01-ch" };
+        let w = HeatingJob::open_example_copy(temp.path(), &first.to_string(), preset).unwrap();
+        assert_eq!(w.doc.project.as_ref().unwrap().project.head().number, first.to_string());
+        drop(w);
+        let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("job.json")).unwrap()).unwrap();
+        assert_eq!(manifest["profile"], serde_json::to_value(&profile).unwrap());
+        let job = HeatingJob::open(&root, false).unwrap();
+        let project = job.project();
+        let (id, point) = project.objects().data_points.iter().find(|(_, p)| p.function == PointFunction::Feedback).unwrap();
+        assert_eq!(point.key("H01"), "H01.PU001.R01");
+        let point = ObjectId::from(id);
+        let pump_id = project.planning().items()["H01.PU001"].binding.unwrap();
+        drop(job);
+        let mut w = Workspace::open(&root.join("Project.kxs"));
+        let pages = w.doc.page_nums();
+        let p = *pages.iter().find(|n| w.doc.is_principle_sheet(**n)).expect("principle");
+        let e = *pages.iter().find(|n| w.doc.model(**n).is_some_and(|m| m.devices.iter().any(|d| d.tag().trim_start_matches('-') == "PU001" && d.pins.iter().any(|p| p.name == "R")))).expect("field");
+        assert_eq!(p, first + 1);
+        let trace = w.desktop_equipment_trace(point).unwrap();
+        assert_eq!(trace, w.desktop_equipment_trace(pump_id).unwrap());
+        assert!(trace["facts"].as_array().unwrap().iter().any(|f| f["kind"] == "port" && f["page"] == p), "{trace}");
+        let model = w.doc.model(e).unwrap();
+        let device = model.devices.iter().find(|d| d.tag().trim_start_matches('-') == "PU001").expect("pump");
+        let pin = |name: &str| device.pins.iter().find(|p| p.name == name).unwrap().id;
+        let run = model.net_of(pin("R")).unwrap();
+        assert_ne!(Some(run), model.net_of(pin("S")));
+        assert!(model.nets[run].pins.len() >= 2);
+        assert!(trace["facts"].as_array().unwrap().iter().any(|f| f["key"] == "H01.PU001.R01" && f["channels"][0]["channel"] == "E0"), "{trace}");
+        let terminal = model.devices.iter().find(|d| d.pins.iter().any(|p| model.net_of(p.id) == Some(run)) && d.id != device.id).unwrap();
+        let a = terminal.pins.iter().find(|p| model.net_of(p.id) == Some(run)).unwrap();
+        let b = terminal.pins.iter().find(|p| model.net_of(p.id) != Some(run)).unwrap();
+        let end = model.devices.iter().find(|d| d.id != terminal.id && d.pins.iter().any(|p| model.net_of(p.id) == model.net_of(b.id))).unwrap();
+        let pin_at = |tag: String, name: &str| kxsdk::api::tools::Endpoint { page: e, tag, pin: name.into() };
+        let path = |first: &str| kxagents::intent::Clause {
+            reference: "run".into(),
+            origin: kxagents::intent::Origin::Request,
+            requirement: kxagents::intent::Requirement::Path {
+                forbidden: false,
+                pins: vec![pin_at(device.tag(), first), pin_at(terminal.tag(), &a.name), pin_at(terminal.tag(), &b.name), pin_at(end.tag(), &end.pins[0].name)],
+            },
+        };
+        let correct = path("R");
+        let faults = w.verify_requirements(std::slice::from_ref(&correct));
+        assert!(faults.is_empty(), "{faults:?} · {:?} · {:?} · {:?}", terminal.tag(), terminal.pins, end.tag());
+        assert!(!w.verify_requirements(&[path("S")]).is_empty());
+        let mut pending = HeatingJob::open(&root, false).unwrap();
+        let prior = pending.preview_pump(&pump(pending.ensure_plant(&plant()).unwrap())).unwrap();
+        let (terminal_id, pin_id, before) = (terminal.id, a.id, a.at);
+        crate::projekt::apply_edit(&mut w, e, |sheet| kxmodel::edit::Edit::Move { sheet, ids: vec![terminal_id], by: [0., 10.], wires: kxmodel::edit::Wires::Follow });
+        w.save().unwrap();
+        drop(w);
+        assert_eq!(pending.apply(prior).unwrap_err(), format!("{:?}", JobError::StaleRevision {}));
+        drop(pending);
+        assert!(HeatingJob::create_example(&root, profile, Starter::MixedHeatingV1).is_err());
+        let mut reopened = HeatingJob::open(&root, false).unwrap();
+        let retry = pump(reopened.ensure_plant(&plant()).unwrap());
+        let same = reopened.preview_pump(&retry).unwrap();
+        assert!(same.affected.is_empty());
+        reopened.apply(same).unwrap();
+        drop(reopened);
+        let mut w = Workspace::open(&root.join("Project.kxs"));
+        let saved = w.doc.model(e).unwrap();
+        let moved = saved.devices.iter().find(|d| d.id == terminal_id).unwrap();
+        assert_eq!(moved.pins.iter().find(|p| p.id == pin_id).unwrap().at, [before[0], before[1] + 10.]);
+        assert!(w.verify_requirements(&[correct]).is_empty());
+        assert!(trace["facts"].as_array().unwrap().iter().any(|f| f["kind"] == "pin" && f["name"] == "R" && f["connected"] == true), "{trace}");
+    }
+}
