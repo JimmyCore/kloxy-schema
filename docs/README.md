@@ -1,15 +1,16 @@
 # Kloxy documentation
 
 **[Kloxy Schema work packages](plans/checked-draft.md)** is the single plan on `main`.
-Start with [current capabilities](plans/checked-draft.md#current-capabilities), then read
-the [agent handoff](plans/checked-draft.md#handoff-for-parallel-work) and
-[27 release criteria](plans/checked-draft.md#release-table). From an older worktree use
+Choose one [implementation package](plans/checked-draft.md#implementation-packages) per agent.
+Stages 1–6 group the remaining implementation by owner. Start the baseline work for
+[stage 7](plans/checked-draft.md#acceptance-packages) in parallel. See [current capabilities](plans/checked-draft.md#current-capabilities)
+and [27 release criteria](plans/checked-draft.md#release-table). From an older worktree use
 `git show main:docs/plans/checked-draft.md`.
 
 | Assignment | Responsibility |
 |---|---|
-| [Agent 1](plans/checked-draft.md#agent-1) | Typed SDK, CLI, isolation, tools, independent checks, render evidence, Windows tests and release report |
-| [Agent 2](plans/checked-draft.md#agent-2) | Project jobs, engineering context, generation, catalogue, symbols, CH templates, editor and Studio bindings |
+| [Agent 1 · 1A–6A](plans/checked-draft.md#agent-1-closeout) | Typed SDK, CLI, isolation, tools, independent checks, render evidence, Windows tests and release report |
+| [Agent 2 · 1B–6B](plans/checked-draft.md#agent-2-handoff) | Project jobs, engineering context, generation, catalogue, symbols, CH templates, editor and Studio bindings |
 
 [Remaining counts](STATUS.md) are generated. The plan separates implementation from
 [inputs](plans/checked-draft.md#engineering-inputs), [automated checks](plans/checked-draft.md#automated-verification),
@@ -37,7 +38,9 @@ and [measurements](plans/checked-draft.md#release-measurements). Use the
 Write in English. Keep one row per package in `## Stages` with four columns
 `Id | Work | Done when | Status`. Keep existing IDs. For new schematic work use a unique
 `SCHEMA-…` ID. The plan's `prefixes` field preserves IDs from earlier plans.
-State dependencies and observable acceptance criteria in the row.
+State dependencies and observable acceptance criteria in the row. Assign each new
+implementation row to one package in its owner's section. Assign evidence to its
+coordinator. Use the existing row status for tracking so packages never double the counts.
 
 | Section | Pending tag |
 |---|---|
