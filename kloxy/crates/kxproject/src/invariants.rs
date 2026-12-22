@@ -221,6 +221,20 @@ fn object(p: &Project, id: ObjectId, o: ObjectRef<'_>) -> Result<(), EditError> 
             }
         }
         ObjectRef::Schematic(s) => {
+            let mut placed = std::collections::BTreeSet::new();
+            for m in &s.article_mappings {
+                if s.format != crate::SchematicFormat::Kloxy
+                    || !placed.insert(m.placement)
+                    || m.article.trim().is_empty()
+                    || m.symbol.trim().is_empty()
+                    || m.version == 0
+                    || m.facts.is_empty()
+                    || m.sources.is_empty()
+                    || m.sources.iter().any(|r| r.observation().variant != m.variant || r.reviewer().is_none_or(|who| who.trim().is_empty()))
+                {
+                    return broken(format!("{}: Artikelzuordnung unvollständig oder doppelt.", p.label(id)));
+                }
+            }
             let path = s.file();
             if !path.is_empty() {
                 if let Some((other, _)) = t.schematics.iter().find(|(o, x)| ObjectId::from(*o) != id && x.file().eq_ignore_ascii_case(&path)) {
