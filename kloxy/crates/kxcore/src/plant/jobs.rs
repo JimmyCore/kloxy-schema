@@ -149,6 +149,51 @@ impl Preview {
     }
 }
 
+fn new_workspace(root: &Path, name: &str, profile: &Standard, structure: SheetStructure) -> Result<Workspace, String> {
+    let empty = Path::new("");
+    let mut w = create_workspace("Project", root, empty, empty, name, ProjectFormat::Kloxy, true)?;
+    let result = w.setting_set(STRUCTURE, Scope::Project, Some(serde_json::to_value(structure).map_err(|e| e.to_string())?), "Projektvorlage");
+    if !result.ok {
+        return Err(result.message);
+    }
+    w.doc.objects_commit(|project, _| {
+        let mut head = project.head().clone();
+        head.number = name.into();
+        head.standard_profile = profile.name.clone();
+        head.standard_version = profile.version.to_string();
+        let edit = project.apply(&Edit::SetHead(head)).map_err(|e| e.to_string())?;
+        Ok((vec![edit.delta], "Projektprofil übernommen.".into()))
+    })?;
+
+    Ok(w)
+}
+
+/// Create an independent native example inside a new, named subdirectory.
+pub fn open_training_copy(folder: &Path, name: &str, preset: &str) -> Result<Workspace, String> {
+    let stem = super::pages::schematic_name(name)?;
+    if stem.len() > 128 || stem.chars().any(char::is_control) || !folder.is_dir() || stem.ends_with(['.', ' ']) || stem.contains(['<', '>', '"', '|', '?', '*']) {
+        return Err("Ungültiger Projektordner.".into());
+    }
+    let mut profile: Standard = serde_json::from_str(include_str!("jobs/starter/standard.json")).map_err(|e| e.to_string())?;
+    let (kind, layout) = preset.split_once('-').ok_or("Unbekannte Übungsvorlage.")?;
+    match layout {
+        "ch" => {}
+        "compact" => {
+            let layout = serde_json::from_str(include_str!("jobs/starter/compact.json")).map_err(|e| e.to_string())?;
+            profile.values.insert(STRUCTURE.into(), layout);
+        }
+        _ => return Err("Unbekannte Übungsvorlage.".into()),
+    }
+    if kind != "h01" {
+        return starter::examples::create(&folder.join(stem), stem, profile, kind);
+    }
+    let starter = Starter::MixedHeatingV1;
+    let (mut binding, brief) = starter::inputs(starter);
+    binding.project = stem.into();
+    let manifest = Manifest { format: 1, binding, profile, brief, starter: Some(starter) };
+    Ok(HeatingJob::create_private(&folder.join(stem), manifest)?.workspace)
+}
+
 impl HeatingJob {
     /// Reserve a new private directory under a trusted parent. Existing folders are never adopted.
     pub fn create(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value) -> Result<Self, String> {
@@ -160,26 +205,12 @@ impl HeatingJob {
         Self::create_private(root, Manifest { format: 1, binding, profile, brief, starter: Some(starter) })
     }
 
-    /// Create an independent native example inside a new, named subdirectory.
+    /// Heating-only entry point for hosts that verify a pump feedback circuit.
     pub fn open_example_copy(folder: &Path, name: &str, preset: &str) -> Result<Workspace, String> {
-        let stem = super::pages::schematic_name(name)?;
-        if !folder.is_dir() || stem.ends_with(['.', ' ']) || stem.contains(['<', '>', '"', '|', '?', '*']) {
-            return Err("Ungültiger Projektordner.".into());
+        if !matches!(preset, "h01-ch" | "h01-compact") {
+            return Err("Heizungsprofil erwartet.".into());
         }
-        let mut profile: Standard = serde_json::from_str(include_str!("jobs/starter/standard.json")).map_err(|e| e.to_string())?;
-        match preset {
-            "h01-ch" => {}
-            "h01-compact" => {
-                let layout = serde_json::from_str(include_str!("jobs/starter/compact.json")).map_err(|e| e.to_string())?;
-                profile.values.insert(STRUCTURE.into(), layout);
-            }
-            _ => return Err("Unbekannte Übungsvorlage.".into()),
-        }
-        let starter = Starter::MixedHeatingV1;
-        let (mut binding, brief) = starter::inputs(starter);
-        binding.project = stem.into();
-        let manifest = Manifest { format: 1, binding, profile, brief, starter: Some(starter) };
-        Ok(Self::create_private(&folder.join(stem), manifest)?.workspace)
+        open_training_copy(folder, name, preset)
     }
 
     fn create_private(root: &Path, manifest: Manifest) -> Result<Self, String> {
@@ -193,20 +224,7 @@ impl HeatingJob {
 
     fn initialise(root: &Path, manifest: Manifest, structure: SheetStructure, actions: Vec<Action>) -> Result<(), String> {
         let inputs = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
-        let empty = Path::new("");
-        let mut w = create_workspace("Project", root, empty, empty, &manifest.binding.project, ProjectFormat::Kloxy, true)?;
-        let result = w.setting_set(STRUCTURE, Scope::Project, Some(serde_json::to_value(structure).map_err(|e| e.to_string())?), "Projektvorlage");
-        if !result.ok {
-            return Err(result.message);
-        }
-        w.doc.objects_commit(|project, _| {
-            let mut head = project.head().clone();
-            head.number = manifest.binding.project.clone();
-            head.standard_profile = manifest.profile.name.clone();
-            head.standard_version = manifest.profile.version.to_string();
-            let edit = project.apply(&Edit::SetHead(head)).map_err(|e| e.to_string())?;
-            Ok((vec![edit.delta], "Projektprofil übernommen.".into()))
-        })?;
+        let mut w = new_workspace(root, &manifest.binding.project, &manifest.profile, structure)?;
         let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
         let request = Request { revision: project.planning_revision(), actions, target: Target::Brief };
         let preview = w.planning_preview(&request, Authority::Proposal)?;

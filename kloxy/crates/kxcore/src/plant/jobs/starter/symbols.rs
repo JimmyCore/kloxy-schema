@@ -49,9 +49,27 @@ pub fn process(code: &str) -> SymbolDefinition {
     let mut drawing = vec![];
     let mut ports = vec![[-30., 0.], [30., 0.]];
     match code {
-        "MV" => {
-            drawing.extend([line([-30., -20.], [30., 20.]), line([-30., 20.], [30., -20.]), line([-30., -20.], [-30., 20.]), line([30., -20.], [30., 20.]), line([0., 0.], [0., -30.])]);
-            ports.push([0., -30.]);
+        "MV" | "RV" => {
+            drawing.extend([line([-30., -20.], [30., 20.]), line([-30., 20.], [30., -20.]), line([-30., -20.], [-30., 20.]), line([30., -20.], [30., 20.])]);
+            if code == "MV" {
+                drawing.push(line([0., 0.], [0., -30.]));
+                ports.push([0., -30.]);
+            }
+        }
+        "VE" | "WR" | "KL" => {
+            drawing.push(graphic(Form::Rect { area: [-30., -25., 60., 50.] }));
+            drawing.push(line([-30., -25.], [30., 25.]));
+            if code == "WR" {
+                drawing.push(line([-30., 25.], [30., -25.]));
+            }
+            if code == "VE" {
+                drawing.push(graphic(Form::Oval { area: [-20., -20., 40., 40.] }));
+            }
+        }
+        "CO" => {
+            ports.clear();
+            drawing.push(graphic(Form::Rect { area: [-30., -25., 60., 50.] }));
+            drawing.push(graphic(Form::Oval { area: [-14., -14., 28., 28.] }));
         }
         "PU" => {
             drawing.extend([graphic(Form::Oval { area: [-30., -30., 60., 60.] }), line([-15., -25.], [30., 0.]), line([-15., 25.], [30., 0.])]);

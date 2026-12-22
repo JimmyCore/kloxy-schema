@@ -28,6 +28,7 @@ export function NewProject() {
   const [title, setTitle] = useState("Deckblatt");
   const [format, setFormat] = useState("");
   const [starter, setStarter] = useState("");
+  const [layout, setLayout] = useState("ch");
   const [project, setProject] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -42,7 +43,7 @@ export function NewProject() {
     if (p && !Array.isArray(p)) set(p);
   };
   const create = (discard?: boolean) =>
-    core.newProject(name, folder, starter ? "" : template, format === "ewf" ? form : "", title, discard, format, project, starter || undefined);
+    core.newProject(name, folder, starter ? "" : template, format === "ewf" ? form : "", title, discard, format, project, starter ? starter + "-" + layout : undefined);
   const go = async () => {
     try {
       if (store.get().dirty) {
@@ -71,8 +72,17 @@ export function NewProject() {
       {project && format === "kloxy" && <Row label="Start">
         <select className="sg-input" value={starter} onChange={(e) => setStarter(e.target.value)} aria-label="Projektstart">
           <option value="">Leer oder eigene Vorlage</option>
-          <option value="h01-ch">Übungsanlage H01 · CH</option>
-          <option value="h01-compact">Übungsanlage H01 · CH kompakt</option>
+          <option value="h01">H01 · Heizgruppe</option>
+          <option value="l01">L01 · Lüftung</option>
+          <option value="k01">K01 · Kühlregister</option>
+          <option value="r01">R01 · Klassenzimmer</option>
+          <option value="combined">H02 + L02 · Heizregister</option>
+        </select>
+      </Row>}
+      {starter && <Row label="Blattprofil">
+        <select className="sg-input" value={layout} onChange={(e) => setLayout(e.target.value)} aria-label="Blattprofil">
+          <option value="ch">Kloxy Schema CH</option>
+          <option value="compact">Kloxy Schema CH kompakt</option>
         </select>
       </Row>}
       {!starter && <Row label="Schemavorlage"><PathPick value={template} onPick={() => void pickDir(setTemplate, "Bestehendes Schema als Schemavorlage")} /></Row>}

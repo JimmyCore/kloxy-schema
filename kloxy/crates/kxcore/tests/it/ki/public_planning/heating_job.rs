@@ -197,3 +197,58 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         assert!(trace["facts"].as_array().unwrap().iter().any(|f| f["kind"] == "pin" && f["name"] == "R" && f["connected"] == true), "{trace}");
     }
 }
+
+#[test]
+fn each_training_copy_reopens_with_its_own_brief_and_views() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("training-copies");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    for (kind, brief, groups, count) in
+        [("l01", include_str!("ventilation.json"), 1, 9), ("k01", include_str!("cooling.json"), 1, 3), ("r01", include_str!("rooms.json"), 1, 1), ("combined", include_str!("combined.json"), 2, 7)]
+    {
+        for (layout, base) in [("ch", 100), ("compact", 500)] {
+            let preset = format!("{kind}-{layout}");
+            let root = temp.path().join(&preset);
+            assert!(HeatingJob::open_example_copy(temp.path(), &preset, &preset).is_err());
+            let workspace = kxcore::jobs::open_training_copy(temp.path(), &preset, &preset).unwrap_or_else(|e| panic!("{preset} {e}"));
+            drop(workspace);
+            let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("template.json")).unwrap()).unwrap();
+            assert_eq!(manifest["brief"], serde_json::from_str::<serde_json::Value>(brief).unwrap());
+            assert!(kxcore::jobs::open_training_copy(temp.path(), &preset, &preset).is_err());
+            assert!(HeatingJob::open(&root, false).is_err());
+            let w = Workspace::open(&root.join("Project.kxs"));
+            let pages = w.doc.page_nums();
+            assert_eq!(pages.len(), 1 + groups * 2);
+            assert_eq!(pages.iter().filter(|n| w.doc.is_principle_sheet(**n)).count(), groups);
+            assert!(w.doc.is_principle_sheet(base + 1));
+            let project = &w.doc.project.as_ref().unwrap().project;
+            assert_eq!(project.objects().data_points.len(), count);
+            let items = project.planning().items();
+            for n in pages.into_iter().filter(|n| *n != 1) {
+                let model = w.doc.model(n).unwrap();
+                assert!(!model.devices.is_empty());
+                if !w.doc.is_principle_sheet(n) {
+                    for d in &model.devices {
+                        for pin in &d.pins {
+                            assert!(model.net_of(pin.id).is_some_and(|i| model.nets[i].pins.len() == 2), "{preset} {n} {pin:?}");
+                        }
+                    }
+                }
+            }
+            if kind == "r01" {
+                assert_eq!(items.len(), 2);
+                assert_eq!(items["R01"].quantity, Some(24));
+                assert!(items.contains_key("R01.07"));
+            } else {
+                assert!(items.values().all(|v| v.binding.is_some()));
+            }
+            if kind == "combined" {
+                let mut keys: Vec<_> = project.objects().data_points.iter().map(|(_, d)| d.key(&project.objects().plants.get(d.plant).unwrap().code)).collect();
+                keys.sort();
+                assert_eq!(keys, ["H02.PU001.R01", "H02.PU001.S01", "H02.RV001.Y01", "H02.TF001.X01", "L02.TF001.X01", "L02.VE001.R01", "L02.VE001.S01"]);
+                assert_ne!(items["H02.T01"].binding, items["L02.T01"].binding);
+                assert_eq!(project.objects().data_points.iter().filter(|(_, d)| d.io == kxproject::IoKind::Bus).count(), 2);
+            }
+        }
+    }
+}

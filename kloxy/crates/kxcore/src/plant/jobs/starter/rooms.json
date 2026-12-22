@@ -1,0 +1,10 @@
+{
+  "target": "brief",
+  "rows": [
+    {"id":"R01","kind":"room_type","name":"Klassenzimmer","quantity":24,"key":"heating","value":true,"input":"room_schedule","document":"Kloxy CH rooms","version":"1","location":"rooms/1","author":"Kloxy"},
+    {"id":"R01","key":"cooling","value":true,"input":"room_schedule","document":"Kloxy CH rooms","version":"1","location":"rooms/2","author":"Kloxy"},
+    {"id":"R01","key":"ventilation","value":true,"input":"room_schedule","document":"Kloxy CH rooms","version":"1","location":"rooms/3","author":"Kloxy"},
+    {"id":"R01","key":"sensor","value":"CO₂","input":"room_schedule","document":"Kloxy CH rooms","version":"1","location":"rooms/4","author":"Kloxy"},
+    {"id":"R01.07","kind":"room","name":"Zimmer 07","parent":"R01","key":"cooling","value":false,"input":"room_schedule","document":"Kloxy CH rooms","version":"1","location":"rooms/5","author":"Kloxy"}
+  ]
+}

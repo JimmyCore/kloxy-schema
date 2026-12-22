@@ -21,7 +21,7 @@ fn run_input(k: &mut Drawing, control: i64, field: i64, x: f64, point: &str) -> 
     Ok(input)
 }
 
-fn position(k: &mut Drawing, page: i64, device: ElementId, index: usize) -> Result<P, String> {
+pub(super) fn position(k: &mut Drawing, page: i64, device: ElementId, index: usize) -> Result<P, String> {
     let sheet = k.open_sheet(page).ok_or("Blatt fehlt.")?;
     let model = Store::sheet(k, sheet).ok_or("Blatt fehlt.")?;
     model.devices.iter().find(|d| d.id == device).and_then(|d| d.pins.get(index)).map(|p| p.at).ok_or_else(|| "Anschluss fehlt.".into())

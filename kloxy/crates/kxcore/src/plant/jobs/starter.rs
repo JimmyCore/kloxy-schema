@@ -1,5 +1,6 @@
 //! Original training sheets. They are built only in a fresh, private project.
 mod connections;
+pub(super) mod examples;
 mod symbols;
 use super::{HeatingInput, Starter, GENERATION_SHEET_STRUCTURE};
 use crate::Workspace;
@@ -96,10 +97,15 @@ fn register(w: &mut Workspace) -> Result<Vec<String>, String> {
         }
         Ok((changes, "Übungsanlage erstellt.".into()))
     })?;
+    bind(w, links)?;
+    Ok(points)
+}
+
+fn bind(w: &mut Workspace, links: Vec<Action>) -> Result<(), String> {
     let request = Request { revision: w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project.planning_revision(), target: Target::Brief, actions: links };
     let view = w.planning_preview(&request, Authority::Planner)?;
     w.planning_commit(&request, Authority::Planner, view["token"].as_str().ok_or("Vorschau fehlt.")?)?;
-    Ok(points)
+    Ok(())
 }
 
 pub(super) fn draw(w: &mut Workspace, Starter::MixedHeatingV1: Starter) -> Result<(), String> {
@@ -124,13 +130,7 @@ pub(super) fn draw(w: &mut Workspace, Starter::MixedHeatingV1: Starter) -> Resul
         } else {
             "Heizgruppe · Feldanschlüsse"
         };
-        k.apply_sheet(&SheetEdit::Copy { sheet: original, number: n, title: title.into(), swaps: vec![], along: vec![] }).map_err(String::from)?;
-        let sheet = k.open_sheet(n).ok_or("Blatt fehlt.")?;
-        k.apply_sheet(&SheetEdit::SetHead { sheet, head: HeadData { title: title.into(), plant: "H01".into(), place: String::new(), index: String::new(), created: String::new() } })
-            .map_err(String::from)?;
-        k.set_sheet_kind(sheet, Some(if n == principle { SheetKind::Principle } else { SheetKind::Electrical })).map_err(|e| e.to_string())?;
-        label(k, n, [70., 770.], title, 23.)?;
-        label(k, n, [70., 60.], "H01    /    Übungsanlage    ·    Antrieb, Leistung und Schutz offen    ·    Keine Ausführungsfreigabe", 12.)?;
+        add_page(k, original, n, title, "H01", if n == principle { SheetKind::Principle } else { SheetKind::Electrical })?;
     }
     label(k, 1, [80., 670.], "H01    /    Heizgruppe gemischt", 26.)?;
     label(k, 1, [80., 580.], &format!("{principle}     Prinzipschema Wasser"), 16.)?;
@@ -159,5 +159,17 @@ fn path(k: &mut Drawing, page: i64, points: &[P]) -> Result<(), String> {
     if ops::add_wires(k, page, &pieces, None, true).is_empty() {
         return Err("Verbindung fehlt.".into());
     }
+    Ok(())
+}
+
+fn add_page(k: &mut Drawing, original: kxmodel::SheetId, n: i64, title: &str, plant: &str, kind: SheetKind) -> Result<(), String> {
+    k.apply_sheet(&SheetEdit::Copy { sheet: original, number: n, title: title.into(), swaps: vec![], along: vec![] }).map_err(String::from)?;
+    let sheet = k.open_sheet(n).ok_or("Blatt fehlt.")?;
+    k.apply_sheet(&SheetEdit::SetHead { sheet, head: HeadData { title: title.into(), plant: plant.into(), place: String::new(), index: String::new(), created: String::new() } })
+        .map_err(String::from)?;
+    k.set_sheet_kind(sheet, Some(kind)).map_err(|e| e.to_string())?;
+    label(k, n, [70., 770.], title, 23.)?;
+    label(k, n, [70., 60.], "Übungsanlage    ·    Antrieb, Leistung und Schutz offen    ·    Keine Ausführungsfreigabe", 12.)?;
+
     Ok(())
 }

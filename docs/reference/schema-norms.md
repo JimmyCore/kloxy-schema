@@ -30,12 +30,18 @@ cases on copies of both revisions. A customer can adopt a copy without editing t
 
 ## Start a project
 
-In **Neues Schema**, select KXS and **Neues Projekt**, then choose **Übungsanlage H01 · CH**
-or **CH kompakt**. Use a fresh project name. The new subfolder contains Project.kxp,
-Project.kxs and job.json. Open the copy to edit the principle, control and field sheets.
-Only the pump run indication is assigned to an input. Five channels, the power rating
-and protection remain open. The example is a training draft with explicit assumptions.
-Loading the partial brief alone does not select this example.
+In **Neues Schema**, select KXS and **Neues Projekt**. Choose H01, L01, K01, R01 or
+H02 + L02 and select the regular or compact CH sheet profile. A new subfolder
+contains Project.kxp, Project.kxs and a snapshot (job.json for H01, template.json
+for the other examples). Edit the copy and reopen it through the normal project
+commands. Only H01 supports the heating job operations. Its run indication is
+assigned to an input. Five channels, power and protection remain open.
+
+All examples are training drafts. The electrical sheets illustrate signal paths,
+including unassigned endpoints. Drive types, scaling, controller configuration,
+safety functions and the real room list need separate evidence. The R01 device
+represents the room type. It does not instantiate 24 devices. A partial brief
+alone does not select an example.
 
 1. Load the [test company](#company-test-standard) and use its `values["generation.sheet_structure"]`.
    To exercise the second configuration, replace only that [setting](../../kloxy/crates/kxcore/src/base/settings/catalog/project.rs)

@@ -290,7 +290,7 @@ pub async fn new_project(
         let new = match starter.as_deref() {
             None => kxcore::pages::create_workspace(&name, std::path::Path::new(&folder), std::path::Path::new(&template), std::path::Path::new(&form), &title, format, project.unwrap_or(false))?,
             Some(preset) if project == Some(true) && format == kxcore::pages::ProjectFormat::Kloxy && template.is_empty() && form.is_empty() => {
-                kxcore::jobs::HeatingJob::open_example_copy(std::path::Path::new(&folder), &name, preset)?
+                kxcore::jobs::open_training_copy(std::path::Path::new(&folder), &name, preset)?
             }
             Some(_) => return Err("Die Übungsvorlage benötigt ein neues KXS-Projekt ohne eigene Vorlage.".into()),
         };
