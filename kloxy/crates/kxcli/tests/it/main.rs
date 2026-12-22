@@ -53,4 +53,17 @@ fn offline_contract_discovery_in_an_independent_process() {
     let saved = std::fs::read(&project).unwrap();
     assert_eq!(run(&request, data, 4)["code"], "targetExists");
     assert_eq!(std::fs::read(project).unwrap(), saved);
+
+    for (preset, page) in [("h01-ch", 101), ("h01-compact", 501)] {
+        let name = format!("Übung {page}");
+        let args = ["example", preset, "--job", &name];
+        let result = run(&args, Value::Null, 0);
+        assert_eq!(result["feedback"]["principle"], page);
+        assert_eq!(result["feedback"]["verified"], true);
+        assert_eq!(result["feedback"]["issued"], false);
+        assert_eq!(result["verdict"], "incomplete");
+        assert_eq!(run(&args, Value::Null, 4)["code"], "targetExists");
+    }
+    assert_eq!(run(&["example", "h01-ch", "--job", "other.kxs"], Value::Null, 2)["code"], "invalidTarget");
+    assert!(!folder.join("other").exists());
 }

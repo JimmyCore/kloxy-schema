@@ -50,3 +50,25 @@ pub(super) fn create(path: &str, input: impl Read) -> Response {
     Ok(json!({"version":1,"status":"completed","verdict":"incomplete","operation":"example.heating","base":base,
         "revision":pump.group.revision,"pump":pump,"affected":affected,"calls":calls,"reopened":true}))
 }
+
+/// Only bundled inputs can create a drawing. Never open a caller-supplied job here.
+pub(super) fn drawing(path: &str, preset: &str) -> Response {
+    let root = Path::new(path);
+    let name = root.file_name().and_then(|s| s.to_str()).ok_or((2, "invalidTarget"))?;
+    if name.trim() != name || [".kxs", ".kxp", ".ewf"].iter().any(|suffix| name.ends_with(suffix)) {
+        return Err((2, "invalidTarget"));
+    }
+    let parent = root.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    if root.try_exists().map_err(|_| (3, "inaccessibleTarget"))? {
+        return Err((4, "targetExists"));
+    }
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let created = HeatingJob::open_example_copy(parent, name, preset).map_err(|_| (2, "invalidDraft"))?;
+    drop(created);
+    let mut reopened = kxcore::Workspace::open(&root.join("Project.kxs"));
+    let report = kxcore::ai::evidence::heating::review(&mut reopened, preset).map_err(|_| (5, "missingEvidence"))?;
+    if !report.verified {
+        return Err((5, "verificationFailed"));
+    }
+    Ok(json!({"version":1,"operation":"example.drawing","preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"feedback":report}))
+}

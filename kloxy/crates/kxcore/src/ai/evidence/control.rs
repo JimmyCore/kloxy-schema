@@ -31,16 +31,14 @@ pub struct ControlFinding {
 
 impl RunContact {
     pub fn assess(&self, w: &mut Workspace, task: u64) -> ControlFinding {
-        let mut finding = ControlFinding {
-            rule: "CH-CONTROL",
-            reference: self.source.clone(),
-            object: self.point.code(),
-            revision: w.repair_revision(task),
-            status: Status::Unverified,
-            field: "source",
-            observed: Value::Null,
-        };
-        if self.source.trim().is_empty() || self.key.trim().is_empty() || self.channel.trim().is_empty() || !w.ai.sessions.iter().any(|s| s.id == task) {
+        let active = w.ai.sessions.iter().any(|s| s.id == task);
+        self.inspect(w, w.repair_revision(task), active)
+    }
+
+    pub(super) fn inspect(&self, w: &mut Workspace, revision: String, active: bool) -> ControlFinding {
+        let mut finding =
+            ControlFinding { rule: "CH-CONTROL", reference: self.source.clone(), object: self.point.code(), revision, status: Status::Unverified, field: "source", observed: Value::Null };
+        if self.source.trim().is_empty() || self.key.trim().is_empty() || self.channel.trim().is_empty() || !active {
             return finding;
         }
         finding.field = "path";
@@ -69,6 +67,13 @@ impl RunContact {
             finding.field = "input";
             return finding;
         }
+        finding.field = "channelLink";
+        let Some((matches, binding)) = self.channel_link(w, input) else { return finding };
+        finding.observed["channelLink"] = binding;
+        if !matches {
+            finding.status = Status::Failed;
+            return finding;
+        }
         finding.field = "path";
         let Ok((path, issues)) = path::inspect(w, &self.path, false) else {
             return finding;
@@ -92,5 +97,26 @@ impl RunContact {
         finding.field = "path";
         finding.status = Status::Verified;
         finding
+    }
+
+    // A printed module tag can be repeated on other sheets. Require the actual row-to-box link.
+    fn channel_link(&self, w: &Workspace, input: &Endpoint) -> Option<(bool, Value)> {
+        let derived = crate::plc::derived(w, &crate::plc::plc_catalog())?;
+        let row = *derived.rows.get(&(self.station, self.slot, self.channel.clone()))?;
+        let native = kxplant::plc::native::read_model(&w.doc.devices());
+        let mut rows = native.cards.iter().flat_map(|c| &c.channels).filter(|r| r.dp == self.key);
+        let channel = rows.next()?;
+        if rows.next().is_some() || channel.row != row {
+            return None;
+        }
+        let view = channel.boxed.as_ref()?;
+        let sheet = w.doc.model(input.page)?;
+        let mut endpoints = sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| d.tag() == input.tag);
+        let placement = endpoints.next()?.placement?;
+        if endpoints.next().is_some() {
+            return None;
+        }
+        let matches = view.page == input.page && placement == view.sym && channel.terminals.contains(&input.pin);
+        Some((matches, json!({"row":row.as_i64(),"box":view.sym.as_i64(),"page":view.page,"endpoint":placement.as_i64(),"matches":matches})))
     }
 }

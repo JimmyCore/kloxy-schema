@@ -69,6 +69,16 @@ as `brief`. The host stages the two operations, applies them only to that privat
 checks the reopened revision. Existing targets are refused. A failed run may leave a private
 draft for inspection. The resulting proposal still requires engineering review.
 
+For an editable training drawing run
+`kloxy-cli example h01-ch --job School --json` or
+`kloxy-cli example h01-compact --job Compact --json`. Use a fresh directory under a trusted
+parent. Both presets use bundled data and need no standard input. After reopening, the
+[feedback review](../../kloxy/crates/kxcore/src/ai/evidence/heating.rs) checks the pump's
+principle ports, separate command and feedback pins, X2, the linked input on E0 and the
+corresponding data point row. `feedback.verified` applies only to this path. The report
+retains missing bindings in `feedback.gaps` and sets `issued` to false. The whole design
+remains incomplete. Exit 5 signals missing evidence or a failed check.
+
 ## Local workflow
 
 The following commands illustrate the planned non-interactive workflow. Each invocation
