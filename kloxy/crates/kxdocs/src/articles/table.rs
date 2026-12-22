@@ -16,6 +16,8 @@ pub enum ArtOrigin {
 /// One row of the article table.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ArticleItem {
+    #[serde(skip)]
+    pub(super) search: super::index::Fields,
     /// product id; for article data the type
     pub id: String,
     pub origin: ArtOrigin,
@@ -52,6 +54,7 @@ pub struct ArticleTable {
 
 pub(super) fn item_of(cat: &dyn kxcatalog::repository::AggregateTypes, p: &Product) -> ArticleItem {
     ArticleItem {
+        search: super::index::Fields::product(p),
         id: p.meta.id.clone(),
         origin: ArtOrigin::Katalog,
         maker: p.maker.clone(),
@@ -73,6 +76,7 @@ pub(super) fn item_of(cat: &dyn kxcatalog::repository::AggregateTypes, p: &Produ
 pub(super) fn item_of_ewf(a: &Article) -> ArticleItem {
     let field = |k: &str| a.fields.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
     ArticleItem {
+        search: super::index::Fields { review: "legacy", ..Default::default() },
         id: a.typ.clone(),
         origin: ArtOrigin::Artikeldaten,
         maker: a.maker.clone(),
@@ -101,12 +105,18 @@ pub fn article_table(src: &ArtPaths) -> ArticleTable {
     let cat = kxcatalog::store::company(&src.catalog);
     let mut items: Vec<ArticleItem> = cat.products().iter().map(|p| item_of(&cat, p)).collect();
     let known: std::collections::HashSet<String> = cat.products().iter().map(|p| p.typ.trim().to_lowercase()).collect();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::HashMap::<String, usize>::new();
     for a in articles_data(src).iter() {
         let k = a.typ.trim().to_lowercase();
-        if k.is_empty() || known.contains(&k) || !seen.insert(k) {
+        if k.is_empty() || known.contains(&k) {
             continue;
         }
+        if let Some(i) = seen.get(&k).copied() {
+            items[i].search.duplicate = true;
+
+            continue;
+        }
+        seen.insert(k, items.len());
         items.push(item_of_ewf(a));
     }
     items.sort_by(|a, b| (a.maker.to_lowercase(), a.typ.to_lowercase()).cmp(&(b.maker.to_lowercase(), b.typ.to_lowercase())));

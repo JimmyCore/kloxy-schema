@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 mod device;
+mod index;
+pub use index::Index as ArticleIndex;
 mod search;
 mod table;
 

@@ -135,6 +135,9 @@ impl Product {
             return Err("Prüfer fehlt.".into());
         }
         let row = self.evidence.iter_mut().find(|e| &e.observation == item).ok_or("Produktbeleg wurde geändert.")?;
+        if row.reviewer.is_some() {
+            return Err("Beleg bereits geprüft.".into());
+        }
         row.reviewer = Some(reviewer.into());
         Ok(())
     }

@@ -1,0 +1,233 @@
+//! Host-owned, copy-on-publish membership changes for native projects.
+//! A script may refer to drawing ids. Only the host supplies paths.
+use super::{drawing_digest, Project};
+use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+struct Input {
+    source: PathBuf,
+    revision: u64,
+}
+
+pub struct ProjectDraft {
+    file: PathBuf,
+    original: Project,
+    source_text: String,
+    draft: Project,
+    inputs: BTreeMap<PathBuf, Input>,
+}
+
+fn local_path(relative: &str) -> Result<PathBuf, String> {
+    let parts = relative.split('/');
+    if !relative.to_ascii_lowercase().ends_with(".kxs")
+        || parts.clone().any(|p| p.is_empty() || p.trim() != p || p.ends_with('.') || p.contains(['\\', ':', '<', '>', '"', '|', '?', '*']) || p.chars().any(char::is_control))
+    {
+        return Err("Ungültiger relativer Zeichnungspfad.".into());
+    }
+    Ok(parts.collect())
+}
+
+fn check_label(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.trim() != name || name.chars().any(char::is_control) {
+        return Err("Ungültiger Zeichnungsname.".into());
+    }
+    Ok(())
+}
+
+fn io(error: std::io::Error) -> String {
+    error.to_string()
+}
+
+impl Input {
+    fn read(path: &Path) -> Result<Self, String> {
+        let source = path.canonicalize().map_err(io)?;
+        if !source.extension().is_some_and(|s| s.eq_ignore_ascii_case("kxs")) {
+            return Err("KXS erwartet.".into());
+        }
+        validate_files(&source)?;
+        let revision = drawing_digest(&source).map_err(io)?;
+        kxadapter::native::open_kxs(&source, None)?;
+        Ok(Self { source, revision })
+    }
+    fn check(&self) -> Result<(), String> {
+        validate_files(&self.source)?;
+        if drawing_digest(&self.source).map_err(io)? != self.revision {
+            return Err("Zeichnung inzwischen geändert.".into());
+        }
+        Ok(())
+    }
+}
+
+// A drawing may have sidecars. Copy only native format files. Reject links
+// before the native reader follows them, including the sheets directory.
+fn validate_files(dir: &Path) -> Result<(), String> {
+    let check = |path: &Path| -> Result<(), String> {
+        if path.canonicalize().map_err(io)? != path {
+            return Err("Externe Zeichnungsverknüpfung.".into());
+        }
+        Ok(())
+    };
+    check(dir)?;
+    for entry in fs::read_dir(dir).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.eq_ignore_ascii_case(kxkxp::io::SHEETS) {
+            check(&path)?;
+            for sheet in fs::read_dir(path).map_err(io)? {
+                check(&sheet.map_err(io)?.path())?;
+            }
+        } else if kxkxp::io::is_format_file(&name.to_lowercase()) {
+            check(&path)?;
+        }
+    }
+    Ok(())
+}
+
+impl ProjectDraft {
+    /// Open the host's native source project. No writes, including on cancellation.
+    pub fn open(file: &Path) -> Result<Self, String> {
+        let file = file.canonicalize().map_err(io)?;
+        if !file.extension().is_some_and(|v| v.eq_ignore_ascii_case("kxp")) {
+            return Err("KXP erwartet.".into());
+        }
+        let dir = file.parent().ok_or("Projektordner fehlt.")?;
+        let source_text = fs::read_to_string(&file).map_err(io)?;
+        let original = Project::from_text(&source_text).map_err(|e| e.to_string())?;
+        let mut inputs = BTreeMap::new();
+        for (id, drawing) in original.objects().schematics.iter() {
+            if drawing.format != SchematicFormat::Kloxy {
+                return Err("Nur native Zeichnungen sind für diese Kopie verfügbar.".into());
+            }
+            let relative = local_path(&drawing.file())?;
+            let path = dir.join(&relative);
+            if path.canonicalize().map_err(io)? != path {
+                return Err("Zeichnung ausserhalb des Projekts.".into());
+            }
+            let owner = kxproject::find_project(&path).map_err(|e| e.to_string())?.ok_or("Projektzuordnung fehlt.")?;
+            if owner.file.canonicalize().map_err(io)? != file || owner.schematic != id {
+                return Err("Mehrdeutige Projektzuordnung.".into());
+            }
+            let input = Input::read(&path)?;
+            inputs.insert(relative, input);
+        }
+        Ok(Self { file, source_text, draft: original.clone(), original, inputs })
+    }
+
+    pub fn project(&self) -> &Project {
+        &self.draft
+    }
+
+    /// Attach a private copy of a standalone native drawing. Do not adopt
+    /// files in place or resolve a name collision by changing the label.
+    pub fn attach(&mut self, source: &Path, name: &str) -> Result<Id<Schematic>, String> {
+        check_label(name)?;
+        let file = source.file_name().and_then(|s| s.to_str()).ok_or("Dateiname fehlt.")?;
+        let relative = local_path(file)?;
+        if self.inputs.keys().any(|p| p.to_string_lossy().eq_ignore_ascii_case(file)) {
+            return Err("Zeichnung bereits vorhanden.".into());
+        }
+        if kxproject::find_project(source).map_err(|e| e.to_string())?.is_some() {
+            return Err("Zeichnung ist bereits einem Projekt zugeordnet.".into());
+        }
+        let input = Input::read(source)?;
+        let added = kxsdk::api::project::solution::add_schematic(&mut self.draft, name, file).map_err(|e| e.to_string())?;
+        let Some(ObjectId::Schematic(id)) = added.new else { unreachable!() };
+        self.inputs.insert(relative, input);
+        Ok(id)
+    }
+
+    /// Rename the project label only. The relative path and all object ids stay fixed.
+    pub fn rename(&mut self, id: Id<Schematic>, name: &str) -> Result<(), String> {
+        check_label(name)?;
+        let mut item = self.draft.objects().schematics.get(id).ok_or("Zeichnung fehlt.")?.clone();
+        item.name = name.into();
+        self.draft.apply(&Edit::Set(id.into(), Object::Schematic(item))).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// The original and the new copy retain the KXS. Domain checks reject
+    /// removing a membership with live dependencies.
+    pub fn detach(&mut self, id: Id<Schematic>) -> Result<(), String> {
+        self.draft.apply(&Edit::Remove(id.into())).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if fs::read_to_string(&self.file).map_err(io)? != self.source_text {
+            return Err("Quelldatei inzwischen geändert.".into());
+        }
+        for input in self.inputs.values() {
+            input.check()?;
+        }
+        Ok(())
+    }
+
+    /// Publish in a fresh sibling folder. Neither a project directory nor
+    /// a drawing may be used as a staging area for its own copy.
+    pub fn publish(&self, target: &Path) -> Result<PathBuf, String> {
+        if target.try_exists().map_err(io)? {
+            return Err("Zielordner bereits vorhanden.".into());
+        }
+        let filename = self.file.file_name().ok_or("Projektdatei fehlt.")?;
+        let parent = target.parent().ok_or("Zielordner fehlt.")?.canonicalize().map_err(io)?;
+        if self.file.parent().is_some_and(|dir| parent.starts_with(dir)) || self.inputs.values().any(|i| parent.starts_with(&i.source)) {
+            return Err("Ziel innerhalb der Zeichnung.".into());
+        }
+        kxadapter::native::publish_import(target, |stage| {
+            let project = stage.join(filename);
+            for (relative, input) in &self.inputs {
+                let dir = stage.join(relative);
+                validate_files(&input.source)?;
+                let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
+                kxkxp::io::put_folder_files(&dir, &files).map_err(io)?;
+                if drawing_digest(&dir).map_err(io)? != input.revision {
+                    return Err("Kopie weicht von Quelle ab.".into());
+                }
+            }
+            if self.original == self.draft {
+                fs::write(&project, &self.source_text).map_err(io)?;
+            } else {
+                // Decline a membership edit when round-tripping would silently
+                // discard fields belonging to an unsupported project version.
+                let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).map_err(|e| e.to_string());
+                if value(&self.source_text)? != value(&self.original.to_text())? {
+                    return Err("Projekt enthält nicht unterstützte Daten.".into());
+                }
+                self.draft.save(&project).map_err(io)?;
+            }
+            if Project::read(&project).map_err(|e| e.to_string())? != self.draft {
+                return Err("Projektkopie ungültig.".into());
+            }
+            let staged_file = project.canonicalize().map_err(io)?;
+            for relative in self.inputs.keys() {
+                let dir = stage.join(relative);
+                kxadapter::native::open_kxs(&dir, None)?;
+                let expected = self.draft.schematic_at(&project, &dir);
+                let found = kxproject::find_project(&dir).map_err(|e| e.to_string())?;
+                if found.as_ref().map(|x| x.schematic) != expected || found.is_some_and(|x| x.file.canonicalize().as_ref().ok() != Some(&staged_file)) {
+                    return Err("Zuordnung in der Kopie stimmt nicht.".into());
+                }
+            }
+            self.check()
+        })?;
+        Ok(target.join(filename))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn members_use_portable_relative_paths() {
+        for bad in ["..", "../Other.kxs", "C:/Other.kxs", "/Other.kxs", "X//Other.kxs", "X/./Other.kxs", "Other.kxs:alias.kxs", "X. /Other.kxs", "Other.ewf"] {
+            assert!(local_path(bad).is_err(), "{bad}");
+        }
+        assert_eq!(local_path("Haus 2/Kälte.kxs").unwrap(), Path::new("Haus 2").join("Kälte.kxs"));
+    }
+}

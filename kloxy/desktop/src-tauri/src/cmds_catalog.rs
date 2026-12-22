@@ -25,7 +25,7 @@ pub async fn cat_list(dir: Option<String>, query: String, type_id: Option<String
 
 #[tauri::command]
 pub async fn cat_product_save(dir: Option<String>, input: ProductInput) -> Result<SaveOut, String> {
-    catalog_edit::save_product(dir_of(&dir).as_deref(), &input)
+    catalog_edit::save_from_form(dir_of(&dir).as_deref(), &input)
 }
 
 /// `kind`: `produkt` oder `typ`; `status`: `entwurf`, `freigegeben` oder `abgekuendigt`.
