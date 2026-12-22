@@ -15,6 +15,40 @@ This is the single plan on `main`. Package counts in [STATUS](../STATUS.md) desc
 
 ## Handoff for parallel work
 
+### Agent 1 closeout
+
+**First deliver one user-authored TypeScript job through the installed CLI.** Start with
+[the private H01 draft](../reference/engineering-sdk.md#private-heating-draft-in-the-core).
+Reuse SCHEMA-22 and SCHEMA-36, the shared [transaction](../../kloxy/crates/kxcore/src/ai/worker.rs)
+and Agent 2's project operations. This first test needs no additional products or plant families.
+
+1. **SCHEMA-23 and 44.** Extend the [transaction tests](../../kloxy/crates/kxcore/src/ai/worker/tests.rs)
+   across the restricted worker process. Have the host select the job, sources and rights.
+   Verify isolation, revocation, cancellation, resource limits, a failed second edit and
+   stale input. No failed attempt publishes a revision or changes the original. Keep execution
+   unavailable when [isolation](../reference/engineering-sdk.md#revision-and-permission-boundaries)
+   cannot be established. Return a specific diagnostic and a reproducible negative test.
+2. **SCHEMA-38.** Implement the [manifest and entry-script commands](../reference/engineering-sdk.md#local-workflow).
+   Strictly check the exact source that runs. Compare preview, draft and cold reopen. Change the
+   external script to request a different result or reject a wrong unit and verify the output
+   changes accordingly. This catches fallback to a bundled example. Preserve unknowns and
+   separate a completed run from an engineering pass.
+3. **SCHEMA-45.** Extend the [independent CLI test](../../kloxy/crates/kxcli/tests/it/main.rs)
+   from an empty directory without Studio or a checkout. Record the commands, exit codes,
+   resulting IDs and evidence. Prove a no-op repeat, a protected edit and correction after
+   failure. Use the existing training copies for drawing checks. Keep the full workflow open
+   until the agent-authored job itself produces the required views and passes its acceptance cases.
+
+Then finish SCHEMA-24 and 26 for context and images, SCHEMA-25 and 41 for independent checks
+and repair, and SCHEMA-27 for the packaged Windows workflow. Integrate SCHEMA-18 and 20 before
+the final SCHEMA-28 report. If an input from Agent 2 is missing, name the exact operation, fixture,
+expected behaviour and failing test against its owning row. Continue independent work.
+
+**Handoff.** For each completed change follow the [test and merge procedure](../guides/testing.md#into-main).
+Report the merged commit, passing and failing cases, remaining implementation and next owner.
+Update only the rows that meet all their criteria. Keep manual review, office measurements and
+authorised live trials separate. An individual checkpoint does not close an entire package.
+
 ### Next shared result
 
 Work towards one **H01 heating group reopened from a private KXP/KXS draft**. Use the first
@@ -22,7 +56,7 @@ unfinished exchange below. A producer can hand off a tested part of a package wi
 the whole row done. The other agent can continue against the linked fixture while waiting.
 Read this section from `main` at the start of a package and before integrating another agent's work.
 
-| Exchange | Agent 1 · `sdk-delivery` | Agent 2 · `engineering-jobs` | Proof needed to proceed |
+| Exchange | Agent 1 · SDK | Agent 2 · Engineering | Proof needed to proceed |
 |---|---|---|---|
 | 1 · Bind the same inputs | SCHEMA-22 and 36. Use the [two typed contracts](../../kloxy/crates/kxsdk/src/tools/engineering.rs) for discovery, input checks and generated types. | SCHEMA-21 and 37. Load the [CH profile](../reference/schema-norms.md#company-test-standard), create the native school draft and supply the [partial H01 brief](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating.json). | Resolve `heating/main` and `circulation` once. Keep unknown power open. Reject a stale revision, wrong project, protected edit and unsupported unit. Check the explicit 2–10 V variant separately. |
 | 2 · Execute one safe change | SCHEMA-23 and 44. Bind the worker to the host-selected job and source revision. SCHEMA-38 may describe capabilities while execution is unavailable. | SCHEMA-37 and 39. Connect the plant and pump operations to the existing workspace. Return the actual project and equipment references and affected objects. | Run a normal draft, cancellation and a failed second edit. Reopen and compare. Zero source writes before acceptance, zero duplicates on retry. A caller-supplied `confirmed` flag cannot approve a fact. |
@@ -174,7 +208,7 @@ programming API remains outside this claim.
 
 ### Agent 1
 
-**SDK, verification and delivery.** Follow the [H01 exchanges](#next-shared-result).
+**SDK, verification and delivery.** Start with the [closeout instructions](#agent-1-closeout) and the [H01 exchanges](#next-shared-result).
 Keep expected results independent of generation.
 
 | Id | Work | Done when | Status |
