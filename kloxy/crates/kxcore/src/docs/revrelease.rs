@@ -151,7 +151,7 @@ impl Workspace {
         let mut tables = Vec::new();
         for kind in ["klemmen", "kabel", "stueck", "datenpunkte"] {
             let data = self.doc.table_data(kind)?;
-            tables.push(serde_json::json!({"kind":kind,"rows":data.rows.len(),"references":data.refs}));
+            tables.push(rev::issue::list_evidence(&revision.id, kind, &data)?);
             files.push((format!("{kind}.csv"), kxdocs::lists::csv_text(&data).into_bytes()));
         }
         let mut pages = Vec::new();
@@ -185,7 +185,7 @@ impl Workspace {
         }
         let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
         let outputs: Vec<_> = files.iter().map(|(name, data)| serde_json::json!({"file":name,"digest":kxdocs::versions::digest(data),"revision":revision.id})).collect();
-        let manifest = serde_json::json!({"format":3,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+        let manifest = serde_json::json!({"format":4,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
             "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
         files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
         Ok(kxcatalog::zip::write(&files))
