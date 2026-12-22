@@ -177,7 +177,10 @@ mod tests {
         let (members, edges) = crate::layers::workspace(&crate::util::root(), &crate::util::repo()).expect("cargo metadata");
         assert!(members.iter().any(|(n, d)| n == "kxcore" && d == "kloxy/crates/kxcore"), "{members:?}");
         let s = select(&["kloxy/crates/kxcore/src/lib.rs".to_string()], &members, &edges);
-        assert_eq!(s.crates, set(&["kxcore", "kxdesk"]));
+        assert_eq!(s.crates, set(&["kxcli", "kxcore", "kxdesk"]));
+        let cli = select(&["kloxy/crates/kxcli/src/main.rs".to_string()], &members, &edges);
+        assert_eq!(cli.crates, set(&["kxcli"]));
+        assert!(!cli.frontend);
         let s = select(&["kloxy/desktop/src-tauri/src/main.rs".to_string()], &members, &edges);
         assert_eq!(s.crates, set(&["kxdesk"]));
     }
