@@ -31,8 +31,8 @@ pub struct SymbolBook {
     /// setting of the libraries (order, name, on/off; show foreign ones with an own version), otherwise from the
     /// settings
     pub(super) lib_prefs: Option<(Vec<LibPref>, bool)>,
-    /// first device symbol per article group (lower case), for this state of the libraries (`symbol_of_group`)
-    pub(super) groups: Option<(u64, Rc<HashMap<String, String>>)>,
+    /// Visible device symbols per normalised article group.
+    pub(super) groups: Option<(u64, Rc<super::search::ArticleGroups>)>,
 }
 
 /// Counter of the changes to the libraries (reloaded, symbol saved, changed, deleted): the UI compares it and then

@@ -300,6 +300,11 @@ pub fn check_product(source: &(impl crate::repository::EngineeringCatalog + ?Siz
     let mut add = |sev: Severity, id: &str, text: String| out.push(Issue { severity: sev, id: id.into(), text });
     {
         let id = p.meta.id.as_str();
+        for record in &p.evidence {
+            if let Err(issue) = record.observation().validate(p) {
+                add(Severity::Error, id, issue);
+            }
+        }
         if !valid_id(id) {
             add(Severity::Error, id, format!("Kennung „{id}“: nur a–z, 0–9, Punkt, Strich, Unterstrich"));
         }

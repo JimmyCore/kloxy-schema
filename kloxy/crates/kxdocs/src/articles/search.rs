@@ -38,6 +38,8 @@ pub struct ArtMatch {
     /// symbol the product names (catalog only)
     pub symbol: String,
     pub score: u32,
+    pub ambiguous: bool,
+    pub needs_mapping: bool,
 }
 
 /// How well a search word (lower case) matches an article, 0: not at all. Whole type before type start, article number,
@@ -86,9 +88,22 @@ pub fn article_matches(query: &str, only_group: Option<&str>, src: &ArtPaths) ->
     };
     let in_group = |g: &str| only_group.map(|want| g.trim().eq_ignore_ascii_case(want.trim())).unwrap_or(true);
     let cat = catalog_of(src);
+    let data = articles_data(src);
+    let key = |typ: &str| typ.trim().to_ascii_lowercase();
+    let mut counts = std::collections::HashMap::new();
+    for p in cat.products() {
+        let count = counts.entry(key(&p.typ)).or_insert(0usize);
+        if p.meta.status != Status::Deprecated {
+            *count += 1;
+        }
+    }
+    let mut legacy = std::collections::HashMap::new();
+    for a in data.iter() {
+        *legacy.entry(key(&a.typ)).or_insert(0usize) += 1;
+    }
     let mut v: Vec<ArtMatch> = Vec::new();
     for p in cat.products().iter().filter(|p| p.meta.status != Status::Deprecated && !p.typ.trim().is_empty()) {
-        if !in_group(&p.group) || v.iter().any(|m| m.cand.typ == p.typ) {
+        if !in_group(&p.group) {
             continue;
         }
         let Some(sc) = score(&p.typ, &p.article_no, &p.maker, &p.name, &p.group) else { continue };
@@ -98,11 +113,13 @@ pub fn article_matches(query: &str, only_group: Option<&str>, src: &ArtPaths) ->
             cand: TypeCand { typ: p.typ.clone(), name, maker: p.maker.clone(), group: p.group.clone(), source: "katalog", price: p.price },
             article_no: p.article_no.clone(),
             symbol,
+            needs_mapping: !p.evidence.is_empty(),
+            ambiguous: counts[&key(&p.typ)] > 1,
             score: sc,
         });
     }
-    for a in articles_data(src).iter() {
-        if !in_group(&a.group) || v.iter().any(|m| m.cand.typ == a.typ) {
+    for a in data.iter() {
+        if !in_group(&a.group) || counts.contains_key(&key(&a.typ)) || a.typ.trim().is_empty() {
             continue;
         }
         let Some(sc) = score(&a.typ, "", &a.maker, &a.name, &a.group) else { continue };
@@ -110,6 +127,8 @@ pub fn article_matches(query: &str, only_group: Option<&str>, src: &ArtPaths) ->
             cand: TypeCand { typ: a.typ.clone(), name: a.name.clone(), maker: a.maker.clone(), group: a.group.clone(), source: "artikeldaten", price: None },
             article_no: String::new(),
             symbol: String::new(),
+            needs_mapping: false,
+            ambiguous: legacy[&key(&a.typ)] > 1,
             score: sc,
         });
     }
@@ -132,7 +151,7 @@ pub struct ProductChoice {
 /// Types to choose for a device, sorted by type: catalog and article data, all words of the search in type, name, maker,
 /// group or article number. `only_group`: only articles of this group, from both sources.
 pub fn type_candidates(query: &str, only_group: Option<&str>, limit: usize, src: &ArtPaths) -> Vec<TypeCand> {
-    let mut v: Vec<TypeCand> = article_matches(query, only_group, src).into_iter().map(|m| m.cand).collect();
+    let mut v: Vec<TypeCand> = article_matches(query, only_group, src).into_iter().filter(|m| !m.ambiguous && !m.needs_mapping).map(|m| m.cand).collect();
     v.sort_by(|a, b| a.typ.to_lowercase().cmp(&b.typ.to_lowercase()));
     v.truncate(limit.max(1));
     v

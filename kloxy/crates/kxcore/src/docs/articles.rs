@@ -139,6 +139,7 @@ impl Workspace {
         self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let p = art::find_product(&src.paths(), product).ok_or_else(|| format!("Produkt „{product}“ gibt es im Katalog nicht."))?;
+        art::require_legacy_mapping(&p)?;
         let done = self.doc.edit(d.page, |s| {
             let a = article::apply(s, d.page, d.obj, &p);
             if a.found {
@@ -165,8 +166,7 @@ impl Document {
         Ok(done.value)
     }
 
-    /// Symbol for an article: the one the catalog names on the product, else the first device symbol of the libraries with
-    /// the same article group (catalog or article data).
+    /// Resolve an explicit product symbol or a unique visible group member.
     pub fn article_symbol(&mut self, typ: &str, src: &ArtSources) -> Result<String, String> {
         let (symbol, group) = art::symbol_and_group(typ, &src.paths())?;
         self.symbol_for_article(typ.trim(), &symbol, &group)
@@ -178,7 +178,14 @@ impl Document {
         art::best_matches(query, max, &src.paths())
             .into_iter()
             .map(|m| {
-                let (symbol, missing) = match self.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group) {
+                let resolved = if m.needs_mapping {
+                    Err("Produktvariante benötigt eine geprüfte Anschlusszuordnung.".into())
+                } else if m.ambiguous {
+                    Err(format!("Mehrere Artikel für {}. Bitte die Artikelkennung auswählen.", m.cand.typ))
+                } else {
+                    self.symbol_for_article(&m.cand.typ, &m.symbol, &m.cand.group)
+                };
+                let (symbol, missing) = match resolved {
                     Ok(id) => (id, String::new()),
                     Err(e) => (String::new(), e),
                 };
@@ -195,16 +202,23 @@ impl Document {
         Some(self.type_apply(page, obj, typ, src, true).unwrap_or_else(|e| e))
     }
 
-    /// Symbol of an article: the named one if it exists, else the first device symbol of its article group
-    /// (`SymbolBook::symbol_of_group`, in library order).
     fn symbol_for_article(&mut self, typ: &str, symbol: &str, group: &str) -> Result<String, String> {
-        if let Some(info) = Some(symbol.trim()).filter(|s| !s.is_empty()).and_then(|s| self.book.find(s)) {
-            return Ok(info.id);
+        let symbol = symbol.trim();
+        if !symbol.is_empty() {
+            return self.book.article_device(symbol);
         }
-        if group.trim().is_empty() {
+        let group = group.trim();
+        if group.is_empty() {
             return Err(format!("Der Artikel {} nennt weder ein Symbol noch eine Artikelgruppe.", typ.trim()));
         }
-        self.book.symbol_of_group(group).ok_or_else(|| format!("Kein Symbol der Artikelgruppe {} in den Bibliotheken.", group.trim()))
+        match self.book.article_symbols(group) {
+            [id] => {
+                let id = id.clone();
+                self.book.article_device(&id)
+            }
+            [] => Err(format!("Kein sichtbares Gerätesymbol der Artikelgruppe {group}.")),
+            ids => Err(format!("Mehrere Symbole für {group}. Bitte Symbol am Artikel festlegen ({}).", ids.iter().take(5).cloned().collect::<Vec<_>>().join(", "))),
+        }
     }
 
     /// Catalog products to choose (words of the search in maker, type, article number; drafts and released ones).

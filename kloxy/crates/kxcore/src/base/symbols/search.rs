@@ -9,6 +9,12 @@ use kxsdk::api::tools::SymInfo;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+pub(super) type ArticleGroups = HashMap<String, Vec<String>>;
+
+fn group_key(name: &str) -> String {
+    name.trim().trim_start_matches('<').trim_end_matches('>').trim().to_lowercase()
+}
+
 impl SymbolBook {
     /// The index prepared for the search (once per index and state of the libraries).
     pub fn prepared(&mut self) -> Rc<Vec<Prepared>> {
@@ -24,26 +30,38 @@ impl SymbolBook {
         prep
     }
 
-    /// First device symbol of an article group (`<K3L-10>`): in the order of the libraries, offered ones before hidden
-    /// ones. Read once per state of the libraries (placing from an article, articles in the symbol search).
-    pub fn symbol_of_group(&mut self, group: &str) -> Option<String> {
+    /// An explicit name must also identify just one available device.
+    pub fn article_device(&mut self, id: &str) -> Result<String, String> {
+        let idx = self.index();
+        let prepared = self.prepared();
+        let mut choices = idx.iter().zip(prepared.iter()).filter(|(s, p)| s.device && !p.off && p.shadowed_by.is_none() && s.id.eq_ignore_ascii_case(id));
+        let (info, _) = choices.next().ok_or_else(|| format!("Gerätesymbol {id} fehlt."))?;
+        if choices.next().is_some() || self.find(id).is_none_or(|s| s.path != info.path) {
+            return Err(format!("Gerätesymbol {id} ist nicht eindeutig."));
+        }
+        Ok(info.id.clone())
+    }
+
+    /// Never choose a drawing by library order. Return all visible alternatives.
+    pub fn article_symbols(&mut self, group: &str) -> &[String] {
         let r = rev();
         if self.groups.as_ref().is_none_or(|(k, _)| *k != r) {
             let idx = self.index();
             let prep = self.prepared();
-            let mut order: Vec<usize> = (0..idx.len()).filter(|&i| idx[i].device).collect();
-            order.sort_by_key(|&i| (prep[i].off || prep[i].shadowed_by.is_some(), prep[i].rank));
-            let mut m: HashMap<String, String> = HashMap::new();
-            for i in order {
-                if let Some(g) = self.symbol(&idx[i].path).and_then(|f| f.article_group_name()) {
-                    m.entry(g.trim().to_lowercase()).or_insert_with(|| idx[i].id.clone());
+            let mut groups = ArticleGroups::new();
+            for (info, entry) in idx.iter().zip(prep.iter()) {
+                if info.device && !entry.off && entry.shadowed_by.is_none() {
+                    if let Some(g) = self.symbol(&info.path).and_then(|f| f.article_group_name()) {
+                        groups.entry(group_key(&g)).or_default().push(info.id.clone());
+                    }
                 }
             }
-            self.groups = Some((r, Rc::new(m)));
+            for ids in groups.values_mut() {
+                ids.sort();
+            }
+            self.groups = Some((r, Rc::new(groups)));
         }
-        let want = group.trim().trim_start_matches('<').trim_end_matches('>').to_lowercase();
-        let m = &self.groups.as_ref()?.1;
-        m.get(&group.trim().to_lowercase()).or_else(|| m.get(&want)).or_else(|| m.get(&format!("<{want}>"))).cloned()
+        self.groups.as_ref().and_then(|(_, m)| m.get(&group_key(group))).map_or(&[], Vec::as_slice)
     }
 
     /// Origin per symbol of the index: library (own, position, name, off) and whether an own version replaces it

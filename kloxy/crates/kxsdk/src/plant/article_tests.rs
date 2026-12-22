@@ -83,3 +83,22 @@ fn the_plan_shows_before_and_after() {
     assert!(q.symbol.is_none(), "same symbol: nothing to swap");
     assert!(q.rows.iter().any(|r| r.what == "Signal" && r.from == "–"));
 }
+
+#[test]
+fn a_type_label_must_resolve_to_one_live_product() {
+    let dir = kxtest::Temp::new("article-choice");
+    let mut cat = kxcatalog::Catalog::open(dir.path());
+    let mut first = product("QAE2120", "1,2");
+    first.meta.status = Status::Released;
+    cat.products.push(first);
+    let mut second = product("qae2120", "3,5");
+    second.maker = "Other".into();
+    second.meta.id = "prod.other".into();
+    cat.products.push(second);
+    assert!(resolve_type(&cat, " QAE2120 ").is_err());
+    assert!(find_product(&cat, "qae2120").is_none());
+    cat.products[1].meta.status = Status::Deprecated;
+    assert_eq!(find_product(&cat, "qae2120").unwrap().maker, "Siemens");
+    cat.products[0].meta.status = Status::Deprecated;
+    assert!(resolve_type(&cat, "QAE2120").is_err());
+}

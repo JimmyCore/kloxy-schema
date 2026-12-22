@@ -6,6 +6,7 @@
 //! the labels of the rest; a device with fewer pins takes the first terminals. The result says
 //! which of both happened, so that the person sees a symbol that does not fit the article.
 
+pub mod interface;
 use kxcatalog::{repository::Articles, Connection, Product, Status};
 use kxmodel::edit::{Edit, Schematic};
 use kxmodel::ElementId;
@@ -75,18 +76,27 @@ pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, device: ElementId, pro
     out
 }
 
-/// The product with this type (case ignored); a released one before a draft.
-pub fn find_product<'a>(cat: &'a dyn Articles, typ: &str) -> Option<&'a Product> {
+/// A type label does not identify one of several live products, even if only
+/// one has been released. Use the product id to make that choice explicit.
+pub fn resolve_type<'a>(cat: &'a dyn Articles, typ: &str) -> Result<Option<&'a Product>, String> {
     let typ = typ.trim();
     if typ.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let rank = |p: &Product| match p.meta.status {
-        Status::Released => 0,
-        Status::Draft => 1,
-        _ => 2,
-    };
-    cat.products().iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ)).min_by_key(|p| rank(p))
+    let mut hits = cat.products().iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(typ));
+    let mut live = hits.clone().filter(|p| p.meta.status != Status::Deprecated);
+    let first = live.next();
+    if live.next().is_some() {
+        return Err(format!("Mehrere Produkte für {typ}. Bitte die Artikelkennung auswählen."));
+    }
+    if first.is_none() && hits.next().is_some() {
+        return Err(format!("Der Artikel {typ} ist zurückgezogen."));
+    }
+    Ok(first)
+}
+
+pub fn find_product<'a>(cat: &'a dyn Articles, typ: &str) -> Option<&'a Product> {
+    resolve_type(cat, typ).ok().flatten()
 }
 
 /// Products to choose from: those of the aggregate type (all if `aggregate_type` is `None` or has

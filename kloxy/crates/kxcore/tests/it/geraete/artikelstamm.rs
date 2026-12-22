@@ -237,3 +237,38 @@ fn the_parts_and_the_used_types_of_a_kloxy_project_are_overviewed_and_taken_over
     assert!(r.deleted.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ambiguous_motor_graphics_and_missing_named_symbols_require_a_choice() {
+    let dir = temp("motor-choice");
+    let src = sources(&dir);
+    let mut library = kxsdk::api::library::electrical::library();
+    let motors = library.groups.iter_mut().find(|g| g.code == "M").unwrap();
+    let mut second = motors.symbols.iter().find(|(id, _)| id == "001").unwrap().1.clone();
+    second.id = "FEM999".into();
+    second.name = "Motor Variante".into();
+    motors.symbols.push(("999".into(), second));
+    let lib = kxadapter::ewf::write_library(&dir, &library).unwrap();
+    let (mut w, _p) = demo("motor-choice");
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[lib]);
+    for (typ, symbol) in [("Motor offen", ""), ("Motor gewählt", "FEM999"), ("Motor fehlt", "FEM404")] {
+        let input = ce::ProductInput { maker: "Test".into(), typ: typ.into(), symbol: symbol.into(), ..Default::default() };
+        let id = ce::save_product(Some(&dir.join("Katalog")), &input).unwrap().id;
+        articles::article_set(&src.paths(), ArtOrigin::Katalog, &id, 0, ArtField::Group, "M3L").unwrap();
+    }
+    let issue = w.doc.article_symbol("Motor offen", &src).unwrap_err();
+    assert!(issue.contains("FEM001") && issue.contains("FEM999"), "{issue}");
+    assert_eq!(w.doc.article_symbol("Motor gewählt", &src).unwrap(), "FEM999");
+    assert!(w.doc.article_symbol("Motor fehlt", &src).unwrap_err().contains("FEM404"));
+    let hits = w.doc.find_articles("Motor offen", 10, &src);
+    assert!(hits[0].symbol.is_empty());
+    for maker in ["Testrot", "Testblau"] {
+        let input = ce::ProductInput { maker: maker.into(), typ: "Motor doppelt".into(), symbol: "FEM999".into(), ..Default::default() };
+        ce::save_product(Some(&dir.join("Katalog")), &input).unwrap();
+    }
+    let filtered = w.doc.find_articles("Testblau", 10, &src);
+    assert_eq!(filtered.len(), 1);
+    assert!(filtered[0].symbol.is_empty() && filtered[0].missing.contains("Mehrere"));
+    assert!(w.start_place_article("Motor doppelt", &src).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -260,6 +260,8 @@ pub struct Product {
     /// type data when the article is a cable
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cable: Option<CableData>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<crate::equipment::evidence::Record>,
 }
 
 /// Type data of a cable article: what every cable of this article has, so it is not typed per cable.
@@ -291,7 +293,7 @@ pub struct EtimFeature {
 }
 
 /// The signal kinds the product form offers until a company sets its own list (free text is allowed as well).
-pub const SIGNALS: [&str; 8] = ["0–10 V", "4–20 mA", "Pt1000", "Ni1000", "NTC", "Kontakt", "Bus", "230 V"];
+pub const SIGNALS: [&str; 9] = ["0–10 V", "2–10 V", "4–20 mA", "Pt1000", "Ni1000", "NTC", "Kontakt", "Bus", "230 V"];
 
 /// One terminal of an article: the label on the device and what it carries.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
