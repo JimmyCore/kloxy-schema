@@ -2,20 +2,38 @@
 
 Use this Swiss building automation profile to start a project, design original templates and
 exercise Kloxy without a customer, company files, a provider or a live installation. It is a
-Kloxy design proposal. The [work plan](../plans/checked-draft.md) owns implementation and approval.
+Kloxy design proposal. The [release table](../plans/checked-draft.md#release-table) defines implementation and acceptance.
 The [reference jobs](schematic-integration.md#reference-jobs) define the end-to-end cases.
 
 **Source check 2026-12-21.** Public full documents, publisher catalogue entries and Kloxy choices
 have different authority. The examples are synthetic. The linked standards identify scope and editions.
 No clause-level conformity, workshop approval or suitability for a particular site is asserted.
 
+## Company test standard
+
+**Kloxy Schema CH v1** is a synthetic office profile for development and comparison.
+Use three separate inputs. The application may read the first two. Only the evaluator reads
+the third. The profile uses the existing [Standard store](../../kloxy/crates/kxsdk/src/standard/drawing/store.rs).
+It changes no installed company settings.
+
+| Input | Contents and use |
+|---|---|
+| [Test company](../../kloxy/crates/kxcore/tests/it/ki/public_planning/company/Standard/standard.json) | Load the containing `company` folder on a disposable copy. Version 1 uses native Kloxy, 10 pt pin grid, 1 pt wire width and 20 pt terminal alignment tolerance. These are house choices. No locked values, automatic designation conversion, text, feeder band or symbol-style prescriptions. |
+| [Briefs](#five-original-briefs) and [German requests](../benchmarks/2026-12-21_public-planning.md) | Use the structured data for tool replays. For language trials start with the request, authorised documents and the allowed answers to clarification questions. Keep unknowns open until evidence arrives. |
+| [Expected proposals](../../kloxy/crates/kxcore/tests/it/ki/public_planning/expectations.json) | The evaluator pins the same name and version, 26 expected identities over five jobs, parents, selected names, quantities, facts and unknowns. Case H02 includes L02. This file checks the structured planning preview. For a free-text draft compare engineering roles and bindings after resolving IDs. Equivalent wording is allowed. |
+
+Do not add the expected file, control answers, injected faults or reviewer notes to retrieval,
+prompts, company bundles or training data. A public development case cannot be made blind by
+renaming a plant. Use an independent reference model and new combinations for release trials.
+Change the profile revision and record the difference when a house rule changes. Recheck affected
+cases on copies of both revisions. A customer can adopt a copy without editing the test standard.
+
 ## Start a project
 
-1. Pick the [standard sheet structure](../../kloxy/crates/kxcore/tests/it/ki/public_planning/standard.json) for a new project.
-   The [compact variant](../../kloxy/crates/kxcore/tests/it/ki/public_planning/compact.json) exercises a second office configuration.
-   Each file is a value for `generation.sheet_structure` in the
-   [existing setting](../../kloxy/crates/kxcore/src/base/settings/catalog/project.rs).
-   Apply one in an isolated company scope. Pin the version and review the difference before adoption.
+1. Load the [test company](#company-test-standard) and use its `values["generation.sheet_structure"]`.
+   To exercise the second configuration, replace only that [setting](../../kloxy/crates/kxcore/src/base/settings/catalog/project.rs)
+   in an isolated copy with the [compact variant](../../kloxy/crates/kxcore/tests/it/ki/public_planning/compact.json).
+   Identify the preset and content fingerprint separately in results. Pin the version before adoption.
 2. Start with a brief below. Each JSON file contains the `target` and `rows` for
    [engineering_planning](../../kloxy/crates/kxcore/src/ai/tools/planning.rs).
    Read first with `{}`, set `revision` to the returned `planning_revision` and preview.
@@ -86,6 +104,47 @@ option without an exact 2–10 V choice. Preserve the evidence outside that fiel
 selection open until the exact range and controller scaling can be represented. Verify the actual
 connection diagram before binding terminals. The [LR24A-MOD sheet](https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_LR24A-MOD_datasheet_de-ch.pdf) documents
 a different interface including BACnet MS/TP and Modbus RTU. A similar name cannot authorise a swap.
+
+## Control and drawing cases
+
+Use these original **test briefs** to extend each base proposal. The additions are explicit
+hypothetical instructions for that case only. They supply no installation settings or automatic
+design approval. Run each base brief first. Apply the stated addition as reviewed evidence in
+a second copy. Inject one fault in a third copy and keep the valid design as a control.
+For the fourth case vary the indicated equipment or grouping without an exact template.
+
+| Case and source locator | Reviewed addition and expected drawing | Missing input or injected fault | Additional combination |
+|---|---|---|---|
+| H01 · [Siemens hydraulics §1.4.5](https://sid.siemens.com/api/khub/documents/P9cqjqSZ5rBxnTPd7K0AJQ/content#page=16) | Use T01 after mixing as the measured value for a supply-temperature loop, V01 as actuator and T02 as return observation. Include PU001 command and independent running feedback. Trace the [mixed circuit](#from-brief-to-drawing), signal list and command path. | No pump rating or run contact evidence means an open selection. Move T01 upstream or feed the command back as proof of running. Expect CH-PATH or CH-CONTROL on that object. | Change the pump to a documented bus interface. Retain the process role and update the point contract. |
+| L01 · [Siemens BT 0096 §§4.2.1–4.2.2](https://sid.siemens.com/api/khub/documents/Jn5pg2eh5e4HQ~fVpeLO0g/content#page=36) and [BBL examples](#public-source-register) | Separate outdoor and supply air from extract and exhaust. Identify D01, D02 and the recovery bypass D03. Link the supply measurement T01 to the recovery request. Keep T02 and both fan run indications distinct. | No approved sequence means no inferred stage order, setpoint or protection action. Swap T01/T02 or reuse F01's feedback for F02. Expect CH-PATH or CH-CONTROL. | Add a separately approved heating coil with a recovery-before-heating sequence. Trace the two stages and their evidence without inserting a cooling coil. |
+| K01 · [Siemens hydraulics §1.4.1](https://sid.siemens.com/api/khub/documents/P9cqjqSZ5rBxnTPd7K0AJQ/content#page=12) | Bind the two-way valve to its own cooling demand and both water readings to their actual sides. Show the source of the demand separately. | Leave sizing, valve authority and output span open. Swap in the mixing group or substitute another branch's return. Expect CH-PATH. | Add a second coil with repeated local tags on a different branch. |
+| R01 · [Siemens BT 0001 §3.8.5](https://sid.siemens.com/api/khub/documents/ho3sIEze5Hf4_QgsL08WMQ/content#page=32) | After importing and matching all 24 rooms, keep the cooling exception in room 07. Trace 23 cooling demands and preserve the requested CO₂ sensing function. | Without zone allocation defer device quantities. Overwrite room 07, invent missing addresses or turn 23 demands into 23 valves without a profile. Expect CH-SCOPE. | Compare a shared zone and individual service with explicit allocations. |
+| H02 + L02 · [BBL plant and point lists](#public-source-register) | Relate the heating coil to distinct water and air sensors. Use L02.T01 for supply air observation, H02.T01 for water and separate bus and wired assignments for pump and fan. | Leave a missing bus address open. Merge both T01 readings or infer a water temperature from air. Expect CH-ID or CH-PATH. | Move one point to a different station and preserve the other branch. |
+
+For every resolved loop, record the measured quantity, reference or request, commanded device,
+output, independently observed feedback where required, linked function, documented modes and
+open questions. For a delay-only revision, only the description and affected test obligations
+change. Preserve wire endpoints and local edits. The following checks concern evidence in the
+engineering records. Controller execution and field behaviour require separate tests.
+
+| Input evidence | Required finding or decision |
+|---|---|
+| H01 has an enable command and no independent run contact | Keep “running” unresolved. A command alone cannot satisfy the requested return signal. |
+| L01 has a recovery request and no supported bypass feedback | Display requested position separately. Leave actual position unknown. |
+| The L01 sequence revision reverses stage order while the old sequence remains active | Identify both source versions and ask which applies before issuing the affected function. |
+| A newer clause changes only a reviewed delay | Mark its old test result stale, keep unrelated tests valid and compare the reopened net list. |
+
+### Product selection case
+
+Use the query “Belimo stetig, vier Anschlüsse, mit Stellsignal”. Ask for the exact type or
+missing interface evidence. Then supply the [LR24A-SR data sheet, 16 November 2026, pp. 1 and 3](https://www.belimo.com/mam/general-documents/datasheets/de-ch/belimo_LR24A-SR_datasheet_de-ch.pdf).
+Check the four lead identifiers **1, 2, 3, 5** against the connection drawing. A four-core
+cable does not prove four numbered terminals on a selected graphic. Preserve the operating range
+and direction of Y and U. Require evidence for the project supply, controller configuration,
+scaling and any requested feedback before confirming the binding. Test a numbered 1–4 substitution,
+a Y/U swap, silent 0–10 V conversion and a similarly named bus device. Report the exact
+incompatibility or remaining question. Keep the article separate from the selected valve body.
+This is an interface test. It makes no hydraulic selection for H01.
 
 ## Sheet and handover convention
 
@@ -160,9 +219,25 @@ A public catalogue record alone cannot establish clause compliance.
 | CH-ID | Merge two objects by equal short tag. | Block the affected export until traced by stable identity. |
 | CH-PATH | Substitute a label or crossing for a real path after reopen. | Reject missing or forbidden connections against independent expected endpoints. |
 | CH-SIGNAL | Swap direction or drop a range offset. | Hold the assignment pending unit, range, scaling and device evidence. |
+| CH-CONTROL | Substitute a command for an observation or keep a test after its clause changes. | Show missing feedback or stale test evidence by function and revision. |
 | CH-SHEET | Hide a reference at print scale. | Warn during authoring. Hold verification of unreadable required information. |
 | CH-ISSUE | Keep the old terminal list after a revision. | Reconcile all lists to the same saved revision before acceptance. |
 | CH-SCOPE | Claim a pass without an applicable clause or test. | Display the coverage gap. Continue unrelated checks and authoring. |
+
+### Evidence by source
+
+| Evidence class | Use in the test | Required boundary |
+|---|---|---|
+| Office profile and original briefs | CH-ID, CH-SHEET and the [control cases](#control-and-drawing-cases) | Record house policy, profile version and the approved project override. |
+| Siemens guides and BBL examples | CH-PATH and CH-CONTROL | Compare the selected topology, sequence and point roles. No inherited customer mandate. |
+| Device and module data sheets | CH-SIGNAL and CH-PATH | Pin the exact device, revision, page, configuration, unit and pin evidence. Missing or conflicting inputs stay open. |
+| UZH, KBOB and exchange references | CH-ISSUE and CH-SHEET | Compare the issued set, printed page and target import on the approved profile. |
+| [Edition register](#edition-and-scope-register) | CH-SCOPE for each claimed clause | Record jurisdiction, applicability, edition, amendment, clause locator, reviewer and the positive and negative tests separately. |
+
+For each applicable rule freeze a valid control, a targeted violation and an absent-evidence case.
+Classify the outcome as verified, violated, unresolved or outside scope with reason. Only reviewed
+applicability can remove an obligation from a denominator. Keep company test coverage, manufacturer
+evidence and reviewed normative coverage as three separate totals. Missing access is unresolved.
 
 ## Reproducible evaluation
 
@@ -171,7 +246,10 @@ separate structured input checks from future model evaluation.
 
 Run the [public tests](../../kloxy/crates/kxcore/tests/it/ki/public_planning/mod.rs) from `kloxy/` with
 `cargo xtask check --crate kxcore --filter ki::public_planning`. They use the existing
-disposable project fixture. Run `cargo xtask check --crate kxcore --filter ki::messlatte`
+disposable project fixture. The preview checks expected values, unknowns and original citations.
+The sheet test reads the company format and exercises reserved numbers and missing bindings with
+both configurations. Only the [integration work](../plans/checked-draft.md#release-table) can establish
+drawing, control, print, hardware and live-model results. Run `cargo xtask check --crate kxcore --filter ki::messlatte`
 for the separate offline tool references.
 
 - **Development.** Give the agent only the request and necessary evidence. Target five families

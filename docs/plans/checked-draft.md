@@ -7,55 +7,93 @@ status: active
 
 # Kloxy Schema work packages
 
-**One project, two agents.** Deliver a checked schematic from a partial brief or an existing
-installation. Keep manual work intact and prove that another planner can reopen and change the issue.
-Use this file on `main` for ownership, prerequisites, acceptance criteria and status.
-
-| Owner | First handoff | In parallel |
-|---|---|---|
-| [Agent 1](#agent-1) | Use the DRAFT-8 H01 replay. Share the valid circuit and its faulty counterpart for SCHEMA-1. | Verify real connections, repairs, page quality, exchange and delivery. |
-| [Agent 2](#agent-2) | Publish equipment interfaces and expected quantities with SCHEMA-2. Use the H01 pair for integration. | Build the catalogue, plant variants, generator and desktop workflow. |
-
-Start now with the [Swiss public baseline](../reference/schema-norms.md). No customer files,
-external partner or live installation are needed to develop, run offline tests or prepare
-model comparisons. Use the two synthetic office profiles and independently authored variants.
+**Goal for this iteration.** Deliver an editable schematic from a partial brief or a retrofit,
+through the planner workspace, built-in tools and supported desktop interactions. Measure the same
+saved project against the [Kloxy Schema CH test standard](../reference/schema-norms.md#company-test-standard)
+and independent references. The target is 100% of the [release table](#release-table).
+This is the single plan on `main`. Package counts in [STATUS](../STATUS.md) describe work remaining.
 
 ## Handoff for parallel work
 
-Take the first unfinished row in your section whose inputs are available. Keep ongoing work with
-its owner. Check `main` before editing. Change only your row and refresh the generated summary with
-`node kloxy/tools/docs.mjs --write`. Coordinate changes to shared files before touching them.
+| Sequence | [Agent 1](#agent-1) · SDK, checks and delivery | [Agent 2](#agent-2) · engineering content and desktop | Exchange |
+|---|---|---|---|
+| 1 · Finish current changes | Finish SCHEMA-18. Keep SCHEMA-20 running on the existing H01 pair. Start SCHEMA-22 independently of the drawings. | Finish SCHEMA-17 with the merged repairs. Start SCHEMA-21 using the CH profile. | Share the release report fields, an H01 draft and fault, selected object IDs and L01 navigation steps. |
+| 2 · Bind the contracts | SCHEMA-23, 24 and 25. Supply versioned operations, provider fixtures and independent engineering checks. | SCHEMA-29, 30 and 31. Supply an exact actuator variant, a plausible wrong one, search results and verified pin mappings. | Use the same L01 fan, H01 valve and mixed H02/L02 tags. Exchange identities and schemas. Keep the answers outside generation. |
+| 3 · Complete the workflows | SCHEMA-26 and 27. Finish SCHEMA-20 once SCHEMA-21 lands. | SCHEMA-32, 33, 34 and 35. Publish versioned content, regulation cases, accessible controls and editing workflows. | Compare both views, traces, visible edits, exports and reopen on copies. Start the UI driver with the selection panel from SCHEMA-17. |
+| 4 · Decide release | SCHEMA-28 integrates reports. Own automated, regression and hardware evidence. | Supply the catalogue and profile inputs. Coordinate application, model and workshop trials. | Run the [evidence stages](#engineering-inputs) on one candidate. Independent reviewers own their decisions. Fix failed cases and repeat affected comparisons. |
 
-DRAFT-1 through DRAFT-7 provide the baseline, planner approval, variant selection, findings
-and targeted repairs. The [offline comparison](../benchmarks/2026-12-21_checked-draft.md)
-includes the [H01 replay](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs) for DRAFT-8.
-It checks the principle connection, PLC assignment and relay contacts as separate requirements.
+Start the engineering inputs, manual baseline and PERF-1 in parallel with sequence 1.
+These sequences coordinate handoffs. Take the next ready row in your section while waiting
+for an input. Within a sequence, follow the dependencies in the package rows.
+SCHEMA-20 covers the original matrix. SCHEMA-28 extends its report to the full release table.
+A completed package can supply a fixture to a new one without reopening its status.
 
-- Agent 1 owns independent expected paths, fault mutations and comparisons. Agent 2 owns
-  editable drawings and template bindings for the [five briefs](../reference/schema-norms.md#five-original-briefs).
-  Keep expected answers outside the generator. Never import public test cases as blind inputs.
-- Agent 1 owns proposal checks, repair and replay. Agent 2 owns planning and generation.
-  Update the command registry and generated declarations with the operation that changes them.
-- Agree on object IDs, expected endpoints and evidence for the H01 pair. Agent 1 uses the
-  SCHEMA-2 interfaces for process checks. Agent 2 waits for SCHEMA-6 before composing the whole plant.
-- Use existing drawings for early layout tests. Agent 2 hands off SCHEMA-9 and SCHEMA-10 for
-  wiring and layout verification, then SCHEMA-14 for repairs. Agent 1 runs the integrated comparison
-  after Agent 2 finishes the project workflow.
+Agent 1 owns the SDK contract, registry checks, render evidence, test driver and score calculation.
+Agent 2 owns catalogue, planning, bindings, editor and accessible UI. Each producer updates its own
+operation, tests and generated declarations together. Agree on shared signatures before edits.
+Check `main`, preserve the other agent's rows and run `node kloxy/tools/docs.mjs --write` after changes.
 
-[Inputs](#engineering-inputs) · [Automated checks](#automated-verification) · [Human review](#manual-acceptance) ·
-[Model trials](#live-model-evaluation) · [Hardware](#release-measurements) · [Release](#release-decision)
+Use the [blueprint](../reference/architecture.md), [shared cases](../reference/schematic-integration.md)
+and [five public briefs](../reference/schema-norms.md#five-original-briefs). No customer site is
+needed. MCP stays [deferred](#deferred) and contributes no work, acceptance prerequisite or credit.
+PLC hardware, point mapping and documented functions are in scope. Controller software, simulation
+and web HMI follow in [Studio](../reference/studio.md#after-schematic-acceptance).
 
-The [blueprint](../reference/architecture.md) defines module boundaries. Use the
-[shared test cases](../reference/schematic-integration.md) for both workstreams.
-[MCP is on hold](#deferred). PLC software, web HMI and controller simulation remain in
-[Studio](../reference/studio.md#after-schematic-acceptance). They do not gate schematic delivery.
+[Implementation](#stages) · [Inputs](#engineering-inputs) · [Automated checks](#automated-verification) ·
+[Human review](#manual-acceptance) · [Model trials](#live-model-evaluation) ·
+[Hardware](#release-measurements) · [Release](#release-decision)
+
+## Release table
+
+The starting values are earlier engineering estimates. “Partial” and “open” mark areas without
+a numeric baseline. Keep them for comparison only. Each row below needs its implementation,
+the stated behaviour and the listed evidence on the same candidate. The target is **26 of 26**.
+Never average the estimates or infer acceptance from the number of commits.
+
+| Area | Starting estimate | Implementation · SCHEMA IDs | Required result and evidence |
+|---|---|---|---|
+| Architecture | 90% | 1, 19, 22, 23 | Layer and adapter tests pass, one writer, no format or view dependency in engineering logic. SCHEMA-V. |
+| Native KXP and KXS | 90% | 14, 19, 35 | Open, change, interrupt, recover, undo and reopen without identity drift. PLANT-V, SCHEMA-V. |
+| EWF and other adapters | 85% | 19, 23, 35 | Standalone and linked round trips, unchanged bytes, losses explained, test adapter parity and MacSchema reopen. GEN-12, DELIVERY-3. |
+| CAD editing | 85% | 12, 13, 35 | Both sheet kinds editable at print scale, routing and manual positions survive changes. DELIVERY-4, PERF-6. |
+| Symbols and libraries | 85% | 31, 35 | Same motor across graphics, personal tree, authoring and port checks survive reopen. SCHEMA-CHECK, DELIVERY-2. |
+| Catalogue software | 80% | 29–32 | Import, technical search, version pin, replacement and rollback. SCHEMA-CHECK. |
+| Verified products | 15% | 29–32 | Every required variant on the frozen list has reviewed evidence and bindings. Publish actual verified / required counts by manufacturer. GEN-13, SCHEMA-DATA, GEN-14, SCHEMA-AGENT. |
+| PLC hardware and I/O | 80% | 8, 10, 11, 31 | Reconcile slot, channel, reserve, address, conductor and signal. GEN-7, GEN-10, DELIVERY-6. |
+| Project and plant model | 80% | 2–5, 17, 33 | Preserve partial facts, revisions, room exceptions and regulation clauses. PLAN-D, PLAN-V, PLAN-R. |
+| Principle and hydraulics | 75% | 6, 21, 25, 33 | Validate flows, ports, bypass and sensor positions independently across sheets. PLANT-D, PLANT-V, DELIVERY-4. |
+| Electrical generation | 75% | 7, 9–12, 21, 31 | Correct named terminals, switching and continuations, including combinations without an exact typical. GEN-7, GEN-10, GEN-14. |
+| Agent context and planning | 80% | 16, 24, 30 | Retrieve just the authorised evidence, explain decisions, abstain on missing facts. PLAN-V, INT-6. |
+| Checks and repairs | 75% | 11, 13, 15, 25 | All required defects detected for the right reason. Valid cases pass, unsupported repairs stop. PLANT-V, SCHEMA-V. |
+| Swiss starter drawings | 35% | 21, 32, 33 | Five paired editable sets × two sheet profiles, protected change and repeat. GEN-13, DELIVERY-0, DELIVERY-4, DELIVERY-7. |
+| Standards and rule coverage | 40% | 18, 25, 33 | Each in-scope claim traced to applicable evidence and tests. NORM-1, NORM-1a, NORM-9. |
+| Workshop and handover | 70% | 18, 19, 20 | Every issued sheet and list reconciled, corrected and independently reopened. DELIVERY-3, DELIVERY-6. |
+| End-to-end workflow | 65% | 14, 17, 35 | Partial brief to reviewed issue and retrofit with no lost or repeated decisions. PLAN-R, PLANT-R. |
+| Office performance | 75% | 20, 24, 26–28, 35 | Bounded reads, render and edits within frozen budgets on office hardware. EFF-4, PERF-1 through PERF-6. |
+| Real model reliability | 40% | 20, 24, 28, 30 | Meet the [paired targets](#measures) with independent tasks and recorded misses. AI-10, AI-10a, GEN-11, INT-6b, INT-6, PLANT-L, SCHEMA-L, SCHEMA-AGENT. |
+| Internal SDK | Partial | 22, 23 | Every supported action has a typed contract, lifecycle, example and denial case. SCHEMA-SDK. |
+| Structured tool calls | Partial | 22–24 | Schema, error, scope, dry run and single commit parity. SCHEMA-SDK. |
+| TypeScript automation | Partial | 22, 23 | Same rights, rollback, bounded runtime and generated types. SCHEMA-SDK. |
+| Model portability | Partial | 24, 26 | Each advertised provider passes its declared capability profile. SCHEMA-SDK, SCHEMA-L, SCHEMA-AGENT. |
+| Visual and multimodal checks | Partial | 26 | Versioned render evidence catches seeded visual faults, with a tested fallback. SCHEMA-CHECK, SCHEMA-UI, SCHEMA-AGENT. |
+| Desktop automation tests | Partial | 27, 34, 35 | Shipping application passes the external interaction suite. SCHEMA-CHECK, SCHEMA-UI. |
+| Common desktop access for agents | Open | 27, 34 | A second client completes the same scoped Kloxy tasks via the visible UI. SCHEMA-UI, SCHEMA-AGENT. |
+
+The supported external interface in this iteration is the **visible Windows application** and its
+accessibility tree. An external agent can use the same controls as a planner. Keep the Rust SDK
+internal. No new external command port, general control of the operating system or hidden approval
+path is required. Report external desktop results separately from built-in tools.
+Treat a desktop agent as having the rights of the signed-in user. An accessible confirmation
+button alone cannot prove human approval. Use disposable copies and stop before approval. Keep
+the reviewed issue in a separate planner session outside the driver's control. A general third-party
+programming API remains outside this claim.
 
 ## Stages
 
 ### Agent 1
 
-**Verification, drawing quality and delivery.** Use the same plant and endpoint identities for
-the replay and the coverage matrix. Derive expected results independently of the generator.
+**SDK, verification and delivery.** Finish SCHEMA-18 and continue SCHEMA-20.
+Start SCHEMA-22 on the existing operations. Keep expected results independent of generation.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
@@ -68,12 +106,19 @@ the replay and the coverage matrix. Derive expected results independently of the
 | SCHEMA-15 | Repair related findings without weakening the brief | After DRAFT-6, DRAFT-7 and SCHEMA-11 through SCHEMA-14 add bounded proposals for a missing required component, incompatible article, cross-sheet endpoint and displaced group. Reuse the existing repair budget and the original obligations. Recheck electrical, process, layout and neighbouring work after every step. Stop on ambiguity, protected work, uncertain sizing, repeated failure or loss of permission. Compare a cold rebuild. | done |
 | SCHEMA-18 | Reconcile every workshop and handover output | After SCHEMA-11 through SCHEMA-14 extend existing release comparisons across drawing PDF, cabinet, materials, cables, terminals, I/O, registers, EDE, function descriptions, test records and revision changes. Trace each supported row to a source and revision. Flag missing, stale, extra and unverified outputs. Exercise the approved NORM profile, a legitimate recorded exception and an invalid forced issue. A bypass never earns a verified result. | active (code) |
 | SCHEMA-19 | Recover interrupted changes and exchange existing projects | After SCHEMA-14 and SCHEMA-18 exercise native, standalone and linked EWF copies through the shipping registry. Cover takeover, a missing symbol, conflicting external edits, interrupted writes, recovery, version upgrade, unrepresentable data and fallback to the previous issue. Verify unrelated bytes, hand edits, identity mapping and loss reports. Run the same supported operations through the test adapter. Fix uncovered recovery paths without a second writer. | done |
-| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19, SCHEMA-21 and DRAFT-8. Drive the desktop and built-in agent operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and each [release decision](#release-decision). Test that a skipped case, stale report or false success prevents closure. | active (code) |
+| SCHEMA-20 | Automate the complete release comparison | Extend SCHEMA-1 alongside development. Finish after SCHEMA-2 through SCHEMA-19, SCHEMA-21 and DRAFT-8. Drive the desktop and built-in agent operations on copies through production entry points. Compare expected, first displayed, repaired, saved and reopened results. Include cancellation, bounded reads on 500 sheets and injected missing evidence. Emit one report linking independent findings, costs where available and the original matrix outcomes. Preserve unresolved fields for SCHEMA-28. Test that a skipped case, stale report or false success prevents closure. | active (code) |
+| SCHEMA-22 | Publish the internal SDK operation catalogue | Start from [kxsdk::api and host tools](../reference/agent-scripts.md), the [registry](../../kloxy/crates/kxcore/src/ai/register.rs) and the [shared scenarios](../reference/schematic-integration.md). Inventory reads, selection, edits, generation, check, repair, review, undo, save and issue. For each operation declare stable ID, version, input and result types, units, errors, scope, effects, mode, limits and permitted callers. Mark planner-only actions explicitly. Generate agent schemas, TypeScript declarations and executable examples from the same definitions. Fail on drift, missing classification, unreviewed expansion or incompatible version. | open (code) |
+| SCHEMA-23 | Enforce one transaction across SDK, tools and scripts | After SCHEMA-22 test typed operations, structured calls, bounded QuickJS scripts and allowed desktop commands on the same task and revision. Resolve permissions per nested call including generic dispatch. Preview a batch on a private copy. Reject invalid IDs, stale approval, revoked rights, out-of-scope reads and file or network effects. Cancel, exhaust limits and inject failure mid-batch without live changes. Apply once with planner approval, audit, undo, redo and reopen across adapters. | open (code) |
+| SCHEMA-24 | Bound agent context and verify provider compatibility | After SCHEMA-22 connect [context](../../kloxy/crates/kxcore/src/ai/context.rs) to revisioned object, connection, source, example and decision queries. Provide a compact overview, paged details and changed objects only. Compare fresh and cached results on 500 sheets. Declare model capabilities for structured calls, images and streaming. Replay recorded synthetic replies for each supported provider, including partial calls, invalid units, retries, cancellation, timeouts, poisoned source text and unavailable capabilities. No implicit provider switch or duplicate edit. | open (code) |
+| SCHEMA-25 | Check the company standard and control evidence independently | Use the [CH cases](../reference/schema-norms.md#control-and-drawing-cases) and SCHEMA-11, 13 and 18. Resolve rule, applicability, source, revision, severity and observed object or endpoint. Distinguish company policy, manufacturer limits and reviewed clauses. Compare process, control, I/O, wiring, printed output and handover after reopen. Exercise each valid case, missing evidence and a single targeted fault. An unavailable check stays visible and blocks the affected verified claim. Add the SCHEMA-21 drawings when available. | open (code) |
+| SCHEMA-26 | Give agents revisioned visual evidence | After SCHEMA-24 reuse the editor and print renderers for an overview and bounded crops with page, object IDs, scale, revision and before/after links. Mask unrelated content before disclosure. Test clipped labels, wrong junction dots, occlusion, stale crops, adjacent confidential objects and unavailable images. Reconcile visual observations with geometry and connectivity. Never infer electrical continuity or approve issue from pixels. Measure render time, bytes and cancellation. | open (code) |
+| SCHEMA-27 | Exercise the real Windows application from outside | Start after SCHEMA-17 and complete with SCHEMA-34. Drive a packaged build in an isolated user session through Windows UI Automation and keyboard input. Cover open copy, select, inspect, query product, propose, compare both sheets, defer, cancel, resume and inspect a reopened result. Record the accessible tree, focus and redacted evidence on failure. Test DPI, language, wrong window, stale selection, blocked approval and cancellation. Avoid internal IPC and coordinate-only assertions. | open (code) |
+| SCHEMA-28 | Calculate release coverage and prevent false passes | Extend SCHEMA-20 after SCHEMA-22 through SCHEMA-27 and SCHEMA-29 through SCHEMA-35. Implement the [release calculation](#release-calculation) in the existing comparison report. Record expected and executed identities, evidence links, revision, path, performance and model metrics. Inject a missing profile, stale render, duplicate run, empty product role, unreviewed clause and a skipped or failed trial. Verify the affected row stays open. The calculation runs with incomplete evidence before the first acceptance run. | open (code) |
 
 ### Agent 2
 
-**Planning, catalogue and generation.** Start the catalogue and room inputs in parallel with
-the H01 replay. Give Agent 1 a usable output fixture early.
+**Planning, catalogue, drawings and desktop.** Finish SCHEMA-17 and start SCHEMA-21.
+Share the H01 pair first. Keep the released catalogue separate from evaluation answers.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
@@ -85,10 +130,17 @@ the H01 replay. Give Agent 1 a usable output fixture early.
 | SCHEMA-8 | Plan station, cabinet and network capacity | After SCHEMA-2 extend [assignment](../../kloxy/crates/kxplc/src/assign.rs) from individual demands to a provisional station, module, cabinet, terminal, supply and bus plan. Use explicit profile limits and reserves. Compare wired and bus variants. Preserve locked assignments, detect overload, duplicate addresses, incompatible channels and unavailable capacity. Report remaining demand and show the changed parts list. | done |
 | SCHEMA-9 | Compose a complete plant without an exact typical | After SCHEMA-4 through SCHEMA-8 and DRAFT-4 extend the [generator](../../kloxy/crates/kxsdk/src/plant/generate.rs) to connect compatible reviewed subassemblies by role and interface across plants and sheets. Test an unseen combination with no exact match. Reject a visually similar incompatible group, including a signal range or direction mismatch. Missing evidence stops only dependent work and is visible in coverage. Reordered inputs yield the same identities, connections and origin records. | done |
 | SCHEMA-10 | Generate conductor and terminal detail across boundaries | After SCHEMA-8 and SCHEMA-9 complete supported panel, field and bus paths from device pin through conductor, terminal, jumper and continuation to the specified destination. Bind cores, reserves, shields, references and ports where documented. Keep an unverified bundled link distinct from known individual pin assignments. Compare drawings, terminal and cable lists for a shared return, repeated local tag and cross-cabinet connection. | done |
-| SCHEMA-21 | Ship editable Swiss starter templates | Start from the [public briefs and sheet presets](../reference/schema-norms.md#start-a-project). Use existing KXS drawings, catalogue bindings and profile selection. Build original principle and electrical examples for the five jobs. Preserve exact source ranges through planning, including the [2–10 V case](../reference/schema-norms.md#from-brief-to-drawing). Offer a copy for local changes, show conflicts and keep older projects pinned. Integrate SCHEMA-9, SCHEMA-10 and SCHEMA-12. Verify both presets, reopen, an unsupported interface and a repeat without duplicate objects. | open (code) |
+| SCHEMA-21 | Ship editable Swiss starter templates | Start from the [public briefs and sheet presets](../reference/schema-norms.md#start-a-project). Load the [company test standard](../reference/schema-norms.md#company-test-standard). Use existing KXS drawings, catalogue bindings and profile selection. Supply exact range handling and the first H01 pair early to SCHEMA-29 and SCHEMA-20. Build original principle and electrical examples for the five jobs. Preserve exact source ranges through planning, including the [2–10 V case](../reference/schema-norms.md#from-brief-to-drawing). Offer a copy for local changes, show conflicts and keep older projects pinned. Integrate SCHEMA-9, SCHEMA-10 and SCHEMA-12. Verify both presets, reopen, an unsupported interface and a repeat without duplicate objects. | open (code) |
 | SCHEMA-14 | Preserve authored work through plant revisions | After SCHEMA-9 and SCHEMA-10 extend [regeneration](../../kloxy/crates/kxsdk/src/plant/regenerate.rs) across device substitutions, wired-to-bus changes, deleted branches, readdressing and revised company templates. Preview old, proposed and protected values. Retain moved terminals, deleted parts and unaffected overrides. Reject stale inputs. Verify cancellation, one local undo, redo, reopen and zero additional changes on repeat. | done |
 | SCHEMA-16 | Reuse reviewed corrections with explicit consent | After SCHEMA-1 and DRAFT-1 connect [corrections](../../kloxy/crates/kxagents/src/corrections.rs) to desktop review. Preview a redacted before and after example, save it locally on request, match by compatible roles and versions, explain reuse and support deletion after restart. Promotion to a company library needs separate approval. Test revoked rights, obsolete templates, cross-client isolation, exclusion of blind tasks and no implicit model training. | done |
-| SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. [Desktop navigation](../reference/plant-context.md#inspect-one-change-in-studio) is implemented. Verify the combined flow with bounded repairs once SCHEMA-15 lands. | active (code) |
+| SCHEMA-17 | Guide a planner through a whole project change | After DRAFT-8 and SCHEMA-14 through SCHEMA-16 connect the existing project explorer, planning table, both drawings, I/O, checks and issue preview by stable selection. Show one prioritised decision list with affected objects and evidence. Allow keyboard navigation, defer, resume, compare, accept or discard by valid scope. Test a partial failure, manual edit during agent work and reopening without repeated questions. Keep native actions available offline. [Desktop navigation](../reference/plant-context.md#inspect-one-change-in-studio) is implemented. Verify the combined flow with the bounded repairs from SCHEMA-15. | active (code) |
+| SCHEMA-29 | Capture product variants with source evidence | Extend [equipment](../../kloxy/crates/kxcatalog/src/equipment.rs) and SCHEMA-2. Key manufacturer, series, order code, regional variant and revision. Review permitted PDF or manual input by field with source, page, revision, units, pins, ports, voltage, command and feedback direction, span, scaling and protocol. Retain conflicting versions and unknowns. Import twice without duplicates. A lead, terminal and product code are different identifiers. Reuse the exact range support from SCHEMA-21. | open (code) |
+| SCHEMA-30 | Search the reviewed catalogue in engineering language | After SCHEMA-29 share one indexed query across desktop and agent. Test order codes, aliases, German abbreviations, units, typos and the [actuator request](../reference/schema-norms.md#product-selection-case). Explain ranking, conflicts, gaps and one useful clarification. Return alternatives without binding on ambiguity. Require exact match or explicit refusal on the frozen queries. Distinguish verified products from legacy guesses. Measure warm and cold queries offline. | open (code) |
+| SCHEMA-31 | Bind products to compatible graphics and typicals | After SCHEMA-29 extend [article resolution](../../kloxy/crates/kxcore/src/docs/articles.rs), symbol classes and typicals. Match function, view, verified port/pin map, signal span, direction and supply. Resolve named endpoints and alternatives across source, personal and company views. Eliminate first-match selection for unresolved groups. Test two motor drawings for one device, a distinct actuator, swapped Y/U, absent pin, different bus variant, stale source and equal-looking incompatible symbol. Recheck electrical and principle views after reopen. | open (code) |
+| SCHEMA-32 | Deliver the reviewed product pack and manage updates | After SCHEMA-30 and SCHEMA-31 import the SCHEMA-DATA manifest incrementally. Supply a versioned local pack, original symbol and typical links, provenance, customer overrides and offline search. Pin projects to a revision. Diff a changed data sheet, withdrawn product, substitute and conflicting company override before migration. Revalidate dependent points, terminals, lists and drawings. Test rollback, offline reopen, missing files and identical reimport. Report every uncovered role. | open (code) |
+| SCHEMA-33 | Ship regulation and control examples with both drawing sets | After SCHEMA-21 and SCHEMA-31 bind the [control cases](../reference/schema-norms.md#control-and-drawing-cases) to functional descriptions, plant points, actual paths and test records in both profiles. Expose the company profile, source, locks, proposal, missing sequence and affected contracts. Demonstrate a changed control clause, device substitution and wired-to-bus change. Preserve local overrides and keep text-only evidence unverified. Reuse SCHEMA-25 findings. | open (code) |
+| SCHEMA-34 | Expose the planner workflow to desktop agents | After SCHEMA-17 add stable accessible roles, names, automation IDs, focus order and keyboard commands to the explorer, decisions, catalogue, drawing selection, comparison and findings. Provide a bounded, synchronised object and connection inspector for the canvas. Announce selection, revision, busy state, errors and allowed actions. Reuse normal desktop commands and permissions. Expose no hidden objects or privileged automation endpoints. Test keyboard-only work and changed zoom with SCHEMA-27. | open (code) |
+| SCHEMA-35 | Close the manual editing and retrofit workflow | Use SCHEMA-14, SCHEMA-17, SCHEMA-31 and SCHEMA-34. Complete keyboard and pointer journeys for symbol editing, folder changes, placement, pins, wire routing, cross-sheet references, renumber, copy, conflict resolution and protected edits. Exercise an unsaved edit during a proposal, save failure, recovery, undo, redo and reopening through KXS, KXP and EWF. Render only affected sheets. Verify active selection, no lost work, matching lists and bounded memory on dense projects. | open (code) |
 
 ### Engineering inputs
 
@@ -104,6 +156,7 @@ Collect only missing evidence. Company-specific inputs are optional for this bas
 | NORM-1 | Confirm applicable editions for the declared scope | Start with the [edition register](../reference/schema-norms.md#edition-and-scope-register). Verify the applicable Swiss versions, amendments and contractual scope, including NIV, NIN, cabinet and machinery boundaries. Record access for each normative claim. Continue public checks independently of clause access. | open (data) |
 | NORM-1a | Map verified clauses and distinguish Kloxy rules | Extend the [rule evidence](../reference/schema-norms.md#rule-evidence) with reviewed edition, exact clause reference, method, scope and severity for each claimed rule. Check DCC to ICC migration and existing designation profiles. Leave unavailable clauses unverified. Keep licensed text outside the repository. | open (data) |
 | SCHEMA-D | Complete the independent reference set | Reuse GEN-13, PLAN-D, PLANT-D and DELIVERY-0. Supply only missing authorised inputs, expected results, acceptance limits and independent variants for the [reference jobs](../reference/schematic-integration.md#reference-jobs). Pin versions, reviewers, critical faults, sample sizes and manual baselines before comparison. Keep private files out of the repository. | open (data) |
+| SCHEMA-DATA | Freeze the required product and search set | Agent 2 derives the variant list from GEN-13 before scoring. Include a pump, valve and actuator, fans, dampers, sensors, room equipment, I/O and bus components across the five jobs. Cover every required role and interface, both wired and bus where specified, a near match and a missing option. Pin required order codes, revisions, sources, redistribution scope, approved mappings and expected results for exact, ambiguous and impossible queries. An independent reviewer validates each entry. Count legacy and unreviewed records separately. | open (data) |
 
 ### Automated verification
 
@@ -118,7 +171,9 @@ Run existing checks on the agreed data. Keep reference answers outside all gener
 | GEN-7 | Verify one conventionally wired plant | With GEN-13, generate protection, switching, rails, I/O, cables, terminals, cross references and principle sheets from a fixed model. Compare origins, named endpoints, assignments and bytes on repeat. No new findings. | open (check) |
 | GEN-10 | Compare the generated project with the reference | After GEN-7 generate the whole project from the model alone. Compare cabinet, network, plant sheets, states, terminal, cable, parts, point, EDE and bus exports with the frozen reference. Keep object IDs and unmatched endpoints for GEN-14. | open (check) |
 | GEN-12 | Verify takeover against the independently entered model | After GEN-13 and bus recovery compare plants, aggregates, stations, points, channels and buses with the independently entered reference. Regenerate from a copy, list unmatched objects and compare differences for GEN-14. | open (check) |
-| SCHEMA-V | Verify the integrated release candidate | After SCHEMA-20 and SCHEMA-D run the extended offline matrix, the [deep local verification](../guides/testing.md#verification) and the existing comparison stages on the release candidate. Reconcile report and source revisions. Every supported valid case passes and each seeded defect is detected for its intended reason. Keep failures and missing results visible. | open (check) |
+| SCHEMA-SDK | Compare all supported callers and models offline | Agent 1 runs SCHEMA-22 through SCHEMA-24 after contract freeze. Each supported operation × caller has a positive example or a declared denial. Exercise invalid, stale, revoked, cancelled, repeated and oversized cases. Compare typed outcomes, revision, audit, rollback and resource ceilings. Replay every listed provider with fixed synthetic transcripts. Report any untested capability explicitly. | open (check) |
+| SCHEMA-CHECK | Compare content, drawings and desktop behaviour | Agent 1 runs SCHEMA-25 through SCHEMA-27 and SCHEMA-29 through SCHEMA-35 on SCHEMA-DATA and the [company profile](../reference/schema-norms.md#company-test-standard). Compare all five drawing pairs under both presets, every query, fault, allowed exception and change after reopen. Exercise the packaged UI and image fallback. Count a hidden skip, a wrong automatic match or a silent substitution as failure. Keep this result separate from live model scores. | open (check) |
+| SCHEMA-V | Verify the integrated release candidate | After SCHEMA-28, SCHEMA-D, SCHEMA-SDK and SCHEMA-CHECK run the extended offline matrix, the [deep local verification](../guides/testing.md#verification) and the existing comparison stages on the release candidate. Reconcile report and source revisions. Every supported valid case passes and each seeded defect is detected for its intended reason. Keep failures and missing results visible. | open (check) |
 
 ### Manual acceptance
 
@@ -138,7 +193,8 @@ An authorised reviewer signs each result. Start with the baseline and references
 | DELIVERY-4 | Review the public ventilation typical | With the L01 example and GEN-13, add a sensor, move a terminal and regenerate twice. Check both views, I/O, cables, terminals, the preserved hand edit and deliberate conflict. Repeat gives zero edits. Check the bus variant and workshop release. | open (review) |
 | DELIVERY-6 | Verify target import and the as-built revision on a test system | After workshop and plant review, import EDE into an independent test target and trace the reference point through terminals, channel, BACnet, function description, display binding and test. Introduce a correction, retest and reopen both revisions. Identify simulated links. On-site commissioning requires separate field evidence for each actual deployment. | open (review) |
 | DELIVERY-7 | Repeat setup with the second office profile | Use a fresh isolated configuration and compact preset. Time setup against the 15-minute limit. Reproduce the reference issue, interrupt a save and reconcile an offline change after reopen. Compare effort and corrections with DELIVERY-0. Report a profile comparison without claiming two real company deployments. | open (review) |
-| SCHEMA-R | Decide schematic release against all evidence | After SCHEMA-V and SCHEMA-L reconcile all rows in the [release decision](#release-decision). A planner and the relevant trade reviewers inspect outstanding differences, verify corrections and record the signed scope against the exact candidate. Any missing mandatory evidence or unresolved blocker keeps this row open. | open (review) |
+| SCHEMA-UI | Review desktop access and visual evidence independently | After SCHEMA-CHECK a planner and a second accessibility client repeat the tasks on a clean Windows profile. Compare keyboard and pointer work, accessible object identity, redacted crops, actual page and printed result. Check that a desktop agent can stop before acceptance, a changed project cancels pending work and no additional privileges are granted. Record the scope of OS-level access and residual risks. | open (review) |
+| SCHEMA-R | Decide schematic release against all evidence | After SCHEMA-V, SCHEMA-L and SCHEMA-AGENT reconcile all rows in the [release decision](#release-decision). A planner and the relevant trade reviewers inspect outstanding differences, verify corrections and record the signed scope against the exact candidate. Any missing mandatory evidence or unresolved blocker keeps this row open. | open (review) |
 
 ### Live model evaluation
 
@@ -152,6 +208,7 @@ comparisons and real field evidence distinct. No subscription automation.
 | GEN-11 | Measure document capture on the three-plant PDF task | Reuse AI-10a. The model extracts the rated power from the attached data sheet, captures exactly three plants and generates their sheets in fewer than ten tool calls. Reopen and compare actual values and origins. Report wrong values and missing sources. | open (live) |
 | INT-6 | Compare reviewed blind tasks by family | After INT-6b, run the [paired protocol](#measures) on the blind cases. Publish sample sizes, regressions, verified completions, false accepts and blocks, questions, edits after review, latency, calls, tokens and cost per verified completion. Keep failed runs in the totals. | open (live) |
 | PLANT-L | Compare unseen projects with the baseline | After PLANT-V and independent review of the hidden references, reuse AI-10a and INT-6 where comparable. Run only on explicit request. Report results by family with paired trials, review effort and exceptions. A missing review stays unverified. | open (live) |
+| SCHEMA-AGENT | Measure products, images and desktop use | After SCHEMA-SDK, SCHEMA-CHECK and SCHEMA-UI use approved models on synthetic copies. Compare structured tools, tools with permitted page crops and an external desktop agent on matched tasks. Include uncertain products, one hidden visual fault and a changed selection. Stop the external agent at the review boundary. Measure correct choices, abstentions, errors, time, calls, bytes, cost and planner intervention by path. No accepted critical faults. Run only with explicit authorisation. | open (live) |
 | SCHEMA-L | Measure first drafts on additional unseen families | After SCHEMA-V and independent reference review, reuse the [paired protocol](#measures) and prior authorised results where identical. Run only missing comparisons with explicit authorisation and eligible providers. Report per-family evidence for new work and retrofit separately. No automated subscription trials. | open (live) |
 
 ### Release measurements
@@ -297,6 +354,30 @@ authenticate a reviewer. These reports do not commit orders or replace project r
   signals. A commissioning definition covers the referenced signals and delay. A changed
   definition needs a fresh test. Text and linked signals cannot prove controller behaviour.
 
+## Release calculation
+
+Freeze the supported tasks, model and client profiles, product manifest, rule scope and budgets
+before running the candidate. Use an evidence key comprising build, input and expectation digests,
+company and catalogue versions, family, variant, storage, caller and attempt. Record the initial
+candidate, first displayed proposal, repairs, accepted issue and cold reopen separately. Store
+links to observations, deviations, reviewer and measured costs. Keep private material local.
+
+- For each row, report passed / required cases and the missing, failed and stale evidence IDs.
+  A row reaches 100% only if its implementation is done, every required deterministic case passes,
+  applicable reviews are signed and its predeclared measured targets pass. Empty sets and pending
+  approvals remain open. A waiver, duplicate or skipped run earns no pass.
+- Overall coverage is accepted rows / 26. Show the numerator and denominator without rounding
+  up. All evidence stages also gate final SCHEMA-R, including cross-cutting checks. A failed
+  critical case blocks release even if the average improves. A scope change requires review,
+  a new baseline and an explicit comparison with the old denominator.
+- The [development matrix](#verification-handoff) has 120 identities. The CH suite adds five
+  pairs under two sheet configurations. Report these sets separately. A configuration repeat,
+  public example, scripted replay or simulated provider never adds a blind task.
+- Report the absolute catalogue size, verified variants and missing interfaces separately.
+  Complete coverage of the frozen Swiss jobs makes no claim about a manufacturer's entire range.
+  Keep the larger 500–1,000 product expansion visible as a separate breadth target. Do not
+  prefill it with legacy imports or require it to start verification.
+
 ## Measures
 
 - Start the clock at the supplied brief. Stop at independent engineering acceptance. Report elapsed time,
@@ -308,10 +389,16 @@ authenticate a reviewer. These reports do not commit orders or replace project r
 - Compare with the same inputs, company standard, reusable parts, model and hardware. Report sample sizes,
   medians, tails and regressions by family. Exclude development examples and near copies from blind inputs.
   Review a matched manual baseline before making productivity or competitor claims.
-- Treat 95% first-pass on repeat work, 90% on feasible unfamiliar cases and an accepted repeat schematic
-  within 30 minutes as product hypotheses. Require zero accepted seeded critical faults in the test set.
-  A passing sample establishes only the measured scope. Preserve [interaction budgets](../archive/tempo.md) and use
-  [release measurements](#release-measurements) for hardware acceptance.
+- For this iteration test at least 20 distinct feasible repeat jobs and 20 distinct feasible unfamiliar
+  jobs, balanced over the five families, plus incomplete, conflicting and seeded fault cases. Freeze
+  the split and the [reference answers](../reference/schema-norms.md#reproducible-evaluation) before the run.
+  Report task and attempt counts plus uncertainty. Repeated attempts are correlated.
+- Target at least 95% first-pass on repeat attempts and 90% on feasible unfamiliar attempts on the
+  declared primary workflow. Require a median time to independent acceptance of at most 30 minutes
+  for repeat attempts, assigning uncompleted attempts infinite time. Require zero accepted seeded
+  critical faults on every path. Publish raw rates even when all release criteria are met. Preserve
+  [interaction budgets](../archive/tempo.md) and use [release measurements](#release-measurements)
+  for hardware acceptance. Apply the paired comparison below as an additional condition.
 
 Use the [blind evaluation protocol](../benchmarks/2026-12-18_int-offline.md#live-acceptance).
 Before comparing builds, separate blind families and near copies from development and retrieval.
@@ -327,9 +414,9 @@ is optional for the product comparison. Source checks, offline regressions, hard
 and authorised model trials can use the public baseline. A named customer, physical field or
 commissioning claim needs evidence from that installation and its responsible reviewers.
 
-Close the schematic scope only when both implementation sections and every required evidence row
+Require all 26 [release rows](#release-table) to pass. Close the schematic scope only when both implementation sections and every required evidence row
 except SCHEMA-R itself are accepted for the same candidate. SCHEMA-R is the final independent decision.
-Keep editor and built-in agent results separate. A successful offline run establishes only the
+Keep editor, desktop agent and built-in tool results separate. A successful offline run establishes only the
 tested operations. Record live evaluation, workshop review and actual field checks separately.
 
 - Every supported valid case passes after reopen. Each seeded fault fails for its intended reason.

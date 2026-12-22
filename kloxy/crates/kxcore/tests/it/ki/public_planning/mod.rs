@@ -2,8 +2,68 @@
 use crate::listen::engineering_plants::open;
 use kxcore::engineering_plants::NewPlantIn;
 use kxsdk::api::plant::sheet_plan::{default_width, plan_sheets};
+use kxsdk::api::standard::drawing::Standard;
 use kxsdk::api::standard::sheet_structure::{SheetRole, SheetStructure};
+use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Expectations {
+    standard: String,
+    version: u32,
+    cases: BTreeMap<String, BTreeMap<String, ExpectedItem>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpectedItem {
+    kind: String,
+    parent: Option<String>,
+    name: Option<String>,
+    quantity: Option<u32>,
+    #[serde(default)]
+    facts: BTreeMap<String, Value>,
+    #[serde(default)]
+    open: Vec<String>,
+}
+
+fn company() -> Standard {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/ki/public_planning/company");
+    let standard = Standard::try_load(&dir).unwrap().unwrap();
+    assert_eq!(standard.new_schematic_format, "kloxy");
+    assert!(standard.check_grid && standard.check_wires && standard.check_terminals);
+    assert_eq!((standard.grid, standard.wire_width, standard.terminal_tolerance), (10.0, 1.0, 20.0));
+    assert_eq!(standard.log.last().unwrap().version, standard.version);
+    standard
+}
+
+fn check_items(preview: &Value, expected: &BTreeMap<String, ExpectedItem>) {
+    assert_eq!(preview["items"].as_array().unwrap().len(), expected.len());
+    for (id, rule) in expected {
+        let entry = item(preview, id);
+        assert_eq!(entry["kind"], rule.kind, "{id}");
+        if let Some(parent) = &rule.parent {
+            assert_eq!(entry["parent"], parent.as_str(), "{id}");
+        }
+        if let Some(name) = &rule.name {
+            assert_eq!(entry["name"], name.as_str(), "{id}");
+        }
+        if let Some(quantity) = rule.quantity {
+            assert_eq!(entry["quantity"], quantity, "{id}");
+        }
+        for (key, value) in &rule.facts {
+            let field = &entry["fields"][key];
+            assert_eq!(field["status"], "proposed", "{id} {key}");
+            assert_eq!(&field["selected"]["value"], value, "{id} {key}");
+        }
+        for key in &rule.open {
+            assert!(entry["fields"][key]["selected"].is_null(), "{id} {key}");
+        }
+    }
+}
 
 fn item<'a>(preview: &'a Value, key: &str) -> &'a Value {
     let entry = preview["items"].as_array().unwrap().iter().find(|x| x["id"] == key).unwrap_or_else(|| panic!("Missing item {key}"));
@@ -18,6 +78,9 @@ fn five_briefs_preserve_unknowns_and_local_exceptions() {
     w.ai.sessions.iter_mut().find(|s| s.id == t).unwrap().ctx_page = 102;
     let name = "engineering_planning";
     let base = w.ai_tool(t, name, &json!({})).unwrap().0;
+    let standard = company();
+    let mut expected: Expectations = serde_json::from_str(include_str!("expectations.json")).unwrap();
+    assert_eq!((standard.name, standard.version), (expected.standard, expected.version));
     for (brief, owner, count) in [
         (include_str!("heating.json"), "H01", 5),
         (include_str!("ventilation.json"), "L01", 8),
@@ -29,6 +92,7 @@ fn five_briefs_preserve_unknowns_and_local_exceptions() {
         input["revision"] = base["planning_revision"].clone();
         let result = w.ai_tool(t, name, &input).unwrap_or_else(|e| panic!("{owner}: {e}")).0;
         assert_eq!(result["total"], count, "{owner}");
+        check_items(&result, &expected.cases.remove(owner).unwrap());
         for row in input["rows"].as_array().unwrap() {
             let entry = item(&result, row["id"].as_str().unwrap());
             if let Some(key) = row["key"].as_str() {
@@ -38,33 +102,6 @@ fn five_briefs_preserve_unknowns_and_local_exceptions() {
                 assert_eq!(field["selected"]["source"]["location"], row["location"]);
             }
             assert!(entry["binding"].is_null());
-        }
-        match owner {
-            "H01" => {
-                assert!(item(&result, "H01.PU001")["fields"]["power"]["selected"]["value"].is_null());
-                assert!(item(&result, "H01.V01")["fields"]["actuation"]["selected"]["value"].is_null());
-                assert_eq!(item(&result, "H01.T01")["parent"], "H01");
-            }
-            "L01" => {
-                assert_eq!(item(&result, "L01.F01")["name"], "Zuluftventilator");
-                assert_eq!(item(&result, "L01.F02")["name"], "Abluftventilator");
-            }
-            "K01" => {
-                assert_eq!(item(&result, "K01.T02")["name"], "Rücklauf Register");
-                assert_eq!(item(&result, "K01.V01")["kind"], "valve");
-            }
-            "R01" => {
-                assert_eq!(item(&result, "R01")["quantity"], 24);
-                assert_eq!(item(&result, "R01")["fields"]["cooling"]["selected"]["value"], true);
-                assert_eq!(item(&result, "R01.07")["fields"]["cooling"]["selected"]["value"], false);
-                assert_eq!(item(&result, "R01.07")["parent"], "R01");
-            }
-            "H02" => {
-                assert_eq!(item(&result, "H02.T01")["parent"], "H02");
-                assert_eq!(item(&result, "L02.T01")["parent"], "L02");
-                assert_eq!(item(&result, "H02.PU001")["fields"]["communication"]["selected"]["value"], "bus");
-            }
-            _ => unreachable!(),
         }
         if owner == "H01" {
             let mut exact = input.clone();
@@ -78,6 +115,7 @@ fn five_briefs_preserve_unknowns_and_local_exceptions() {
         input["rows"][1]["parent"] = json!("missing");
         assert!(w.ai_tool(t, name, &input).is_err(), "orphan or malformed evidence for {owner}");
     }
+    assert!(expected.cases.is_empty());
     let after = w.ai_tool(t, name, &json!({})).unwrap().0;
     assert_eq!(after["planning_revision"], base["planning_revision"]);
     assert_eq!(after["total"], 0);
@@ -92,8 +130,10 @@ fn sheet_profiles_reserve_existing_numbers_and_keep_unbound_equipment_visible() 
         w.doc.engineering_plant_make(&plant).unwrap();
     }
     let project = &w.doc.project.as_ref().unwrap().project;
-    for (file, first, second, existing) in [(include_str!("standard.json"), 100, 200, 300), (include_str!("compact.json"), 500, 550, 600)] {
-        let rules: SheetStructure = serde_json::from_str(file).unwrap();
+    let standard = company();
+    let regular: SheetStructure = serde_json::from_value(standard.values["generation.sheet_structure"].clone()).unwrap();
+    let compact: SheetStructure = serde_json::from_str(include_str!("compact.json")).unwrap();
+    for (rules, first, second, existing) in [(regular, 100, 200, 300), (compact, 500, 550, 600)] {
         let plan = plan_sheets(project, &[], &rules, &[first], &default_width).unwrap();
         assert!(!plan.unplaced.is_empty());
         assert_eq!(plan, plan_sheets(project, &[], &rules, &[first], &default_width).unwrap());

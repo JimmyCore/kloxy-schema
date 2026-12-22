@@ -1,13 +1,13 @@
 # Kloxy documentation
 
 **[Kloxy Schema work packages](plans/checked-draft.md)** is the single plan on `main`.
-Read the [handoff](plans/checked-draft.md#handoff-for-parallel-work) first. In an older worktree
+Read the [handoff](plans/checked-draft.md#handoff-for-parallel-work) and [26 release criteria](plans/checked-draft.md#release-table) first. In an older worktree
 use `git show main:docs/plans/checked-draft.md`.
 
 | Assignment | Responsibility |
 |---|---|
-| [Agent 1](plans/checked-draft.md#agent-1) | Baseline, checks, repair, drawing quality, exchange and delivery |
-| [Agent 2](plans/checked-draft.md#agent-2) | Planning, catalogue, plant variants, generation and desktop workflow |
+| [Agent 1](plans/checked-draft.md#agent-1) | Internal SDK, tools, checks, render evidence, Windows tests and release report |
+| [Agent 2](plans/checked-draft.md#agent-2) | Planning, verified products, symbols, editable CH templates and accessible desktop workflow |
 
 [Remaining counts](STATUS.md) are generated. The plan separates implementation from
 [inputs](plans/checked-draft.md#engineering-inputs), [automated checks](plans/checked-draft.md#automated-verification),
@@ -22,7 +22,7 @@ and [measurements](plans/checked-draft.md#release-measurements). Use the
 |---|---|
 | Which module owns a change? | [Blueprint](reference/architecture.md) and [Studio vision](reference/studio.md) |
 | What should the agent understand? | [Plant context and JSON](reference/plant-context.md), [agent scripts](reference/agent-scripts.md), [rules](reference/fixed-rules.md) and [pipeline](reference/pipeline.md) |
-| How do we start without a customer? | [Swiss public baseline, source register and five editable inputs](reference/schema-norms.md) |
+| How do we start without a customer? | [Test company, Swiss sources, control cases and five inputs](reference/schema-norms.md#company-test-standard) |
 | Which inputs and outputs are shared? | [Reference jobs and acceptance scenarios](reference/schematic-integration.md) |
 | Where are the file contracts? | [KXS schema](reference/kxs.schema.json) and [EWF adapter](decisions/2026-12-11-ewf-is-an-adapter.md) |
 | How do I reproduce a result? | [Testing](guides/testing.md), [test data](guides/test-data.md) and [benchmark reports](benchmarks/) |

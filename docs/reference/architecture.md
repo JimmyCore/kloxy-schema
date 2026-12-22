@@ -43,8 +43,11 @@ is open. They need reversible deltas. Review alone does not guarantee atomic wri
 ## Work packages
 
 Use the [single work plan](../plans/checked-draft.md#stages) for both agents and for independent
-acceptance. Its [release decision](../plans/checked-draft.md#release-decision) covers the desktop
-and built-in agents. Deferred features are outside that release.
+acceptance. Use the [release table](../plans/checked-draft.md#release-table) and the
+[CH test standard](schema-norms.md#company-test-standard) for coverage. The internal SDK and
+registered host tools serve built-in agents and scripts. Windows accessibility exposes the visible
+planner workflow through the same application commands. Keep the [release decision](../plans/checked-draft.md#release-decision)
+independent of deferred transports.
 
 ### Integration order
 

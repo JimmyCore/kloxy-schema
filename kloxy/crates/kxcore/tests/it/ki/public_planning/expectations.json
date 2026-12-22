@@ -1,0 +1,42 @@
+{
+  "standard": "Kloxy Schema CH",
+  "version": 1,
+  "cases": {
+    "H01": {
+      "H01": {"kind":"plant","facts":{"medium":"Wasser"}},
+      "H01.PU001": {"kind":"pump","parent":"H01","facts":{"communication":"wired"},"open":["power"]},
+      "H01.V01": {"kind":"valve","parent":"H01","name":"Dreiweg-Mischventil","open":["actuation"]},
+      "H01.T01": {"kind":"sensor","parent":"H01","name":"Vorlauftemperatur nach Mischung","facts":{"communication":"wired"}},
+      "H01.T02": {"kind":"sensor","parent":"H01","name":"Rücklauftemperatur"}
+    },
+    "L01": {
+      "L01": {"kind":"plant","facts":{"medium":"Luft"}},
+      "L01.D01": {"kind":"damper","parent":"L01","name":"Aussenluftklappe"},
+      "L01.D02": {"kind":"damper","parent":"L01","name":"Fortluftklappe"},
+      "L01.D03": {"kind":"damper","parent":"L01","name":"Bypass Wärmerückgewinnung"},
+      "L01.F01": {"kind":"fan","parent":"L01","name":"Zuluftventilator","facts":{"communication":"wired"},"open":["power"]},
+      "L01.F02": {"kind":"fan","parent":"L01","name":"Abluftventilator","facts":{"communication":"wired"},"open":["power"]},
+      "L01.T01": {"kind":"sensor","parent":"L01","name":"Zulufttemperatur"},
+      "L01.T02": {"kind":"sensor","parent":"L01","name":"Ablufttemperatur"}
+    },
+    "K01": {
+      "K01": {"kind":"plant","facts":{"medium":"Kaltwasser"}},
+      "K01.V01": {"kind":"valve","parent":"K01","name":"Durchgangsventil Kühlregister","open":["actuation"]},
+      "K01.T01": {"kind":"sensor","parent":"K01","name":"Vorlauf Register","facts":{"communication":"wired"}},
+      "K01.T02": {"kind":"sensor","parent":"K01","name":"Rücklauf Register"}
+    },
+    "R01": {
+      "R01": {"kind":"room_type","quantity":24,"facts":{"heating":true,"cooling":true,"ventilation":true,"sensor":"CO₂"}},
+      "R01.07": {"kind":"room","parent":"R01","facts":{"cooling":false}}
+    },
+    "H02": {
+      "H02": {"kind":"plant","facts":{"medium":"Heizwasser"}},
+      "H02.PU001": {"kind":"pump","parent":"H02","facts":{"communication":"bus"},"open":["power"]},
+      "H02.V01": {"kind":"valve","parent":"H02","open":["actuation"]},
+      "H02.T01": {"kind":"sensor","parent":"H02","name":"Wasservorlauf"},
+      "L02": {"kind":"plant","facts":{"medium":"Luft"}},
+      "L02.F01": {"kind":"fan","parent":"L02","facts":{"communication":"wired"},"open":["power"]},
+      "L02.T01": {"kind":"sensor","parent":"L02","name":"Zuluft nach Heizregister"}
+    }
+  }
+}

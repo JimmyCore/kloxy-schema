@@ -1,0 +1,39 @@
+{
+  "name": "Kloxy Schema CH",
+  "version": 1,
+  "new_schematic_format": "kloxy",
+  "check_grid": true,
+  "grid": 10,
+  "check_wires": true,
+  "wire_width": 1,
+  "check_terminals": true,
+  "terminal_tolerance": 20,
+  "check_tags": false,
+  "check_texts": false,
+  "check_bands": false,
+  "check_symbols": false,
+  "locks": [],
+  "values": {
+    "generation.sheet_structure": {
+      "first_sheet": 1,
+      "project_roles": ["cover","contents"],
+      "first_plant_sheet": 100,
+      "plant_block": 100,
+      "plant_roles": ["plant_cover","principle","power","control","field"],
+      "rules": [
+        {"role":"cover","title":"Deckblatt","template":"","always":true},
+        {"role":"contents","title":"Inhaltsverzeichnis","template":"","always":true},
+        {"role":"plant_cover","title":"Anlagedeckblatt","template":"","always":true},
+        {"role":"principle","title":"Prinzipschema","template":"","always":true},
+        {"role":"power","title":"Leistung","template":"","always":false},
+        {"role":"control","title":"Steuerung","template":"","always":false},
+        {"role":"field","title":"Feld","template":"","always":false}
+      ],
+      "parts": [["symbol","principle"],["kit","power"],["macro","control"],["feeder","field"]],
+      "paths": {"first_x":120,"right":1500,"gap":20,"grid":10}
+    }
+  },
+  "log": [
+    {"version":1,"date":"2026-12-22","author":"Kloxy","note":"Schweizer Testprofil für Prinzipschema und Elektroschema"}
+  ]
+}
