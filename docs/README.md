@@ -10,7 +10,7 @@ status: active
 **One work plan for planners, developers and agents.** Turn a brief or an existing installation into
 editable principle and electrical drawings, checked lists and a revision the planner can issue.
 
-[Work order](#next-iteration) · [Tasks A](#agent-1) · [Tasks B](#agent-2) · [Acceptance](#acceptance-packages) · [Release](#release-table) · [References](#references) · [Update this plan](#updating-the-plan)
+[Work order](#next-iteration) · [Tasks A](#agent-1) · [Tasks B](#agent-2) · [Consolidation](#consolidation-before-new-work) · [Acceptance](#acceptance-packages) · [Release](#release-table) · [References](#references) · [Update this plan](#updating-the-plan)
 
 ## Work summary
 
@@ -54,6 +54,8 @@ left to right. Work through the ready `active (code)` rows of the first unfinish
 starting it early. Do not start a new evidence campaign or a separate agent iteration.
 Use the [Engineering agent project](reference/engineering-agent.md#implementation-iterations)
 for the checks inside the corresponding packages.
+
+After handover, follow the [consolidation plan](#consolidation-before-new-work) before any new feature work.
 
 ### Implementation packages
 
@@ -167,6 +169,93 @@ See [the complete test](#first-project).
   results, planner and trade reviews, authorised trials and office measurements by candidate.
   Fix any miss in its owning step. Keep the failed attempt and recheck the affected scope.
   Require every evidence row except SCHEMA-R before the final decision.
+
+## Consolidation before new work
+
+**Plan only.** Start together after the current assignments are merged or handed back with
+specific blockers. Count only integrated work. Keep the [held packages](#implementation-packages)
+on hold. Limit changes to defects in existing behaviour, tests and documentation. Independent
+reviews, live trials and release measurements stay in [acceptance](#acceptance-packages).
+
+| Order | Owner | Required result |
+|---|---|---|
+| 1. Freeze the starting point | A + B | Pin `KLOXY_CANDIDATE` to the integrated main commit. Record package identity, fixtures, profiles and blockers. Reconcile both branches’ changes to [feedback.rs](../kloxy/crates/kxcore/tests/it/listen/feedback.rs). Save the offline comparison, failures, missing cases and timings before edits. |
+| 2. Audit completed work | A + B | Map each completed promise to a production entry point, test, expected result and observation. A covers tools, checks and delivery. B covers projects, drawings and editor. Cross-review each other's findings. Reopen unsupported claims under their original ID. |
+| 3. Repair test coverage | A | Apply the [case checks](#case-checks) below. A owns the comparison runner, fixtures and scoring tests. Show each missed defect failing before the fix and passing afterwards. |
+| 4. Check architecture and recovery | B | Trace the [ownership boundaries](reference/architecture.md#ownership-and-boundaries) and replay [H01](#first-project) below. Fix verified regressions in the owning module. B owns product changes and their local tests. Review shared interfaces together. |
+| 5. Verify the integrated result | A + B | Merge reviewed fixes, rerun affected callers and perform the [final checks](#consolidation-decision) on one main revision. If a fix changes that revision, repeat the affected comparisons and the final verification. |
+
+After 2, A and B can run 3 and 4 in parallel. Use one owner per shared file. Record findings against existing
+[task rows](#stages) and keep dated results in Git. For each failure give the package, smallest
+reproduction, expected and actual result, impact, owner and retest. Separate a product defect,
+a faulty test, missing evidence and an unavailable dependency. Preserve the original failure.
+
+<details>
+<summary>Test cleanup, concrete fault cases and performance checks</summary>
+
+### Case checks
+
+From `kloxy/`, run `cargo xtask check --crate kxcore --filter listen::feedback::`.
+Compare the `KLOXY_H01` report with [the independent case definitions](../kloxy/crates/kxcore/tests/it/listen/reference_jobs.json).
+For each family × variant × storage mode × caller, verify the actual entry point, inputs,
+roles, required and forbidden paths, unresolved facts, protected edits and relevant outputs.
+Compare first proposal, repair, saved state and cold reopen. A correct refusal on
+incomplete input must leave affected choices open and preserve the original.
+
+| Family | Valid control | Change that must be caught |
+|---|---|---|
+| Heating | Trace the run contact to the input and check the delayed alarm. | Substitute command echo or feedback from the neighbouring pump. |
+| Ventilation | Follow fan, damper and supply sensor to the supply input. | Feed return air into the supply input and retain a moved terminal. |
+| Cooling | Check supply at mixer A and the local return at B. | Cross K01 and K02 returns while keeping the shared inlet. |
+| Rooms | Reopen 24 assigned rooms with 23 cooled and the same excluded GUID. | Renumber the excluded room and assign it cooling. |
+| Combined | Trace pump feedback through A1.X1.1 and A2.X1.1 to A2.station.DI1. Check the corrected issue. | Redirect to A1.station.DI1 or reuse a stale issue. |
+
+Run the normal heating and combined cases side by side. Reject a single-station result relabelled
+as a two-cabinet transfer, even with a fresh case ID and digest. Break the intermediate link while
+keeping the final channel number. Require a finding at the broken path. Check missing, duplicated,
+stale and swapped observations. Count each ID once across passed, failed, partial and unrun (total 120).
+A partial observation stays partial even if its individual assertions pass.
+Count the ten Swiss drawing sets separately. A public `unseen` variant stays a development case.
+
+Consolidate duplicate setup first. Remove a test only when a retained test catches the same seeded
+fault at the same boundary. Keep the mapping and before/after timings. Repeat intermittent failures
+in isolation and in the suite. Fix shared state and timing dependencies. Follow the [testing rules](guides/testing.md)
+for test data, deep probes and ratchets. Preserve unique failures and existing budgets.
+
+### Integration and performance
+
+Trace one manual, SDK and tool change through the same typed operation, permissions and single
+writer. Check that format conversion stays in adapters and views hold no second copy of plant
+decisions. Deny a stale approval, cancel a batch and interrupt publication. Verify originals,
+linked files and prior revisions. Restore, undo, redo and reopen.
+
+Use an incomplete H01 brief, then a reviewed one. Generate both drawing views, hand over a
+disposable native copy outside the job and reopen without scripts. Move a terminal, change a
+rating and rerun. Require preservation or an explicit conflict. Repeat unchanged and check IDs,
+wiring, I/O, lists and zero duplicate edits. Run the same supported checks on a linked retrofit.
+
+Compare cold and warm runs on the same machine using the [office replay](reference/schematic-integration.md#office-measurements)
+and 500-sheet probes. Record idle CPU, peak memory, open/save times, touched sheets, queue depth
+and retained workers after the edit burst, undo and repeated reopen. Investigate new regressions
+against the frozen baseline. Keep machine-specific results separate from hardware acceptance.
+
+</details>
+
+### Consolidation decision
+
+Reconcile task rows and [refresh the summary](#updating-the-plan) before the final merge.
+Use the [normal merge checks](guides/testing.md#into-main), then run `cargo xtask verify` and
+`cargo xtask verify --status` on integrated main. Check the recorded revision, deep probes
+and timing budgets.
+
+**Ready for the next planning decision** requires a reviewed disposition for every completed row,
+a reproducible green verification, no unresolved regression in supported behaviour, no false pass,
+lost edit, unauthorised write or unexplained test instability. List every remaining gap with its
+blocking dependency. A partial matrix keeps [20](#schema-20) open. Keep [45](#schema-45),
+[54](#schema-54) and [28](#schema-28) open while their prerequisites are missing.
+Give the project owner one closeout report with the revision, case counts, fixes, remaining
+risks and blockers. If a condition fails, name the first failing case and its owner.
+This decision grants neither [release approval](#release-decision) nor permission to start held work.
 
 ## What counts as complete
 
