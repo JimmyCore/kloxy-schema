@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { execKernel } from "../../commands/registry";
 import { core } from "../../ipc";
 import { useUi } from "../../state";
+import { graphicFolders, LAYOUT_KEY, readLayout } from "../../symbols/personalLibraries";
 import { close, Modal, Row } from "./common";
 
 export function Choose() {
@@ -11,15 +12,32 @@ export function Choose() {
   const [q, setQ] = useState("");
   const [items, setItems] = useState<{ arg: string; label: string; hint: string }[]>([]);
   const [err, setErr] = useState("");
+  const graphics = ch?.kind === "redraw";
+  const lookup = graphics ? "" : q;
   useEffect(() => {
     if (!ch) return;
     let alive = true;
-    void core.choices(ch.kind, q).then((v) => alive && setItems(v)).catch((e) => setErr(String(e)));
+    setItems([]);
+    setErr("");
+    void core.choices(ch.kind, lookup).then((v) => {
+      if (!alive) return;
+      if (!graphics) return setItems(v);
+      let folders: (arg: string) => string[] = () => [];
+      try {
+        folders = graphicFolders(readLayout(localStorage.getItem(LAYOUT_KEY)));
+      } catch {
+        setErr("Persönliche Ordner nicht lesbar. Verfügbare Quellen werden angezeigt.");
+      }
+      setItems(v.map((it) => ({ ...it, hint: [...folders(it.arg), it.hint].join(" · ") })));
+    }).catch((e) => alive && setErr(String(e)));
     return () => {
       alive = false;
     };
-  }, [ch, q]);
+  }, [ch, lookup, graphics]);
   if (!ch) return null;
+  const terms = q.toLowerCase().split(/\s+/);
+  const visible = graphics ? items.filter((it) => terms.every((term) => (it.label + " " + it.hint).toLowerCase().includes(term))) : items;
+  const canChoose = visible.length > 0 && (!graphics || visible.length === 1);
   const pick = async (arg: string) => {
     const r = await execKernel(ch.cmd, arg);
     if (!r.ok) return setErr(r.message);
@@ -32,11 +50,11 @@ export function Choose() {
     close();
   };
   return (
-    <Modal title={ch.title} action={() => items[0] && void pick(items[0].arg)} actionLabel="Wählen" disabled={!items.length} error={err} onClose={close}>
+    <Modal title={ch.title} action={() => canChoose && void pick(visible[0].arg)} actionLabel="Wählen" disabled={!canChoose} error={err} onClose={close}>
       {ch.search && <Row label="Suche"><input className="sg-input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} aria-label="Suche" /></Row>}
       <div style={{ maxHeight: 320, overflow: "auto" }}>
-        {items.length === 0 && <div className="sg-muted" style={{ padding: "6px var(--form-pad)" }}>Keine Einträge.</div>}
-        {items.map((it) => (
+        {visible.length === 0 && <div className="sg-muted" style={{ padding: "6px var(--form-pad)" }}>{ch.kind === "redraw" ? "Keine passende Grafik. Gerätenamen, Anschlüsse und aktivierte Bibliotheken prüfen." : "Keine Einträge."}</div>}
+        {visible.map((it) => (
           <button key={it.arg} type="button" className="sg-mi" onClick={() => void pick(it.arg)}>
             {/* .sg-mi: column 1 is the icon column (20 px); name and hint belong together in the wide column */}
             <span aria-hidden="true" />

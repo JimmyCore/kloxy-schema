@@ -89,7 +89,7 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
         "cable" => core.call(|c| c.doc.strip_tags(Numbered::Cores)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
         "redraw" => {
             let q = query.unwrap_or_default();
-            core.call(move |c| insert::graphic_candidates(c, &q, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()
+            core.call(move |c| insert::graphic_candidates(c, &q, usize::MAX)).await?.into_iter().map(|s| Choice { arg: s.arg, label: s.label, hint: s.hint }).collect()
         }
         "swap" => {
             let q = query.unwrap_or_default();

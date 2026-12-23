@@ -79,7 +79,7 @@ pub use commerce::{line_amount, Count, Counted, Offer, OfferPosition, OfferStatu
 pub use documents::{Document, DocumentKind, Issue, IssuePurpose, IssuedDoc, Release};
 pub use edit::{Applied, Delta, Edit, EditError, Holder, Merged, User};
 pub use engineering::{in_pieces, ArticlePurpose, BacnetObject, DataPoint, IoKind, PointFunction, ProjectArticle, TakenObjects, PIECES};
-pub use file::{find_project, FileError, Found};
+pub use file::{find_project, unique_project, FileError, Found};
 pub use head::{Head, Phase, ProjectStatus};
 pub use id::{Id, Table};
 pub use kinds::{Linked, Object, ObjectId, ObjectKind, ObjectRef, Tables};

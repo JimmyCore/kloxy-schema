@@ -69,6 +69,18 @@ physical connector. The room example represents one type with a quantity of 24.
 
 ## Local workflow
 
+Discover the job argument contracts with `capabilities --json` under `jobs`.
+For each ID, `describe <id>` and `help <id>` return the version, command syntax,
+argument schema, example arguments and separate stdin guidance. For example,
+send `{"version":1,"input":{"job":"Schule Zürich","revision":"r1","page":101}}`
+to `check-input kx.job.render`. This validates the argument envelope offline.
+The command itself checks project state, revision and permissions. Trace and explain
+use the query command. Discard is a decision on the private review pipe.
+
+Use `open <path>` with an explicit KXP, KXS or EWF path. Drawing inspection reports
+format, sheet count, conversion notes and standalone or linked status. Ambiguous
+ownership stops the job. Copy and rename require a native KXP.
+
 Use a new job directory and select a project explicitly. Check `help --json` on the
 installed build. Use `test --job <directory> --revision <revision>` with a JSON document on stdin
 such as `{"version":1,"assertions":[{"pointer":"/items/0","equals":"H01"}]}`.

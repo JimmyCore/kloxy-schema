@@ -49,16 +49,24 @@ impl Range {
         self.unit == unit && !unit.trim().is_empty() && self.min.is_finite() && self.max.is_finite() && (self.min..=self.max).contains(&value)
     }
 }
+fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
+    let first = items.next()?;
+    items.next().is_none().then_some(first)
+}
+
 impl Interface {
     pub fn matches_typical(&self, t: &crate::Typical, ty: &str) -> bool {
-        t.meta.id == self.typical && t.meta.version == self.typical_version && t.meta.status == Status::Released && t.binds.iter().any(|b| b.aggregate_type == ty && b.variant == self.variant)
+        t.meta.id == self.typical
+            && t.meta.version == self.typical_version
+            && t.meta.status == Status::Released
+            && unique(t.binds.iter().filter(|b| b.aggregate_type == ty && b.variant == self.variant)).is_some()
     }
 }
 impl Catalog {
     pub fn check_interface(&self, a: &TypeAggregate, i: &Interface) -> Result<(), String> {
         let released = |m: &crate::Meta, v| m.status == Status::Released && v > 0 && m.version == v;
-        let ty = self.aggregate_type(&a.aggregate_type).filter(|t| released(&t.meta, i.type_version)).ok_or("Typversion nicht freigegeben")?;
-        let t = self.typicals.iter().find(|t| t.meta.id == i.typical && released(&t.meta, i.typical_version)).ok_or("Bausteinversion fehlt")?;
+        let ty = unique(self.types.iter().filter(|t| t.meta.id == a.aggregate_type && released(&t.meta, i.type_version))).ok_or("Typversion nicht freigegeben oder mehrdeutig")?;
+        let t = unique(self.typicals.iter().filter(|t| t.meta.id == i.typical && released(&t.meta, i.typical_version))).ok_or("Bausteinversion fehlt oder ist mehrdeutig")?;
         if !i.matches_typical(t, &a.aggregate_type) {
             return Err("Variante passt nicht zum Typ".into());
         }
@@ -81,15 +89,21 @@ impl Catalog {
                 return Err("Artikelversion mehrdeutig".into());
             }
             for (key, pin) in &i.pins {
-                if key.trim().is_empty() || pin.trim().is_empty() || !ty.datapoints.iter().any(|d| d.key == *key) || !p.connection.as_ref().is_some_and(|c| c.terminals.iter().any(|x| x.name == *pin))
+                if key.trim().is_empty()
+                    || pin.trim().is_empty()
+                    || unique(ty.datapoints.iter().filter(|d| d.key == *key)).is_none()
+                    || p.connection.as_ref().and_then(|c| unique(c.terminals.iter().filter(|x| x.name == *pin))).is_none()
                 {
-                    return Err(format!("Punkt {key} oder Pin {pin} fehlt"));
+                    return Err(format!("Punkt {key} oder Pin {pin} fehlt oder ist mehrdeutig"));
                 }
             }
         }
         for port in &i.ports {
             let matches = |end: &PipeEnd| matches!(end,PipeEnd::Port{part,port:n} if part==&port.part && *n==port.port);
-            if port.medium.trim().is_empty() || !t.parts.iter().any(|p| p.key == port.part) || !t.pipes.iter().any(|p| p.medium == port.medium && (matches(&p.from) || matches(&p.to))) {
+            if port.medium.trim().is_empty()
+                || unique(t.parts.iter().filter(|p| p.key == port.part)).is_none()
+                || !t.pipes.iter().any(|p| p.medium == port.medium && (matches(&p.from) || matches(&p.to)))
+            {
                 return Err(format!("Medienanschluss {} fehlt", port.part));
             }
         }

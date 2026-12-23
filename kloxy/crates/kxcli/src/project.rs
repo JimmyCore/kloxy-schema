@@ -5,6 +5,10 @@ use serde_json::json;
 use std::path::Path;
 
 pub(super) fn inspect(file: &str) -> Response {
+    let path = Path::new(file);
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("kxp")) {
+        return ProjectDraft::inspect_drawing(path).map_err(|_| (2, "invalidDrawing"));
+    }
     let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
     let drawings = draft.project().objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"label":d.name,"path":d.file()})).collect::<Vec<_>>();
     Ok(json!({"version":1,"drawings":drawings}))

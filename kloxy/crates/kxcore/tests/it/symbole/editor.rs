@@ -231,6 +231,9 @@ fn edits_name_kind_pins_and_group_and_deletes() {
     assert_eq!((s.name.as_str(), s.role, s.family.as_str()), ("Fühler neu", Role::Main, "Ger_M"));
     assert_eq!(s.pins.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["+", "-", "Y", "X"]);
     assert_eq!(s.pins[3].at, [60.0, 0.0]);
+    let (preview, frame) = w.doc.book.items("FHB002").unwrap();
+    assert!(!preview.is_empty());
+    assert_eq!(frame, s.frame);
     assert_eq!(s.drawing, drawing, "die Zeichnung bleibt");
     assert!(s.frame[0] + s.frame[2] >= 62.0, "der Rahmen schliesst den neuen Anschluss ein: {:?}", s.frame);
     assert_eq!(s.fields.len(), 7, "die Felder bleiben");

@@ -59,6 +59,8 @@ fn actuator_queries_agree_on_orders_uncertainty_and_refusals() {
         ("Belmio stetig", Some("TEST-A24")),
         ("TEST-A24-BUS", Some("TEST-A24-BUS")),
         ("TEST-A24-BUS stetig", None),
+        ("TEST-A24 TEST-A24-BUS", None),
+        ("TEST-A24-BUS TEST-A24", None),
         ("230 V", None),
         ("0–10 V", None),
         ("TEST-A25", None),

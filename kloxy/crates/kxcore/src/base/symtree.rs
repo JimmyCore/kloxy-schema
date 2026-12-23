@@ -74,9 +74,34 @@ pub struct TreeSector {
     pub count: usize,
 }
 
+/// Publisher declarations are independent of the local folder and display label.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryOrigin {
+    pub source: String,
+    pub licence: String,
+    pub version: String,
+}
+
+fn library_origin(root: &Path) -> Option<LibraryOrigin> {
+    use std::io::Read;
+    let path = root.join("kloxy-library.json");
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path).ok()?.take(16385).read_to_end(&mut bytes).ok()?;
+    if bytes.len() > 16384 {
+        return None;
+    }
+    let origin: LibraryOrigin = serde_json::from_slice(&bytes).ok()?;
+    [&origin.source, &origin.licence, &origin.version].iter().all(|v| !v.trim().is_empty() && !v.chars().any(char::is_control)).then_some(origin)
+}
+
 /// One library.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TreeLib {
+    pub origin: Option<LibraryOrigin>,
     /// Folder name without `.ewl`.
     pub name: String,
     /// Configured label or default display name.
@@ -200,7 +225,15 @@ fn library_tree(book: &mut SymbolBook) -> SymTree {
         if count > 0 {
             libs.push((
                 arr.rank,
-                TreeLib { name: lib.name.clone(), label: arr.name.clone(), path: lib.root.to_string_lossy().to_string(), company: super::symbols::is_own_library(&lib.root), sectors, count },
+                TreeLib {
+                    origin: library_origin(&lib.root),
+                    name: lib.name.clone(),
+                    label: arr.name.clone(),
+                    path: lib.root.to_string_lossy().to_string(),
+                    company: super::symbols::is_own_library(&lib.root),
+                    sectors,
+                    count,
+                },
             ));
         }
     }
@@ -369,11 +402,18 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let other = lib(&dir, "Andere", ("AN", "Andere Technik"));
         let kasten = lib(&dir, kxsdk::api::library::boxes::LIB_NAME, ("FK", "Firma Kasten"));
+        let manifest = other.join("kloxy-library.json");
+        std::fs::write(&manifest, r#"{"source":"Public","version":"v2","licence":"Fixture"}"#).unwrap();
         let mut book = SymbolBook::load(&[other.clone(), kasten.clone()]);
         let t = tree(&mut book);
         assert_eq!(t.libs.len(), 2);
         assert_eq!(t.libs[0].name, "Firma Kasten");
         assert!(t.libs[0].company && !t.libs[1].company);
+        assert!(t.libs[0].origin.is_none());
+        let origin = t.libs[1].origin.as_ref().unwrap();
+        assert_eq!((&*origin.source, &*origin.version, &*origin.licence), ("Public", "v2", "Fixture"));
+        std::fs::write(manifest, "{}").unwrap();
+        assert!(tree(&mut book).libs[1].origin.is_none());
         // The electrical company library comes first.
         let elektro = kxsdk::api::library::electrical::create_electro_library(&dir, kxadapter::ewf::write_library).unwrap();
         let mut all = SymbolBook::load(&[other, kasten, elektro]);

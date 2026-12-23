@@ -2930,6 +2930,73 @@ fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P
 }
 
 #[test]
+fn motor_graphic_uses_the_selected_library_revision_and_survives_without_it() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("graphic-source");
+    let (mut w, _p) = open_with("graphic-source", |_| {});
+    let path = w.doc.project_path().unwrap().clone();
+    let page = 104;
+    let first = symbol("MOTORA", kxmodel::Role::Main, "Ger_M", &[("U", [0., 0.]), ("V", [40., 0.]), ("W", [80., 0.])]);
+    let book = w.doc.kloxy.as_mut().unwrap();
+    let id = put(book, page, &first, [500., 800.], Some("-M400"), &[]);
+    wire(book, page, [500., 800.], [500., 720.]);
+    book.folder.save().unwrap();
+    drop(w);
+    let mut w = Workspace::open(&path);
+    let make = |name: &str, width: f64| {
+        let mut library = kxsdk::api::library::electrical::library();
+        library.name = name.into();
+        library.groups.retain(|g| g.code == "M");
+        let mut second = first.clone();
+        second.id = "FEM999".into();
+        second.name = "Motor B".into();
+        second.frame[2] = width;
+        let mut crossed = second.clone();
+        crossed.id = "FEM998".into();
+        crossed.pins[1].name = "X".into();
+        library.groups[0].symbols = vec![("999".into(), second), ("998".into(), crossed)];
+        kxadapter::ewf::write_library(temp.path(), &library).unwrap()
+    };
+    let a = make("North", 136.);
+    let b = make("South", 156.);
+    w.doc.book = kxcore::symbols::SymbolBook::load(&[a.clone(), b.clone()]);
+    w.select_ids(page, [id]);
+    assert!(kxcore::insert::graphic_candidates(&mut w, "FEM99", 10).is_empty());
+    assert!(kxcore::exec_arg(&mut w, "sheet.kind", Some("blatt=104;art=elektro")).ok);
+    w.select_ids(page, [id]);
+    let before = w.doc.model(page).unwrap();
+    let motor = before.device_of(id).unwrap();
+    let choices = kxcore::insert::graphic_candidates(&mut w, "FEM99", 10);
+    assert_eq!(choices.len(), 2, "{:?}", choices.iter().map(|c| &c.hint).collect::<Vec<_>>());
+    let choice = choices.iter().find(|c| c.hint.contains("South")).unwrap();
+    let mark = w.doc.step_mark();
+    assert!(!kxcore::exec_arg(&mut w, "mod.redraw", Some("FEM999")).ok);
+    w.doc.book.reload(std::slice::from_ref(&a));
+    assert!(!kxcore::exec_arg(&mut w, "mod.redraw", Some(&choice.arg)).ok);
+    w.doc.book.reload(&[a, b]);
+    let mut stale: serde_json::Value = serde_json::from_str(&choice.arg).unwrap();
+    stale["revision"] = serde_json::json!("obsolete");
+    assert!(!kxcore::exec_arg(&mut w, "mod.redraw", Some(&stale.to_string())).ok);
+    assert_eq!(mark, w.doc.step_mark());
+    let changed = kxcore::exec_arg(&mut w, "mod.redraw", Some(&choice.arg));
+    assert!(changed.ok, "{}", changed.message);
+    w.save().unwrap();
+    drop(w);
+    let mut other = Workspace::open(&path);
+    other.doc.book.reload(&[]);
+    let sheet = other.doc.model(page).unwrap();
+    let device = sheet.placement(motor.placement.unwrap()).unwrap();
+    assert_eq!(device.symbol_name, "FEM999");
+    let pinned = other.doc.kloxy.as_ref().unwrap().folder.data.symbols.iter().find(|s| s.name == "FEM999").unwrap();
+    assert_eq!(pinned.definition.as_ref().unwrap().frame[2], 156.);
+    assert_eq!(device.tag(), motor.tag());
+    assert_eq!(sheet.wires, before.wires);
+    other.select_ids(page, [device.id]);
+    let absent = kxcore::exec_arg(&mut other, "mod.redraw", Some(&choice.arg));
+    assert!(!absent.ok && absent.message.contains("fehlt"), "{}", absent.message);
+}
+
+#[test]
 fn motor_graphic_preserves_registered_identity_named_pins_and_wiring() {
     let _settings = kxcore::settings::SettingsHere::enter();
     let (mut w, _p) = open_with("graphic-motor", |_| {});

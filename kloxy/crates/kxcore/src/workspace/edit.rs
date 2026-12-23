@@ -236,6 +236,11 @@ impl Document {
     /// A graphics-only change must never renumber the circuit.
     pub fn redraw_graphic(&mut self, page: i64, device: kxmodel::ElementId, definition: &kxmodel::symbol::SymbolDefinition) -> Result<(), EditError> {
         self.check_graphic_change(page, device)?;
+        if let Some(existing) = self.kloxy.as_ref().and_then(|k| k.folder.data.symbols.iter().find(|s| s.name.eq_ignore_ascii_case(&definition.id))) {
+            if existing.definition.as_ref() != Some(definition) {
+                return Err(EditError::Refused("Diese Symbolkennung hat im Projekt bereits eine andere Definition. Bitte eine eigene Kennung wählen.".into()));
+            }
+        }
         self.edit_geometry(page, |s| kxsdk::api::ops::redraw(s, page, device, definition)).map(|_| ())
     }
 

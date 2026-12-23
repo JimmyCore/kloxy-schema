@@ -124,6 +124,7 @@ impl Workspace {
         #[derive(serde::Deserialize)]
         #[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
         enum Study {
+            Context { revision: String, query: kxsdk::api::tools::context::Query },
             Rooms(Box<kxproject::planning::rooms::Comparison>),
             Selection(kxproject::planning::selection::Lookup),
             PumpCandidates(Box<kxproject::planning::selection::PumpSearch>),
@@ -131,6 +132,13 @@ impl Workspace {
         }
         let p = self.doc.objects_project().ok_or("Projekt fehlt")?;
         match serde_json::from_value(input).map_err(|e| e.to_string())? {
+            Study::Context { revision, query } => {
+                if p.planning_revision() != revision {
+                    return Err("Planung geändert. Übersicht erneut laden.".into());
+                }
+                let view = kxsdk::api::tools::context::query(&p, &revision, query, |_| true, None).map_err(|_| "Kontext fehlt oder ist nicht eindeutig.")?;
+                serde_json::to_value(view).map_err(|e| e.to_string())
+            }
             Study::Rooms(c) => p.planning().compare_rooms(&c),
             Study::PumpCandidates(q) => p.planning().pump_candidates(&q),
             Study::Selection(q) => {

@@ -254,6 +254,14 @@ fn heating_group_rejects_unverified_signals_and_compares_bus_to_wired() {
     let (plant, _) = p.objects().plants.iter().next().unwrap();
     assert_eq!(p.generation_requirements(plant).unwrap().len(), 3);
     let pump = p.planning().items()["P"].binding.unwrap();
+    let installed = selection::PumpSearch {
+        item: "P".into(),
+        reviewed_by: "Reviewer".into(),
+        medium: Evidence { value: Some(Value::Text("Water".into())), unit: String::new(), source: source() },
+        inputs: Default::default(),
+        variants: vec![],
+    };
+    assert!(p.planning().pump_candidates(&installed).unwrap_err().contains("Bestehende Pumpe"));
     let approved = p.planning_context(plant, Some(pump)).unwrap();
     assert_eq!(approved.facts.keys().copied().collect::<Vec<_>>(), ["H", "P"]);
     assert!(approved.questions.is_empty() && approved.revision.is_some() && approved.blocked.is_none());
@@ -403,6 +411,22 @@ fn renamed_fan_keeps_its_reviewed_interface_across_replacement() {
         };
         p.plan_batch(&Request { revision: p.planning_revision(), actions: vec![make], target: Target::Brief }, Authority::Planner, "Reviewer", None, c, &Default::default())
     };
+    let validate = |c: &kxcatalog::Catalog| {
+        let a = &c.plant_types[0].aggregates[0];
+        c.check_interface(a, a.interface.as_ref().unwrap())
+    };
+    validate(&c).unwrap();
+    c.typicals.push(c.typicals.last().unwrap().clone());
+    assert!(validate(&c).is_err());
+    c.typicals.pop();
+    for product in &mut c.products {
+        let pins = &mut product.connection.as_mut().unwrap().terminals;
+        pins.push(pins[0].clone());
+    }
+    assert!(validate(&c).is_err());
+    for product in &mut c.products {
+        product.connection.as_mut().unwrap().terminals.pop();
+    }
     let mut fresh = p.clone();
     promote(&mut p, &c).unwrap();
     let id = p.objects().aggregates.iter().find(|(_, a)| a.code == "VX").unwrap().0;

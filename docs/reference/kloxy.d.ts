@@ -573,7 +573,7 @@ declare const kx: {
      */
     scope?: string;
     /**
-     * Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity) und data.
+     * Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context) und data. Für context: {revision,query} mit op overview, search, resolve, trace, explain, evidence oder readiness.
      */
     study?: string;
     /**

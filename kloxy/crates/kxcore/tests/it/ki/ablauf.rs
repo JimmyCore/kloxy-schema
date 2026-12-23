@@ -316,3 +316,17 @@ fn an_open_question_survives_a_restart() {
     assert_eq!(s.status, Status::Waiting, "nicht unterbrochen: das Gespräch wartet nur auf die Antwort");
     assert!(matches!(&s.card, Some(Card::Question { id, .. }) if id == "q9"));
 }
+
+#[test]
+fn a_cancelled_tool_reply_is_discarded_before_dispatch() {
+    let (base, server) = serve(vec![call("late", "ask_user", json!({"question":"late?"}))]);
+    let (mut w, sid, _copy) = kern(&base);
+    let mark = w.doc.step_mark();
+    w.ai_send(sid, "Prüfe die Auswahl", 102).unwrap();
+    assert_eq!(server.join().unwrap().len(), 1);
+    w.ai_stop(sid);
+    w.poll_ai();
+    assert!(!w.ai_busy() && sess(&w, sid).card.is_none());
+    assert!(!w.proposal_open());
+    assert_eq!(mark, w.doc.step_mark());
+}

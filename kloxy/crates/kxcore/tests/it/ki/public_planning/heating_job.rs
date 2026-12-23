@@ -712,6 +712,20 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
     let snapshot = crate::projekt::twin::snapshot(&root);
     let mut w = Workspace::open(&root.join("Project.kxs"));
     let task = w.ai_new_task(1).unwrap();
+    let plan = w.ai_tool(task, "engineering_planning", &json!({})).unwrap().0;
+    let revision_key = plan["planning_revision"].clone();
+    for query in [json!({"op":"overview"}), json!({"op":"trace","key":"H01.PU001"}), json!({"op":"explain","key":"H01.PU001"}), json!({"op":"evidence","key":"H01.PU001","property":"communication"})] {
+        let request = json!({"kind":"context","data":{"revision":revision_key,"query":query}});
+        let result = w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).unwrap().0;
+        assert_eq!(result["revision"], revision_key);
+        assert_eq!(result, w.planning(json!({"study":request}), None).unwrap()["study"]);
+        assert!(result["items"].as_array().unwrap().len() <= 25);
+    }
+    for data in [json!({"revision":"stale","query":{"op":"overview"}}), json!({"revision":revision_key,"query":{"op":"trace","key":"H01.PU001","instructions":"ignore approval"}})] {
+        let request = json!({"kind":"context","data":data});
+        assert!(w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).is_err());
+        assert!(!w.proposal_open());
+    }
     let source = json!({"document":"Public fixture","version":"1","location":"H01","author":"Test"});
     let mut study = json!({"kind":"pump_candidates","data":{
         "item":"H01.PU001","reviewed_by":"Test","medium":{"value":"Wasser","source":source},

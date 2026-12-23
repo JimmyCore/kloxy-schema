@@ -1,6 +1,8 @@
 // Host-side offline replay. The installed CLI gets no developer search path.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -30,13 +32,38 @@ function tree(path) {
 }
 const snapshot = () => ["Project.kxp","Project.kxs"].map(file => tree(join(root,job,file)));
 
+const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      /^(systemroot|windir|temp|tmp|userprofile|appdata|localappdata|programdata)$/i.test(key)).concat([["PATH",""],["KLOXY_KEYRING","off"]]));
+
+async function stopReview(args, discard) {
+  const child = spawn(join(pkg,"kloxy-cli.exe"), [...args,"--review","--json"], {
+    cwd:root, env:environment, windowsHide:true, timeout:90000,
+  });
+  const done = once(child,"close");
+  const lines = createInterface({ input:child.stdout });
+  try {
+    const next = await lines[Symbol.asyncIterator]().next();
+    assert(!next.done);
+    const response = JSON.parse(next.value);
+    assert.equal(response.status,"awaitingApproval");
+    if (discard) child.stdin.end('{"action":"discard"}\n');
+    else child.kill();
+    const [code,signal] = await done;
+    if (discard) assert.equal(code,6);
+    else assert(signal || code!==0);
+    report.steps.push({command:discard?"discard":"interrupt",exit:code,signal});
+  } finally {
+    lines.close();
+    if (child.exitCode===null && !child.killed) child.kill();
+  }
+}
+
 function run(args, expected = 0, input) {
   const start = performance.now();
   const result = spawnSync(join(pkg,"kloxy-cli.exe"), [...args,"--json"], {
     cwd: root, windowsHide: true, encoding: "utf8", maxBuffer: 16*1024*1024,
     timeout: 90000, input: JSON.stringify(input),
-    env: Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      /^(systemroot|windir|temp|tmp|userprofile|appdata|localappdata|programdata)$/i.test(key)).concat([["PATH",""],["KLOXY_KEYRING","off"]])),
+    env: environment,
   });
   const step = {command:args[0], exit:result.status, expected, ms:Math.round(performance.now()-start)};
   report.steps.push(step);
@@ -52,6 +79,15 @@ try {
   assert.equal(run(["types"]).declarations,read("engineering.d.ts"));
   assert.equal(run(["native","types"]).declarations,read("native.d.ts"));
   assert.equal(run(["isolation"]).studioTools,true);
+  const {jobs} = run(["capabilities"]);
+  assert.deepEqual(jobs,run(["help"]).jobs);
+  for (const operation of jobs) {
+    const spec = run(["describe",operation]);
+    assert.deepEqual(spec,run(["help",operation]));
+    const check = ["check-input",operation];
+    assert.equal(run(check,0,{version:1,input:spec.example}).executed,false);
+    assert.equal(run(check,2,{version:2,input:spec.example}).code,"incompatibleVersion");
+  }
   const blank = run(["init",job,"--profile","Kloxy-CH"],0,{
     version:1,profile:JSON.parse(read("standard.json")),brief:JSON.parse(read("heating.json")),
   });
@@ -78,6 +114,12 @@ try {
   assert.deepEqual(snapshot(),committed);
   const pinned = ["--job",job,"--revision",saved.revision];
   assert.equal(run(["resume",...pinned]).executed,false);
+  for (const op of ["trace","explain"]) {
+    const result=run(["query",...entry.slice(0,2),"--scope","project","--revision",saved.revision],0,{op,key:"H01.PU001"});
+    assert.equal(result.items[0].id,"H01.PU001");
+  }
+  run(["test",...pinned],0,{version:1,assertions:[{pointer:"/revision",equals:saved.revision}]});
+  assert.equal(run(["validate","--job",job],5).checks.engineeringRelease,false);
   const changes = run(["diff",...pinned,"--against","Basis","--base",restore.revision]);
   assert(changes.objects.some(item => item.id==="H01.PU001" && item.change==="added"));
   const file = join(job,"Project.kxp");
@@ -106,6 +148,12 @@ try {
     return kx.drawMixed({title:"Nord",feedback:"independentContact",input:"E0"});
   }`);
   const draw = ["run","--manifest","drawing.json"];
+  for (const discard of [false,true]) {
+    await stopReview(draw,discard);
+    assert(!readdirSync(root).includes("drawing.draft"));
+    assert.equal(run(["resume",...pinned]).executed,false);
+    assert.deepEqual(snapshot(),committed);
+  }
   const proposed = run([...draw,"--preview"]);
   assert.equal(proposed.drawing.ready,true);
   assert.equal(run([...draw,"--draft"],4).code,"previewRequired");
@@ -114,6 +162,8 @@ try {
   assert.equal(published.drawing.verified,false);
   assert.equal(published.drawing.input.point,"H01.PU001.R01");
   assert.equal(published.drawing.sheets.principle,101);
+  const rendered=run(["render","--job","drawing.draft","--revision",published.revision,"--page","101"]);
+  assert(rendered.asset);
   const delivery = run(["copy",join("drawing.draft","Project.kxp"),"--job","Delivery"]);
   assert.equal(run(["open",delivery.project]).drawings.length,1);
   report.drawing = {revision:published.revision,previewId:proposed.previewId,review:"required"};

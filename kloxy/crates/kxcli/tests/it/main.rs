@@ -26,6 +26,22 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(available["execution"], true);
     assert!(available["nativeProjects"].as_array().unwrap().contains(&json!("nativeQuery")));
     assert_eq!(available["operations"], available["contracts"]);
+    let help = run(&["help"], Value::Null, 0);
+    assert_eq!(available["jobs"], help["jobs"]);
+    let jobs = available["jobs"].as_array().unwrap();
+    assert_eq!(jobs.len(), 16);
+    for job in jobs {
+        let id = job.as_str().unwrap();
+        let description = run(&["describe", id], Value::Null, 0);
+        assert_eq!(description, run(&["help", id], Value::Null, 0));
+        let mut input = json!({"version":1,"input":description["example"]});
+        assert_eq!(run(&["check-input", id], input.clone(), 0)["executed"], false);
+        input["version"] = json!(2);
+        assert_eq!(run(&["check-input", id], input.clone(), 2)["code"], "incompatibleVersion");
+        input["version"] = json!(1);
+        input["input"]["unexpected"] = json!(true);
+        assert_eq!(run(&["check-input", id], input, 2)["code"], "invalidInput");
+    }
     let types = run(&["types"], Value::Null, 0);
     assert_eq!(types["declarations"].as_str().unwrap().replace('\r', ""), include_str!("../sdk/engineering.d.ts").replace('\r', ""));
     let prior: Vec<Value> = serde_json::from_str(include_str!("../sdk/v1.json")).unwrap();
@@ -66,6 +82,22 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(context["staged"], false);
     assert_eq!(run(&query, json!({"op":"overview","scope":"all"}), 2)["code"], "invalidInput");
     let source = folder.join(name).join("Project.kxp");
+    let member = format!("{name}/Project.kxs");
+    let drawing = run(&["open", &member], Value::Null, 0);
+    assert_eq!(drawing["standalone"], false);
+    assert_eq!(drawing["format"], "KXS");
+    let conflict = folder.join(name).join("Zweite.kxp");
+    std::fs::copy(&source, &conflict).unwrap();
+    assert_eq!(run(&["open", &member], Value::Null, 2)["code"], "invalidDrawing");
+    std::fs::remove_file(conflict).unwrap();
+    let detached = folder.join("Einzeln.kxs");
+    kxtest::copy_dir(&folder.join(&member), &detached);
+    assert_eq!(run(&["open", "Einzeln.kxs"], Value::Null, 0)["standalone"], true);
+    let ewf = kxtest::Projekt::mehrzweckhalle("offline-open");
+    let legacy = run(&["open", ewf.path().to_str().unwrap()], Value::Null, 0);
+    assert_eq!(legacy["format"], "EWF");
+    assert_eq!(legacy["standalone"], true);
+    assert!(legacy["sheets"].as_u64().unwrap() > 0);
     let before = std::fs::read(&source).unwrap();
     let script = folder.join(name).join("main.ts");
     let check = run(&["validate", "--job", name], Value::Null, 5);

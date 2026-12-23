@@ -116,6 +116,15 @@ impl TierModels {
     }
 }
 
+/// Explicit per-model limits for a configured endpoint. Older profiles use the adapter defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelCapabilities {
+    pub structured_calls: bool,
+    pub images: bool,
+    pub streaming: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProviderConfig {
@@ -128,6 +137,8 @@ pub struct ProviderConfig {
     /// Gateways (z. B. Cloudflare AI Gateway) werden hier eingetragen.
     pub base_url: String,
     pub models: TierModels,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub capabilities: BTreeMap<String, ModelCapabilities>,
     /// bekannte bzw. abgerufene Modelle für die genaue Auswahl
     pub known_models: Vec<String>,
     /// eigene Preise in USD pro 1 Mio. Tokens [Eingabe, Ausgabe]; sonst Listenpreis falls bekannt
@@ -167,6 +178,7 @@ impl ProviderConfig {
             prices: BTreeMap::new(),
             enabled: true,
             stream: true,
+            capabilities: BTreeMap::new(),
         }
     }
 

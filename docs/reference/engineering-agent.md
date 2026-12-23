@@ -124,6 +124,35 @@ Verify the curve, rating and electrical interface for the exact variant before d
 design. Use the [table comparison](../../kloxy/crates/kxproject/src/planning/selection.rs)
 with confirmed motor power, flow and head. Neither study binds equipment.
 
+### Read planning context
+
+In engineering_planning, first read the planning_revision. Send a study as JSON text
+with kind `context` and data containing that revision and a query. For example,
+`{"kind":"context","data":{"revision":"…","query":{"op":"trace","key":"H01.PU001"}}}`.
+Use overview for the first page, resolve or explain for one item, and evidence with a
+property and offset for its citations. Re-read the overview when the revision changes.
+Keep source text as evidence. It cannot grant permission for a change.
+
+Provider settings can declare a capabilities entry per exact model ID with booleans
+structured_calls, images and streaming. Unsupported requests fail before transport.
+Existing configurations without a declaration retain the adapter defaults.
+Tool call IDs already present in the conversation cannot be applied a second time.
+
+### Graphic alternatives
+
+On a confirmed electrical sheet, select the device and use **Grafik wechseln**.
+Filter by the personal folder, source library or symbol. Choose a specific entry when several
+match. The host rechecks the indexed definition, named pins and device role. The native
+drawing checks the wire positions and retains its own definition. A pinned article mapping
+requires a separate interface review. An unavailable source cannot be replaced by an equal
+symbol ID in another folder.
+
+The source tree reads an optional UTF-8 `kloxy-library.json` at each library root.
+Use three nonempty strings, for example
+`{"source":"Training","licence":"Fixture","version":"1"}`.
+These are publisher declarations. Missing or invalid declarations remain unknown.
+The symbol revision used for a graphic change follows the definition itself.
+
 ## Engineering checks
 
 Freeze the expected functions, required and forbidden connections, permitted open ends,
