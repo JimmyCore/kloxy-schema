@@ -83,6 +83,10 @@ Keep quantities typed with units. Model unknowns, contradictions and approved op
 
 ## A task from natural language
 
+Use the [agent decision policy](engineering-agent.md#decision-policy) to choose between
+retrieving evidence, deriving a value, proposing an alternative and asking the planner.
+The [H01 dialogue](engineering-agent.md#one-conversation-through-h01) illustrates deferral and resume.
+
 1. **Orient.** Resolve the current selection and permissions. Return a small outline with plant IDs, candidate
    equipment, relevant functions and blockers. On two matches ask for the distinguishing fact once.
 2. **Inspect.** Fetch a bounded neighbourhood by ID and relation. Return the path, source locations, versions

@@ -48,6 +48,11 @@ Catalogue verification and reconciliation of changed inputs remain open.
 
 ## Next iteration
 
+For agent work, follow the [Engineering agent project](reference/engineering-agent.md).
+Start with the [read-only H01 comparison](reference/engineering-agent.md#first-change)
+as soon as scoped reads are available. Use the [iteration handoffs](reference/engineering-agent.md#implementation-iterations)
+alongside the packages below.
+
 Numbers are SCHEMA IDs. Arrows indicate dependencies. Links open the relevant checks below.
 Keep public examples, hidden answers and customer data separate.
 
@@ -636,6 +641,9 @@ Preview quantities, alternatives, capacity and affected sheets before promoting 
 Persist the decision in KXP. Reimport the school schedule with four matched rooms and one
 renumbering. Keep 24 rooms, 23 cooling demands and the protected exception. Verify the three-plant
 PDF task, changed rating, unknown pump power and missing valve signal after reopen.
+Apply the [decision policy](reference/engineering-agent.md#decision-policy) to an empty project,
+two plausible groups and an explicitly selected group. Distinguish a missing required role
+from a role with missing fields. Keep independent outputs available when a choice is deferred.
 
 ### SCHEMA-30
 
@@ -646,6 +654,9 @@ request](reference/schema-norms.md#product-selection-case). Explain ranking, con
 one useful clarification. Return alternatives without binding on ambiguity. Require exact match or
 explicit refusal on the frozen queries. Distinguish verified products from legacy guesses. Measure
 warm and cold queries offline.
+Exercise [delegated pump selection](reference/engineering-agent.md#pump-selection-without-circular-prerequisites)
+with a documented duty and unknown motor rating. Compare a reviewed candidate, several feasible
+variants and no coverage. Keep preliminary search separate from confirmed equipment binding.
 
 ### SCHEMA-48
 
@@ -759,7 +770,9 @@ search, explain, readiness and impact queries. Include versions, units, provenan
 conflicting sources and changed objects. Accept stable references across renames and reject
 ambiguous tags. Demonstrate one grouped question, exact versus approximate products, independent
 feedback and a 500-sheet incremental query. Prove permission filtering and parity with the built-in
-agent on identical scope.
+agent on identical scope. Compare [readiness by target](reference/engineering-agent.md#shared-decision-result)
+with the legacy electrical query, explicit principle and electrical targets, a partial read
+and an unsupported target. Check the same blockers and evidence coverage before pagination.
 
 ### SCHEMA-25
 
@@ -791,6 +804,8 @@ batches. Complete with SCHEMA-21, SCHEMA-31 and SCHEMA-33 across all five famili
 equipment, alternatives, exact products, point functions, I/O, principles and electrical sheets in
 batches. Support explicit fine edits by scoped ID and named port. Test key reuse, partial input,
 missing choices and protected work. No coordinate scripting required for standard assemblies.
+Check the [intended process and control paths](reference/engineering-agent.md#engineering-checks)
+before placement. Return eligible partial work and name unsupported generation separately.
 
 ### SCHEMA-41
 
@@ -806,6 +821,9 @@ and stale repair. Revalidate neighbours and cold results.
 
 **Run a whole project request in the built-in agent.**
 Compose SCHEMA-24, SCHEMA-39 through SCHEMA-41 and SCHEMA-47 into the planner conversation.
+Replay the [intake cases](reference/engineering-agent.md#planner-experience) before choosing
+a drawing route. Require zero premature writes through typicals, copy, scripts or delegated
+drawing. A precise label edit still works. Do not ask again for a delegated decision or known fact.
 Resolve scope and revision, retrieve only relevant authorised examples and facts, explain the
 proposed sequence and collect blocking choices together. Preview both views, checks and changes on
 a private revision. Record the initial result before automatic repair. Bound retries, time and
@@ -1003,6 +1021,7 @@ Use these for technical details. Assignments, status and acceptance live on this
 
 | I want to… | Start here |
 |---|---|
+| Design the engineering agent | [Project guide](reference/engineering-agent.md) · [Skill prototype](guides/kloxy-schematic-planning/SKILL.md) · [Implementation handoffs](reference/engineering-agent.md#implementation-iterations) |
 | Understand the data model | [Architecture](reference/architecture.md) · [Plant context](reference/plant-context.md) · [KXS](reference/kxs.schema.json) · [EWF](reference/ewf-format.md) |
 | Run a script | [CLI commands](reference/engineering-sdk.md) · [Handover without scripts](reference/engineering-sdk.md#script-independent-handover) · [Editor scripts](reference/agent-scripts.md) |
 | Extend the SDK | [Contract and planned API](reference/sdk-contract.md) · [Studio](reference/studio.md) |

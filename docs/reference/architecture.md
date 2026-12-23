@@ -7,6 +7,11 @@ Controller generation, web HMI and simulation belong to [Studio](studio.md).
 
 ## From request to drawing
 
+The [Engineering agent project](engineering-agent.md) describes how to interpret an open
+request, reuse evidence and choose the next question. Its [shared decision result](engineering-agent.md#shared-decision-result)
+separates readiness for each output from support for drawing it. Both agent paths should
+use the same workspace checks before proposing drawing changes.
+
 ```text
 Planner in the editor     Built-in agent     Coding agent via local SDK
          |                       |                           |
