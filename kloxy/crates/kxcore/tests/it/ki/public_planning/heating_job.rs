@@ -628,3 +628,38 @@ fn heating_transactions_match_on_disk_and_in_editor_history() {
         assert_eq!(items(&reopened), saved);
     }
 }
+
+#[test]
+fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("pump-screening");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    let root = temp.join("H01");
+    let mut job = HeatingJob::create(&root, binding(), company(), serde_json::from_str(include_str!("heating.json")).unwrap()).unwrap();
+    let request = pump(job.ensure_plant(&plant()).unwrap());
+    let trial = job.preview_pump(&request).unwrap();
+    job.apply(trial).unwrap();
+    let revision = job.revision();
+    drop(job);
+    let snapshot = crate::projekt::twin::snapshot(&root);
+    let mut w = Workspace::open(&root.join("Project.kxs"));
+    let task = w.ai_new_task(1).unwrap();
+    let source = json!({"document":"Public fixture","version":"1","location":"H01","author":"Test"});
+    let mut study = json!({"kind":"pump_candidates","data":{
+        "item":"H01.PU001","reviewed_by":"Test","medium":{"value":"Wasser","source":source},
+        "inputs":{"head":{"value":4,"unit":"m","source":source},"flow":{"value":2,"unit":"m³/h","source":source}},
+        "variants":[{"medium":"Wasser","row":{"purpose":"pump","source":source,"reviewed_by":"Test","article":"Test-1","alternatives":[],"unchecked":[],
+            "limits":{"head":{"min":2,"max":6,"unit":"m"},"flow":{"min":1,"max":3,"unit":"m³/h"}}}}]
+    }});
+    for (flow, count) in [(2, 1), (4, 0)] {
+        study["data"]["inputs"]["flow"]["value"] = json!(flow);
+        let desktop = w.planning(json!({"study":study}), None).unwrap();
+        let agent = w.ai_tool(task, "engineering_planning", &json!({"study":study.to_string()})).unwrap().0;
+        assert_eq!(desktop["study"], agent);
+        assert_eq!(agent["candidates"].as_array().unwrap().len(), count);
+        assert!(agent["binding"].is_null());
+    }
+    drop(w);
+    assert_eq!(HeatingJob::open(&root, true).unwrap().revision(), revision);
+    assert!(crate::projekt::twin::changed(&snapshot, &crate::projekt::twin::snapshot(&root)).is_empty());
+}

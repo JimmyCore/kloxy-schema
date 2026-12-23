@@ -228,10 +228,14 @@ impl Workspace {
             })
             .collect();
         let n = hits.len();
-        Ok((
-            json!({ "articles": rows, "found": n, "total": t.items.len(), "read_only": t.read_only, "note": if n > MAX_HITS { format!("{n} Treffer, die ersten {MAX_HITS}: genauer suchen.") } else { String::new() } }),
-            format!("Artikel gesucht ({n})"),
-        ))
+        let note = if n == 0 && !a.query.trim().is_empty() {
+            "Kein Artikel erfüllt alle Suchbegriffe. Welche Bestellnummer und Schnittstelle sind belegt?".to_owned()
+        } else if n > MAX_HITS {
+            format!("{n} Treffer, die ersten {MAX_HITS}: genauer suchen.")
+        } else {
+            String::new()
+        };
+        Ok((json!({ "articles": rows, "found": n, "total": t.items.len(), "read_only": t.read_only, "note": note }), format!("Artikel gesucht ({n})")))
     }
 
     /// `add_article`: create and set fields.

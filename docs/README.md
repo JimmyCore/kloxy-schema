@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**32 implementation packages** remain · [A](#agent-1) 15 · [B](#agent-2) 17
+**31 implementation packages** remain · [A](#agent-1) 15 · [B](#agent-2) 16
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -64,7 +64,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | Step | Finish existing work in order | Keep on hold | Demonstration for the complete step |
 |---|---|---|---|
 | [1 · Project integrity](#step-1) | [44](#schema-44) → [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
-| [2 · Requirements and parts](#step-2) | [38](#schema-38) → [24](#schema-24) → [30](#schema-30) → [31](#schema-31) → [48](#schema-48) | [47](#schema-47) | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
+| [2 · Requirements and parts](#step-2) | [38](#schema-38) → [24](#schema-24) → [31](#schema-31) → [48](#schema-48) | [47](#schema-47) | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | [32](#schema-32) → [21](#schema-21) → [26](#schema-26) → [18](#schema-18) | [49](#schema-49) | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | [40](#schema-40) → [25](#schema-25) → [33](#schema-33) → [39](#schema-39) → [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
 | [5 · Editing and parity](#step-5) | [34](#schema-34) → [27](#schema-27) → [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
@@ -300,7 +300,6 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-37 | [1B · Manage complete project jobs without a window](#schema-37) | Attach, detach, move and recover native copies without losing IDs. | active (code) |
 | SCHEMA-46 | [1B · Exchange standalone and linked projects](#schema-46) | Show losses before export and reconcile external edits without changing the source. | open (code) |
 | SCHEMA-47 | [2B · Turn briefs and source documents into project decisions](#schema-47) | Confirm cited facts once and reopen the same room exceptions, unknowns and conflicts. | open (code) |
-| SCHEMA-30 | [2B · Search the reviewed catalogue in engineering language](#schema-30) | Both clients return the exact variant or explain ambiguity. | active (code) |
 | SCHEMA-48 | [2B · Author company and personal symbol libraries](#schema-48) | Switch motor graphics without rewiring or changing equipment identity. | active (code) |
 | SCHEMA-31 | [2B · Bind products to compatible graphics and typicals](#schema-31) | Verify graphics, signal ranges and named pins after reopen. | active (code) |
 | SCHEMA-32 | [3B · Deliver the reviewed product pack and manage updates](#schema-32) | Pin, update and roll back a reviewed pack offline. | active (code) |
@@ -332,6 +331,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-16 | Reuse reviewed corrections with explicit consent | Reviewed corrections require consent. | done |
 | SCHEMA-17 | Guide a planner through a whole project change | Proposals use the displayed revision. | done |
 | SCHEMA-29 | Capture product variants with source evidence | Versioned evidence for variants. | done |
+| SCHEMA-30 | [Search the reviewed catalogue in engineering language](#schema-30) | Desktop and agent agree on actuator alternatives and refusals. H01 pump screening preserves the project without a motor rating. | done |
 
 </details>
 

@@ -31,6 +31,18 @@ pub struct Lookup {
     pub reviewed_by: String,
     pub rows: Vec<Row>,
 }
+mod pumps;
+pub use pumps::{PumpSearch, PumpVariant};
+
+impl Row {
+    fn validate(&self) -> Result<(), String> {
+        self.source.validate()?;
+        if self.reviewed_by.trim().is_empty() || self.article.trim().is_empty() || self.limits.values().any(|r| !r.contains(r.min, &r.unit)) {
+            return Err("Tabelle ungeprüft oder ungültig".into());
+        }
+        Ok(())
+    }
+}
 impl Planning {
     pub fn lookup_equipment(&self, q: &Lookup) -> Result<serde_json::Value, String> {
         let item = self.items.get(&q.item).ok_or("Planungseintrag fehlt")?;
@@ -77,10 +89,7 @@ impl Planning {
         }
         let mut applicable = vec![];
         for row in q.rows.iter().filter(|r| r.purpose == q.purpose) {
-            row.source.validate()?;
-            if row.reviewed_by.trim().is_empty() || row.article.trim().is_empty() || row.limits.values().any(|r| !r.contains(r.min, &r.unit)) {
-                return Err("Tabelle ungeprüft oder ungültig".into());
-            }
+            row.validate()?;
             if row.limits.len() == values.len() && values.iter().all(|(k, (n, u))| row.limits.get(k).is_some_and(|r| r.contains(*n, u))) {
                 applicable.push(row)
             }

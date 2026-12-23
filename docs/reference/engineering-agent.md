@@ -109,13 +109,20 @@ suggesting replacements. For a new pump, find the duty point, medium, constraint
 applicable company data. Derive missing inputs only with an available reviewed calculation
 and complete source data. Show the inputs, units, method, result and remaining limits.
 
-The current [table comparison](../../kloxy/crates/kxproject/src/planning/selection.rs)
-requires confirmed power plus flow and head for pumps. Add a preliminary candidate search
-that can start with a documented duty and constraints. Return candidates with the supporting
-evidence and unresolved checks. A rectangular range match alone cannot demonstrate a pump
-curve. Obtain the applicable rating and interface from the exact variant before dependent
-electrical design. Keep the existing reviewed comparison for its supported purpose. Never
-invent motor power to get past it. With no reviewed coverage, report the gap.
+For a new, unbound pump with unknown motor rating use the read-only
+[pump_candidates study](../../kloxy/crates/kxproject/src/planning/selection/pumps.rs)
+through workspace planning or the agent's engineering_planning tool. Pass the planning item
+ID, reviewed_by, sourced medium and numeric inputs for flow, head and any constraints.
+Each variant supplies its medium and a reviewed pump table row with article, source and
+limits. Use metres for head. Match the flow unit on both sides (m³/h and m3/h are equivalent).
+The [H01 example](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+shows the request and checks that the project stays unchanged.
+
+Inspect the candidate sources, exclusions and unchecked requirements. Missing coverage
+or multiple matches leave the choice open. Even one range match cannot prove a pump curve.
+Verify the curve, rating and electrical interface for the exact variant before dependent
+design. Use the [table comparison](../../kloxy/crates/kxproject/src/planning/selection.rs)
+with confirmed motor power, flow and head. Neither study binds equipment.
 
 ## Engineering checks
 

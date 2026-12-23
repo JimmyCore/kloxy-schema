@@ -440,3 +440,70 @@ fn matching_reimport_keeps_review_and_both_citations() {
     batch(&mut p, vec![proposal("Air")]).unwrap();
     assert_eq!(p.planning().effective("H", Property::Medium).unwrap().1.status, Status::Conflict);
 }
+
+#[test]
+fn hydraulic_screening_preserves_unknown_motor_and_exposes_ambiguity() {
+    use kxcatalog::equipment::Range;
+    use selection::{PumpSearch, PumpVariant, Purpose, Row};
+    let mut p = Project::new();
+    batch(&mut p, pump()).unwrap();
+    let before = p.to_text();
+    let evidence = |n, u: &str| Evidence { value: Some(Value::Number(n)), unit: u.into(), source: source() };
+    let variant = |article: &str| PumpVariant {
+        medium: "Water".into(),
+        row: Row {
+            purpose: Purpose::Pump,
+            article: article.into(),
+            source: source(),
+            reviewed_by: "Reviewer".into(),
+            limits: [
+                ("flow".into(), Range { unit: "m³/h".into(), min: 1., max: 3. }),
+                ("head".into(), Range { unit: "m".into(), min: 2., max: 8. }),
+                ("power".into(), Range { unit: "kW".into(), min: 0.1, max: 1. }),
+            ]
+            .into(),
+            alternatives: vec![],
+            unchecked: vec!["temperature".into()],
+        },
+    };
+    let mut q = PumpSearch {
+        item: "P".into(),
+        reviewed_by: "Reviewer".into(),
+        medium: Evidence { value: Some(Value::Text("Water".into())), unit: String::new(), source: source() },
+        inputs: [("flow".into(), evidence(3., "m³/h")), ("head".into(), evidence(2., "m"))].into(),
+        variants: vec![variant("A")],
+    };
+    let search = |q: &PumpSearch| p.planning().pump_candidates(q);
+    let one = search(&q).unwrap();
+    assert_eq!(one["candidates"][0]["row"]["article"], "A");
+    assert_eq!(one["candidates"][0]["row"]["source"]["version"], "1");
+    assert_eq!(one["unchecked"], serde_json::json!(["pump_curve", "motor_rating", "electrical_interface"]));
+    assert!(one["binding"].is_null() && one["inputs"].get("power").is_none());
+    assert_eq!(one["safety_approved"], false);
+    q.inputs.insert("flow".into(), evidence(3., "m3/h"));
+    assert_eq!(search(&q).unwrap()["candidates"], one["candidates"]);
+    q.inputs.insert("power".into(), evidence(1., "kW"));
+    assert!(search(&q).is_err());
+    q.inputs.remove("power");
+    q.variants.push(variant("B"));
+    let several = search(&q).unwrap();
+    assert_eq!(several["candidates"].as_array().unwrap().len(), 2);
+    assert!(several["issue"].is_string() && several["binding"].is_null());
+    q.inputs.insert("voltage".into(), evidence(230., "V"));
+    let none = search(&q).unwrap();
+    assert_eq!(none["candidates"], serde_json::json!([]));
+    assert_eq!(none["excluded"][0]["fields"][0], "voltage");
+    q.variants[0].row.limits.insert("voltage".into(), Range { unit: "V".into(), min: 230., max: 230. });
+    assert_eq!(search(&q).unwrap()["candidates"].as_array().unwrap().len(), 1);
+    q.medium.value = Some(Value::Text("Glycol".into()));
+    assert!(search(&q).is_err());
+    q.medium.value = Some(Value::Text("Water".into()));
+    q.inputs.insert("head".into(), evidence(2., "V"));
+    assert!(search(&q).is_err());
+    q.inputs.remove("head");
+    assert!(search(&q).is_err());
+    q.inputs.insert("head".into(), evidence(2., "m"));
+    q.variants[0].row.reviewed_by.clear();
+    assert!(search(&q).is_err());
+    assert_eq!(before, p.to_text());
+}
