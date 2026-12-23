@@ -1,6 +1,6 @@
 # Kloxy schematic architecture
 
-Use the [work plan](../plans/checked-draft.md) for assignments and acceptance. The
+Use the [work plan](../README.md) for assignments and acceptance. The
 [shared scenario](schematic-integration.md) defines the test inputs. [Schematics come first](../decisions/2026-12-18-schematics-first.md).
 Keep one local workspace with independently testable modules. Include PLC hardware and I/O assignments.
 Controller generation, web HMI and simulation belong to [Studio](studio.md).
@@ -61,19 +61,19 @@ they are needed to reproduce a run.
 
 ## Work packages
 
-Use the [single work plan](../plans/checked-draft.md#stages) for both agents and for independent
-acceptance. Use the [release table](../plans/checked-draft.md#release-table) and the
-[CH test standard](schema-norms.md#company-test-standard) for coverage. The internal SDK and
-registered host tools serve built-in agents and scripts. The [engineering SDK](engineering-sdk.md)
-lists the available TypeScript and CLI operations and the proposed drawing API. Windows accessibility exposes the visible planner workflow independently.
-Keep the [release decision](../plans/checked-draft.md#release-decision) independent of deferred transports.
+Follow the [current iteration](../README.md#next-iteration) and
+[checks by step](../README.md#implementation-checks). Test the same
+[reference jobs](schematic-integration.md#reference-jobs) through each supported caller.
+The [CLI guide](engineering-sdk.md) covers available commands. The [SDK contract](sdk-contract.md)
+describes the target drawing API and module boundaries. Windows accessibility exposes the
+visible planner workflow separately.
 
 ### Integration order
 
-Start with the [two-agent handoff](../plans/checked-draft.md#handoff-for-parallel-work).
-Develop against the same [reference jobs](schematic-integration.md#reference-jobs) and verify
-each change through the desktop and the registered agent operations. The [coding agent workflow](../plans/checked-draft.md#coding-agent-workflow)
-adds a packaged CLI run with a clean project and an existing installation copy.
+Begin with a [partial heating brief](../README.md#first-project).
+Verify the generated result against the [CH test standard](schema-norms.md#company-test-standard)
+and [release criteria](../README.md#release-table). Deferred transports stay
+outside the [release decision](../README.md#release-decision).
 
 ## Ownership and boundaries
 

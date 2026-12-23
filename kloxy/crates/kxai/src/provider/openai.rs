@@ -158,7 +158,7 @@ pub(crate) fn parse(v: &Value) -> ChatReply {
                 }
             }
             Some("function_call") => {
-                let input = item["arguments"].as_str().and_then(|a| serde_json::from_str(a).ok()).unwrap_or_else(|| json!({}));
+                let input = item["arguments"].as_str().and_then(|a| serde_json::from_str(a).ok()).unwrap_or(Value::Null);
                 parts.push(Part::ToolCall { id: item["call_id"].as_str().unwrap_or("").into(), name: item["name"].as_str().unwrap_or("").into(), input });
             }
             // Reasoning und Websuche gehen unverändert zurück (store: false)
@@ -170,7 +170,7 @@ pub(crate) fn parse(v: &Value) -> ChatReply {
     let incomplete = v["incomplete_details"]["reason"].as_str().unwrap_or("");
     let stop = if refused || incomplete == "content_filter" {
         Stop::Refusal
-    } else if has_calls {
+    } else if has_calls && incomplete.is_empty() && v["status"] == "completed" {
         Stop::ToolUse
     } else if incomplete == "max_output_tokens" {
         Stop::MaxTokens

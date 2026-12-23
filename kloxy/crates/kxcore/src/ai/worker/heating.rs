@@ -81,7 +81,7 @@ impl HeatingPreview<'_> {
         if !(self.allowed)() {
             return Err(Failure::Denied);
         }
-        self.job.apply(self.staged).map_err(Failure::Worker)
+        self.job.apply_guarded(self.staged, || (self.allowed)() && !self.stop.load(Ordering::Acquire)).map_err(Failure::Worker)
     }
 }
 

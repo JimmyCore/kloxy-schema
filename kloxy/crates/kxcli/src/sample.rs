@@ -162,14 +162,14 @@ pub(super) fn drawing(path: &str, preset: &str) -> Response {
 
 pub(super) fn check(root: &str, entry: &str) -> Response {
     let body = entry_source(root, entry)?;
-    check_source(&body, false)
+    check_source(&body, false, Arc::default())
 }
 
-pub(super) fn check_source(body: &str, modules: bool) -> Response {
+pub(super) fn check_source(body: &str, modules: bool, stop: Arc<std::sync::atomic::AtomicBool>) -> Response {
     use kxcore::ai::worker::host;
     let sdk = kxcore::ai::catalogue::declarations().map_err(|_| (1, "schemaError"))?;
     let request = host::Request { modules, body, sdk: &sdk, tools: &[], limits: &Default::default(), bridge: "", check_only: true };
-    match host::execute(request, Arc::default(), |_, _| Err("denied".into())) {
+    match host::execute(request, stop, |_, _| Err("denied".into())) {
         Ok(result) => Ok(json!({"version":1,"status":"completed","executed":false,"checked":true,"repairs":result.value})),
         Err(e) if e.message == "workerIsolationUnavailable" => Err((3, "workerIsolationUnavailable")),
         Err(e) if e.message.starts_with("worker") => Err((3, "workerProtocol")),
@@ -231,7 +231,9 @@ pub(super) fn execute(root: &Path, body: &str, review: Option<&super::manifest::
     let _settings = kxcore::settings::SettingsHere::enter();
     let mut job = HeatingJob::open(&dir, false).map_err(|_| (2, "invalidJob"))?;
     let base = job.revision();
-    let trial = match kxcore::ai::worker::heating::stage_source(&mut job, &base, body, review.is_some(), Arc::default(), allowed) {
+    let stop = review.and_then(|r| r.control).map(|c| c.stop.clone()).unwrap_or_default();
+    let permitted = || kxcore::users::may(kxcore::users::Role::Draw) && allowed();
+    let trial = match kxcore::ai::worker::heating::stage_source(&mut job, &base, body, review.is_some(), stop, &permitted) {
         Ok(trial) => trial,
         Err(Failure::Worker(reason)) if reason.starts_with("TS") => return Err((2, "typeError")),
         Err(Failure::Worker(reason)) if reason.starts_with("worker") => return Err((3, "workerFailed")),

@@ -21,6 +21,9 @@ pub struct Image {
     pub objects: Vec<ElementId>,
     pub rect: [f64; 4],
     pub clipped: bool,
+    /// Both formats retain one drawing point per output unit.
+    pub scale: f64,
+    pub pdf: Vec<u8>,
     pub svg: String,
     pub elapsed_us: u128,
 }
@@ -37,12 +40,12 @@ impl Workspace {
             return Err("Bildausschnitt nicht freigegeben.".into());
         }
         let items = self.doc.page_items(view.page);
-        let (svg, clipped) = render(view, &items, stop)?;
-        Ok(Image { revision, page: view.page, objects: view.objects.iter().copied().collect(), rect: view.rect, clipped, svg, elapsed_us: start.elapsed().as_micros() })
+        let (svg, pdf, clipped) = render(view, &items, stop)?;
+        Ok(Image { revision, page: view.page, objects: view.objects.iter().copied().collect(), rect: view.rect, clipped, scale: 1., pdf, svg, elapsed_us: start.elapsed().as_micros() })
     }
 }
 
-fn render(view: &View<'_>, items: &[Item], stop: &AtomicBool) -> Result<(String, bool), String> {
+fn render(view: &View<'_>, items: &[Item], stop: &AtomicBool) -> Result<(String, Vec<u8>, bool), String> {
     let [x, y, width, height] = view.rect;
     if !view.rect.iter().all(|v| v.is_finite()) || width <= 0. || height <= 0. || width > 4096. || height > 4096. {
         return Err("Ungültiger Bildbereich.".into());
@@ -63,6 +66,12 @@ fn render(view: &View<'_>, items: &[Item], stop: &AtomicBool) -> Result<(String,
         };
         budget = budget.checked_sub(cost).ok_or("Zu viele Bilddaten.")?;
         let [l, b, r, t] = kxsdk::api::geom::prim_bbox(&item.prim);
+        let extent = crate::check::readability::printed_extent(&item.prim).unwrap_or([l, b, r, t]);
+        if !extent.iter().chain([l, b, r, t].iter()).all(|p| p.is_finite()) {
+            return Err("Ungültige Geometrie.".into());
+        }
+        let [left, bottom, right, top] = extent;
+        clipped |= left < x || bottom < y || right > x + width || top > y + height;
         clipped |= l < x || b < y || r > x + width || t > y + height;
         if r < x || t < y || l > x + width || b > y + height {
             continue;
@@ -83,11 +92,15 @@ fn render(view: &View<'_>, items: &[Item], stop: &AtomicBool) -> Result<(String,
     if seen.is_empty() || seen != *view.objects {
         return Err("Objekt ausserhalb des Ausschnitts oder nicht verfügbar.".into());
     }
-    let svg = kxprint::svg::items_svg(width, height, visible);
+    let svg = kxprint::svg::items_svg(width, height, visible.iter().cloned());
     if svg.len() > 1_048_576 || stop.load(Ordering::Relaxed) {
         return Err("Bildlimit erreicht oder abgebrochen.".into());
     }
-    Ok((svg, clipped))
+    let pdf = kxprint::pdf::to_pdf(&[kxprint::pdf::PdfPage { width, height, items: visible }]);
+    if pdf.len() > 1_048_576 || stop.load(Ordering::Acquire) {
+        return Err("Drucklimit erreicht oder abgebrochen.".into());
+    }
+    Ok((svg, pdf, clipped))
 }
 
 #[cfg(test)]
@@ -118,10 +131,21 @@ mod tests {
         let objects = BTreeSet::from([id(1)]);
         let mut view = View { page: 1, revision: "r", objects: &objects, rect: [0., 0., 20., 20.] };
         let stop = AtomicBool::new(false);
-        let (svg, clipped) = render(&view, &items, &stop).unwrap();
+        let (svg, pdf, clipped) = render(&view, &items, &stop).unwrap();
         assert!(clipped && svg.contains("Public") && !svg.contains("Private"));
-        view.rect[2] = 30.;
-        assert!(!render(&view, &items, &stop).unwrap().1);
+        assert!(pdf.starts_with(b"%PDF-"));
+        let (single_svg, single_pdf, _) = render(&view, &items[..1], &stop).unwrap();
+        assert_eq!(svg, single_svg);
+        assert_eq!(pdf, single_pdf);
+        view.rect[2] = 60.;
+        assert!(!render(&view, &items, &stop).unwrap().2);
+        let mut rotated = label(1, "Long printed text");
+        if let Prim::Text { rotate, w, origin, .. } = &mut rotated.prim {
+            *rotate = 90.;
+            *w = 5.;
+            *origin = [15., 2.];
+        }
+        assert!(render(&view, &[rotated], &stop).unwrap().2);
         stop.store(true, Ordering::Relaxed);
         assert!(render(&view, &items, &stop).is_err());
     }

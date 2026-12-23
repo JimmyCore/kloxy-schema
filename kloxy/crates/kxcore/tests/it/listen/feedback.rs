@@ -40,7 +40,7 @@ fn approve(w: &mut Workspace, brief: &Value) -> u64 {
     task
 }
 
-fn run(linked: bool, school: bool) -> Value {
+fn run(linked: bool, school: bool, automatic: bool) -> Value {
     let metrics = std::cell::RefCell::new(Vec::new());
     let call = |w: &mut Workspace, task: u64, name: &str, input: Value| measured_call(&metrics, w, task, name, input);
     let _settings = kxcore::settings::SettingsHere::enter();
@@ -153,16 +153,32 @@ fn run(linked: bool, school: bool) -> Value {
     assert!(w.reviewed_image(task, &view, &scope, &cancelled).is_err());
     let before = w.reviewed_image(task, &view, &scope, &stop).unwrap();
     assert!(!before.svg.contains(&moved.tag()));
-    call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":review["revision"]}));
+    if automatic {
+        use kxcore::ai::evidence::assertions::Stop;
+        assert!(suite.repair_until_checked(&mut w, "stale", 1).is_err());
+        let exhausted = suite.repair_until_checked(&mut w, &failed.revision, 0).unwrap();
+        assert_eq!(exhausted.stop, Stop::Budget);
+        assert!(exhausted.attempted.is_empty());
+        let fixed = suite.repair_until_checked(&mut w, &failed.revision, 1).unwrap();
+        assert_eq!(fixed.stop, Stop::Verified);
+        assert_eq!(fixed.attempted, ["feedback"]);
+        let repeat = suite.repair_until_checked(&mut w, &fixed.assessment.revision, 1).unwrap();
+        assert_eq!(repeat.stop, Stop::Verified);
+        assert!(repeat.attempted.is_empty());
+    } else {
+        call(&mut w, task, "engineering_repair", json!({"reference":"feedback","revision":review["revision"]}));
+    }
     assert!(w.reviewed_image(task, &view, &scope, &stop).is_err());
     let latest = call(&mut w, task, "engineering_review", json!({}));
     let current = kxcore::ai::visual::View { revision: latest["revision"].as_str().unwrap(), ..view };
     let after = w.reviewed_image(task, &current, &scope, &stop).unwrap();
     let evidence = |i: &kxcore::ai::visual::Image| {
         json!({"revision":i.revision,"page":i.page,"objects":i.objects,"rect":i.rect,"clipped":i.clipped,
+        "scale":i.scale,"printBytes":i.pdf.len(),"printDigest":kxdocs::versions::digest(&i.pdf),
         "bytes":i.svg.len(),"elapsed_us":i.elapsed_us,"digest":kxdocs::versions::digest(i.svg.as_bytes())})
     };
-    let visuals = json!({"before":evidence(&before),"after":evidence(&after),"requested":ids,"initial":review["revision"],"repaired":latest["revision"]});
+    let mut visuals = json!({"before":evidence(&before),"after":evidence(&after),"requested":ids,"initial":review["revision"],"repaired":latest["revision"]});
+    visuals["binding"] = json!(visual_binding(&visuals));
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
     let repaired = inspect(&mut w, task);
     verified(&repaired);
@@ -254,7 +270,11 @@ fn inputs() -> Value {
         "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})
 }
 
-/// Compare the observed endpoints and assignments without consuming the checker's verdict.
+fn visual_binding(visuals: &Value) -> String {
+    let pair = json!([visuals["before"], visuals["after"], visuals["requested"], visuals["initial"], visuals["repaired"]]);
+    kxdocs::versions::digest(pair.to_string().as_bytes())
+}
+
 fn observations_match(run: &Value) -> bool {
     let required = &run["expected"];
     let rows = &run["reopened"];
@@ -287,6 +307,7 @@ fn observations_match(run: &Value) -> bool {
         && placement["at"].is_array()
         && placement["at"] == run["protected_at"]
         && placement["labels"][0] == required["keep"][0]["tag"]
+        && run["visuals"]["binding"] == visual_binding(&run["visuals"])
         && before["revision"].is_string()
         && after["revision"].is_string()
         && before["revision"] != after["revision"]
@@ -295,12 +316,19 @@ fn observations_match(run: &Value) -> bool {
         && before["rect"] == after["rect"]
         && before["objects"] == run["visuals"]["requested"]
         && after["objects"] == before["objects"]
-        && [before, after].iter().all(|v| v["page"] == 102 && v["digest"].is_string() && v["bytes"].as_u64().is_some_and(|n| n > 0))
+        && [before, after].iter().all(|v| {
+            v["page"] == 102
+                && v["scale"] == 1.0
+                && v["printDigest"].as_str().is_some_and(|d| !d.is_empty())
+                && v["printBytes"].as_u64().is_some_and(|n| (1..=1_048_576).contains(&n))
+                && v["digest"].is_string()
+                && v["bytes"].as_u64().is_some_and(|n| n > 0)
+        })
 }
 
 fn consistent(report: &Value, candidate: &str) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 5
+        || report["version"] != 6
         || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
         || report["coverage"] != super::release::coverage(candidate, &inputs())
@@ -339,10 +367,17 @@ fn consistent(report: &Value, candidate: &str) -> bool {
 }
 
 #[test]
+fn automatic_repair_rechecks_neighbours_after_reopen() {
+    for linked in [false, true] {
+        assert!(observations_match(&run(linked, true, true)));
+    }
+}
+
+#[test]
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
-    let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school)).collect();
-    let report = json!({"version":5,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
+    let report = json!({"version":6,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate));
     assert!(!consistent(&report, &format!("{candidate}-stale")));
@@ -368,6 +403,9 @@ fn feedback_release_comparison() {
         "/not_run/0",
         "/inputs/brief",
         "/runs/0/visuals/after/objects",
+        "/runs/0/visuals/after/scale",
+        "/runs/0/visuals/after/printDigest",
+        "/runs/0/visuals/after/printBytes",
         "/runs/1/visuals/after/revision",
         "/runs/2/visuals/before/rect",
         "/runs/0/operations",

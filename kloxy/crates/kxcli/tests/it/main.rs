@@ -10,6 +10,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     std::fs::create_dir(&folder).unwrap();
     let exe = folder.join(format!("kloxy-cli{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
+    let log = transcript::Transcript::default();
     let run = |args: &[&str], input: Value, exit: i32| {
         let mut child = Command::new(&exe).current_dir(&folder).env("PATH", "").args(args).arg("--json").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
         if !input.is_null() {
@@ -17,7 +18,9 @@ fn offline_contract_discovery_in_an_independent_process() {
         }
         let out = child.wait_with_output().unwrap();
         assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
-        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+        let value = serde_json::from_slice::<Value>(&out.stdout).unwrap();
+        log.record(args, exit, &value);
+        value
     };
     let available = run(&["capabilities"], Value::Null, 0);
     assert_eq!(available["execution"], true);
@@ -221,6 +224,7 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             assert_eq!(run(&request, Value::Null, 4)["code"], "targetExists");
         }
     }
+    log.finish("training");
 }
 
 #[test]
@@ -234,5 +238,7 @@ fn installed_contracts_match_the_reviewed_v1_client() {
     assert_eq!(script.lines().map(|line| line.strip_prefix("  ").unwrap()).collect::<Vec<_>>().join("\n"), kxcore::ai::worker::heating::EXAMPLE.replace('\r', "").trim_end());
 }
 
+mod approval;
 mod manifest;
 mod native;
+mod transcript;

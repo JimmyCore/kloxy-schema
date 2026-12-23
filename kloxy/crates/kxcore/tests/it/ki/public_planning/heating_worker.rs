@@ -54,6 +54,21 @@ fn staged_heating_job_preserves_sources_and_rechecks_host_authority() {
     assert!(matches!(trial.apply(), Err(Failure::Denied)));
     granted.set(true);
     assert!(crate::projekt::twin::changed(&original, &bytes()).is_empty());
+    // Withdraw authorisation after the initial apply check, while deriving the final delta.
+    let at_commit = Cell::new(false);
+    let checks = Cell::new(0);
+    let revoke = || {
+        if at_commit.get() {
+            checks.set(checks.get() + 1);
+        }
+        checks.get() < 2
+    };
+    let pending = stage(&mut job, &base, ENTRY, Arc::default(), &revoke).unwrap();
+    at_commit.set(true);
+    assert!(pending.apply().is_err());
+    assert_eq!(checks.get(), 2);
+    assert_eq!(job.revision(), base);
+    assert!(crate::projekt::twin::changed(&original, &bytes()).is_empty());
     let pump = stage(&mut job, &base, ENTRY, Arc::default(), &allowed).unwrap().apply().unwrap();
     assert_ne!(pump.group.revision, base);
     assert!(matches!(stage(&mut job, &base, ENTRY, Arc::default(), &allowed), Err(Failure::Contract(JobError::StaleRevision {}))));

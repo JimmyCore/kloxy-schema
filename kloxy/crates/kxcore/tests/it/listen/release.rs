@@ -2,7 +2,7 @@
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-const PLAN: &str = include_str!("../../../../../../docs/plans/checked-draft.md");
+const PLAN: &str = include_str!("../../../../../../docs/README.md");
 
 fn rows(text: &str) -> impl Iterator<Item = Vec<&str>> {
     text.lines().filter(|line| line.starts_with("| ")).map(|line| line.split('|').map(str::trim).collect())

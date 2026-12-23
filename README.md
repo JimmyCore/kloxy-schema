@@ -1,7 +1,6 @@
 # Kloxy schematic editor
 
-**[Kloxy Schema work packages](docs/plans/checked-draft.md)** lists the two assignments, handoffs
-and acceptance criteria. The [blueprint](docs/reference/architecture.md) explains how the modules fit together.
+[Shared work plan](docs/README.md) · [Work order](docs/README.md#next-iteration) · [Current counts](docs/README.md#work-summary)
 
 Kloxy combines manual electrical drawing and AI-assisted engineering for building automation. A Kloxy
 schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the supported MacSchema adapter.
@@ -9,10 +8,10 @@ schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the support
 
 | Looking for | Read |
 |---|---|
-| Implementation | [Agent 1](docs/plans/checked-draft.md#agent-1) and [Agent 2](docs/plans/checked-draft.md#agent-2) |
+| Implementation | [Architecture](docs/reference/architecture.md) and [checks by step](docs/README.md#implementation-checks) |
 | How the parts work together | [H01 acceptance scenario](docs/reference/schematic-integration.md) |
 | Build and test | [Desktop instructions](kloxy/README.md) and [testing guide](docs/guides/testing.md) |
-| Decisions and reference material | [Documentation index](docs/README.md) |
+| Automation | [Runnable SDK workflows](docs/reference/engineering-sdk.md#available-workflows) |
 | Longer-term product direction | [Kloxy Studio](docs/reference/studio.md) |
 
 ## Repository
@@ -25,5 +24,5 @@ schematic (`.kxs`) works alone or in a project (`.kxp`). EWF remains the support
 | `vendor/ewf/referenz/MacSchema_Data/` | Symbol libraries, article data and forms |
 | `vendor/ewf/referenz/MacSchema_Package/` | Installer, sample schematic and macros |
 
-See [manual acceptance](docs/plans/checked-draft.md#manual-acceptance) for MacSchema compatibility checks.
+See [manual acceptance](docs/README.md#manual-acceptance) for MacSchema compatibility checks.
 Permissions, documentation and format stability still need clarification with Straumann Software.

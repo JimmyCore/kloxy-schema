@@ -78,6 +78,9 @@ impl Workspace {
     }
 
     pub(crate) fn planning_commit(&mut self, request: &Request, authority: Authority, token: &str) -> Result<String, String> {
+        self.planning_commit_guarded(request, authority, token, || true)
+    }
+    pub(crate) fn planning_commit_guarded(&mut self, request: &Request, authority: Authority, token: &str, allowed: impl Fn() -> bool) -> Result<String, String> {
         if !users::may(users::Role::Draw) {
             return Err("Keine Schreibberechtigung.".into());
         }
@@ -96,6 +99,9 @@ impl Workspace {
             let delta = p.plan_batch(request, authority, &planner(), schematic, &cat, &rules)?;
             if checked["snapshot"]["revision"] != p.planning_revision() {
                 return Err("Ableitung geändert. Neu prüfen.".into());
+            }
+            if !allowed() || !users::may(users::Role::Draw) {
+                return Err("Auftrag abgebrochen.".into());
             }
             if delta.is_empty() {
                 return Ok((vec![], "Planung unverändert.".into()));

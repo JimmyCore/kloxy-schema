@@ -2,12 +2,16 @@
 
 Use this Swiss building automation profile to start a project, design original templates and
 exercise Kloxy without a customer, company files, a provider or a live installation. It is a
-Kloxy design proposal. The [release table](../plans/checked-draft.md#release-table) defines implementation and acceptance.
+Kloxy design proposal. The [release table](../README.md#release-table) defines implementation and acceptance.
 The [reference jobs](schematic-integration.md#reference-jobs) define the end-to-end cases.
 
 **Source check 2026-12-21.** Public full documents, publisher catalogue entries and Kloxy choices
 have different authority. The examples are synthetic. The linked standards identify scope and editions.
 No clause-level conformity, workshop approval or suitability for a particular site is asserted.
+
+[Set up](#start-a-project) · [Five briefs](#five-original-briefs) · [Control cases](#control-and-drawing-cases) ·
+[Product selection](#product-selection-case) · [Sources](#public-source-register) ·
+[Editions](#edition-and-scope-register) · [Evidence](#rule-evidence)
 
 ## Company test standard
 
@@ -267,7 +271,7 @@ Run the [public tests](../../kloxy/crates/kxcore/tests/it/ki/public_planning/mod
 `cargo xtask check --crate kxcore --filter ki::public_planning`. They use the existing
 disposable project fixture. The preview checks expected values, unknowns and original citations.
 The sheet test reads the company format and exercises reserved numbers and missing bindings with
-both configurations. Only the [integration work](../plans/checked-draft.md#release-table) can establish
+both configurations. Only the [integration work](../README.md#release-table) can establish
 drawing, control, print, hardware and live-model results. Run `cargo xtask check --crate kxcore --filter ki::messlatte`
 for the separate offline tool references.
 
@@ -279,5 +283,5 @@ for the separate offline tool references.
   copies and answers out of retrieval, training and corrections. Public cases are never blind.
 - **Reporting.** Compare first displayed proposal, repairs, save and reopen per family.
   Count failed tasks, wrong approvals, false blocks, questions, calls and correction effort.
-  A deterministic replay gives no model score. Use the [paired protocol](../plans/checked-draft.md#measures)
+  A deterministic replay gives no model score. Use the [paired protocol](../README.md#measures)
   for authorised model runs. Keep field acceptance separate from public comparisons.

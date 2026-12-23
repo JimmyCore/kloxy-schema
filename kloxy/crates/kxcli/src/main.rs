@@ -1,4 +1,5 @@
 //! Offline contract discovery. Project access requires a separately authorised job.
+mod control;
 mod manifest;
 mod project;
 mod sample;
@@ -58,11 +59,13 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["inspect", "--job", path, "--scope", "project"] => sample::inspect(path, false),
         ["validate", "--job", path] => sample::inspect(path, true),
         ["run", "--job", root, "--entry", entry, mode @ ("--preview" | "--draft")] => sample::run(root, entry, *mode == "--draft"),
-        ["run", "--manifest", file, "--draft", "--expect", token] => manifest::dispatch(file, None, Some(true), Some(token)),
-        ["run", "--manifest", file, "--job", job, "--draft", "--expect", token] => manifest::dispatch(file, Some(job), Some(true), Some(token)),
-        ["check", "--manifest", file] => manifest::dispatch(file, None, None, None),
-        ["run", "--manifest", file, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, None, Some(*mode == "--draft"), None),
-        ["run", "--manifest", file, "--job", job, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, Some(job), Some(*mode == "--draft"), None),
+        ["run", "--manifest", file, "--draft", "--expect", token] => manifest::dispatch(file, None, Some(true), Some(token), None),
+        ["run", "--manifest", file, "--job", job, "--draft", "--expect", token] => manifest::dispatch(file, Some(job), Some(true), Some(token), None),
+        ["run", "--manifest", file, "--review"] => control::run(file, None),
+        ["run", "--manifest", file, "--job", job, "--review"] => control::run(file, Some(job)),
+        ["check", "--manifest", file] => manifest::dispatch(file, None, None, None, None),
+        ["run", "--manifest", file, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, None, Some(*mode == "--draft"), None, None),
+        ["run", "--manifest", file, "--job", job, mode @ ("--preview" | "--draft")] => manifest::dispatch(file, Some(job), Some(*mode == "--draft"), None, None),
         ["native", "types"] => Ok(json!({"declarations":kxcore::ai::worker::native::TYPES})),
         ["native", "history", file] => kxcore::jobs::ProjectDraft::saved_revisions(std::path::Path::new(file)).map(|revisions| json!({"revisions":revisions})).map_err(|_| (2, "invalidHistory")),
         ["native", "restore", file, id, "--copy", target] => project::restore(file, id, target),
@@ -90,7 +93,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--copy|--archive <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
+            json!({"presets":PRESETS,"commands":["run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--copy|--archive <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),
@@ -104,7 +107,7 @@ fn main() -> ExitCode {
     if args.last() == Some(&"--json") {
         args.pop();
     }
-    let (code, value) = match dispatch(&args, std::io::stdin().lock()) {
+    let (code, value) = match dispatch(&args, std::io::stdin()) {
         Ok(value) if value["status"] == "invalid" => (2, value),
         Ok(value) if value["status"] == "blocked" => (5, value),
         Ok(value) => (0, value),

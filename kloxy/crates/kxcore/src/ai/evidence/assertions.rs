@@ -10,6 +10,21 @@ pub struct Suite {
     task: u64,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stop {
+    Verified,
+    Budget,
+    NeedsReview,
+    RepeatedFault,
+    Regression,
+}
+
+pub struct RepairReport {
+    pub stop: Stop,
+    pub attempted: Vec<String>,
+    pub assessment: Assessment,
+}
+
 pub struct Assessment {
     pub revision: String,
     pub findings: Vec<Finding>,
@@ -46,6 +61,44 @@ impl Suite {
             return Err("Prüfergebnisse unvollständig.".into());
         }
         Ok(Assessment { revision: w.repair_revision(task), findings })
+    }
+
+    /// Work only on the owned proposal. Approval and publication remain separate.
+    pub fn repair_until_checked(&self, w: &mut Workspace, base: &str, budget: usize) -> Result<RepairReport, String> {
+        let mut assessment = self.assess(w, self.task)?;
+        if assessment.revision != base || intent(w, self.task)? != &self.approved {
+            return Err("Auftrag oder Projekt geändert.".into());
+        }
+        let mut attempted = Vec::new();
+        let stop = loop {
+            if assessment.passed() {
+                break Stop::Verified;
+            }
+            if attempted.len() >= budget.min(3) {
+                break Stop::Budget;
+            }
+            let actionable = w.reviewed_evidence(self.task);
+            let mut candidates = actionable.iter().filter(|f| f.status == Status::Failed && f.action == "request_repair");
+            let Some(row) = candidates.next() else { break Stop::NeedsReview };
+            if candidates.next().is_some() {
+                break Stop::NeedsReview;
+            }
+            if attempted.contains(&row.reference) {
+                break Stop::RepeatedFault;
+            }
+            let next = self.repair(w, &assessment.revision, &row.reference)?;
+            attempted.push(row.reference.clone());
+            let regression = assessment.findings.iter().zip(&next.findings).any(|(a, b)| a.status == Status::Verified && b.status != Status::Verified);
+            let repeated = next.revision == assessment.revision || !next.findings.iter().any(|f| f.reference == row.reference && f.status == Status::Verified);
+            assessment = next;
+            if regression {
+                break Stop::Regression;
+            }
+            if repeated {
+                break Stop::RepeatedFault;
+            }
+        };
+        Ok(RepairReport { stop, attempted, assessment })
     }
 
     /// Reuse normal tool permissions, proposal ownership and per-reference retry limits.

@@ -1,6 +1,6 @@
 # Schematic integration and acceptance
 
-Use these cases with the [work plan](../plans/checked-draft.md). Keep synthetic development
+Use these cases with the [work plan](../README.md). Keep synthetic development
 fixtures separate from independently reviewed inputs and unseen families. Use private copies
 and preserve the originals. Report the source revision, expected and actual result, reviewer and
 unresolved findings. A successful automated replay does not establish engineering acceptance.
@@ -185,7 +185,7 @@ the test thread and the worker runs on its own thread. Run the test filter
 `edit_burst_with_offline_agent` with output enabled to inspect peak pending jobs, discarded page
 jobs and input times. The counts enforce the contract. Timings are descriptive. Negative controls
 retain a second job and evict an unchanged drawing to force a redundant rebuild.
-Use the [release measurements](../plans/checked-draft.md#release-measurements) to record the result.
+Use the [release measurements](../README.md#release-measurements) to record the result.
 
 Capture the original baseline first, then compare the completed changes. Proposed reference profile is Windows, four CPU
 cores, 16 GB RAM, integrated graphics, SSD and balanced power. Record actual hardware and distinguish a proxy

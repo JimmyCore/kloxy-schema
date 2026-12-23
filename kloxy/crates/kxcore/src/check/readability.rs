@@ -15,6 +15,16 @@ fn dot(a: [f64; 2], b: [f64; 2]) -> f64 {
     a[0] * b[0] + a[1] * b[1]
 }
 
+/// Axis-aligned extent of the actual printed label, including justification and rotation.
+pub(crate) fn printed_extent(prim: &Prim) -> Option<[f64; 4]> {
+    let (origin, size, angle) = kxprint::pdf::printed_text_box(prim)?;
+    let bounds = Bounds::new(origin, size, angle)?;
+    let [x, y] = bounds.center;
+    let dx = bounds.radius([1., 0.]);
+    let dy = bounds.radius([0., 1.]);
+    Some([x - dx, y - dy, x + dx, y + dy])
+}
+
 impl Bounds {
     fn new(origin: [f64; 2], size: [f64; 2], angle: f64) -> Option<Self> {
         if !angle.is_finite() || origin.iter().any(|x| !x.is_finite()) || size.iter().any(|x| !x.is_finite() || *x == 0.0) {

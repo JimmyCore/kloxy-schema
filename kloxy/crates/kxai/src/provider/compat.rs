@@ -153,16 +153,16 @@ pub(crate) fn parse(v: &Value) -> ChatReply {
         let f = &c["function"];
         // manche Server liefern die Argumente als Objekt statt als Zeichenkette
         let input = match &f["arguments"] {
-            Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| json!({})),
+            Value::String(s) => serde_json::from_str(s).unwrap_or(Value::Null),
             Value::Object(_) => f["arguments"].clone(),
-            _ => json!({}),
+            _ => Value::Null,
         };
         let id = c["id"].as_str().filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(|| format!("call_{n}"));
         parts.push(Part::ToolCall { id, name: f["name"].as_str().unwrap_or("").into(), input });
     }
     let has_calls = parts.iter().any(|p| matches!(p, Part::ToolCall { .. }));
     let stop = match choice["finish_reason"].as_str().unwrap_or("stop") {
-        _ if has_calls => Stop::ToolUse,
+        "stop" | "tool_calls" if has_calls => Stop::ToolUse,
         "stop" | "tool_calls" => Stop::EndTurn,
         "length" => Stop::MaxTokens,
         "content_filter" => Stop::Refusal,
@@ -244,7 +244,7 @@ impl Accumulate for Stream {
     }
 
     fn finish(self) -> Result<ChatReply, LlmError> {
-        if !self.done && self.finish.is_none() {
+        if (!self.done || !self.calls.is_empty()) && self.finish.is_none() {
             return Err(LlmError::cut_off());
         }
         let calls: Vec<Value> = self.calls.into_values().map(|(id, name, args)| json!({"id": id, "type": "function", "function": {"name": name, "arguments": args}})).collect();
