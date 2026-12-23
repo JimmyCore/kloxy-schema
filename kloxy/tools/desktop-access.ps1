@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Cli,
     [ValidateSet('h01-ch','h01-compact')][string]$Preset = 'h01-ch',
+    [string]$ReplayId,
     [switch]$InspectOnly,
     [ValidateRange(1,180)][int]$TimeoutSeconds = 45,
     [string]$OutputDirectory = (Join-Path $env:TEMP ("kloxy-access-" + [guid]::NewGuid()))
@@ -69,12 +70,26 @@ try {
     $env:KLOXY_KEYRING = 'off'
     $env:KLOXY_REPLAY_COPY = $null
     $env:KLOXY_REPLAY_AGENT = $null
-    $job = Join-Path $root 'Training'
-    $receipt = & $Cli example $Preset --job $job --json
-    if ($LASTEXITCODE -ne 0) { throw 'Training copy failed.' }
-    $report.revision = ($receipt | ConvertFrom-Json).feedback.revision
+    if ($ReplayId) {
+        $package = Split-Path $Exe
+        if ((Split-Path $Cli) -ne $package -or $Preset -ne 'h01-ch') { throw 'Expected one package and H01-CH.' }
+        $replay = Join-Path $root 'Replay'
+        & node (Join-Path $PSScriptRoot 'package-replay.mjs') $package $ReplayId $replay
+        if ($LASTEXITCODE -ne 0) { throw 'Installed replay failed.' }
+        $result = Get-Content -LiteralPath (Join-Path $replay 'replay.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($result.status -ne 'passed' -or $result.package -cne $ReplayId) { throw 'Invalid replay.' }
+        $job = Join-Path $replay 'Delivery'
+        $report.package = $ReplayId
+        $report.revision = $result.drawing.revision
+        $report.steps += 'scriptedDelivery'
+    } else {
+        $job = Join-Path $root 'Training'
+        $receipt = & $Cli example $Preset --job $job --json
+        if ($LASTEXITCODE -ne 0) { throw 'Training copy failed.' }
+        $report.revision = ($receipt | ConvertFrom-Json).feedback.revision
+        $report.steps += 'trainingCopy'
+    }
     $drawing = (Get-Item -LiteralPath (Join-Path $job 'Project.kxs')).FullName
-    $report.steps += 'trainingCopy'
     $app = Start-Process -FilePath $Exe -ArgumentList ('"{0}"' -f $drawing) -WorkingDirectory $root -WindowStyle Hidden -PassThru
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -147,16 +162,44 @@ try {
     if ($app -and !$app.HasExited) {
         [void]$app.CloseMainWindow()
         if (!$app.WaitForExit(1500)) {
-            # Only the disposable training copy may have its automatic title-block change discarded.
-            $dialogs = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
-                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Window))
-            foreach ($dialog in $dialogs) {
-                if ($dialog.Current.Name -notlike 'Ungespeicherte *') { continue }
-                $no = Get-ProjectControl $dialog ([Windows.Automation.ControlType]::Button) 'Nein'
-                $action = $null
-                if ($no -and $no.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$action)) { $action.Invoke() }
+            # Windows may expose an owned modal as a separate top-level window.
+            $owned = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$app.Id)
+            $until = [Diagnostics.Stopwatch]::StartNew()
+            $invoked = $false
+            while (!$app.WaitForExit(250) -and $until.Elapsed.TotalSeconds -lt 10) {
+                if ($invoked) { continue }
+                $windows = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$owned)
+                $nested = $window.FindAll([Windows.Automation.TreeScope]::Descendants,
+                    [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Window))
+                foreach ($dialog in (@($windows) + @($nested))) {
+                    if ($dialog.Current.ProcessId -ne $app.Id -or $dialog.Current.Name -notlike 'Ungespeicherte *') { continue }
+                    if ($dialog.Current.ClassName -ne '#32770') { continue }
+                    $choices = @($dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object {
+                        $_.Current.ProcessId -eq $app.Id -and $_.Current.IsEnabled -and
+                        $_.Current.Name.Replace('&','') -in 'Nein','No' -and $_.Current.AutomationId -in '7','CommandButton_7'
+                    })
+                    if ($choices.Count -ne 1) { continue }
+                    $no = $choices[0]
+                    $action = $null
+                    if ($no.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$action)) {
+                        $action.Invoke()
+                        $invoked = $true
+                    } elseif ($no.Current.IsKeyboardFocusable) {
+                        $no.SetFocus()
+                        Start-Sleep -Milliseconds 150
+                        if ($no.Current.HasKeyboardFocus -and [Windows.Automation.Automation]::Compare($no,[Windows.Automation.AutomationElement]::FocusedElement)) {
+                            [Windows.Forms.SendKeys]::SendWait(' ')
+                            $invoked = $true
+                        }
+                    }
+                    if ($invoked) {
+                        $report.steps += 'discardDisposableEdits'
+                        break
+                    }
+                }
             }
-            if (!$app.WaitForExit(3000)) {
+            if (!$app.HasExited) {
+                $report.status = 'failed'
                 $report.termination = 'testProcessOnly'
                 $app.Kill()
                 [void]$app.WaitForExit(5000)

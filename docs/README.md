@@ -234,12 +234,12 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Identify the exact rule, source and failing endpoint. | active (code) |
 | SCHEMA-41 | [4A · Provide engineering assertions and a repair loop](#schema-41) | Stop on ambiguity. Verify permitted repairs after reopen. | active (code) |
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
-| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | open (code) |
+| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
 | SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
-| SCHEMA-54 | [6A · Capture and compare independent agent attempts](#schema-54) | Score the first proposal, later fixes, elapsed time and failures separately for each path. | open (code) |
+| SCHEMA-54 | [6A · Capture and compare independent agent attempts](#schema-54) | Score the first proposal, later fixes, elapsed time and failures separately for each path. | active (code) |
 | SCHEMA-28 | [6A · Calculate release coverage and prevent false passes](#schema-28) | Ingest real observations, explain all 27 scores and withhold final release until sign-off. | active (code) |
 
 <details>
@@ -282,7 +282,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
 | SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | open (code) |
 | SCHEMA-43 | [6B · Regenerate a project across module boundaries](#schema-43) | Regenerate without overwriting hand edits or unrelated modules. | active (code) |
-| SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | open (code) |
+| SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
 
 <details>
 <summary>Completed work in B</summary>

@@ -313,3 +313,20 @@ Use Rollback with the previous digest to reactivate the retained build.
 The activation record only selects test binaries. It does not revert project files.
 Use disposable projects and an isolated profile. A digest checks integrity and provides
 no publisher signature. This procedure leaves clean-machine and release acceptance open.
+
+### Installed scripted replay
+
+Run `node tools/package-replay.mjs "<package>" <digest> "<new-folder>"` to exercise the
+installed CLI with a blank search path. The synthetic inputs include a 450 W pump.
+The replay checks a failed edit, preview isolation, repeat execution, a renamed native
+copy, revision comparison and a reviewed drawing proposal. Keep `replay.json` with the
+disposable projects. Its output hashes identify observations from that run.
+
+In a dedicated Windows desktop session with Studio closed, run
+`tools/desktop-cycle.ps1 -Package <folder> -Id <digest> -PreviousPackage <prior-folder> -PreviousId <prior-digest>`.
+Supply trusted package identities independently. The test uses a fresh directory,
+executes the replay, opens its native delivery in Studio, checks keyboard navigation
+and closes the disposable drawing. It compares CLI project summaries after rollback
+and reactivation. Keep `cycle.json`, `Desktop/access.json` and `Desktop/Replay/replay.json`
+together. Two builds of one version exercise activation only. A supported earlier
+version, a clean standard account, human review and agent trials require separate evidence.

@@ -1,0 +1,127 @@
+// Host-side offline replay. The installed CLI gets no developer search path.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { verify } from "./package.mjs";
+
+const [directory, id, output] = process.argv.slice(2);
+assert(directory && id && output && process.argv.length === 5, "Expected package, digest and fresh output directory");
+const pkg = resolve(directory);
+const root = resolve(output);
+const manifest = await verify(pkg, id);
+mkdirSync(root);
+const report = {
+  format: 1, kind: "scriptedReplay", package: id, version: manifest.version,
+  release: "open", status: "failed", steps: [],
+  omitted: ["humanReview", "liveAgent", "studio", "installation"],
+};
+const read = file => readFileSync(join(pkg,file),"utf8");
+const hash = data => createHash("sha256").update(data).digest("hex");
+const job = "Heizung Zürich";
+const script = join(root,job,"main.ts");
+function tree(path) {
+  const stat = lstatSync(path);
+  assert(!stat.isSymbolicLink());
+  if (stat.isFile()) return hash(readFileSync(path));
+  assert(stat.isDirectory());
+  return readdirSync(path).sort().map(name => [name,tree(join(path,name))]);
+}
+const snapshot = () => ["Project.kxp","Project.kxs"].map(file => tree(join(root,job,file)));
+
+function run(args, expected = 0, input) {
+  const start = performance.now();
+  const result = spawnSync(join(pkg,"kloxy-cli.exe"), [...args,"--json"], {
+    cwd: root, windowsHide: true, encoding: "utf8", maxBuffer: 16*1024*1024,
+    timeout: 90000, input: JSON.stringify(input),
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      /^(systemroot|windir|temp|tmp|userprofile|appdata|localappdata|programdata)$/i.test(key)).concat([["PATH",""],["KLOXY_KEYRING","off"]])),
+  });
+  const step = {command:args[0], exit:result.status, expected, ms:Math.round(performance.now()-start)};
+  report.steps.push(step);
+  if (result.error) throw result.error;
+  const response = JSON.parse(result.stdout);
+  step.outcome = response.code ?? response.status;
+  step.digest = hash(result.stdout);
+  assert.equal(result.status, expected, JSON.stringify(step));
+  return response;
+}
+
+try {
+  assert.equal(run(["types"]).declarations,read("engineering.d.ts"));
+  assert.equal(run(["native","types"]).declarations,read("native.d.ts"));
+  assert.equal(run(["isolation"]).studioTools,true);
+  const blank = run(["init",job,"--profile","Kloxy-CH"],0,{
+    version:1,profile:JSON.parse(read("standard.json")),brief:JSON.parse(read("heating.json")),
+  });
+  assert.deepEqual(blank.items,[]);
+  const initial = snapshot();
+  const restore = run(["restore","--job",job,"--revision",blank.revision,"--copy","Basis"]);
+  const source = read("heating.ts");
+  const entry = ["--job",job,"--entry","main.ts"];
+  const draft = ["run",...entry,"--draft"];
+  writeFileSync(script,source.replace("group.pump(","group.missingPump("),{flag:"wx"});
+  assert.equal(run(draft,2).code,"typeError");
+  assert.deepEqual(snapshot(),initial);
+  writeFileSync(script,source);
+  assert.equal(run(["check",...entry]).checked,true);
+  const preview = run(["run",...entry,"--preview"]);
+  assert.deepEqual(snapshot(),initial);
+  const saved = run(draft);
+  assert.deepEqual(saved.affected,preview.affected);
+  assert.equal(saved.pump.pump,"H01.PU001");
+  const committed = snapshot();
+  const repeated = run(draft);
+  assert.deepEqual(repeated.affected,[]);
+  assert.equal(repeated.revision,saved.revision);
+  assert.deepEqual(snapshot(),committed);
+  const pinned = ["--job",job,"--revision",saved.revision];
+  assert.equal(run(["resume",...pinned]).executed,false);
+  const changes = run(["diff",...pinned,"--against","Basis","--base",restore.revision]);
+  assert(changes.objects.some(item => item.id==="H01.PU001" && item.change==="added"));
+  const file = join(job,"Project.kxp");
+  const original = run(["open",file]);
+  const copy = ["copy",file,"--job","Umbau","--rename",String(original.drawings[0].id),"Heizung Süd"];
+  const receipt = run(copy);
+  const expected = structuredClone(original);
+  expected.drawings[0].label = "Heizung Süd";
+  assert.deepEqual(run(["open",receipt.project]),expected);
+  assert.equal(run(copy,4).code,"targetExists");
+  assert.deepEqual(run(["open",file]),original);
+  assert.deepEqual(snapshot(),committed);
+  const brief = JSON.parse(read("heating.json"));
+  const profile = JSON.parse(read("standard.json"));
+  Object.assign(brief.rows[2],{key:"actuation",value:"2-10V"});
+  Object.assign(brief.rows[4],{key:"communication",value:"wired"});
+  brief.rows.push({id:"H01.PU001",key:"power",value:450,unit:"W",input:"data_sheet",
+    document:"Synthetic",version:"1",location:"1",author:"Fixture"});
+  const create = (name,content) => writeFileSync(join(root,name),content,{flag:"wx"});
+  create("input.json",JSON.stringify({version:1,profile,brief}));
+  create("drawing.json",JSON.stringify({version:1,entry:"main.ts",files:["main.ts"],profile:"Kloxy-CH",inputs:"input.json"}));
+  create("main.ts",`export function main(kx: HeatingApi) {
+    const source=kx.inputs.require("heating",{version:"1"});
+    const group=kx.plant.ensure({key:"heating/main",label:"H01",type:"mixedHeating",source});
+    group.assembly({key:"circulation",connection:"wired",power:{state:"known",unit:"W",value:450},source});
+    return kx.drawMixed({title:"Nord",feedback:"independentContact",input:"E0"});
+  }`);
+  const draw = ["run","--manifest","drawing.json"];
+  const proposed = run([...draw,"--preview"]);
+  assert.equal(proposed.drawing.ready,true);
+  assert.equal(run([...draw,"--draft"],4).code,"previewRequired");
+  const published = run([...draw,"--draft","--expect",proposed.previewId]);
+  assert.deepEqual(published.drawing,proposed.drawing);
+  assert.equal(published.drawing.verified,false);
+  assert.equal(published.drawing.input.point,"H01.PU001.R01");
+  assert.equal(published.drawing.sheets.principle,101);
+  const delivery = run(["copy",join("drawing.draft","Project.kxp"),"--job","Delivery"]);
+  assert.equal(run(["open",delivery.project]).drawings.length,1);
+  report.drawing = {revision:published.revision,previewId:proposed.previewId,review:"required"};
+  await verify(pkg,id);
+  report.revision = saved.revision;
+  report.status = "passed";
+} finally {
+  const file = join(root,"replay.json");
+  writeFileSync(file,JSON.stringify(report,null,2)+"\n",{flag:"wx"});
+  console.log(JSON.stringify({file,status:report.status,steps:report.steps.length}));
+}
