@@ -78,6 +78,22 @@ pub struct MasterCand {
     pub page: i64,
 }
 
+fn unique_master<'a>(candidates: &'a [MasterCand], master: &str) -> Result<&'a MasterCand, String> {
+    let want = master.trim();
+    let norm = |t: &str| t.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
+    let id = want.parse::<kxmodel::PlacementId>().ok();
+    let tag = norm(want);
+    let mut matches = candidates.iter().filter(|c| match id {
+        Some(n) => c.sym == n,
+        None => !tag.is_empty() && norm(&c.tag) == tag,
+    });
+    let hit = matches.next().ok_or_else(|| format!("„{want}“ ist kein passendes Hauptgerät (gleiche Familie nötig)."))?;
+    if let Some(other) = matches.next() {
+        return Err(format!("„{want}“ ist mehrdeutig (Blätter {} und {}). Bitte das Hauptgerät über die Platzierungs-ID wählen.", hit.page, other.page));
+    }
+    Ok(hit)
+}
+
 impl Workspace {
     /// Does the selection still match what a dialog saw when it opened (sheet and objects)? For callers outside the
     /// commands (Tauri `device_set_type` …): on `false` refuse the call.
@@ -238,7 +254,11 @@ impl Document {
     /// without a device.
     pub(crate) fn type_placed(&mut self, page: i64, ids: &[kxmodel::ElementId], typ: &str, src: &ArtSources) -> Option<String> {
         let m = self.model(page)?;
-        let obj = m.devices.iter().find(|d| ids.contains(&d.symbol) && d.placement.is_some())?.symbol;
+        let mut placed = m.devices.iter().filter(|d| ids.contains(&d.symbol) && d.placement.is_some());
+        let obj = placed.next()?.symbol;
+        if placed.next().is_some() {
+            return Some("Mehrere Geräte platziert. Bitte den Artikel je Gerät zuweisen.".into());
+        }
         Some(self.type_apply(page, obj, typ, src, true).unwrap_or_else(|e| e))
     }
 
@@ -295,14 +315,7 @@ impl Workspace {
         self.doc.proposal.guard()?;
         let d = self.device_detail().ok_or("Kein Gerät gewählt.")?;
         let cands = self.aux_candidates()?;
-        let want = master.trim();
-        let norm = |t: &str| t.trim().trim_start_matches(['-', '=', '+']).to_lowercase();
-        let hit = match want.parse::<kxmodel::PlacementId>() {
-            Ok(n) => cands.iter().find(|c| c.sym == n),
-            Err(_) => cands.iter().find(|c| norm(&c.tag) == norm(want)),
-        }
-        .ok_or_else(|| format!("„{want}“ ist kein passendes Hauptgerät (gleiche Familie nötig)."))?
-        .clone();
+        let hit = unique_master(&cands, master)?;
         if d.master == Some(hit.sym) {
             return Ok(format!("{} gehört schon zu {}.", d.tag.trim(), hit.tag.trim()));
         }
@@ -398,5 +411,22 @@ pub fn dev_aux(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
             }
             Err(e) => out(w, false, e, vec![]),
         },
+    }
+}
+
+#[cfg(test)]
+mod master_tests {
+    use super::*;
+
+    #[test]
+    fn repeated_local_tags_require_a_placement_id() {
+        let candidate = |id, tag: &str, page| MasterCand { sym: kxmodel::PlacementId::from_i64(id), tag: tag.to_owned(), page };
+        let mut rows = [candidate(4, "-K1", 10), candidate(8, "=k1", 12)];
+        for _ in 0..2 {
+            assert!(unique_master(&rows, "+K1").unwrap_err().contains("mehrdeutig"));
+            assert_eq!(unique_master(&rows, "8").unwrap().page, 12);
+            assert!(unique_master(&rows, "K2").is_err());
+            rows.reverse();
+        }
     }
 }
