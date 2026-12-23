@@ -340,6 +340,8 @@ pub struct AssemblyDevice {
 #[serde(default)]
 pub struct Schematic {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_pack: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub assembly: Option<AssemblyOrigin>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub article_mappings: Vec<ArticleMapping>,

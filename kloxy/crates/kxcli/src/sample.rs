@@ -163,15 +163,19 @@ pub(super) fn drawing(path: &str, preset: &str) -> Response {
     let created = kxcore::jobs::open_training_copy(parent, name, preset).map_err(|_| (2, "invalidDraft"))?;
     drop(created);
     let mut reopened = kxcore::Workspace::open(&root.join("Project.kxs"));
+    let interfaces = kxcore::ai::evidence::training::interfaces(&reopened).map_err(|_| (5, "missingInterfaces"))?;
+    if interfaces["conflicts"] != 0 {
+        return Err((5, "interfaceConflict"));
+    }
     if !preset.starts_with("h01-") {
         let review = kxcore::ai::evidence::training::review(&mut reopened, preset).map_err(|_| (5, "verificationFailed"))?;
-        return Ok(json!({"version":1,"operation":"example.drawing","preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"drawing":review}));
+        return Ok(json!({"version":1,"operation":"example.drawing","interfaces":interfaces,"preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"drawing":review}));
     }
     let report = kxcore::ai::evidence::heating::review(&mut reopened, preset).map_err(|_| (5, "missingEvidence"))?;
     if !report.verified {
         return Err((5, "verificationFailed"));
     }
-    Ok(json!({"version":1,"operation":"example.drawing","preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"feedback":report}))
+    Ok(json!({"version":1,"operation":"example.drawing","interfaces":interfaces,"preset":preset,"status":"completed","verdict":"incomplete","reopened":true,"feedback":report}))
 }
 
 pub(super) fn check(root: &str, entry: &str) -> Response {

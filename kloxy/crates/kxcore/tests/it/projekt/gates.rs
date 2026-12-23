@@ -130,6 +130,11 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     let _einst = kxcore::settings::SettingsHere::enter();
     let (mut w, _p) = open("delivery-issue");
     open_revision(&mut w);
+    let draft = w.preview_workshop().unwrap();
+    assert_eq!(draft["issued"], false);
+    assert_eq!(draft["revision"]["frozen"], false);
+    assert_eq!(draft["sheets"].as_array().unwrap().len(), w.doc.page_nums().len());
+    assert_eq!(draft["lists"].as_array().unwrap().len(), 4);
     assert!(w.release_revision(None, true).is_err());
     put(&w, &gate_on(&[Trigger::Release], true));
     assert!(w.release_revision(None, true).is_err());
@@ -158,7 +163,10 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
     wrong.id.push('9');
     assert!(verify(&issued, &wrong).is_err());
     let mut entries: Vec<_> = zip.names().map(|name| (name.to_string(), zip.bytes(name).unwrap().unwrap())).collect();
-    assert_eq!(manifest["format"], 4);
+    assert_eq!(manifest["format"], 5);
+    let changes: serde_json::Value = serde_json::from_str(&zip.text("Aenderungen.json").unwrap().unwrap()).unwrap();
+    assert_eq!(changes["revision"], id.as_str());
+    assert_eq!(changes["changes"], manifest["revision"]["changes"]);
     let mut unsealed = revision.clone();
     unsealed.workshop_digest = None;
     let mut previous = manifest.clone();
@@ -167,7 +175,9 @@ fn delivery_workshop_uses_the_released_snapshot_only() {
         table.as_object_mut().unwrap().remove("records");
         table.as_object_mut().unwrap().remove("header");
     }
+    previous["outputs"].as_array_mut().unwrap().retain(|o| o["file"] != "Aenderungen.json");
     let mut older = entries.clone();
+    older.retain(|e| e.0 != "Aenderungen.json");
     older.iter_mut().find(|e| e.0 == "Freigabe.json").unwrap().1 = serde_json::to_vec(&previous).unwrap();
     assert_eq!(verify(&kxcatalog::zip::write(&older), &unsealed), Ok(Evidence::Legacy));
     let mut swapped = manifest.clone();

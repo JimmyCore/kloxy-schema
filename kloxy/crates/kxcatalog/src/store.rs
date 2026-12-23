@@ -123,6 +123,38 @@ pub fn company(root: &Path) -> impl crate::repository::CompanyCatalog + use<> {
 }
 
 impl Catalog {
+    /// Write immutable catalogue records to a fresh staging directory, preserving versions.
+    pub fn export_selection(&self, dir: &Path, products: &std::collections::BTreeSet<&str>, typicals: &std::collections::BTreeSet<&str>) -> Result<(), String> {
+        fn write<T: FileEntry>(dir: &Path, items: &[T], selected: &std::collections::BTreeSet<&str>) -> Result<(), String> {
+            use std::io::Write;
+            if selected.is_empty() {
+                return Ok(());
+            }
+            let path = dir.join(T::DIR);
+            std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+            let mut count = 0;
+            for item in items {
+                let id = &item.meta().id;
+                if !selected.contains(id.as_str()) {
+                    continue;
+                }
+                if !valid_id(id) {
+                    return Err("Ungültige Katalogkennung.".into());
+                }
+                let mut file = std::fs::File::create_new(path.join(format!("{id}.json"))).map_err(|e| e.to_string())?;
+                let bytes = serde_json::to_vec(item).map_err(|e| e.to_string())?;
+                file.write_all(&bytes).map_err(|e| e.to_string())?;
+                count += 1;
+            }
+            if count != selected.len() {
+                return Err("Katalogauswahl unvollständig.".into());
+            }
+            Ok(())
+        }
+        write(dir, &self.products, products)?;
+        write(dir, &self.typicals, typicals)
+    }
+
     /// Reads the catalog at `root`. A missing folder is an empty catalog.
     pub fn open(root: &Path) -> Catalog {
         let mut c = Catalog {

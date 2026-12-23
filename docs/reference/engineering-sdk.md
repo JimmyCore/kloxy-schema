@@ -499,5 +499,28 @@ A successor is a suggestion only. The migration never substitutes a different or
 For a compatible change repeat the command replacing `--preview` with
 `--copy <new-folder> --expect <previewId>`. The host checks the catalogue again
 and verifies the drawing references in staging. Keep the original folder for rollback.
-Only existing article mappings are checked. Revalidate the affected lists and issue
-before engineering approval. A new mapping must be reviewed separately.
+The staged project is reopened and the terminal, cable, material and point tables are
+regenerated. The receipt gives row counts and digests. Engineering approval remains separate.
+
+### Offline catalogue selection
+
+Place `SCHEMA-DATA.json` alongside the trusted local catalogue. The manifest contains
+`format` 1, a nonempty `revision`, a list of `roles` and optional `overrides` mapping
+role names to company article IDs. Each role includes a unique `role`, `article`,
+`version`, exact `variant`, approved `symbol`, optional `typical` and reviewed `facts`.
+The [pump example](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+shows the local fixture. An optional `target` selects a drawing ID, equipment reference
+and principle symbol for a new mapping. The electrical placement and its linked
+principle representation must both be unique. Resolve conflicting local decisions first.
+
+1. Run `native pack <catalog> --preview`. Inspect missing roles and coverage by manufacturer.
+2. Run `native pack <catalog> --copy <folder> --expect <pin>` with the returned pack pin.
+   The folder keeps the selected product and typical records at their original versions.
+   Identical reimport leaves it alone. Preserve older folders when installing a new version.
+3. Use the new folder with `native products`. The project preview has its own approval ID.
+   The drawing retains the package revision and digest. Restoring the previous native
+   copy restores its bindings. A missing bound manifest blocks migration.
+
+The CLI drawing examples also return the original source, point signals, local bindings
+and unresolved equipment roles. Missing actuation remains open. The heating valve uses
+2–10 V independently for its command and position feedback.

@@ -155,6 +155,8 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
     assert!(w.reviewed_image(task, &view, &Default::default(), &stop).is_err());
     let cancelled = std::sync::atomic::AtomicBool::new(true);
     assert!(w.reviewed_image(task, &view, &scope, &cancelled).is_err());
+    let overview = w.reviewed_overview(task, view.page, view.revision, &scope, &stop).unwrap();
+    assert!(!overview.svg.contains(&moved.tag()));
     let before = w.reviewed_image(task, &view, &scope, &stop).unwrap();
     assert!(!before.svg.contains(&moved.tag()));
     if automatic {
@@ -176,13 +178,9 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
     let latest = call(&mut w, task, "engineering_review", json!({}));
     let current = kxcore::ai::visual::View { revision: latest["revision"].as_str().unwrap(), ..view };
     let after = w.reviewed_image(task, &current, &scope, &stop).unwrap();
-    let evidence = |i: &kxcore::ai::visual::Image| {
-        json!({"revision":i.revision,"page":i.page,"objects":i.objects,"rect":i.rect,"clipped":i.clipped,
-        "scale":i.scale,"printBytes":i.pdf.len(),"printDigest":kxdocs::versions::digest(&i.pdf),
-        "bytes":i.svg.len(),"elapsed_us":i.elapsed_us,"digest":kxdocs::versions::digest(i.svg.as_bytes())})
-    };
-    let mut visuals = json!({"before":evidence(&before),"after":evidence(&after),"requested":ids,"initial":review["revision"],"repaired":latest["revision"]});
-    visuals["binding"] = json!(visual_binding(&visuals));
+    assert!(before.compare(&before).is_err());
+    let visuals = before.compare(&after).unwrap();
+    assert_eq!(visuals["connectivity"], "unchecked");
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
     let repaired = inspect(&mut w, task);
     verified(&repaired);

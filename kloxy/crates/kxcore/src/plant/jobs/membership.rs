@@ -4,6 +4,8 @@ mod articles;
 mod generation;
 mod history;
 mod inspect;
+mod pack;
+pub use pack::product_pack;
 mod products;
 mod session;
 use super::{drawing_digest, Project};

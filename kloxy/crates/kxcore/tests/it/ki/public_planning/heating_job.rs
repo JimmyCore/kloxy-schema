@@ -146,6 +146,11 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         let preset = if first == 500 { "h01-compact" } else { "h01-ch" };
         let w = HeatingJob::open_example_copy(temp.path(), &first.to_string(), preset).unwrap();
         assert_eq!(w.doc.project.as_ref().unwrap().project.head().number, first.to_string());
+        let links = kxcore::ai::evidence::training::interfaces(&w).unwrap();
+        let valve = links["roles"].as_array().unwrap().iter().find(|r| r["role"] == "H01.V01").unwrap();
+        assert_eq!(valve["range"], "matched");
+        assert_eq!(valve["requested"], "2-10V");
+        assert_eq!(valve["signals"].as_object().unwrap().len(), 2);
         drop(w);
         let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("job.json")).unwrap()).unwrap();
         assert_eq!(manifest["profile"], serde_json::to_value(&profile).unwrap());
@@ -239,6 +244,18 @@ fn each_training_copy_reopens_with_its_own_brief_and_views() {
             assert!(kxcore::jobs::open_training_copy(temp.path(), &preset, &preset).is_err());
             assert!(HeatingJob::open(&root, false).is_err());
             let w = Workspace::open(&root.join("Project.kxs"));
+            let links = kxcore::ai::evidence::training::interfaces(&w).unwrap();
+            assert_eq!(links["conflicts"], 0);
+            let rows = links["roles"].as_array().unwrap();
+            assert_eq!(rows.iter().map(|r| r["signals"].as_object().unwrap().len()).sum::<usize>(), count);
+            assert_eq!(
+                rows.iter().filter(|r| r["range"] == "missing").count(),
+                match kind {
+                    "l01" => 3,
+                    "r01" => 0,
+                    _ => 1,
+                }
+            );
             let pages = w.doc.page_nums();
             assert_eq!(pages.len(), 1 + groups * 2);
             assert_eq!(pages.iter().filter(|n| w.doc.is_principle_sheet(**n)).count(), groups);
@@ -487,11 +504,38 @@ fn a_pinned_pump_survives_project_copy_and_rejects_catalog_drift() {
     pack.save_product(item, Some(3), &who, "Revised").unwrap();
     assert!(ProjectDraft::open(&copy).unwrap().migrate_products(&base, &root, token, &target).is_err());
     assert!(!target.exists());
+    let source = &reopened.project().objects().schematics.get(id).unwrap().article_mappings[0];
+    let manifest = root.join("SCHEMA-DATA.json");
+    let mut required = json!({"format":1,"revision":"CH-1","roles":[{"role":"pump","article":source.article,"version":4,"variant":source.variant,"symbol":source.symbol,"facts":source.facts}],"overrides":{"pump":"other"}});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    let conflict = reopened.preview_products(&base, &root).unwrap();
+    assert_eq!(conflict["status"], "blocked");
+    assert_eq!(conflict["pack"]["uncovered"][0]["role"], "pump");
+    required["overrides"] = json!({});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    required["roles"][0]["target"] = json!({"drawing":id.as_u32(),"equipment":"H01.PU001","principle":source.principle.as_ref().unwrap().symbol});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    let unbound = ProjectDraft::open(&file).unwrap();
+    let fresh = unbound.preview_products(&unbound.revision(), &root).unwrap();
+    assert_eq!(fresh["bound"], 1, "{fresh}");
     let latest = reopened.preview_products(&base, &root).unwrap();
-    let receipt = reopened.migrate_products(&base, &root, latest["previewId"].as_str().unwrap(), &target).unwrap();
+    assert_eq!(latest["repinned"], 1);
+    assert_eq!(latest["pack"]["manufacturers"][0]["verified"], 1);
+    let offline = temp.join("Offline");
+    let pin = latest["pack"]["pin"].as_str().unwrap();
+    let import = || kxcore::jobs::product_pack(&root, Some((&offline, pin))).unwrap();
+    assert_eq!(import()["published"], true);
+    assert_eq!(import()["unchanged"], true);
+    let receipt = reopened.migrate_products(&base, &offline, latest["previewId"].as_str().unwrap(), &target).unwrap();
+    assert_eq!(receipt["outputs"][0]["lists"].as_object().unwrap().len(), 4);
     let migrated = ProjectDraft::open(std::path::Path::new(receipt["project"].as_str().unwrap())).unwrap();
     migrated.check_articles(&pack).unwrap();
     assert_eq!(migrated.preview_products(&migrated.revision(), &root).unwrap()["changed"], 0);
+    let unchanged = migrated.preview_products(&migrated.revision(), &root).unwrap();
+    assert_eq!(unchanged["repinned"], 0);
+    assert!(unchanged["previewId"].is_null());
+    assert_eq!(unchanged["rows"][0]["previousPack"], latest["pack"]["pin"]);
+    assert!(migrated.preview_products(&migrated.revision(), temp.path()).is_err());
     let retained = ProjectDraft::open(&copy).unwrap();
     assert_eq!(retained.revision(), base);
     assert_eq!(retained.project().objects().schematics.get(id).unwrap().article_mappings[0].version, 1);

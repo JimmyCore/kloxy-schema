@@ -126,6 +126,12 @@ pub(crate) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId)
 
 /// Warnings on the actual page primitives used by the PDF writer. No manual edit is blocked.
 pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64) -> Vec<String> {
+    scoped_warnings(sheet, items, scale, min_pt, None)
+}
+
+/// Restrict both primitives and model geometry to the same disclosure set.
+pub(crate) fn scoped_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64, scope: Option<&std::collections::BTreeSet<ElementId>>) -> Vec<String> {
+    let visible = |id: ElementId| scope.is_none_or(|set| set.contains(&id));
     let [left, bottom, width, height] = sheet.header.paper;
     let (right, top) = (left + width, bottom + height);
     if !scale.is_finite() || scale <= 0. || right <= left || top <= bottom {
@@ -135,6 +141,9 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
     let mut labels = vec![];
     let mut shapes = vec![];
     for item in items {
+        if scope.is_some() && !item.obj.is_some_and(visible) {
+            continue;
+        }
         let id = item.obj.map(|v| v.as_u32().to_string()).unwrap_or_else(|| "Rahmen".into());
         match &item.prim {
             Prim::Text { font, size, text, .. } if !text.trim().is_empty() => {
@@ -162,7 +171,7 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
             _ => {}
         }
     }
-    for d in sheet.devices.iter().chain(&sheet.locked_devices) {
+    for d in sheet.devices.iter().chain(&sheet.locked_devices).filter(|d| visible(d.id)) {
         if let Some([x, y, r, t]) = d.frame.or(d.bbox) {
             if let Some(b) = Bounds::new([x, y], [r - x, t - y], 0.) {
                 shapes.push((d, b))
@@ -182,8 +191,8 @@ pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: 
             }
         }
     }
-    let dots: std::collections::BTreeSet<_> = sheet.junctions.iter().map(|d| kxmodel::graph::key(d.at)).collect();
-    let mut wires: Vec<_> = sheet.wires.iter().collect();
+    let dots: std::collections::BTreeSet<_> = sheet.junctions.iter().filter(|d| visible(d.id)).map(|d| kxmodel::graph::key(d.at)).collect();
+    let mut wires: Vec<_> = sheet.wires.iter().filter(|w| visible(w.id)).collect();
     wires.sort_by(|a, b| a.a[0].min(a.b[0]).total_cmp(&b.a[0].min(b.b[0])));
     for (i, a) in wires.iter().enumerate() {
         for b in wires[i + 1..].iter().take_while(|b| b.a[0].min(b.b[0]) <= a.a[0].max(a.b[0])) {
@@ -288,4 +297,6 @@ fn a_marked_junction_is_not_an_ambiguous_crossing() {
     assert_eq!(print_warnings(&sheet, &[], 1., 4.).len(), 1);
     sheet.junctions.push(Junction { id: id(3), at: [20., 20.] });
     assert!(print_warnings(&sheet, &[], 1., 4.).is_empty());
+    assert!(scoped_warnings(&sheet, &[], 1., 4., Some(&[id(1)].into())).is_empty());
+    assert_eq!(scoped_warnings(&sheet, &[], 1., 4., Some(&[id(1), id(2)].into())).len(), 1);
 }

@@ -111,7 +111,7 @@ impl NativeJob {
     }
     pub fn info(&self) -> Value {
         let p = self.draft.project();
-        let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len()})).collect::<Vec<_>>();
+        let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len(),"productPack":d.product_pack})).collect::<Vec<_>>();
         let mut info = json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original});
         if let Some(g) = &self.draft.generated {
             info["drawing"] = g.result.clone();

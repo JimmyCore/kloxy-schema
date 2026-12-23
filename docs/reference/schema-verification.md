@@ -166,6 +166,19 @@ can move only the local endpoint of a proposed wire to an unoccupied pin. The [r
 compares the restored article with a clean generation and rejects a manual change. The two-sheet
 case saves the corrected conductor and verifies the remote sheet on reopen. The combined
 desktop workflow remains a separate acceptance step.
+### Workshop output and visual comparisons
+
+`Workspace::preview_workshop` projects the open revision without publishing it.
+The preview includes sheet references, list row sources and print warnings. Format 5
+adds `Aenderungen.json` and a BACnet point inventory. The verifier reconciles assigned
+and unresolved EDE rows separately against object IDs, keys, device and object instances,
+types and descriptions. An overridden release retains its exception status.
+
+`reviewed_overview` and `reviewed_image` take the host-selected objects on a saved task
+revision. Only selected geometry contributes to scoped print warnings. Compare the same
+page, area and objects across distinct revisions with `Image::compare`. The pair binds
+the SVG and PDF digests. Check connectivity against the drawing graph independently.
+
 The [registry replay](../../kloxy/crates/kxadapter/tests/it/adapter/registry.rs) round-trips a sheet
 renumbering through both adapters and checks the original bytes. Imports stage a complete native
 folder before publication. The workshop manifest records the plant scope from format 3. Older
