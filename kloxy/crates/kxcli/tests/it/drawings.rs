@@ -105,8 +105,24 @@ fn authored_families_reopen_under_both_profiles() {
             let revision = current["revision"].as_str().unwrap();
             let overview = run(&["native", "query", saved, "--scope", "project", "--revision", revision], json!({"op":"overview"}), 0);
             assert!(!overview["items"].as_array().unwrap().is_empty());
+            let repeat = run(&["native", "run", saved, "--revision", revision, "--preview"], json!(script), 0);
+            assert_eq!(repeat["value"], *drawing);
+            assert_eq!(repeat["project"]["changed"], false);
+            assert_eq!(repeat["project"]["undo"], 0);
             let again = format!("return kx.plant.draw(kx.project.info().drawings[0]!.id,'{family}','Overwrite');");
             run(&["native", "run", saved, "--revision", revision, "--preview"], json!(again), 5);
+            if first == 100 && family == "cooling" {
+                let target = "Unchanged";
+                run(&["native", "run", saved, "--revision", revision, "--copy", target, "--expect", repeat["previewId"].as_str().unwrap()], json!(script), 0);
+                assert_eq!(run(&["native", "info", "Unchanged/Project.kxp"], Value::Null, 0), current);
+                let mut edited = kxcore::Workspace::open(&root.join(&copy).join("Project.kxs"));
+                super::native::manual_edit(&mut edited);
+                drop(edited);
+                let modified = run(&["native", "info", saved], Value::Null, 0);
+                assert_ne!(modified["revision"], current["revision"]);
+                run(&["native", "run", saved, "--revision", modified["revision"].as_str().unwrap(), "--preview"], json!(script), 5);
+                assert_eq!(run(&["native", "info", saved], Value::Null, 0), modified);
+            }
             assert_eq!(run(&["native", "info", &path], Value::Null, 0), info);
         }
     }

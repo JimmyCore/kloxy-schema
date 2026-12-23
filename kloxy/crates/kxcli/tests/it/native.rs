@@ -12,7 +12,7 @@ fn sheets(w: &mut Workspace) -> BTreeMap<i64, Vec<u8>> {
     pages.into_iter().map(|page| (page, w.doc.page_bytes(page).0)).collect()
 }
 
-fn manual_edit(w: &mut Workspace) -> usize {
+pub(super) fn manual_edit(w: &mut Workspace) -> usize {
     w.set_view_page(1);
     let before = w.doc.page_bytes(1).0;
     let count = w.doc.model(1).unwrap().order.len();

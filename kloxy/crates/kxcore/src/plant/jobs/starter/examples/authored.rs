@@ -3,7 +3,7 @@ use super::*;
 use kxproject::planning::{Kind, Property, Status, Value as Fact};
 use std::collections::BTreeSet;
 
-#[derive(serde::Deserialize, Clone, Copy)]
+#[derive(serde::Deserialize, serde::Serialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Family {
     Ventilation,

@@ -64,6 +64,7 @@ pub struct NativeJob {
     draft: ProjectDraft,
     base: String,
     attachment: Option<std::path::PathBuf>,
+    complete: bool,
     past: Vec<Delta>,
     future: Vec<Delta>,
 }
@@ -83,7 +84,7 @@ impl ProjectDraft {
             return Err("Projektstand geändert.".into());
         }
         self.check()?;
-        Ok(NativeJob { draft: self, attachment: None, base: base.into(), past: vec![], future: vec![] })
+        Ok(NativeJob { complete: false, draft: self, attachment: None, base: base.into(), past: vec![], future: vec![] })
     }
 }
 
@@ -148,10 +149,11 @@ impl NativeJob {
         Ok(json!(result))
     }
     fn change(&mut self, op: Operation) -> Result<Value, String> {
-        if self.draft.generated.is_some() {
+        if self.complete {
             return Err("Zeichnung bereits abgeschlossen.".into());
         }
         if let Operation::Draw { drawing, family, title } = op {
+            self.complete = true;
             return self.draft.generate(drawing, family, &title);
         }
         let p = &mut self.draft.draft;

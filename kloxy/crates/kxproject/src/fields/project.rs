@@ -572,7 +572,7 @@ pub fn object_values(o: ObjectRef<'_>) -> Values {
             v
         }
         ObjectRef::Schematic(x) => {
-            let Schematic { name, path, format, cabinet, trade, article_mappings: _ } = x;
+            let Schematic { name, path, format, cabinet, trade, article_mappings: _, assembly: _ } = x;
             vec![("name", text(name)), ("path", text(path)), ("format", code(format.code())), ("cabinet", one(*cabinet)), ("trade", one(*trade))]
         }
         ObjectRef::Offer(x) => {

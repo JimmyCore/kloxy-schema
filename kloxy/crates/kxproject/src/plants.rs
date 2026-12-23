@@ -304,10 +304,43 @@ pub struct ArticleMapping {
     pub sources: Vec<kxcatalog::equipment::evidence::Record>,
 }
 
+/// Source and output fingerprints for a generated assembly.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssemblyOrigin {
+    pub template: String,
+    pub version: u32,
+    pub title: String,
+    pub project: String,
+    pub drawing: String,
+    pub groups: Vec<AssemblyGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssemblyGroup {
+    pub plant: String,
+    pub principle: i64,
+    pub field: i64,
+    pub points: Vec<String>,
+    pub devices: Vec<AssemblyDevice>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssemblyDevice {
+    pub key: String,
+    pub tag: String,
+    pub placement: i64,
+    pub pins: std::collections::BTreeMap<String, i64>,
+}
+
 /// One schematic document of the project (a cabinet, a trade).
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Schematic {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<AssemblyOrigin>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub article_mappings: Vec<ArticleMapping>,
     /// unique in the project

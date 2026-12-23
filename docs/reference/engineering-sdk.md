@@ -394,7 +394,10 @@ medium, wired sensors and fans, bus connection for H02.PU001 and exact 0-10V or
 2-10V actuator signals as applicable. The room case describes one room type and
 one cooling exception. The [CLI test](../../kloxy/crates/kxcli/tests/it/drawings.rs)
 shows all four proposal batches. Missing roles, conflicting values and populated
-sheets block generation. Review the returned groups, sheet numbers, placements,
+sheets block new generation. On an unchanged native copy, repeating the same request
+returns the recorded groups without a new edit. The project records the template,
+version, title and fingerprints of the project and drawing. A changed request, project
+or drawing requires reconciliation before replacement. Review the returned groups, sheet numbers, placements,
 pins and point keys before publishing a new copy. The drawing is a proposal.
 Open channels, addresses and product choices require separate engineering review.
 

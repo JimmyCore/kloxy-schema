@@ -43,7 +43,8 @@ can be edited after the script directory is removed. Default copies exclude earl
 The ten training drawings use bundled inputs. The partial H01 job writes five planning objects and leaves the starter sheet empty.
 A new [authored H01 manifest](reference/engineering-sdk.md#draw-a-mixed-heating-group) can request
 linked principle, field and control sheets. The other four families support [drawing from native proposals](reference/engineering-sdk.md#draw-from-native-proposals)
-on a blank project. Catalogue verification and regeneration remain open.
+on a blank project. Exact repeats of these four requests preserve the native revision.
+Catalogue verification and reconciliation of changed inputs remain open.
 
 ## Next iteration
 

@@ -4,8 +4,28 @@ use super::super::{
     Workspace,
 };
 use super::{local_path, ProjectDraft};
-use serde_json::Value;
+use kxproject::{AssemblyOrigin, Edit, Object, Project};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+
+const TEMPLATE_VERSION: u32 = 1;
+
+fn drawing_fingerprint(files: &kxkxp::io::Files) -> String {
+    let mut hash = Sha256::new();
+    for (name, bytes) in files {
+        for part in [name.as_bytes(), bytes.as_slice()] {
+            hash.update((part.len() as u64).to_le_bytes());
+            hash.update(part);
+        }
+    }
+    format!("{:x}", hash.finalize())
+}
+
+fn project_fingerprint(project: &Project, origin: &AssemblyOrigin) -> Result<String, String> {
+    let request = serde_json::to_vec(&(&origin.template, origin.version, &origin.title, &origin.groups)).map_err(|e| e.to_string())?;
+    Ok(format!("{:x}", Sha256::new().chain_update(project.to_text()).chain_update(request).finalize()))
+}
 
 pub(super) struct Generated {
     pub relative: PathBuf,
@@ -21,7 +41,7 @@ impl ProjectDraft {
         }
         self.check()?;
         let members = &self.draft.objects().schematics;
-        let (_, selected) = members.iter().find(|(id, _)| id.as_u32() == drawing).ok_or("Zeichnung fehlt.")?;
+        let (id, selected) = members.iter().find(|(id, _)| id.as_u32() == drawing).ok_or("Zeichnung fehlt.")?;
         if members.iter().count() != 1 || self.inputs.len() != 1 || !selected.article_mappings.is_empty() {
             return Err("Neues Projekt mit einem leeren Schema erforderlich.".into());
         }
@@ -30,6 +50,22 @@ impl ProjectDraft {
         let source = &input.source;
         if source.join(kxadapter::ewf::LINK_FILE).try_exists().map_err(|e| e.to_string())? {
             return Err("Verknüpfte Quelle geschützt.".into());
+        }
+        let template = serde_json::to_value(family).map_err(|e| e.to_string())?.as_str().ok_or("Vorlage fehlt.")?.to_owned();
+        if let Some(origin) = &selected.assembly {
+            if origin.template != template || origin.title != title || origin.version != TEMPLATE_VERSION {
+                return Err("Geänderter Auftrag erfordert einen Abgleich.".into());
+            }
+            let mut current = self.draft.clone();
+            let mut unmarked = selected.clone();
+            unmarked.assembly = None;
+            current.apply(&Edit::Set(id.into(), Object::Schematic(unmarked))).map_err(|e| e.to_string())?;
+            let files = kxkxp::io::folder_files(source).map_err(|e| e.to_string())?;
+            if origin.project != project_fingerprint(&current, origin)? || origin.drawing != drawing_fingerprint(&files) {
+                return Err("Bestehende Änderungen geschützt.".into());
+            }
+            self.check()?;
+            return Ok(json!({"title":title,"groups":origin.groups,"verified":false}));
         }
         let filename = self.file.file_name().ok_or("Projekt fehlt.")?;
         let (project, output) = kxadapter::native::stage_import(&std::env::temp_dir().join("drawing"), false, |stage| {
@@ -58,7 +94,20 @@ impl ProjectDraft {
             let cold = ProjectDraft::open(&file)?;
             let revision = cold.inputs.get(&relative).ok_or("Zeichnung fehlt.")?.revision;
             let files = kxkxp::io::folder_files(&dir).map_err(|e| e.to_string())?;
-            Ok((cold.draft, Generated { relative, files, revision, result }))
+            let mut project = cold.draft;
+            let mut origin = AssemblyOrigin {
+                template,
+                version: TEMPLATE_VERSION,
+                title: title.into(),
+                project: String::new(),
+                drawing: drawing_fingerprint(&files),
+                groups: serde_json::from_value(result["groups"].clone()).map_err(|e| e.to_string())?,
+            };
+            origin.project = project_fingerprint(&project, &origin)?;
+            let mut member = project.objects().schematics.get(id).ok_or("Zeichnung fehlt.")?.clone();
+            member.assembly = Some(origin);
+            project.apply(&Edit::Set(id.into(), Object::Schematic(member))).map_err(|e| e.to_string())?;
+            Ok((project, Generated { relative, files, revision, result }))
         })?;
         self.check()?;
         self.draft = project;
