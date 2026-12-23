@@ -217,50 +217,57 @@ impl ProjectDraft {
         if self.file.parent().is_some_and(|dir| parent.starts_with(dir)) || self.inputs.values().any(|i| parent.starts_with(&i.source)) {
             return Err("Ziel innerhalb der Zeichnung.".into());
         }
-        kxadapter::native::publish_import(target, |stage| {
-            let project = stage.join(filename);
-            for (relative, input) in self.inputs.iter().filter(|(path, _)| included(path)) {
+        kxadapter::native::stage_import_guarded(
+            target,
+            true,
+            |stage| {
+                let project = stage.join(filename);
+                for (relative, input) in self.inputs.iter().filter(|(path, _)| included(path)) {
+                    guard()?;
+                    let dir = stage.join(relative);
+                    validate_files(&input.source)?;
+                    let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
+                    kxkxp::io::put_folder_files(&dir, &files).map_err(io)?;
+                    if drawing_digest(&dir).map_err(io)? != input.revision {
+                        return Err("Kopie weicht von Quelle ab.".into());
+                    }
+                }
+                if self.original == self.draft {
+                    fs::write(&project, &self.source_text).map_err(io)?;
+                } else {
+                    // Decline a membership edit when round-tripping would silently
+                    // discard fields belonging to an unsupported project version.
+                    let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).map_err(|e| e.to_string());
+                    if value(&self.source_text)? != value(&self.original.to_text())? {
+                        return Err("Projekt enthält nicht unterstützte Daten.".into());
+                    }
+                    self.draft.save(&project).map_err(io)?;
+                }
+                if Project::read(&project).map_err(|e| e.to_string())? != self.draft {
+                    return Err("Projektkopie ungültig.".into());
+                }
+                let staged_file = project.canonicalize().map_err(io)?;
+                for relative in self.inputs.keys().filter(|path| included(path)) {
+                    let dir = stage.join(relative);
+                    kxadapter::native::open_kxs(&dir, None)?;
+                    let expected = self.draft.schematic_at(&project, &dir);
+                    let found = kxproject::find_project(&dir).map_err(|e| e.to_string())?;
+                    if found.as_ref().map(|x| x.schematic) != expected || found.is_some_and(|x| x.file.canonicalize().as_ref().ok() != Some(&staged_file)) {
+                        return Err("Zuordnung in der Kopie stimmt nicht.".into());
+                    }
+                }
                 guard()?;
-                let dir = stage.join(relative);
-                validate_files(&input.source)?;
-                let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
-                kxkxp::io::put_folder_files(&dir, &files).map_err(io)?;
-                if drawing_digest(&dir).map_err(io)? != input.revision {
-                    return Err("Kopie weicht von Quelle ab.".into());
+                verify(stage)?;
+                if history {
+                    self.save_history(&project)?;
                 }
-            }
-            if self.original == self.draft {
-                fs::write(&project, &self.source_text).map_err(io)?;
-            } else {
-                // Decline a membership edit when round-tripping would silently
-                // discard fields belonging to an unsupported project version.
-                let value = |s: &str| serde_json::from_str::<serde_json::Value>(s).map_err(|e| e.to_string());
-                if value(&self.source_text)? != value(&self.original.to_text())? {
-                    return Err("Projekt enthält nicht unterstützte Daten.".into());
-                }
-                self.draft.save(&project).map_err(io)?;
-            }
-            if Project::read(&project).map_err(|e| e.to_string())? != self.draft {
-                return Err("Projektkopie ungültig.".into());
-            }
-            let staged_file = project.canonicalize().map_err(io)?;
-            for relative in self.inputs.keys().filter(|path| included(path)) {
-                let dir = stage.join(relative);
-                kxadapter::native::open_kxs(&dir, None)?;
-                let expected = self.draft.schematic_at(&project, &dir);
-                let found = kxproject::find_project(&dir).map_err(|e| e.to_string())?;
-                if found.as_ref().map(|x| x.schematic) != expected || found.is_some_and(|x| x.file.canonicalize().as_ref().ok() != Some(&staged_file)) {
-                    return Err("Zuordnung in der Kopie stimmt nicht.".into());
-                }
-            }
-            guard()?;
-            verify(stage)?;
-            if history {
-                self.save_history(&project)?;
-            }
-            self.check()?;
-            guard()
-        })?;
+                Ok(())
+            },
+            || {
+                self.check()?;
+                guard()
+            },
+        )?;
         Ok(target.join(filename))
     }
 }

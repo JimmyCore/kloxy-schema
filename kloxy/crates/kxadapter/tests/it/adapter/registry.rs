@@ -77,6 +77,23 @@ fn registered_sheet_exchange_preserves_typed_edits_and_refuses_overwrite() {
     let mut folder = kxkxp::Folder::open(&source).unwrap();
     assert!(registry.export(&mut folder, &dir.join("a.unknown"), &basis).is_err());
     assert_eq!(registry.find(&file).unwrap().holds(), &[Capability::Sheets]);
+    let declined = registry.export_reviewed(&mut folder, &file, &basis, |holds, report| {
+        assert_eq!(holds, &[Capability::Sheets]);
+        assert_eq!(report.notes, ["Keine Symbolbibliothek"]);
+        assert!(!file.exists());
+        Err("declined".into())
+    });
+    assert_eq!(declined.unwrap_err(), "declined");
+    assert!(!file.exists());
+    let race = dir.join("race.oth");
+    assert!(registry
+        .export_reviewed(&mut folder, &race, &basis, |_, _| {
+            std::fs::write(&race, b"newer").unwrap();
+            Ok(())
+        })
+        .is_err());
+    assert_eq!(std::fs::read(&race).unwrap(), b"newer");
+    assert!(!std::fs::read_dir(dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".kloxy-import-")));
     let report = registry.export(&mut folder, &file, &basis).unwrap();
     assert_eq!(report.notes, ["Keine Symbolbibliothek"]);
     let mut broken: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();

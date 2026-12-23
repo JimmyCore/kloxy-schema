@@ -447,3 +447,54 @@ fn a_pinned_pump_survives_project_copy_and_rejects_catalog_drift() {
     assert!(reopened.check_articles(&catalog).is_err());
     ProjectDraft::open(&file).unwrap().check_articles(&catalog).unwrap();
 }
+
+#[test]
+fn native_copy_survives_process_exit_at_publication() {
+    use kxcore::jobs::ProjectDraft;
+    use std::{path::PathBuf, process::Command};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    const CHILD: &str = "KLOXY_TEST_COPY_EXIT";
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = PathBuf::from(root);
+        let _company = kxcore::projdata::CompanyDirHere::enter(root.join("Company"));
+        let draft = ProjectDraft::open(&root.join("source/Project.kxp")).unwrap();
+        let stop = std::env::var("KLOXY_TEST_STOP").unwrap();
+        draft
+            .publish_guarded(&root.join("edition"), false, || {
+                if stop != "published" {
+                    let staged = std::fs::read_dir(&root)
+                        .unwrap()
+                        .flatten()
+                        .filter(|e| e.file_name().to_string_lossy().starts_with(".kloxy-import-"))
+                        .any(|e| e.path().join("Project.kxp").exists() == (stop == "ready"));
+                    if staged {
+                        std::process::exit(77);
+                    }
+                }
+                true
+            })
+            .unwrap();
+        std::process::exit(78);
+    }
+    for stop in ["staging", "ready", "published"] {
+        let temp = kxtest::Temp::new("copy-exit");
+        let root = temp.path();
+        let _company = kxcore::projdata::CompanyDirHere::enter(root.join("Company"));
+        drop(HeatingJob::open_example_copy(root, "source", "h01-ch").unwrap());
+        let source = root.join("source");
+        let before = crate::projekt::twin::snapshot(&source);
+        let status = Command::new(std::env::current_exe().unwrap()).arg("native_copy_survives_process_exit_at_publication").env(CHILD, root).env("KLOXY_TEST_STOP", stop).status().unwrap();
+        let target = root.join("edition");
+        let published = stop == "published";
+        assert_eq!(status.code(), Some(if published { 78 } else { 77 }), "{stop}");
+        assert_eq!(target.exists(), published);
+        let draft = ProjectDraft::open(&source.join("Project.kxp")).unwrap();
+        if !published {
+            draft.publish(&target).unwrap();
+        }
+        assert!(draft.publish(&target).is_err());
+        let copy = ProjectDraft::open(&target.join("Project.kxp")).unwrap();
+        assert!(copy.project() == draft.project());
+        assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(&source)).is_empty());
+    }
+}

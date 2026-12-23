@@ -136,19 +136,32 @@ pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expect
                 return Err((4, "targetExists"));
             }
             let _settings = kxcore::settings::SettingsHere::enter();
-            let mut failure = (4, "publicationFailed");
-            let mut result = HeatingJob::build(&target, binding, profile, brief, apply, |stage| {
-                let result = execute(stage).map_err(|err| {
-                    failure = err;
-                    "Run failed".to_string()
-                })?;
-                if !unchanged() {
-                    failure = (4, "staleInput");
-                    return Err("Input changed".into());
-                }
-                Ok(result)
-            })
-            .map_err(|_| failure)?;
+            let failure = std::cell::Cell::new((4, "publicationFailed"));
+            let mut result = HeatingJob::build_guarded(
+                &target,
+                binding,
+                profile,
+                brief,
+                apply,
+                |stage| {
+                    execute(stage).map_err(|err| {
+                        failure.set(err);
+                        "Run failed".to_string()
+                    })
+                },
+                || {
+                    if control.is_some_and(|c| c.stop.load(std::sync::atomic::Ordering::Acquire)) {
+                        failure.set(super::control::CANCELLED);
+                        return Err("Cancelled".into());
+                    }
+                    if !unchanged() {
+                        failure.set((4, "staleInput"));
+                        return Err("Input changed".into());
+                    }
+                    Ok(())
+                },
+            )
+            .map_err(|_| failure.get())?;
             if apply {
                 result["job"] = json!(target);
             }

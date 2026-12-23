@@ -225,12 +225,29 @@ impl HeatingJob {
 
     /// Keep the initial project private through execution and cold verification.
     pub fn build<T>(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value, publish: bool, execute: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+        Self::build_guarded(root, binding, profile, brief, publish, execute, || Ok(()))
+    }
+
+    pub fn build_guarded<T>(
+        root: &Path,
+        binding: HeatingInput,
+        profile: Standard,
+        brief: serde_json::Value,
+        publish: bool,
+        execute: impl FnOnce(&Path) -> Result<T, String>,
+        validate: impl FnMut() -> Result<(), String>,
+    ) -> Result<T, String> {
         let manifest = Manifest { format: 1, restored_from: None, binding, profile, brief, starter: None };
         let (structure, actions) = manifest.read()?;
-        kxadapter::native::stage_import(root, publish, |staged| {
-            Self::initialise(staged, manifest, structure, actions)?;
-            execute(staged)
-        })
+        kxadapter::native::stage_import_guarded(
+            root,
+            publish,
+            |staged| {
+                Self::initialise(staged, manifest, structure, actions)?;
+                execute(staged)
+            },
+            validate,
+        )
     }
 
     fn create_private(root: &Path, manifest: Manifest) -> Result<Self, String> {

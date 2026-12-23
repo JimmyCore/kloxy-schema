@@ -12,7 +12,7 @@ use std::{
 };
 
 type Error = (u8, &'static str);
-const CANCELLED: Error = (6, "cancelled");
+pub(super) const CANCELLED: Error = (6, "cancelled");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "action", rename_all = "camelCase")]

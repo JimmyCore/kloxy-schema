@@ -72,13 +72,40 @@ impl Registry {
 
     /// Export into a new file only. A failed conversion must leave existing drawings alone.
     pub fn export(&self, folder: &mut kxkxp::Folder, target: &Path, basis: &crate::Basis) -> Result<crate::Report, String> {
+        self.export_reviewed(folder, target, basis, |_, _| Ok(()))
+    }
+
+    /// Review the report for the exact converted file before making it visible.
+    /// A refusal discards the staged conversion and preserves the original.
+    pub fn export_reviewed(
+        &self,
+        folder: &mut kxkxp::Folder,
+        target: &Path,
+        basis: &crate::Basis,
+        review: impl FnOnce(&[crate::Capability], &crate::Report) -> Result<(), String>,
+    ) -> Result<crate::Report, String> {
         let adapter = self.adapter(target)?;
         if target.try_exists().map_err(|e| e.to_string())? {
             return Err(format!("{} gibt es schon.", target.display()));
         }
         let ids: Vec<_> = folder.data.project.sheets.iter().map(|s| s.id).collect();
         let sheets = ids.into_iter().map(|id| folder.read(id).cloned().map_err(|e| e.to_string())).collect::<Result<Vec<_>, _>>()?;
-        adapter.write(&folder.data, &sheets, target, basis)
+        let name = target.file_name().ok_or("Dateiname fehlt.")?;
+        let stage = Stage::new(target)?;
+        let file = stage.path.join(name);
+        let report = adapter.write(&folder.data, &sheets, &file, basis)?;
+        let kind = file.symlink_metadata().map_err(|e| e.to_string())?.file_type();
+        if !kind.is_file() && !kind.is_dir() {
+            return Err("Exportdatei fehlt.".into());
+        }
+        review(adapter.holds(), &report)?;
+        if kind.is_dir() {
+            publish_folder(target, || Ok(()), || std::fs::rename(&file, target))?;
+        } else {
+            // A hard link creates the destination atomically and never replaces a competing file.
+            std::fs::hard_link(&file, target).map_err(|e| e.to_string())?;
+        }
+        Ok(report)
     }
 }
 
@@ -90,39 +117,65 @@ pub fn publish_import<T>(target: &Path, write: impl FnOnce(&Path) -> Result<T, S
 
 /// Run a complete native build privately. Preview discards even a successful build.
 pub fn stage_import<T>(target: &Path, publish: bool, write: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let parent = target.parent().ok_or("Projektordner fehlt.")?;
-    let staged = loop {
-        let path = parent.join(format!(".kloxy-import-{}-{}", std::process::id(), SEQUENCE.fetch_add(1, Ordering::Relaxed)));
-        match std::fs::create_dir(&path) {
-            Ok(()) => break path,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e.to_string()),
-        }
-    };
-    let result = write(&staged).and_then(|value| {
-        if publish {
-            publish_folder(target, || std::fs::rename(&staged, target))?;
-        } else {
-            std::fs::remove_dir_all(&staged).map_err(|e| e.to_string())?;
-        }
-        Ok(value)
-    });
-    if result.is_err() {
-        let _ = std::fs::remove_dir_all(staged);
+    stage_import_guarded(target, publish, write, || Ok(()))
+}
+
+/// Revalidate authority and inputs immediately before each attempt to publish.
+pub fn stage_import_guarded<T>(target: &Path, publish: bool, write: impl FnOnce(&Path) -> Result<T, String>, mut validate: impl FnMut() -> Result<(), String>) -> Result<T, String> {
+    let stage = Stage::new(target)?;
+    let value = write(&stage.path)?;
+    if publish {
+        publish_folder(target, validate, || std::fs::rename(&stage.path, target))?;
+        stage.disarm();
+    } else {
+        validate()?;
+        std::fs::remove_dir_all(&stage.path).map_err(|e| e.to_string())?;
+        stage.disarm();
     }
-    result
+    Ok(value)
+}
+
+struct Stage {
+    path: std::path::PathBuf,
+    cleanup: bool,
+}
+
+impl Stage {
+    fn new(target: &Path) -> Result<Self, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let parent = target.parent().ok_or("Projektordner fehlt.")?;
+        let staged = loop {
+            let path = parent.join(format!(".kloxy-import-{}-{}", std::process::id(), SEQUENCE.fetch_add(1, Ordering::Relaxed)));
+            match std::fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            }
+        };
+        Ok(Self { path: staged, cleanup: true })
+    }
+    fn disarm(mut self) {
+        self.cleanup = false;
+    }
+}
+impl Drop for Stage {
+    fn drop(&mut self) {
+        if self.cleanup {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
 }
 
 // Windows can temporarily deny a directory rename while another process inspects a new file.
 // Only retry publication. Never rerun the conversion or replace a competing import.
-fn publish_folder(target: &Path, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<(), String> {
+fn publish_folder(target: &Path, mut validate: impl FnMut() -> Result<(), String>, mut rename: impl FnMut() -> std::io::Result<()>) -> Result<(), String> {
     let mut delays = [10, 20, 40, 80, 160, 320].into_iter();
     loop {
         if target.try_exists().map_err(|e| e.to_string())? {
             return Err(format!("{} gibt es schon.", target.display()));
         }
+        validate()?;
         let Err(error) = rename() else { return Ok(()) };
         if cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
             if let Some(ms) = delays.next() {
@@ -140,19 +193,45 @@ fn transient_lock_retries_only_publication_and_respects_new_targets() {
     let dir = kxtest::Temp::new("import-lock");
     let target = dir.path().join("drawing.kxs");
     let mut calls = 0;
-    publish_folder(&target, || {
-        calls += 1;
-        if calls == 1 {
-            return Err(std::io::Error::from_raw_os_error(5));
-        }
-        Ok(())
-    })
+    publish_folder(
+        &target,
+        || Ok(()),
+        || {
+            calls += 1;
+            if calls == 1 {
+                return Err(std::io::Error::from_raw_os_error(5));
+            }
+            Ok(())
+        },
+    )
     .unwrap();
     assert_eq!(calls, 2);
-    assert!(publish_folder(&target, || {
-        std::fs::create_dir(&target)?;
-        Err(std::io::Error::from_raw_os_error(32))
-    })
+    let mut attempts = 0;
+    let mut valid = true;
+    let result = publish_folder(
+        &target,
+        || {
+            if !valid {
+                return Err("revoked".into());
+            }
+            valid = false;
+            Ok(())
+        },
+        || {
+            attempts += 1;
+            Err(std::io::Error::from_raw_os_error(32))
+        },
+    );
+    assert_eq!(result.unwrap_err(), "revoked");
+    assert_eq!(attempts, 1);
+    assert!(publish_folder(
+        &target,
+        || Ok(()),
+        || {
+            std::fs::create_dir(&target)?;
+            Err(std::io::Error::from_raw_os_error(32))
+        }
+    )
     .is_err());
     assert!(target.is_dir());
 }
