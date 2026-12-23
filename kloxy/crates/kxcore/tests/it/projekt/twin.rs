@@ -446,3 +446,27 @@ fn a_lock_set_on_the_twin_is_kept_beside_the_ewf_project_and_goes_with_undo() {
     assert!(!kxsdk::api::editing::locks::locks_path(p.path()).exists(), "the lock file went with it");
     assert!(Workspace::open(p.path()).doc.locked_set(PAGE).is_empty());
 }
+
+#[test]
+fn relink_preview_is_bound_to_the_reviewed_pair() {
+    let _settings = SettingsHere::enter();
+    let p = kxtest::Projekt::mehrzweckhalle("twin-review");
+    let path = p.path();
+    drop(Workspace::open(path));
+    assert!(Workspace::relink_preview(path).unwrap().is_none());
+    let kxs = kxadapter::ewf::twin_path(path);
+    let mut link = kxadapter::ewf::EwfLink::read(&kxs).unwrap().unwrap();
+    link.ewf = "Original.ewf".into();
+    link.write(&kxs).unwrap();
+    let before = snapshot(&kxs);
+    let token = Workspace::relink_preview(path).unwrap().unwrap();
+    assert!(changed(&before, &snapshot(&kxs)).is_empty());
+    link.ewf = "Other.ewf".into();
+    link.write(&kxs).unwrap();
+    assert!(Workspace::relink_pair(path, &token).is_err());
+    assert_eq!(kxadapter::ewf::EwfLink::read(&kxs).unwrap(), Some(link));
+    let current = Workspace::relink_preview(path).unwrap().unwrap();
+    Workspace::relink_pair(path, &current).unwrap();
+    assert!(Workspace::relink_pair(path, &current).is_err());
+    assert!(Workspace::open(path).info().error.is_none());
+}

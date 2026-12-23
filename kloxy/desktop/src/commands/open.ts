@@ -1,6 +1,6 @@
 // Opening a schematic: pick a folder (an .ewf or .kxs is a folder), the core opens it, the UI reloads.
 
-import { open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { core, type Workspace } from "../ipc";
 import { loadProject } from "../project/sync";
 import { afterOpen } from "./check";
@@ -62,7 +62,12 @@ export async function openDocument() {
     if (!picked || Array.isArray(picked)) return;
     guardUnsaved(async (discard) => {
       try {
-        showWorkspace(await core.openProject(picked, discard));
+        const revision = await core.relinkPreview(picked);
+        if (revision) {
+          const message = `Die bisherige EWF-Quelle fehlt. Die Dateien am neuen Ort stimmen mit der letzten Synchronisation überein. Arbeitskopie mit ${picked} verknüpfen?`;
+          if (!(await confirm(message, { title: "EWF neu verknüpfen" }))) return;
+        }
+        showWorkspace(await core.openProject(picked, discard, revision ?? undefined));
       } catch (e) {
         store.set({ message: String(e) });
       }

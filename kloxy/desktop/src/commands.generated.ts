@@ -308,7 +308,7 @@ export interface Commands<T> {
   offer_send: [args: { id: Input<T, "ObjectId"> }, result: Named<T, "CommandOut">];
   offer_set: [args: { id: Input<T, "ObjectId">, offer: Input<T, "OfferIn"> }, result: Named<T, "CommandOut">];
   offers: [args: undefined, result: Named<T, "OffersOut">];
-  open_project: [args: { path: string, discard?: boolean | null }, result: Named<T, "WorkspaceInfo">];
+  open_project: [args: { path: string, discard?: boolean | null, relink?: string | null }, result: Named<T, "WorkspaceInfo">];
   open_url: [args: { url: string }, result: void];
   order_from_offer: [args: { offer: Input<T, "ObjectId"> }, result: Named<T, "CommandOut">];
   order_remove: [args: { id: Input<T, "ObjectId"> }, result: Named<T, "CommandOut">];
@@ -376,6 +376,7 @@ export interface Commands<T> {
   project_tree: [args: undefined, result: Named<T, "ProjectTreeOut">];
   recent_list: [args: undefined, result: Array<Named<T, "Recent">>];
   recent_remove: [args: { path?: string | null }, result: Array<Named<T, "Recent">>];
+  relink_preview: [args: { path: string }, result: string | null];
   rename_info: [args: undefined, result: Named<T, "RenameInfo">];
   rename_preview: [args: { id: number, num?: string | null, name?: string | null }, result: Named<T, "RenamePreview">];
   rename_target: [args: undefined, result: Named<T, "RenameTarget"> | null];

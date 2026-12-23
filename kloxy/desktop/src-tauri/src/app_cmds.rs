@@ -347,9 +347,20 @@ pub async fn inspect(core: State<'_, CoreHandle>) -> Result<Inspect, String> {
     core.call(|c| kxcore::inspect(c)).await
 }
 
+#[tauri::command]
+pub async fn relink_preview(core: State<'_, CoreHandle>, path: String) -> Result<Option<String>, String> {
+    core.call_r(move |c| {
+        if let Some(why) = c.switch_blocker() {
+            return Err(why);
+        }
+        kxcore::Workspace::relink_preview(std::path::Path::new(&path))
+    })
+    .await
+}
+
 /// Opens another schematic (folder `.ewf`). With unsaved changes it does not open.
 #[tauri::command]
-pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Option<bool>) -> Result<WorkspaceInfo, String> {
+pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Option<bool>, relink: Option<String>) -> Result<WorkspaceInfo, String> {
     core.call_r(move |c| {
         // an open AI proposal or a running AI request belongs to the old schematic: do not switch even with "verwerfen"
         if let Some(why) = c.switch_blocker() {
@@ -357,6 +368,9 @@ pub async fn open_project(core: State<'_, CoreHandle>, path: String, discard: Op
         }
         if c.info().dirty && discard != Some(true) {
             return Err("Es gibt Ungespeichertes: erst speichern (Strg+S).".to_string());
+        }
+        if let Some(token) = relink {
+            kxcore::Workspace::relink_pair(std::path::Path::new(&path), &token)?;
         }
         // open first, then replace: if opening fails the old schema stays
         let mut new = kxcore::Workspace::open(std::path::Path::new(&path));

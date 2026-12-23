@@ -110,6 +110,38 @@ fn parse_choice(arg: &str) -> Result<(i64, Choice), String> {
 }
 
 impl Workspace {
+    /// Offer a link change only for a renamed pair with the same source records.
+    pub fn relink_preview(path: &Path) -> Result<Option<String>, String> {
+        if !path.is_dir() || !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ewf")) {
+            return Ok(None);
+        }
+        let kxs = kxadapter::ewf::twin_path(path);
+        let Some(link) = EwfLink::read(&kxs)? else { return Ok(None) };
+        if Path::new(&link.ewf).file_name() != Some(std::ffi::OsStr::new(&link.ewf)) || link.ewf_of(&kxs) == path || link.ewf_of(&kxs).try_exists().map_err(|e| e.to_string())? {
+            return Ok(None);
+        }
+        if link.hashes.is_empty() || kxadapter::ewf::hash_files(path)? != link.hashes {
+            return Err("Die verschobene EWF-Quelle weicht von der letzten Synchronisation ab. Bitte zuerst vergleichen.".into());
+        }
+        Ok(Some(Self::link_revision(path, &link)?))
+    }
+
+    fn link_revision(path: &Path, link: &EwfLink) -> Result<String, String> {
+        use sha2::{Digest, Sha256};
+        let bytes = kxkxp::io::canonical(&(path.to_str().ok_or("Ungültiger Schemapfad.")?, link));
+        Ok(format!("{:x}", Sha256::digest(bytes)))
+    }
+
+    pub fn relink_pair(path: &Path, reviewed: &str) -> Result<(), String> {
+        let kxs = kxadapter::ewf::twin_path(path);
+        let mut link = EwfLink::read(&kxs)?.ok_or("Verknüpfung fehlt.")?;
+        if Self::link_revision(path, &link)? != reviewed {
+            return Err("Verknüpfung inzwischen geändert.".into());
+        }
+        kxadapter::native::open_kxs(&kxs, None)?;
+        link.relink(&kxs, path)
+    }
+
     /// Opens what `path` names as a kloxy twin: an EWF project (its folder or its main file) beside its `.kxs`, made first
     /// when there is none, or a sheet file of its own in a working folder.
     pub(super) fn open_twin(path: &Path) -> Result<Workspace, String> {

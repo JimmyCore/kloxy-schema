@@ -437,6 +437,7 @@ fn main() {
             app_cmds::symbols,
             app_cmds::symbol,
             app_cmds::inspect,
+            app_cmds::relink_preview,
             app_cmds::open_project,
             app_cmds::implemented,
             app_cmds::page,
