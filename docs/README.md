@@ -26,14 +26,13 @@ editable principle and electrical drawings, checked lists and a revision the pla
 
 ### How to start
 
-1. Read the [current capabilities](#current-capabilities) and take the first unfinished package
-   in the [work order](#implementation-packages) whose inputs are ready. A and B are workstreams.
-   One engineer can cover both. Coordinate shared files before taking a second task.
+1. Read the [current capabilities](#current-capabilities) and take the first ready **active** package
+   in the [work order](#implementation-packages). Both workstreams share one queue.
 2. Follow its ID to the checks. Use the [same H01 project](#first-project) through all six steps.
    Work in the [owning module](reference/architecture.md#ownership-and-boundaries) and follow
    the [testing guide](guides/testing.md). Record the case, result and scope in the merge commit.
 3. Update only your [task row](#stages). Keep implementation, independent verification and
-   final release separate. Start reference work with step 1. Reviewers retain release authority.
+   final release separate. Reviewers retain release authority.
 
 ## Current capabilities
 
@@ -48,75 +47,102 @@ Catalogue verification and reconciliation of changed inputs remain open.
 
 ## Next iteration
 
-For agent work, follow the [Engineering agent project](reference/engineering-agent.md).
-Start with the [read-only H01 comparison](reference/engineering-agent.md#first-change)
-as soon as scoped reads are available. Use the [iteration handoffs](reference/engineering-agent.md#implementation-iterations)
-alongside the packages below.
-
-Numbers are SCHEMA IDs. Arrows indicate dependencies. Links open the relevant checks below.
-Keep public examples, hidden answers and customer data separate.
+**Finish one existing package at a time across A and B.** Use the [task rows](#stages)
+as the only source of status. Read the “Finish existing work” column from top to bottom,
+left to right. Take the first `active (code)` row whose prerequisites are met. Skip
+`done` rows. Keep every `open (code)` row on hold, even when a later step mentions
+starting it early. Do not start a new evidence campaign or a separate agent iteration.
+Use the [Engineering agent project](reference/engineering-agent.md#implementation-iterations)
+for the checks inside the corresponding packages.
 
 ### Implementation packages
 
-| Step | Packages in working order | Demonstration before moving on |
-|---|---|---|
-| [1 · Project integrity](#step-1) | A [23](#schema-23), [44](#schema-44) → B [37](#schema-37), [46](#schema-46) | Interrupt an approved save, recover the whole revision and exchange a linked drawing without losing the original. |
-| [2 · Requirements and parts](#step-2) | A [38](#schema-38), [24](#schema-24) + B [47](#schema-47), [30](#schema-30), [48](#schema-48), [31](#schema-31) | Import a room list and data sheet, resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
-| [3 · Company standard](#step-3) | B [32](#schema-32), [21](#schema-21), [49](#schema-49) → A [26](#schema-26), [18](#schema-18) | Customise a pinned profile. Produce, render and reconcile the two views and all lists for the ten reference sets. |
-| [4 · Assisted design](#step-4) | B [40](#schema-40) + A [25](#schema-25) → B [33](#schema-33), [39](#schema-39) → A [41](#schema-41), [50](#schema-50) | Generate from new inputs through script and conversation. Detect false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | B [34](#schema-34), [35](#schema-35) → A [27](#schema-27), [51](#schema-51), [20](#schema-20) | Edit a handed-over drawing by keyboard and pointer. Compare all authoring paths and run the development matrix. |
-| [6 · Installed product](#step-6) | B [42](#schema-42), [43](#schema-43), [52](#schema-52) → A [45](#schema-45), [53](#schema-53), [54](#schema-54), [28](#schema-28) | Upgrade on a clean test machine, regenerate a retrofit, measure resource use and show which evidence is missing. |
-| [7 · Acceptance](#acceptance-packages) | Prepare 7B early, run 7A, sign SCHEMA-R last | Reproduce the results on the frozen candidate and approve only at 27/27 with all required evidence. |
+Numbers link to the full SCHEMA checks. The order within each group is the order of
+review. A step is complete only when **all** its rows are done and its demonstration
+passes. Finishing the existing work in a step can leave the step itself open.
+
+| Step | Finish existing work in order | Keep on hold | Demonstration for the complete step |
+|---|---|---|---|
+| [1 · Project integrity](#step-1) | [23](#schema-23) → [44](#schema-44) → [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
+| [2 · Requirements and parts](#step-2) | [38](#schema-38) → [24](#schema-24) → [30](#schema-30) → [31](#schema-31) → [48](#schema-48) | [47](#schema-47) | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
+| [3 · Company standard](#step-3) | [32](#schema-32) → [21](#schema-21) → [26](#schema-26) → [18](#schema-18) | [49](#schema-49) | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
+| [4 · Assisted design](#step-4) | [40](#schema-40) → [25](#schema-25) → [33](#schema-33) → [39](#schema-39) → [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
+| [5 · Editing and parity](#step-5) | [34](#schema-34) → [27](#schema-27) → [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [6 · Installed product](#step-6) | [43](#schema-43) → [52](#schema-52) → [45](#schema-45) → [54](#schema-54) → [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
+| [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
 ### Implementation sequence
 
-Use a fresh copy of the [first project](#first-project) at each boundary. Keep its input,
-revision and expected engineering roles fixed for comparison. Add a changed input as a
-separate case. The following handoffs allow later work to start before every check in
-the producing step has passed. Track completion only in the [task rows](#stages).
+1. **Check the current package.** Compare every linked requirement with a reproducible
+   test on the integrated code. Use fresh copies of the [same H01 input](#first-project), base revision
+   and expected roles. Keep a changed input separate. Identify the first missing check
+   or failing example before editing. Do not rebuild passing features.
+2. **Finish and review it.** Keep a failing case and a valid counterpart. Fix the [owning module](reference/architecture.md#ownership-and-boundaries), exercise the supported callers and verify refusal, recovery and cold reopen.
+   Review the entire change against the row, correct findings and run the
+   [package checks](guides/testing.md) at the end. Keep independent acceptance separate.
+3. **Close it on main.** Only after the full row passes, move it to the completed table
+   in its workstream with the same ID and `done`. [Refresh the summary](#updating-the-plan).
+   Record scope, tests, outcomes and limitations in the commit. Confirm the merge gate
+   passed before taking the next row. A partial merge leaves the row active.
+4. **Handle a genuine blocker.** Record the exact missing input, predecessor or check
+   in the owning section. Continue only with another ready, already active row. Resume
+   the earliest blocked row as soon as its input is available. Never substitute a
+   public example for required independent evidence.
 
-1. **Recover a reviewed change.** Start with the [transaction and recovery tests](#step-1).
-   Pass the reopened KXP, standalone KXS and linked retrofit to the CLI tests. Start the
-   [comparison runner](#schema-20) with one actual observation and one missing result.
-   Set up [attempt recording](#schema-54) before the first repair. Collect [resource counters](#schema-53)
-   from the first H01 run. Reserve the office comparison for the final performance package. Start [7B](#acceptance-packages) with the public inputs.
-2. **Resolve a cited choice.** Package the CLI and matching worker for the first offline
-   [installation test](#schema-52). Use the same scoped proposal for a German brief, PDF,
-   room list and manual correction. Integrate the shared order-code search from
-   `engineering-jobs` with `main`. Test conflicting order codes in both orders. Give the template
-   tests a reviewed device, two compatible views, named pins and an incompatible alternative.
-3. **Pin both views.** Pass one versioned H01 profile, catalogue revision, list rows and
-   render regions to the independent checker before expanding to the other families.
-   Retain the previous profile and a local override for regeneration. Compare all ten
-   training sets separately from the authored jobs.
-4. **Generate from decisions.** Deliver the scoped query and finding formats before the
-   control cases. Use the typed drawing operations in the script first, then in the
-   built-in conversation. Replay a changed L01 and H01 without a prepared script.
-   Capture the initial proposal, first display and repaired result separately. Hand over
-   script-free copies and a deliberately changed terminal for the editor tests.
-5. **Edit and compare.** Install the test build before [Windows automation](#schema-27).
-   Replay the wire and channel regressions before comparing the manual, built-in and SDK
-   projects. Supply the original generated revision and the reopened manual edit to
-   [regeneration](#schema-43). Preserve the observations and missing cases from the
-   120-case matrix for the report.
-6. **Update and reconcile.** Add the new proposal as the third revision. Exercise review,
-   conflict resolution and rollback before running the installed workflow. Pass the
-   verified installer identity to [the external runner](#schema-45). Finish resource
-   checks and attempt scoring, then [reconcile real evidence](#schema-28). Rebuild and
-   repeat affected checks after a fix. Use the same frozen candidate for [acceptance](#acceptance-packages).
+**Dependency limits.** [45](#schema-45) requires the review bundle from 42.
+[54](#schema-54) requires the built-in conversation from 50.
+[28](#schema-28) requires all remaining implementation results, including 53.
+Do not mark these rows done on the strength of a partial replay. If only blocked
+rows remain, report the blocked rows and their exact dependencies. The hold stays
+in force until the project owner changes it. The held column lists the eventual
+order, without authorising any start. Once a dependency is resolved, recheck the
+existing dependent row before considering any further work.
 
-Use the [CLI guide](reference/engineering-sdk.md) for executable examples. As each
-[planned operation](reference/sdk-contract.md#job-operations) lands, add its discovery,
-types, help, successful call and refusal together. Recheck CLI compatibility as later
-operations reach the installed build.
-When an input needs independent review, continue with labelled public fixtures and keep
-the dependent result open.
+**Review checkpoints for the existing work**
 
-**For each change** keep a failing case and a valid counterpart. Implement once in the
-[owning module](reference/architecture.md#ownership-and-boundaries), exercise the supported
-callers, check denial and recovery, then compare after a cold reopen. Record the build, case and
-result with the owning row's change. When a later test finds a gap, reopen the owning row or
-add an explicit implementation task with a regression and release mapping. Retest affected areas.
+1. **Project integrity.** Compare the [worker tests](../kloxy/crates/kxcore/src/ai/worker/tests.rs)
+   with a saved project. For 23 replay one plant and pump batch via typed SDK,
+   structured tools, QuickJS and allowed desktop commands. Compare the base revision,
+   source digests, audit and IDs on success, second-call failure, cancellation and
+   revocation. Prove one approval, undo, redo and cold reopen. Then check isolation
+   under 44 and membership, history and crash recovery under 37. The
+   [copy interruption test](../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+   covers publication of a new copy. Check interrupted updates separately. Pass
+   the reopened KXP, standalone KXS and linked retrofit to the CLI tests.
+2. **Requirements and parts.** Check the [CLI contract](reference/sdk-contract.md#job-operations)
+   offline, including refusal and recovery. Compare cached and fresh reads on 500
+   sheets and replay provider errors. Test conflicting order codes in both orders.
+   Verify the named pins and signal ranges in both views before testing library
+   moves, missing libraries and a motor graphic change.
+3. **Company standard.** Separate a pinned article update from a complete offline pack
+   upgrade. Check rollback and dependent outputs. Reopen the five families in both
+   profiles. Keep the previous profile and local overrides. Compare private crops with printed pages and reconcile each output
+   against the same approved revision, including a corrected issue.
+4. **Assisted design.** Run the [read-only H01 comparison](reference/engineering-agent.md#first-change)
+   under 40. Check each rule and fault independently under 25. Trace the delayed
+   alarm to the actual feedback path and test record under 33. Verify authored
+   generation across all families under 39 and bounded repairs under 41. Keep
+   the initial proposal, first display and repaired result separate. Hand over
+   script-free copies with a moved terminal for the editor and regeneration tests.
+5. **Editing and parity.** Pair the accessible controls with an external Windows
+   replay, including Escape during wire activation and channel selection after
+   reopening. For 20 reconcile each [development identity](reference/schema-verification.md#verification-handoff)
+   with the actual observation. Keep the ten training copies separate. A missing
+   case stays visible even when the comparison runner passes. At the first review,
+   [report version 8](reference/schema-verification.md) covered 24 room cases,
+   12 pump rating cases and six neighbour conflicts. Check the current report for
+   the remaining identities.
+6. **Installed product.** Compare original, manual edit and regenerated proposal.
+   Test conflicts, cancellation and recovery. Verify offline upgrade from a supported
+   prior version. Switching between two test builds of the same version covers only
+   that switch. Check the dependencies above before taking the installed runner,
+   attempt scoring or release calculation. Keep the verified installer identity
+   with its results and repeat affected checks after a rebuild.
+
+Use the [CLI guide](reference/engineering-sdk.md) for executable examples. Keep
+discovery, types, help, successful calls and refusals together. Recheck compatibility
+when an operation reaches the installed build. If a later check exposes a defect,
+reopen the owning row and retain the regression and release mapping.
 
 ### Coding agent workflow
 
@@ -128,10 +154,10 @@ See [the complete test](#first-project).
 
 ### Acceptance packages
 
-- **7B** · Start [engineering inputs](#engineering-inputs) and [independent baselines](#manual-acceptance)
-  with step 1. Review DELIVERY-0, AI-10 and INT-6b first. Freeze the product set, both
+- **7B** · Review [engineering inputs](#engineering-inputs) and [independent baselines](#manual-acceptance)
+  for the agreed scope. Check DELIVERY-0, AI-10 and INT-6b first. Freeze the product set, both
   profiles and hidden answers before scoring. Coordinate remaining planner and workshop reviews.
-- **7A** · Prepare the [office baseline](#release-measurements) early. Run [automated checks](#automated-verification),
+- **7A** · Use the [office baseline](#release-measurements). Run [automated checks](#automated-verification),
   [authorised model trials](#live-model-evaluation) and final measurements on the candidate.
   Keep independent review and live trials separate from offline replay.
 - **Order** · Freeze inputs, expected outcomes, supported clients, product list and budgets.
