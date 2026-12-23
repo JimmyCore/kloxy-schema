@@ -40,6 +40,10 @@ impl Registry {
 
     /// Import into a fresh native folder, preserving the adapter's conversion report.
     pub fn import(&self, source: &Path, target: &Path) -> Result<crate::Report, String> {
+        self.import_reviewed(source, target, |_, _| Ok(()))
+    }
+
+    pub fn import_reviewed(&self, source: &Path, target: &Path, review: impl FnOnce(&[crate::Capability], &crate::Report) -> Result<(), String>) -> Result<crate::Report, String> {
         if target.try_exists().map_err(|e| e.to_string())? {
             return Err(format!("{} gibt es schon.", target.display()));
         }
@@ -66,6 +70,7 @@ impl Registry {
                 folder.put_sheet(sheet);
             }
             folder.save().map_err(|e| e.to_string())?;
+            review(self.adapter(source)?.holds(), &converted.report)?;
             Ok(converted.report)
         })
     }

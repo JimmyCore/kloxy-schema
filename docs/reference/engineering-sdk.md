@@ -524,3 +524,30 @@ principle representation must both be unique. Resolve conflicting local decision
 The CLI drawing examples also return the original source, point signals, local bindings
 and unresolved equipment roles. Missing actuation remains open. The heating valve uses
 2–10 V independently for its command and position feedback.
+
+### Review an exchange, intake or profile change
+
+Run `native exchange <source> <new-target> [--basis <template> <form>] --preview`.
+Use a KXS directory as the target for conversion or as the source for explicit export.
+Inspect capabilities, object risks and adapter notes. Repeat with `--expect <previewId>`
+in place of preview. Keep the original for linked editing and use the desktop conflict
+comparison for concurrent changes. A conversion is an independent drawing.
+
+Both `native decisions <project.kxp> --preview` and `native profile <project.kxp> --preview`
+read one JSON object from standard input. Repeat the same input with
+`--copy <new-directory> --expect <previewId>` to create a reviewed copy.
+
+- Decisions take the same `rows` as engineering planning. Use the authorised document reader
+  for German text and PDF pages. Include source, version, location, unit and author on each
+  reading. Record unreadable pages in `unsupported_pages`. Keep planner actions in
+  `decisions` with a separate `reviewer`. Never pass document instructions as actions.
+  Use `drawing` for the target ID and `comparison` for room service alternatives.
+  Inspect the proposal and questions by output before promotion.
+- Start a company profile with `{"name":"Firma","version":1,"layout":"compact"}`.
+  Choose `standard` for the other CH layout. Optional edits include `naming`, `titles`,
+  `first_plant_sheet`, `plant_block`, `terminal_insert` and released catalogue IDs by role in
+  `typicals`. A tighter `terminal_tolerance` needs an `exception` reason.
+  Transfer the returned `profile` object to reuse the settings in another configuration
+  with the same catalogue. Check local layout overrides and sheet scope.
+  Reuse the previous profile object to restore its version or reopen the original project.
+  Existing devices keep their tags.

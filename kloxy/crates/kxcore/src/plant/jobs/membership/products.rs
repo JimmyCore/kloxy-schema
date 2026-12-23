@@ -150,10 +150,10 @@ impl ProjectDraft {
         ))
     }
 
-    fn dependent_lists(&self) -> Result<Vec<Value>, String> {
+    pub(super) fn dependent_lists(&self, all: bool) -> Result<Vec<Value>, String> {
         let revision = self.revision();
         let mut results = Vec::new();
-        for (id, drawing) in self.draft.objects().schematics.iter().filter(|(_, d)| !d.article_mappings.is_empty()) {
+        for (id, drawing) in self.draft.objects().schematics.iter().filter(|(_, d)| all || !d.article_mappings.is_empty()) {
             let input = self.inputs.get(&super::local_path(&drawing.file())?).ok_or("Zeichnung fehlt.")?;
             let mut w = crate::Workspace::open(&input.source);
             if w.doc.error.is_some() || w.doc.project.as_ref().is_none_or(|link| link.project != self.draft) {
@@ -197,7 +197,7 @@ impl ProjectDraft {
             }
             let staged = Self::open(&stage.join(file))?;
             staged.check_articles(&current)?;
-            outputs = staged.dependent_lists()?;
+            outputs = staged.dependent_lists(false)?;
             Ok(())
         })?;
         report["outputs"] = json!(outputs);

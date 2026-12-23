@@ -452,6 +452,15 @@ fn relink_preview_is_bound_to_the_reviewed_pair() {
     let _settings = SettingsHere::enter();
     let p = kxtest::Projekt::mehrzweckhalle("twin-review");
     let path = p.path();
+    let original = snapshot(path);
+    let copy = p.dir().join("converted.kxs");
+    let convert = |expected| kxcore::jobs::exchange_file(path, &copy, None, None, expected);
+    let preview = convert(None).unwrap();
+    assert!(convert(Some("stale")).is_err());
+    assert!(!copy.exists());
+    convert(preview["previewId"].as_str()).unwrap();
+    assert!(Workspace::open(&copy).doc.model(PAGE).is_some());
+    assert_eq!(original, snapshot(path));
     drop(Workspace::open(path));
     assert!(Workspace::relink_preview(path).unwrap().is_none());
     let kxs = kxadapter::ewf::twin_path(path);

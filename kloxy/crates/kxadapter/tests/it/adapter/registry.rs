@@ -131,6 +131,13 @@ fn registered_ewf_exchange_preserves_renumbering_and_the_source() {
     let original = crate::twin::snapshot(sample.path());
     let registry = Registry::standard();
     let native = sample.dir().join("edit.kxs");
+    assert!(registry
+        .import_reviewed(sample.path(), &native, |_, report| {
+            assert!(report.sheets > 0);
+            Err("Abbruch".into())
+        })
+        .is_err());
+    assert!(!native.exists());
     let imported = registry.import(sample.path(), &native).unwrap();
     let mut book = Project::open_native(&native, &|_| panic!("unexpected legacy symbol")).unwrap();
     let sheet = book.open_sheet(102).unwrap();

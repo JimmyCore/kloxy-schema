@@ -1,12 +1,14 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+mod decisions;
 mod generation;
 mod history;
 mod inspect;
 mod pack;
 pub use pack::product_pack;
 mod products;
+mod profile;
 mod session;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
