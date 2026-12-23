@@ -48,8 +48,12 @@ pub struct Preview<'a> {
     permissions: Permissions<'a>,
     archive: bool,
     pub value: Value,
+    calls: Vec<NativeAccess>,
 }
 impl Preview<'_> {
+    pub fn calls(&self) -> &[NativeAccess] {
+        &self.calls
+    }
     pub fn review_archive(&mut self) -> Result<Vec<String>, String> {
         if !self.permissions.require(NativeAccess::History) || !self.permissions.require(NativeAccess::Archive) {
             return Err("Archiv nicht erlaubt.".into());
@@ -123,13 +127,17 @@ fn transaction<'a>(
     let mut failed = false;
     let limits = kxscript::Limits::default();
     let start = std::time::Instant::now();
+    let mut calls = Vec::new();
     let value = run(
         &mut |name, input| {
             if failed || name != COMMAND || !permissions.valid() || start.elapsed() >= limits.time {
                 failed = true;
                 return Err("Auftrag nicht erlaubt.".into());
             }
-            let result = job.operation(input, |access| permissions.require(access));
+            let result = job.operation(input, |access| {
+                calls.push(access);
+                permissions.require(access)
+            });
             failed = result.is_err() || !permissions.valid();
             if failed {
                 Err("Projektoperation abgelehnt.".into())
@@ -143,5 +151,5 @@ fn transaction<'a>(
         return Err("Auftrag abgebrochen.".into());
     }
     job.validate()?;
-    Ok(Preview { archive: false, job, value, permissions })
+    Ok(Preview { calls, archive: false, job, value, permissions })
 }

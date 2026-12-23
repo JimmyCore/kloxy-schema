@@ -42,24 +42,42 @@ pub(super) fn native_info(file: &str) -> Response {
     Ok(draft.session(&base).map_err(|_| (4, "draftChanged"))?.info())
 }
 
-pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, archive: bool, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    version: u32,
+    operations: Vec<serde_json::Value>,
+}
+
+pub(super) fn native(method: &str, file: &str, base: &str, attachment: Option<&str>, archive: bool, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
     use kxcore::ai::worker::native;
     let _settings = kxcore::settings::SettingsHere::enter();
-    let body: String = super::read_json(input)?;
-    if !super::sample::isolated() {
+    let body: serde_json::Value = super::read_json(input)?;
+    if method == "run" && !super::sample::isolated() {
         return Err((3, "workerIsolationUnavailable"));
     }
     let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
     let job = draft.session(base).map_err(|_| (4, "draftChanged"))?;
     let job = if let Some(source) = attachment { job.with_attachment(Path::new(source)) } else { job };
     let allowed = || kxcore::users::may(kxcore::users::Role::Draw);
-    let mut preview = native::stage(job, &body, Default::default(), &allowed).map_err(|_| (5, "previewFailed"))?;
-    let mut result = json!({"project":preview.info(),"value":preview.value,"published":false});
+    let mut preview = match method {
+        "run" => native::stage(job, body.as_str().ok_or((2, "invalidInput"))?, Default::default(), &allowed),
+        "batch" => {
+            let batch: Batch = serde_json::from_value(body.clone()).map_err(|_| (2, "invalidInput"))?;
+            if batch.version != 1 {
+                return Err((2, "incompatibleVersion"));
+            }
+            native::stage_batch(job, batch.operations, Default::default(), |_| allowed())
+        }
+        _ => return Err((2, "unknownOperation")),
+    }
+    .map_err(|_| (5, "previewFailed"))?;
+    let mut result = json!({"calls":preview.calls(),"project":preview.info(),"value":preview.value,"published":false});
     if archive {
         result["archive"] = json!({"includesSource": true, "retained": preview.review_archive().map_err(|_| (4, "invalidHistory"))?});
     }
     use sha2::{Digest, Sha256};
-    let bytes = serde_json::to_vec(&(base, &body, &result, preview.staged_text())).map_err(|_| (5, "invalidPreview"))?;
+    let bytes = serde_json::to_vec(&(base, method, &body, &result, preview.staged_text())).map_err(|_| (5, "invalidPreview"))?;
     let token = format!("{:x}", Sha256::digest(bytes));
     result["previewId"] = json!(token);
     if let Some((target, expected)) = publish {

@@ -345,6 +345,24 @@ Read the project revision with `native info Project.kxp`. For a read without a s
 `native query Project.kxp --scope project --revision BASE --json`. This returns the same
 project context as `kx.context.query`. A stale base returns exit code 4.
 
+To submit structured operations, use `native batch Project.kxp --revision BASE --preview`
+with a versioned JSON object on stdin. Replace 1 with the stable drawing ID from native info.
+
+```json
+{"version":1,"operations":[
+  {"op":"rename","drawing":1,"name":"Heizung West"},
+  {"op":"undo"},
+  {"op":"redo"},
+  {"op":"info"}
+]}
+```
+
+The same commands support info, history, attach, rename, detach, plan, draw, query,
+undo and redo. The batch accepts up to 400 operations within the 64 KiB input limit.
+It returns the last value, the ordered calls and the resulting project metadata.
+The first invalid operation discards the entire batch. Use the copy or archive
+options below with the same batch. A script token cannot approve a batch.
+
 Pass a JSON string containing
 the script body on stdin to `native run Project.kxp --revision BASE --preview`.
 Review the returned project state and script value. Repeat the same request with

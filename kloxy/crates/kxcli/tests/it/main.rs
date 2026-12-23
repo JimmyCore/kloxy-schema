@@ -187,6 +187,28 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
             assert!(!folder.join("Native copy").exists());
             let published = run(&save, json!(code), 0);
             let copied = published["file"].as_str().unwrap();
+            let batch_args = ["native", "batch", &file, "--revision", base, "--preview"];
+            let batch = json!({"version":1,"operations":[
+                {"op":"info"},
+                {"op":"rename","drawing":info["drawings"][0]["id"],"name":"Heizung neu"},
+                {"op":"undo"},{"op":"redo"},
+                {"op":"plan","actions":[{"op":"add","id":"L03","kind":"plant","name":"Test","source":{"document":"Test","version":"1","location":"1","author":"Test"}}]},
+                {"op":"query","request":{"op":"trace","key":"H01.PU001"}}
+            ]});
+            let structured = run(&batch_args, batch.clone(), 0);
+            assert_eq!(structured["calls"], json!(["inspect", "rename", "undo", "redo", "plan", "context"]));
+            for field in ["project", "value", "calls"] {
+                assert_eq!(structured[field], staged[field]);
+            }
+            let mut invalid = batch.clone();
+            invalid["operations"][4] = json!({"op":"detach","drawing":9999999});
+            run(&batch_args, invalid, 5);
+            let mut save_batch = ["native", "batch", &file, "--revision", base, "--copy", "Structured", "--expect", staged["previewId"].as_str().unwrap()];
+            run(&save_batch, batch.clone(), 4);
+            assert!(!folder.join("Structured").exists());
+            save_batch[8] = structured["previewId"].as_str().unwrap();
+            let saved_batch = run(&save_batch, batch, 0);
+            assert_eq!(run(&["native", "info", saved_batch["file"].as_str().unwrap()], Value::Null, 0), run(&["native", "info", copied], Value::Null, 0));
             let archive = ["native", "run", &file, "--revision", base, "--archive", "Private archive", "--expect", staged["previewId"].as_str().unwrap()];
             assert_eq!(run(&archive, json!(code), 4)["code"], "previewChanged");
             assert!(!folder.join("Private archive").exists());

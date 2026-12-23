@@ -26,7 +26,8 @@ enum Operation {
 }
 
 /// Permissions for a project selected by the host.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum NativeAccess {
     Inspect,
     Context,
