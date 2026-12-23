@@ -366,7 +366,7 @@ To attach one standalone drawing, the host passes `--attach Extra.kxs` before
 The attachment is copied into the new project. The source remains standalone.
 Undo and redo operate on up to 32 staged edits within one session.
 
-For a private archive use `--archive NEW_DIRECTORY --expect PREVIEW_ID` instead of
+For a private archive first run the same script with `--preview-archive`. Review the source inclusion and retained revision IDs. A handover token cannot authorise history export. Use `--archive NEW_DIRECTORY --expect PREVIEW_ID` instead of
 `--copy`. Ordinary handover copies omit history. Archives carry a sibling directory such as `Project.kxp.history`. Keep it
 with the KXP when moving the project. It contains earlier project and drawing
 contents, including data that may since have been removed. Identical files share

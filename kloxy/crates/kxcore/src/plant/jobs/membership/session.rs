@@ -25,6 +25,40 @@ enum Operation {
     Redo {},
 }
 
+/// Permissions for a project selected by the host.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum NativeAccess {
+    Inspect,
+    Context,
+    History,
+    Attach,
+    Rename,
+    Detach,
+    Plan,
+    Draw,
+    Undo,
+    Redo,
+    Publish,
+    Archive,
+}
+
+impl Operation {
+    fn access(&self) -> NativeAccess {
+        match self {
+            Self::Info {} => NativeAccess::Inspect,
+            Self::Query { .. } => NativeAccess::Context,
+            Self::History {} => NativeAccess::History,
+            Self::Attach { .. } => NativeAccess::Attach,
+            Self::Rename { .. } => NativeAccess::Rename,
+            Self::Detach { .. } => NativeAccess::Detach,
+            Self::Plan { .. } => NativeAccess::Plan,
+            Self::Draw { .. } => NativeAccess::Draw,
+            Self::Undo {} => NativeAccess::Undo,
+            Self::Redo {} => NativeAccess::Redo,
+        }
+    }
+}
+
 /// Only the host can construct or publish a session. History is local to the script.
 pub struct NativeJob {
     draft: ProjectDraft,
@@ -58,6 +92,11 @@ impl NativeJob {
     pub fn with_attachment(mut self, path: &std::path::Path) -> Self {
         self.attachment = Some(path.to_owned());
         self
+    }
+    pub(crate) fn pin_history(&mut self) -> Result<Vec<String>, String> {
+        let ids = self.draft.history()?;
+        self.draft.reviewed_history = Some(ids.clone());
+        Ok(ids)
     }
     pub(crate) fn staged_text(&self) -> String {
         format!("{}:{}:{:?}", self.draft.revision(), self.draft.project().to_text(), self.draft.generated.as_ref().map(|g| g.revision))
@@ -170,8 +209,12 @@ impl NativeJob {
         }
         Ok(self.info())
     }
-    pub(crate) fn operation(&mut self, input: Value) -> Result<Value, String> {
-        self.change(serde_json::from_value(input).map_err(|_| "Ungültiger Projektauftrag.")?)
+    pub(crate) fn operation(&mut self, input: Value, permit: impl FnOnce(NativeAccess) -> bool) -> Result<Value, String> {
+        let op: Operation = serde_json::from_value(input).map_err(|_| "Ungültiger Projektauftrag.")?;
+        if !permit(op.access()) {
+            return Err("Projektoperation nicht erlaubt.".into());
+        }
+        self.change(op)
     }
     pub(crate) fn validate(&self) -> Result<(), String> {
         self.draft.check()

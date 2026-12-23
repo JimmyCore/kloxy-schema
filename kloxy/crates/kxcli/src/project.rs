@@ -42,7 +42,7 @@ pub(super) fn native_info(file: &str) -> Response {
     Ok(draft.session(&base).map_err(|_| (4, "draftChanged"))?.info())
 }
 
-pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: Option<(&str, &str, bool)>, input: impl std::io::Read) -> Response {
+pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, archive: bool, publish: Option<(&str, &str)>, input: impl std::io::Read) -> Response {
     use kxcore::ai::worker::native;
     let _settings = kxcore::settings::SettingsHere::enter();
     let body: String = super::read_json(input)?;
@@ -53,13 +53,16 @@ pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: 
     let job = draft.session(base).map_err(|_| (4, "draftChanged"))?;
     let job = if let Some(source) = attachment { job.with_attachment(Path::new(source)) } else { job };
     let allowed = || kxcore::users::may(kxcore::users::Role::Draw);
-    let preview = native::stage(job, &body, Default::default(), &allowed).map_err(|_| (5, "previewFailed"))?;
+    let mut preview = native::stage(job, &body, Default::default(), &allowed).map_err(|_| (5, "previewFailed"))?;
     let mut result = json!({"project":preview.info(),"value":preview.value,"published":false});
+    if archive {
+        result["archive"] = json!({"includesSource": true, "retained": preview.review_archive().map_err(|_| (4, "invalidHistory"))?});
+    }
     use sha2::{Digest, Sha256};
     let bytes = serde_json::to_vec(&(base, &body, &result, preview.staged_text())).map_err(|_| (5, "invalidPreview"))?;
     let token = format!("{:x}", Sha256::digest(bytes));
     result["previewId"] = json!(token);
-    if let Some((target, expected, history)) = publish {
+    if let Some((target, expected)) = publish {
         if expected != token {
             return Err((4, "previewChanged"));
         }
@@ -71,7 +74,7 @@ pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: 
         if target.try_exists().map_err(|_| (2, "invalidTarget"))? {
             return Err((4, "targetExists"));
         }
-        let copy = preview.publish(&target, history).map_err(|_| (4, "publicationFailed"))?;
+        let copy = preview.publish(&target, archive).map_err(|_| (4, "publicationFailed"))?;
         result["published"] = true.into();
         result["file"] = json!(copy);
     }

@@ -120,6 +120,11 @@ impl ProjectDraft {
         let source = directory(&self.file);
         let destination = directory(copy);
         let mut index = load(&source)?;
+        if let Some(reviewed) = &self.reviewed_history {
+            if &index.iter().map(Snapshot::id).collect::<Result<Vec<_>, _>>()? != reviewed {
+                return Err("Projektverlauf inzwischen geändert.".into());
+            }
+        }
         transfer(&source, &destination, &index)?;
         for (file, expected) in [(&self.file as &Path, &self.original), (copy, &self.draft)] {
             let next = Snapshot::capture(file, &destination, expected)?;

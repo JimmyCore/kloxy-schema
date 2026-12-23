@@ -89,3 +89,44 @@ fn staged_heating_job_preserves_sources_and_rechecks_host_authority() {
     let mut protected = HeatingJob::open(&root, true).unwrap();
     assert!(matches!(stage(&mut protected, &pump.group.revision, ENTRY, Arc::default(), &allowed), Err(Failure::Contract(JobError::ProtectedEdit {}))));
 }
+
+#[test]
+fn native_permissions_follow_each_operation_until_publication() {
+    use kxcore::{
+        ai::worker::native::stage_batch,
+        jobs::{NativeAccess, ProjectDraft},
+    };
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("native-rights");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    drop(HeatingJob::open_example_copy(temp.path(), "source", "h01-ch").unwrap());
+    let file = temp.join("source/Project.kxp");
+    let original = std::fs::read(&file).unwrap();
+    let job = || {
+        let draft = ProjectDraft::open(&file).unwrap();
+        let base = draft.revision();
+        draft.session(&base).unwrap()
+    };
+    let denied = Cell::new(NativeAccess::Rename);
+    let permitted = |op| op != denied.get();
+    let id = job().info()["drawings"][0]["id"].clone();
+    let script = || vec![serde_json::json!({"op":"rename", "drawing":id,"name":"Updated"})];
+    assert!(stage_batch(job(), script(), Arc::default(), permitted).is_err());
+    denied.set(NativeAccess::History);
+    let mut caught = script();
+    caught.push(serde_json::json!({"op":"history"}));
+    assert!(stage_batch(job(), caught, Arc::default(), permitted).is_err());
+    let preview = stage_batch(job(), script(), Arc::default(), permitted).unwrap();
+    denied.set(NativeAccess::Rename);
+    let target = temp.join("result");
+    assert!(preview.publish(&target, false).is_err());
+    denied.set(NativeAccess::Detach);
+    let mut archive = stage_batch(job(), script(), Arc::default(), permitted).unwrap();
+    assert!(archive.review_archive().unwrap().is_empty());
+    let dir = file.with_extension("kxp.history");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("index.json"), b"invalid").unwrap();
+    assert!(archive.publish(&target, true).is_err());
+    assert!(!target.exists());
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}

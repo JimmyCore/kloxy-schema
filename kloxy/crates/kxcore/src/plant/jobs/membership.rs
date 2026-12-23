@@ -6,7 +6,7 @@ mod history;
 mod session;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
-pub use session::NativeJob;
+pub use session::{NativeAccess, NativeJob};
 use std::{
     collections::BTreeMap,
     fs,
@@ -24,6 +24,7 @@ pub struct ProjectDraft {
     source_text: String,
     draft: Project,
     inputs: BTreeMap<PathBuf, Input>,
+    reviewed_history: Option<Vec<String>>,
     generated: Option<generation::Generated>,
 }
 
@@ -104,7 +105,7 @@ impl ProjectDraft {
             return Err("KXP erwartet.".into());
         }
         let dir = file.parent().ok_or("Projektordner fehlt.")?;
-        let source_text = fs::read_to_string(&file).map_err(io)?;
+        let source_text = String::from_utf8(kxkxp::io::read_limited(&file).map_err(io)?).map_err(|_| "Ungültiger Projekttext.")?;
         let original = Project::from_text(&source_text).map_err(|e| e.to_string())?;
         let mut inputs = BTreeMap::new();
         for (id, drawing) in original.objects().schematics.iter() {
@@ -123,7 +124,7 @@ impl ProjectDraft {
             let input = Input::read(&path)?;
             inputs.insert(relative, input);
         }
-        Ok(Self { file, source_text, draft: original.clone(), original, inputs, generated: None })
+        Ok(Self { file, source_text, draft: original.clone(), original, inputs, reviewed_history: None, generated: None })
     }
 
     pub fn project(&self) -> &Project {
@@ -179,7 +180,12 @@ impl ProjectDraft {
     }
 
     fn check(&self) -> Result<(), String> {
-        if fs::read_to_string(&self.file).map_err(io)? != self.source_text {
+        if let Some(reviewed) = &self.reviewed_history {
+            if &self.history()? != reviewed {
+                return Err("Projektverlauf inzwischen geändert.".into());
+            }
+        }
+        if self.file.canonicalize().map_err(io)? != self.file || kxkxp::io::read_limited(&self.file).map_err(io)? != self.source_text.as_bytes() {
             return Err("Quelldatei inzwischen geändert.".into());
         }
         for input in self.inputs.values() {
