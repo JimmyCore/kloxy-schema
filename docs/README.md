@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**9 implementation packages** remain · [A](#agent-1) 6 · [B](#agent-2) 3
+**11 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 3
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -26,8 +26,8 @@ editable principle and electrical drawings, checked lists and a revision the pla
 
 ### How to start
 
-1. Read the [current capabilities](#current-capabilities) and take the first ready **active** package
-   in the [work order](#implementation-packages). Both workstreams share one queue.
+1. Start with the [handover findings](#handover-findings) and the [work order](#implementation-packages).
+   Finish the consolidation checks before taking on new capabilities.
 2. Follow its ID to the checks. Use the [same H01 project](#first-project) through all six steps.
    Work in the [owning module](reference/architecture.md#ownership-and-boundaries) and follow
    the [testing guide](guides/testing.md). Record the case, result and scope in the merge commit.
@@ -49,19 +49,16 @@ to the assembly topology still need separate review.
 
 ## Next iteration
 
-**Finish the active packages of one step together across A and B.** Use the [task rows](#stages)
-as the only source of status. Read the “Finish existing work” column from top to bottom,
-left to right. Work through the ready `active (code)` rows of the first unfinished group. Skip
-`done` rows. Keep every `open (code)` row on hold, even when a later step mentions
-starting it early. Do not start a new evidence campaign or a separate agent iteration.
-Use the [Engineering agent project](reference/engineering-agent.md#implementation-iterations)
-for the checks inside the corresponding packages.
-
-After handover, follow the [consolidation plan](#consolidation-before-new-work) before any new feature work.
+**Consolidate the integrated build.** Review the [handover findings](#handover-findings),
+then close the two gaps in step 5 and investigate the Swiss print failures in parallel.
+Use the [task rows](#stages) for status. Keep the five `open (code)` packages on hold.
+Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
+Do not start a new evidence campaign or a separate agent iteration. Use the
+[engineering agent guide](reference/engineering-agent.md#implementation-iterations) inside existing tasks.
 
 ### Implementation packages
 
-Numbers link to the full SCHEMA checks. The order within each group is the implementation order.
+Numbers link to the full SCHEMA checks. For consolidation, A owns [20](#schema-20) and B takes the Windows replay for [27](#schema-27).
 Review and merge the group together. A step is complete only when **all** its rows are done and its demonstration
 passes. Finishing the existing work in a step can leave the step itself open.
 
@@ -71,8 +68,8 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | Completed [40](#schema-40), [25](#schema-25), [33](#schema-33), [39](#schema-39), [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
-| [6 · Installed product](#step-6) | Completed [43](#schema-43). [52](#schema-52) → [45](#schema-45) → [54](#schema-54) → [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34). Recheck [20](#schema-20) + [27](#schema-27) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [6 · Installed product](#step-6) | Completed [43](#schema-43). Blocked [52](#schema-52), [45](#schema-45), [54](#schema-54), [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
 ### Implementation sequence
@@ -95,7 +92,8 @@ passes. Finishing the existing work in a step can leave the step itself open.
    the earliest blocked row as soon as its input is available. Never substitute a
    public example for required independent evidence.
 
-**Dependency limits.** [45](#schema-45) requires the review bundle from 42.
+**Dependency limits.** [52](#schema-52) needs a supported earlier package, its independently
+retained ID and a clean standard Windows account. [45](#schema-45) needs 52 and the review bundle from 42.
 [54](#schema-54) requires the built-in conversation from 50.
 [28](#schema-28) requires all remaining implementation results, including 53.
 Do not mark these rows done on the strength of a partial replay. If only blocked
@@ -134,10 +132,8 @@ existing dependent row before considering any further work.
    replay, including Escape during wire activation and channel selection after
    reopening. For 20 reconcile each [development identity](reference/schema-verification.md#verification-handoff)
    with the actual observation. Keep the ten training copies separate. A missing
-   case stays visible even when the comparison runner passes. At the first review,
-   [report version 8](reference/schema-verification.md) covered 24 room cases,
-   12 pump rating cases and six neighbour conflicts. Check the current report for
-   the remaining identities.
+   case stays visible even when the comparison runner passes. Compare actual observations with
+   each family's requirements. Follow the [case checks](#case-checks).
 6. **Installed product.** Compare original, manual edit and regenerated proposal.
    Test conflicts, cancellation and recovery. Verify offline upgrade from a supported
    prior version. Switching between two test builds of the same version covers only
@@ -174,20 +170,37 @@ See [the complete test](#first-project).
 
 ## Consolidation before new work
 
-**Plan only.** Start together after the current assignments are merged or handed back with
-specific blockers. Count only integrated work. Keep the [held packages](#implementation-packages)
-on hold. Limit changes to defects in existing behaviour, tests and documentation. Independent
-reviews, live trials and release measurements stay in [acceptance](#acceptance-packages).
+Limit changes to defects in existing behaviour, tests and documentation. Independent reviews,
+live trials and release measurements stay in [acceptance](#acceptance-packages).
+
+### Handover findings
+
+Both implementation branches are integrated. The offline [comparison](reference/schema-verification.md#verification-handoff)
+for `f48a1d19` records 120 case IDs and matching saved and reopened observations.
+Its release score is 0/27 without independent evidence. Use these findings to reproduce the gaps.
+
+| Owner | Finding | Required action before closure |
+|---|---|---|
+| A · [20](#schema-20) | All six normal combined observations equal their heating counterparts. Both use the same [station replay](../kloxy/crates/kxcore/tests/it/listen/feedback/neighbour.rs). | Check the actual two-cabinet path, field correction and outputs. Compare the other families against their declared requirements. Report partial observations separately in the [matrix](../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs). |
+| B · [27](#schema-27) | Both [Windows runs](../kloxy/tools/desktop-access.ps1) passed 23 planning and selection steps each. They switch sheets and reject an empty proposal. | Compare the proposed changes on both sheets through visible controls. Test a stale selection and blocked approval, and verify that neither changes the saved project. Record effective language and scale. |
+| B · Swiss templates | The [ten training sets](../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs) report 22 failed print checks across 36 sheets. | Start with H01 sheets 102 and 103, then 502 and 503. Compare reported text collisions with printed output. Route confirmed layout defects to 12 or 21 and false positives to 13. Rerun all ten sets with a clean and a faulty control. Keep issue blocked while findings remain. |
+
+Keep the 88 unverified checks separate from print failures. Reconcile 40 variant checks with
+the product manifest, 28 function checks with reviewed sequences, 10 ranges with source data
+and 10 clause checks with the applicable rule profile. These are repeated observations across
+profiles. Keep missing evidence visible. A deliberately incomplete example should still block issue.
+
+### Consolidation order
 
 | Order | Owner | Required result |
 |---|---|---|
-| 1. Freeze the starting point | A + B | Pin `KLOXY_CANDIDATE` to the integrated main commit. Record package identity, fixtures, profiles and blockers. Reconcile both branches’ changes to [feedback.rs](../kloxy/crates/kxcore/tests/it/listen/feedback.rs). Save the offline comparison, failures, missing cases and timings before edits. |
+| 1. Freeze the starting point | A + B | Pin `KLOXY_CANDIDATE` to the integrated main commit. Record package identity, fixtures, profiles and blockers. Preserve the [comparison](../kloxy/crates/kxcore/tests/it/listen/feedback.rs), failure details and timings before edits. Use a fresh output path in `KLOXY_COMPARISON_REPORT` for each rerun. |
 | 2. Audit completed work | A + B | Map each completed promise to a production entry point, test, expected result and observation. A covers tools, checks and delivery. B covers projects, drawings and editor. Cross-review each other's findings. Reopen unsupported claims under their original ID. |
 | 3. Repair test coverage | A | Apply the [case checks](#case-checks) below. A owns the comparison runner, fixtures and scoring tests. Show each missed defect failing before the fix and passing afterwards. |
 | 4. Check architecture and recovery | B | Trace the [ownership boundaries](reference/architecture.md#ownership-and-boundaries) and replay [H01](#first-project) below. Fix verified regressions in the owning module. B owns product changes and their local tests. Review shared interfaces together. |
 | 5. Verify the integrated result | A + B | Merge reviewed fixes, rerun affected callers and perform the [final checks](#consolidation-decision) on one main revision. If a fix changes that revision, repeat the affected comparisons and the final verification. |
 
-After 2, A and B can run 3 and 4 in parallel. Use one owner per shared file. Record findings against existing
+After the audit of each affected row, A and B can run 3 and 4 in parallel. Use one owner per shared file. Record findings against existing
 [task rows](#stages) and keep dated results in Git. For each failure give the package, smallest
 reproduction, expected and actual result, impact, owner and retest. Separate a product defect,
 a faulty test, missing evidence and an unavailable dependency. Preserve the original failure.
@@ -358,6 +371,8 @@ before closing that row.
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
+| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
+| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
@@ -384,8 +399,6 @@ before closing that row.
 | SCHEMA-18 | [3A · Generate and reconcile every workshop output](#schema-18) | Generate the issue from one revision and reconcile each page, list and correction. | done |
 | SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | done |
 | SCHEMA-41 | [4A · Provide engineering assertions and a repair loop](#schema-41) | Freeze task obligations, retain first findings, stop on ambiguity or budget and recheck repaired neighbours after reopening. | done |
-| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | done |
-| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | done |
 | SCHEMA-38 | [Ship a local command line for project jobs](#schema-38) | Installed CLI exercised offline with 16 job contracts, interrupted review, resume and native drawing inspection. | done |
 | SCHEMA-24 | [Bound agent context and verify provider compatibility](#schema-24) | Revisioned evidence, bounded context on 500 sheets and offline provider failures checked. | done |
 | SCHEMA-36 | Generate the typed engineering SDK | Versioned TypeScript contracts. | done |
