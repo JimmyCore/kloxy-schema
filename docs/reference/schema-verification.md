@@ -139,7 +139,7 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 7 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+KLOXY_CANDIDATE. Version 8 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
 checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The [school replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/school.rs) records
@@ -150,7 +150,10 @@ The cases cover quantities, duplicate GUID rejection, cooling exceptions and ren
 They leave equipment wiring and zone approval outside their scope.
 The [pump replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/rating.rs)
 checks 12 more identities covering missing ratings, changed protection, a retained
-manual position and a separate bus profile. The [comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs)
+manual position and a separate bus profile. The [neighbour replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/neighbour.rs)
+checks six more identities. H02 occupies E2 while H01 is assigned to E3. Both review paths
+reject the binding and check the corrected H01 assignment again after reopening.
+The [comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs)
 binds the observations to their case and build.
 The remaining identities stay in `not_run`. Observation does not grant release.
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a

@@ -1,6 +1,6 @@
 //! Compare observed public cases separately from the untouched training inputs.
 use super::super::reference_jobs::required_cases;
-use super::{rating, school};
+use super::{neighbour, rating, school};
 use serde_json::{json, Value};
 
 fn binding(key: &str, candidate: &str, result: &Value) -> String {
@@ -11,6 +11,7 @@ fn scope(key: &str) -> Option<&'static str> {
     match key.split('/').collect::<Vec<_>>().as_slice() {
         ["rooms", _, _, _] => Some("roomSchedule"),
         ["heating", "partial" | "unseen", _, _] => Some("pumpRating"),
+        ["heating", "conflict", _, _] => Some("neighbourBinding"),
         _ => None,
     }
 }
@@ -24,6 +25,7 @@ pub(super) fn collect(candidate: &str) -> Value {
         let [family, variant, format, client] = parts.as_slice() else { unreachable!() };
         let result = match *family {
             "rooms" => school::replay(format, client, variant),
+            "heating" if *variant == "conflict" => neighbour::replay(format, client),
             "heating" => rating::replay(format, client, variant),
             _ => unreachable!(),
         };
@@ -49,6 +51,7 @@ pub(super) fn consistent(rows: &Value, pending: &Value, candidate: &str) -> bool
             && v["saved"] == v["reopened"]
             && match domain {
                 "roomSchedule" => school::consistent(key, v),
+                "neighbourBinding" => neighbour::consistent(v),
                 "pumpRating" => rating::consistent(key, v),
                 _ => false,
             }

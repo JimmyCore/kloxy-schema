@@ -1,5 +1,6 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
 mod matrix;
+mod neighbour;
 mod rating;
 mod school;
 mod training;
@@ -331,7 +332,7 @@ fn observations_match(run: &Value) -> bool {
 
 fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 7
+        || report["version"] != 8
         || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
         || report["coverage"] != *coverage
@@ -384,7 +385,7 @@ fn feedback_release_comparison() {
     let development = matrix::collect(&candidate);
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
     assert!(matrix::consistent(&development, &json!(pending), &candidate));
-    let report = json!({"version":7,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":8,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate, &coverage));
     assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
@@ -408,6 +409,7 @@ fn feedback_release_comparison() {
         "/coverage/accepted",
         "/release",
         "/not_run/0",
+        "/development/heating~1conflict~1native~1agent/observation/first/status",
         "/development/heating~1unseen~1native~1agent/observation/first/article",
         "/development/heating~1partial~1linked~1desktop/observation/reopened/unrated",
         "/development/rooms~1normal~1native~1agent/observation/saved",
