@@ -7,7 +7,7 @@ export const targets = { brief: "Briefing und Mengen", principle: "Prinzip", har
 
 type Source = { document: string; version: string; location: string; author: string };
 type Evidence = { value: string | boolean | number | null; unit: string; source: Source };
-type Decision = { status: keyof typeof statuses; selected: Evidence; alternatives: Evidence[]; reviewed_by: string; deferred: boolean; rejected: Evidence[]; reason: string };
+type Decision = { status: keyof typeof statuses; selected: Evidence; alternatives: Evidence[]; corroborations?: Evidence[]; reviewed_by: string; deferred: boolean; rejected: Evidence[]; reason: string };
 type Item = { kind: keyof typeof kinds; parent: string | null; name: string; origin: Source; binding: string | null; fields: Record<string, Decision>; served_by: string[]; zones: string[] };
 type Question = { id: string; key: keyof typeof fields | null; affected: string[]; action: string; blocker: boolean; deferred: boolean; source: Source; choices: { value: string; consequence: string; reject_if: string }[] };
 type Count = { planned: number; assigned: number; remaining: number; excess: number };
@@ -81,4 +81,57 @@ export function decisionOrder<T extends Pick<Question,"id"|"blocker"|"deferred"|
     return (q.deferred?4:0)+(q.blocker?0:2)+(related?0:1);
   };
   return [...rows].sort((a,b)=>priority(a)-priority(b)||a.id.localeCompare(b.id,"de-CH"));
+}
+
+export const scheduleHeader = "Kennung;Raumtyp;Raumnummer;IFC;Heizung;Kühlung;Lüftung;Sensor";
+export const scheduleLimit = 256 * 1024;
+
+/** A schedule is data. No cell can choose a command or confirm a decision. */
+export function parseRoomSchedule(text: string, source: Source): Action[] {
+  if (text.length > scheduleLimit) throw Error("Raumliste zu gross (maximal 256 KiB).");
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const separator = lines[0].includes("\t") ? "\t" : ";";
+  const cells = (line: string) => line.split(separator).map(cell => cell.trim());
+  if (cells(lines[0]).join(";") !== scheduleHeader || cells(lines[0]).length !== 8) {
+    throw Error("Spalten der Raumliste prüfen. Erwartet wird " + scheduleHeader);
+  }
+  const seen = new Set<string>();
+  const matched = new Set<string>();
+  const actions: Action[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const row = cells(lines[i]);
+    const [id, parent, name, guid] = row;
+    const location = source.location + " · " + (i + 1);
+    const origin = { ...source, location };
+    try {
+      if (row.length !== 8 || !id || !parent || !name || id === parent || row.some(v => v.includes('"') || v.length > 512)) {
+        throw Error("Acht Spalten, Kennung, Raumtyp und Raumnummer prüfen.");
+      }
+      if (seen.has(id) || (guid && matched.has(guid))) throw Error("Kennung oder IFC GlobalId doppelt.");
+      seen.add(id);
+      if (guid) matched.add(guid);
+      actions.push({ op: "add", id, kind: "room", name, parent, quantity: null, source: origin });
+      if (guid) actions.push({ op: "match", id, guid });
+      for (const [index, key] of ["heating", "cooling", "ventilation", "sensor"].entries()) {
+        const raw = row[index + 4];
+        if (!raw) continue;
+        const evidence = { value: valueOf(key, raw), unit: "", source: origin };
+        actions.push({ op: "set", id, key, status: "proposed", evidence });
+      }
+      if (actions.length > 2000) throw Error("Mehr als 2000 Änderungen. Raumliste aufteilen.");
+    } catch (e) {
+      throw Error(location + " · " + String(e));
+    }
+  }
+  if (!actions.length) throw Error("Die Raumliste enthält keine Räume.");
+  return actions;
+}
+
+export function planningLine(id: string, field: string, value: Evidence["value"], unit: string, status: string): string {
+  const raw = value === null ? "" : [String(value), unit].filter(Boolean).join(" ");
+  if ([id, field, raw, status].some(s => /[;\t\r\n]/.test(s))) {
+    throw Error("Wert enthält Trennzeichen. Bitte die Planungszeile manuell erfassen.");
+  }
+  return [id, field, raw, status].join(";");
 }

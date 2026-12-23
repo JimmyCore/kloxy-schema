@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decisionOrder, parsePlanning } from "../src/project/planning.ts";
+import { decisionOrder, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader } from "../src/project/planning.ts";
 
 const source = { document: "Pilot", version: "2", author: "A", location: "Sheet" };
 test("Excel preserves explicit zero, absence and unknown separately", () => {
@@ -39,4 +39,34 @@ test("decisions follow stable object bindings, keep blockers first and defer wit
   assert.deepEqual(ordered.map(q=>q.id),["D","C","B","A"]);
   assert.equal(rows[0].id,"A");
   assert.deepEqual(decisionOrder(rows,"aggregate:43",items).map(q=>q.id),["C","D","B","A"]);
+});
+
+test("a school schedule binds only supplied rooms and keeps empty overrides absent", () => {
+  const rows = Array.from({ length: 24 }, (_, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    return ["R01." + n, "R01", "Zimmer " + n, i >= 20 ? "ifc" + n : "", "", i === 6 ? "Nein" : "", "", ""].join(";");
+  });
+  const data = [scheduleHeader, ...rows].join("\r\n");
+  const actions = parseRoomSchedule("\uFEFF" + data, source);
+  assert.equal(actions.filter(a=>a.op==="add").length,24);
+  assert.equal(actions.filter(a=>a.op==="match").length,4);
+  assert.equal(actions.filter(a=>a.op==="set").length,1);
+  const exception = actions.find(a=>a.op==="set");
+  assert.equal(exception.id,"R01.07");
+  assert.equal(exception.status,"proposed");
+  assert.equal(exception.evidence.value,false);
+  assert.equal(exception.evidence.source.location,"Sheet · 8");
+  assert.deepEqual(parseRoomSchedule(data.replaceAll(";", "\t"), source), actions);
+  assert.throws(()=>parseRoomSchedule(data + "\n" + rows[0],source),/doppelt/);
+  assert.throws(()=>parseRoomSchedule(data.replace("ifc24","ifc23"),source),/doppelt/);
+  assert.throws(()=>parseRoomSchedule(data.replace("Nein","Bestätigt"),source),/Sheet · 8/);
+  assert.throws(()=>parseRoomSchedule(data + "\nK;Erstellen;H01",source),/Spalten/);
+});
+
+test("editing a proposed value keeps watts and cannot inject another row", () => {
+  const line = planningLine("P", "Leistung", 375, "W", "Bestätigt");
+  const [action] = parsePlanning(line,source);
+  assert.equal(action.evidence.unit,"W");
+  assert.equal(action.evidence.value,375);
+  assert.throws(()=>planningLine("P","Medium","Wasser\nX;Erstellen;H","", "Bestätigt"));
 });

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PlantTypeOut } from "../engineering";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Win } from "../projectUi";
-import { decisionOrder, fields, kinds, parsePlanning, statuses, targets, type Action, type View } from "../planning";
+import { decisionOrder, fields, kinds, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader, scheduleLimit, statuses, targets, type Action, type View } from "../planning";
 import "./planning.css";
 
 const example = "K;Raumtyp;Klassenzimmer;24\nK;Kühlung;Ja;Bestätigt\nK;Sensor;CO₂;Bestätigt\nH;Anlage;Heizgruppe\nP;Pumpe;Umwälzpumpe;H\nP;Leistung;1,5;Vorgeschlagen";
@@ -103,6 +103,27 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
     } catch(e) { fail(String(e)); } finally { wait(false); }
   }
   useEffect(() => { void run([]); }, []);
+  async function loadRooms(file: File) {
+    wait(true);
+    fail("");
+    try {
+      if (file.size > scheduleLimit) throw Error("Raumliste zu gross (maximal 256 KiB).");
+      const contents = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      const origin = { ...source, document: file.name, location: "Zeile" };
+      const actions = parseRoomSchedule(contents, origin);
+      setSource(origin);
+      await run(actions);
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      wait(false);
+    }
+  }
+
+  function editLine(...args: Parameters<typeof planningLine>) {
+    try { write(planningLine(...args)); } catch (e) { fail(String(e)); }
+  }
+
   function parse() {
     try { void run(parsePlanning(text,source)); } catch(e) { fail(String(e)); }
   }
@@ -135,6 +156,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
         <strong>{questions.filter(q=>q.blocker).length} Blocker · {questions.length} Prüfungen</strong>
       </div>
       {frozen && view ? <section>
+        {pending.some(a => a.op === "match") && <p>Raumzuordnungen zur Prüfung · {pending.filter(a => a.op === "match").length}</p>}
         <strong>{view.impact.changes.length} Änderungen · Betroffen {view.impact.affected.join(", ") || "–"}</strong>
         <p>Abweichungen erhalten {view.impact.preserved.join(", ") || "–"}</p>
         {view.lists.length > 0 && <p>Listen · {view.lists.join(", ")}</p>}
@@ -147,10 +169,23 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
         </details>
       </section> : <>
         <div className="sg-plan-tools">{Object.entries({document:"Quelle",version:"Version",location:"Fundstelle",author:"Autor"}).map(([k,l])=>
-          <label key={k}>{l} <input value={source[k as keyof typeof source]} onChange={e=>setSource({...source,[k]:e.target.value})}/></label>)}</div>
+          <label key={k}>{l} <input disabled={busy} value={source[k as keyof typeof source]} onChange={e=>setSource({...source,[k]:e.target.value})}/></label>)}</div>
+        <details>
+          <summary>Raumliste einlesen</summary>
+          <p>UTF-8 mit Strichpunkt oder Tabulator. Version und Autor oben eintragen. Der Dateiname wird als Quelle verwendet.</p>
+          <code>{scheduleHeader}</code>
+          <p>Bestehenden Raumtyp und stabile Kennungen verwenden. Leere Felder behalten den bisherigen Stand. Einträge werden zuerst als Vorschau angezeigt.</p>
+          <label>Raumliste auswählen <input type="file" accept=".csv,.tsv,.txt"
+            disabled={busy || !snapshot || !!text.trim() || !source.author.trim() || !source.version.trim()}
+            onChange={e => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) void loadRooms(file);
+            }}/></label>
+        </details>
         <Catalogue insert={write}/>
         <Study key={revision}/>
-        <textarea rows={5} aria-label="Planungszeilen" value={text} placeholder={example} onChange={e=>write(e.target.value)} onKeyDown={e=>{if(e.ctrlKey && e.key==="Enter" && !busy)parse();}}/>
+        <textarea disabled={busy} rows={5} aria-label="Planungszeilen" value={text} placeholder={example} onChange={e=>write(e.target.value)} onKeyDown={e=>{if(e.ctrlKey && e.key==="Enter" && !busy)parse();}}/>
         <details><summary>Excel einfügen oder mit Strichpunkt trennen · Strg + Enter für Vorschau</summary>
           <p>Kennung · Art · Name · übergeordnete Kennung oder Anzahl beim Raumtyp. Arten {Object.values(kinds).join(", ")}.</p>
           <p>Kennung · Feld · Wert · Status · Begründung · Fundstelle. Felder {Object.values(fields).join(", ")}. Leistung in W oder kW, ohne Einheit in kW. «Erben» entfernt eine Raumabweichung.</p>
@@ -178,8 +213,8 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
               : <span key={id}> {id} </span>;
           })}</div>
           {q.choices.map(c=><div key={c.value}>{c.value} · {c.consequence} · Ausschlussgrund · {c.reject_if}
-            {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && write([q.id,label(q.key),c.value,"Vorgeschlagen"].join(";"))}>Vergleichen</Btn>}</div>)}
-          {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : write(q.id+";"+label(q.key)+";;Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
+            {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && editLine(q.id,label(q.key),c.value,"","Vorgeschlagen")}>Vergleichen</Btn>}</div>)}
+          {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : editLine(q.id,label(q.key),null,"","Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
         </section>)}
         {open.length>limit && <Btn onClick={()=>expand(limit+50)}>Weitere Entscheidungen</Btn>}
       </details>
@@ -189,10 +224,15 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
           const s = d?.selected.source ?? item.origin;
           return <tr key={JSON.stringify([id,key])}>
             <td><b>{id}</b> · {snapshot?.names[id] || item.name}<br/>{kinds[item.kind]} {item.binding}</td>
-            <td>{!frozen && key ? <Btn onClick={()=>write([id,label(key),d?.selected.value ?? "","Bestätigt"].join(";"))}>{label(key)}</Btn> : label(key)}{!own && key && " · von "+item.parent}</td>
+            <td>{!frozen && key ? <Btn disabled={busy} onClick={()=>editLine(id,label(key),d?.selected.value ?? null,d?.selected.unit ?? "",d?.selected.value == null ? "Offen" : "Bestätigt")}>{label(key)}</Btn> : label(key)}{!own && key && " · von "+item.parent}</td>
             <td>{String(d?.selected.value ?? "–")} {d?.selected.unit}</td>
             <td>{statuses[d?.status ?? "open"]} {d?.reason} {d?.reviewed_by}</td>
-            <td>{s.document} · {s.version} · {s.location} · {s.author}</td>
+            <td>{s.document} · {s.version} · {s.location} · {s.author}
+              {!!d?.corroborations?.length && <details>
+                <summary>Weitere Belege ({d.corroborations.length})</summary>
+                {d.corroborations.map((c,i)=><div key={i}>{String(c.value)} {c.unit} · {c.source.document} · {c.source.version} · {c.source.location} · {c.source.author}</div>)}
+              </details>}
+            </td>
             <td>{d && own && !frozen && <>
               {["default","proposed","conflict"].includes(d.status) && <Btn disabled={busy} onClick={()=>review(id,key,{accept:0})}>Behalten</Btn>}
               {d.status==="proposed" && <Btn disabled={busy} onClick={()=>review(id,key,{reject:0})}>Ablehnen</Btn>}
