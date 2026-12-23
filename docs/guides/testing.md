@@ -213,6 +213,12 @@ WebView storage and an in-memory keyring. The test window comes to the front. Th
 uses the application's existing desktop commands and offline agent tools after the canvas loads.
 It does not contact an AI provider or require a browser debugging port.
 
+The first instance sends two wire gestures without waiting for the previous tool change.
+It dispatches Escape from a ribbon button, checks two separate segments and undoes
+each wire. It also places a station, two cards and a box. The test opens the sheet
+menu returned by the core, clicks the rendered channel entry for E1 and verifies E1
+and the unused E0 on the second launch. These are programmatic events in WebView.
+
 The first instance adds a principle sheet and typical, places a contactor and field feeder on
 an electrical sheet and wires both coil pins. It checks the proposal save guard, accepts the
 proposal without overriding findings, undoes and redoes it, resolves the renamed terminal by

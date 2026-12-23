@@ -86,7 +86,8 @@ export function attachPointer(c: SheetController) {
   over.addEventListener("auxclick", (e) => (e.button === 1 || e.button === 3 || e.button === 4) && e.preventDefault());
   over.addEventListener("pointerup", (e) => {
     if (e.button === 1) return endPan(c, e);
-    if (e.button === 0 && !c.sim.active) handlePointer(c, "up", e);
+    // Escape and pointer cancellation already ended the gesture.
+    if (e.button === 0 && c.downPage >= 0 && !c.sim.active) handlePointer(c, "up", e);
   });
   over.addEventListener("pointercancel", (e) => {
     endPan(c, e);

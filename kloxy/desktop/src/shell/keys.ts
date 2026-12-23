@@ -1,7 +1,7 @@
 // Sheet shortcuts in main and detached windows.
 
 import { nudge } from "../commands/edit";
-import { runCommand } from "../commands/registry";
+import { lineActivationPending, runCommand } from "../commands/registry";
 import { store, view } from "../state";
 
 // Unmodified letters open the command line.
@@ -84,8 +84,9 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
   if (t?.closest?.("input, textarea, [contenteditable]")) return;
   // Allow global shortcuts such as Ctrl+Z even if a button still has focus.
   const chord = e.ctrlKey || e.altKey || e.metaKey || /^F\d{1,2}$/.test(e.key);
+  const cancelLine = e.key === "Escape" && !e.defaultPrevented && (store.get().tool === "line" || lineActivationPending()) && t?.closest("button")?.closest(".sg-ribbon");
   if (t?.closest?.(WIDGETS)) {
-    if (!chord) return;
+    if (!chord && !cancelLine) return;
   } else if (!chord && t && t !== document.body && t !== document.documentElement && !t.closest(".sheet-host")) {
     // Require sheet focus for unmodified keys.
     return;

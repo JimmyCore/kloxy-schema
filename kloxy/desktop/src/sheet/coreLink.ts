@@ -26,12 +26,13 @@ export class InputLink {
    * `stamp` is the time of the pointer event (for measuring pointer → overlay).
    */
   send(ev: InputEv, stamp?: number): Promise<void> {
+    if (ev.kind === "escape" || ev.kind === "cancel") drawingQueue.discardMove(this);
     if (ev.kind === "escape" || ev.kind === "cancel" || ev.kind === "finish" || ev.kind === "double") this.generation++;
     const generation = this.generation;
     const run = () => this.deliver(ev, generation, stamp);
     if (ev.kind !== "move") return drawingQueue.run(run);
     this.noteMove(ev);
-    return drawingQueue.move(this, run);
+    return drawingQueue.move(this, run, async () => this.noteAnswer(ev));
   }
 
   private async deliver(ev: InputEv, generation: number, stamp = 0): Promise<void> {

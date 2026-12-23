@@ -39,3 +39,20 @@ test("a failed request rejects its own promise and releases the next action", as
   await assert.rejects(failed, /offline/);
   assert.equal(await cancel, "cancelled");
 });
+
+test("Escape skips only the last queued preview and keeps the earlier snap and next wire", async () => {
+  const queue = new DrawingQueue();
+  const view = {};
+  const seen: string[] = [];
+  const event = (label: string) => async () => { seen.push(label); };
+  const snap = queue.move(view, event("snap"));
+  const click = queue.run(event("click"));
+  const move = queue.move(view, event("move"), event("old"));
+  queue.move(view, event("last"), event("answered"));
+  queue.discardMove(view);
+  const cancel = queue.run(event("escape"));
+  const next = queue.move(view, event("next"));
+  queue.discardMove({});
+  await Promise.all([snap, click, move, cancel, next]);
+  assert.deepEqual(seen, ["snap", "click", "answered", "escape", "next"]);
+});

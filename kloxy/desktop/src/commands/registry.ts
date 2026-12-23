@@ -427,6 +427,11 @@ export function bindKernel(ids: string[]) {
 
 /** Runs a command in the core and takes its result into the UI. */
 const inflight = new Map<string, Promise<CommandOut>>();
+let pendingLines = 0;
+
+export function lineActivationPending() {
+  return pendingLines > 0;
+}
 
 /**
  * Editing commands count every call: two quick undos, deletes, pastes, moves or page changes are two
@@ -446,6 +451,10 @@ export function execKernel(id: string, arg?: string): Promise<CommandOut> {
     if (id !== "file.save" && id !== "file.saveas") await result;
     return { result };
   }).then(({ result }) => result);
+  if (id === "tool.line") {
+    pendingLines++;
+    return execute().finally(() => { pendingLines--; });
+  }
   if (NO_COALESCE.test(id)) return execute();
   const key = `${page}|${id}|${arg ?? ""}`;
   const running = inflight.get(key);
