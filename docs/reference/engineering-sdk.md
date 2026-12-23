@@ -63,7 +63,19 @@ physical connector. The room example represents one type with a quantity of 24.
 ## Local workflow
 
 Use a new job directory and select a project explicitly. Check `help --json` on the
-installed build. Standalone `test`, `render` and `diff` are [planned](sdk-contract.md#job-operations).
+installed build. Use `test --job <directory> --revision <revision>` with a JSON document on stdin
+such as `{"version":1,"assertions":[{"pointer":"/items/0","equals":"H01"}]}`.
+Supply 1 to 128 JSON Pointer comparisons against the reopened resume response.
+Missing values fail even when expecting null. A mismatch exits with 5 and a stale
+revision exits with 4. Passing these checks grants no engineering release.
+
+Use `render --job <directory> --revision <revision> --page <number>` for one inline
+SVG up to 8 MiB with its UTF-8 length and SHA-256 digest.
+Use `diff --job <directory> --revision <revision> --against <prior-directory> --base <prior-revision>`
+to compare two saved private jobs with the same project number. The report covers
+planning objects, effective properties, dependencies, item origins and rendered sheet
+digests. It excludes nonvisual drawing metadata and external source contents.
+Limits are 4096 planning keys and 256 sheets across both drafts.
 Treat `executionUnavailable` as a failed operation. To generate an H01 planning draft
 use the [single entry](#run-a-local-typescript-entry-on-windows) or
 [multiple files](#multi-file-windows-heating-jobs).

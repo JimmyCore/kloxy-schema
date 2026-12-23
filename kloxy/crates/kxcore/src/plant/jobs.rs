@@ -396,6 +396,35 @@ impl HeatingJob {
         format!("{}/{}/{:016x}", fingerprint(&self.inputs), self.project().planning_revision(), self.drawing)
     }
 
+    /// List sheets only while the selected saved draft is still current.
+    pub fn snapshot_pages(&self, base: &str) -> Result<std::collections::BTreeSet<i64>, JobError> {
+        if base != self.revision() {
+            return Err(JobError::StaleRevision {});
+        }
+        self.current_source()?;
+        Ok(self.workspace.doc.book_pages().into_iter().map(|(page, _)| page).collect())
+    }
+
+    /// Check the backing files once per batch and retain only one SVG at a time.
+    pub fn visit_sheets(&mut self, base: &str, mut visit: impl FnMut(i64, &str)) -> Result<(), JobError> {
+        for page in self.snapshot_pages(base)? {
+            let svg = self.workspace.doc.sheet_svg(page).map_err(|_| JobError::InvalidInput {})?;
+            visit(page, &svg);
+        }
+        self.current_source()
+    }
+
+    /// Render one page of a pinned snapshot without opening an output path.
+    pub fn render_sheet(&mut self, base: &str, page: i64) -> Result<String, JobError> {
+        if base != self.revision() {
+            return Err(JobError::StaleRevision {});
+        }
+        self.current_source()?;
+        let svg = self.workspace.doc.sheet_svg(page).map_err(|_| JobError::InvalidInput {})?;
+        self.current_source()?;
+        Ok(svg)
+    }
+
     /// Host-selected job only. Reads are permitted on protected copies.
     pub fn context(&self, base: &str, request: kxsdk::api::tools::context::Query, preview: Option<&Preview>) -> Result<kxsdk::api::tools::context::Context, JobError> {
         if base != self.revision() {

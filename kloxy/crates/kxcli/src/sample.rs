@@ -90,6 +90,24 @@ pub(super) fn resume(path: &str, base: &str) -> Response {
     Ok(report)
 }
 
+pub(super) fn render(path: &str, base: &str, page: &str) -> Response {
+    use sha2::{Digest, Sha256};
+    let page: i64 = page.parse().map_err(|_| (2, "invalidPage"))?;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let mut job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;
+    let svg = job.render_sheet(base, page).map_err(|e| match e {
+        kxsdk::api::tools::engineering::JobError::StaleRevision {} => (4, "draftChanged"),
+        _ => (2, "invalidPage"),
+    })?;
+    if svg.len() > 8 * 1024 * 1024 {
+        return Err((6, "assetLimit"));
+    }
+    let digest = format!("{:x}", Sha256::digest(svg.as_bytes()));
+    Ok(json!({"version":1,"status":"completed","operation":"render","revision":base,"page":page,
+        "verdict":"incomplete","omitted":["otherPages","engineeringRelease"],
+        "asset":{"mime":"image/svg+xml","sha256":digest,"bytes":svg.len(),"svg":svg}}))
+}
+
 pub(super) fn inspect(path: &str, validate: bool) -> Response {
     let _settings = kxcore::settings::SettingsHere::enter();
     let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;

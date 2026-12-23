@@ -92,10 +92,14 @@ impl Document {
 
     /// A sheet as SVG (lists with their content, cabinet and terminal views included).
     pub fn export_svg(&mut self, path: &Path, page: i64) -> Result<(), String> {
+        let svg = self.sheet_svg(page)?;
+        std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    pub(crate) fn sheet_svg(&mut self, page: i64) -> Result<String, String> {
         let paper = self.header(page).ok_or_else(|| format!("Blatt {page} gibt es nicht."))?.paper;
         let items = self.page_items(page);
-        let svg = kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned());
-        std::fs::write(path, svg).map_err(|e| format!("{}: {e}", path.display()))
+        Ok(kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned()))
     }
 
     /// The unpacked old state and the marks are stale (a state was replaced): load them again next time.
