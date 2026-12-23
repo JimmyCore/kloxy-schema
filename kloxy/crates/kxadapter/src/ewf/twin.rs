@@ -84,20 +84,24 @@ pub fn hash_files(ewf: &Path) -> Result<BTreeMap<String, String>, String> {
         out.insert(ewf.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), hash(&bytes));
     } else {
         let rd = std::fs::read_dir(ewf).map_err(|e| format!("{}: {e}", ewf.display()))?;
-        for e in rd.flatten() {
+        for entry in rd {
+            let e = entry.map_err(|e| format!("{}: {e}", ewf.display()))?;
             let name = e.file_name().to_string_lossy().to_string();
             let ext = e.path().extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
-            if e.path().is_file() && matches!(ext.as_deref(), Some("ewm" | "ewd")) {
+            if matches!(ext.as_deref(), Some("ewm" | "ewd")) {
                 let bytes = std::fs::read(e.path()).map_err(|err| format!("{}: {err}", e.path().display()))?;
                 out.insert(name, hash(&bytes));
             }
         }
     }
-    if let Ok(bytes) = std::fs::read(kxsdk::api::editing::locks::locks_path(ewf)) {
-        out.insert(LOCKS_FILE.into(), hash(&bytes));
-    }
-    if let Ok(bytes) = std::fs::read(kxsdk::api::project::sidecar::sidecar_path(ewf)) {
-        out.insert(SIDECAR_FILE.into(), hash(&bytes));
+    for (name, path) in [(LOCKS_FILE, kxsdk::api::editing::locks::locks_path(ewf)), (SIDECAR_FILE, kxsdk::api::project::sidecar::sidecar_path(ewf))] {
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                out.insert(name.into(), hash(&bytes));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
     }
     Ok(out)
 }
@@ -239,12 +243,36 @@ impl EwfLink {
     /// The link kept in the twin folder `kxs`; `None` when the folder has none.
     pub fn read(kxs: &Path) -> Result<Option<EwfLink>, String> {
         let path = kxs.join(LINK_FILE);
-        let Ok(text) = std::fs::read_to_string(&path) else { return Ok(None) };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        };
         let link: EwfLink = serde_json::from_str(text.trim()).map_err(|e| format!("{}: {e}", path.display()))?;
         if link.format != LINK_FORMAT || link.version > LINK_VERSION {
             return Err(format!("{}: Verknüpfung in einem unbekannten Format.", path.display()));
         }
         Ok(Some(link))
+    }
+
+    /// Reconnect a renamed pair only after the caller selected the matching source.
+    /// Preserve all unsynchronised edits and require a fresh backup at the new location.
+    pub fn relink(&mut self, kxs: &Path, ewf: &Path) -> Result<(), String> {
+        if !ewf.is_dir() || !ewf.extension().is_some_and(|s| s.eq_ignore_ascii_case("ewf")) || twin_path(ewf) != kxs || !kxs.join("project.json").is_file() {
+            return Err("Schema und Arbeitskopie gehören nicht zusammen.".into());
+        }
+        if self.ewf_of(kxs).try_exists().map_err(|e| e.to_string())? {
+            return Err("Die bisherige Quelle ist noch vorhanden.".into());
+        }
+        if self.hashes.is_empty() || hash_files(ewf)? != self.hashes || Self::read(kxs)?.as_ref() != Some(self) {
+            return Err("Quelle oder Verknüpfung geändert. Bitte zuerst vergleichen.".into());
+        }
+        let mut next = self.clone();
+        next.ewf = ewf.file_name().and_then(|s| s.to_str()).ok_or("Ungültiger Schemaname.")?.into();
+        next.backed_up = false;
+        next.write(kxs)?;
+        *self = next;
+        Ok(())
     }
 
     /// Writes the link into the twin folder `kxs`.
@@ -455,8 +483,7 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     let (twin_sheets, twin_records) = (hash_twin_sheets(project), record_prints(&project.folder.data));
     let only = changed_since(project, link, &twin_sheets, &twin_records);
     let (ids, report) = sync_into(project, &mut s, &link.ids, only);
-    link.ids = ids;
-    let sidecar = with_plc(sidecar, project, &s, &link.ids);
+    let sidecar = with_plc(sidecar, project, &s, &ids);
     if let Some(w) = &sidecar {
         w.set_header(&mut s);
     }
@@ -465,6 +492,10 @@ pub fn write_back_with(project: &mut Project, link: &mut EwfLink, lookup: Option
     }
     let saved = s.is_dirty();
     let mut losses = losses_of(&report, &s);
+    if !link.is_current(&kxs) {
+        return Ok(WriteBack::Outside);
+    }
+    link.ids = ids;
     let mut fresh_session = None;
     if saved {
         if link.backed_up {

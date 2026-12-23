@@ -75,3 +75,40 @@ fn a_link_in_an_unknown_format_is_refused_with_its_path() {
     let e = open_twin(p.path(), None).err().expect("refused");
     assert!(e.contains(LINK_FILE), "{e}");
 }
+
+#[test]
+fn unreadable_link_is_not_an_unlinked_drawing() {
+    let temp = kxtest::Temp::new("unreadable-link");
+    assert_eq!(EwfLink::read(temp.path()).unwrap(), None);
+    std::fs::create_dir(temp.path().join(LINK_FILE)).unwrap();
+    assert!(EwfLink::read(temp.path()).is_err());
+}
+
+#[test]
+fn relink_requires_an_unchanged_renamed_pair() {
+    let p = kxtest::Projekt::mehrzweckhalle("renamed-pair");
+    let mut link = open_twin(p.path(), None).unwrap().link;
+    let ewf = p.dir().join("renamed.ewf");
+    let kxs = twin_path(&ewf);
+    std::fs::rename(twin_path(p.path()), &kxs).unwrap();
+    std::fs::rename(p.path(), &ewf).unwrap();
+    for path in [kxsdk::api::project::sidecar::sidecar_path, kxsdk::api::editing::locks::locks_path] {
+        let from = path(p.path());
+        if from.exists() {
+            assert!(link.relink(&kxs, &ewf).is_err());
+            let to = path(&ewf);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::rename(from, to).unwrap();
+        }
+    }
+    let before = std::fs::read(kxs.join(LINK_FILE)).unwrap();
+    let page = ewf.join("0102.ewd");
+    let bytes = std::fs::read(&page).unwrap();
+    std::fs::write(&page, b"outside edit").unwrap();
+    assert!(link.relink(&kxs, &ewf).is_err());
+    assert_eq!(std::fs::read(&page).unwrap(), b"outside edit");
+    assert_eq!(std::fs::read(kxs.join(LINK_FILE)).unwrap(), before);
+    std::fs::write(page, bytes).unwrap();
+    link.relink(&kxs, &ewf).unwrap();
+    assert_eq!(open_twin(&ewf, None).unwrap().state, TwinState::Reused);
+}
