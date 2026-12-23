@@ -55,12 +55,7 @@ pub(super) fn init(path: &str, input: impl Read) -> Response {
 }
 
 pub(super) fn query(path: &str, base: &str, input: impl Read) -> Response {
-    let mut bytes = Vec::new();
-    input.take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
-    if bytes.len() > 65536 {
-        return Err((6, "inputLimit"));
-    }
-    let request = serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))?;
+    let request = super::read_json(input)?;
     let _settings = kxcore::settings::SettingsHere::enter();
     let job = HeatingJob::open(Path::new(path), true).map_err(|_| (2, "invalidJob"))?;
     let view = job.context(base, request, None).map_err(|e| match e {

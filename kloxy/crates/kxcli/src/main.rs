@@ -11,13 +11,17 @@ use std::process::ExitCode;
 
 type Response = Result<Value, (u8, &'static str)>;
 
-fn check(id: &str, mut input: impl Read) -> Response {
+fn read_json<T: serde::de::DeserializeOwned>(mut input: impl Read) -> Result<T, (u8, &'static str)> {
     let mut bytes = Vec::new();
     input.by_ref().take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
     if bytes.len() > 65536 {
         return Err((6, "inputLimit"));
     }
-    let envelope: Value = serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))?;
+    serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))
+}
+
+fn check(id: &str, input: impl Read) -> Response {
+    let envelope: Value = read_json(input)?;
     if envelope.as_object().is_none_or(|o| o.len() != 2 || !o.contains_key("input")) {
         return Err((2, "invalidInput"));
     }
@@ -73,6 +77,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["native", "run", file, "--revision", base, "--attach", source, mode @ ("--copy" | "--archive"), target, "--expect", token] => {
             project::native(file, base, Some(source), Some((target, token, *mode == "--archive")), input)
         }
+        ["native", "query", file, "--scope", "project", "--revision", base] => project::query(file, base, input),
         ["native", "info", file] => project::native_info(file),
         ["native", "run", file, "--revision", base, "--preview"] => project::native(file, base, None, None, input),
         ["native", "run", file, "--revision", base, mode @ ("--copy" | "--archive"), target, "--expect", token] => {
@@ -85,15 +90,19 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["example", "heating", "--job", path] => sample::create(path, input),
         ["capabilities"] => {
             let available = sample::isolated();
+            let mut projects = vec!["open", "copy", "renameOnCopy", "nativeInfo", "nativeQuery", "nativeHistory", "nativeRestore", "nativeTypes"];
+            if available {
+                projects.extend(["nativePreview", "nativeCopy", "nativeArchive", "nativeAttach"]);
+            }
             Ok(
-                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"nativeProjects":["open","copy","renameOnCopy","nativeInfo","nativePreview","nativeCopy"],"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"nativeProjects":projects,"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
             )
         }
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"presets":PRESETS,"commands":["run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--copy|--archive <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
+            json!({"presets":PRESETS,"commands":["run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","native types","native info <project.kxp>","native query <project.kxp> --scope project --revision <revision>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview","native run <project.kxp> --revision <revision> [--attach <standalone.kxs>] --copy|--archive <new-directory> --expect <previewId>","open <project.kxp>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON"},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

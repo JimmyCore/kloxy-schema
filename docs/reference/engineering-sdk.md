@@ -313,7 +313,12 @@ from the native project. A membership listing alone cannot prove a drawing is ed
 ## Native project scripts
 
 For a host-selected native KXP, use `native types` for the single-entry TypeScript API.
-Read the project revision with `native info Project.kxp`. Pass a JSON string containing
+Read the project revision with `native info Project.kxp`. For a read without a script, pass
+`{"op":"trace","key":"H01.PU001"}` as JSON on stdin to
+`native query Project.kxp --scope project --revision BASE --json`. This returns the same
+project context as `kx.context.query`. A stale base returns exit code 4.
+
+Pass a JSON string containing
 the script body on stdin to `native run Project.kxp --revision BASE --preview`.
 Review the returned project state and script value. Repeat the same request with
 `--copy NEW_DIRECTORY --expect PREVIEW_ID` in place of `--preview`. The host compares

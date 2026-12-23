@@ -66,7 +66,8 @@ impl NativeJob {
         let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len()})).collect::<Vec<_>>();
         json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original})
     }
-    fn query(&self, request: Query) -> Result<Value, String> {
+    /// Read the same bounded projection as a native job, without executing script code.
+    pub fn query(&self, request: Query) -> Result<Value, String> {
         let p = self.draft.project();
         let trace = matches!(&request, Query::Trace { .. });
         let affected = if matches!(&request, Query::Impact { .. }) { Some(self.draft.original.planning_preview(p, Target::Brief).impact.affected.into_iter().collect::<Vec<_>>()) } else { None };

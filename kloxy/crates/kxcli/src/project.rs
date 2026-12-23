@@ -28,6 +28,14 @@ pub(super) fn copy(file: &str, target: &str, rename: Option<(&str, &str)>) -> Re
     Ok(json!({"version":1,"project":published}))
 }
 
+pub(super) fn query(file: &str, base: &str, input: impl std::io::Read) -> Response {
+    let request = super::read_json(input)?;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
+    let job = draft.session(base).map_err(|_| (4, "draftChanged"))?;
+    job.query(request).map_err(|_| (2, "invalidQuery"))
+}
+
 pub(super) fn native_info(file: &str) -> Response {
     let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
     let base = draft.revision();
@@ -36,14 +44,8 @@ pub(super) fn native_info(file: &str) -> Response {
 
 pub(super) fn native(file: &str, base: &str, attachment: Option<&str>, publish: Option<(&str, &str, bool)>, input: impl std::io::Read) -> Response {
     use kxcore::ai::worker::native;
-    use std::io::Read;
     let _settings = kxcore::settings::SettingsHere::enter();
-    let mut bytes = Vec::new();
-    input.take(65537).read_to_end(&mut bytes).map_err(|_| (2, "invalidInput"))?;
-    if bytes.len() > 65536 {
-        return Err((6, "inputLimit"));
-    }
-    let body: String = serde_json::from_slice(&bytes).map_err(|_| (2, "invalidInput"))?;
+    let body: String = super::read_json(input)?;
     if !super::sample::isolated() {
         return Err((3, "workerIsolationUnavailable"));
     }

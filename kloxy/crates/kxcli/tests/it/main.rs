@@ -24,6 +24,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     };
     let available = run(&["capabilities"], Value::Null, 0);
     assert_eq!(available["execution"], true);
+    assert!(available["nativeProjects"].as_array().unwrap().contains(&json!("nativeQuery")));
     assert_eq!(available["operations"], available["contracts"]);
     let types = run(&["types"], Value::Null, 0);
     assert_eq!(types["declarations"].as_str().unwrap().replace('\r', ""), include_str!("../sdk/engineering.d.ts").replace('\r', ""));
@@ -138,6 +139,14 @@ return equipment;"#;
             let base = info["revision"].as_str().unwrap();
             let preview = ["native", "run", &file, "--revision", base, "--preview"];
 
+            let query = ["native", "query", &file, "--scope", "project", "--revision", base];
+            let request = json!({"op":"trace","key":"H01.PU001"});
+            let direct = run(&query, request.clone(), 0);
+            assert_eq!(direct["items"][0]["id"], "H01.PU001");
+            let script = json!("return kx.context.query({op:'trace',key:'H01.PU001'});");
+            assert_eq!(direct, run(&preview, script, 0)["value"]);
+            assert_eq!(run(&["native", "query", &file, "--scope", "project", "--revision", "stale"], request, 4)["code"], "draftChanged");
+            assert_eq!(run(&query, json!({"op":"overview","file":"elsewhere"}), 2)["code"], "invalidInput");
             let code = r#"
 const first=kx.project.info().drawings[0];
 if (!first) throw new Error("drawing missing");
