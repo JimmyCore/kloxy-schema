@@ -85,6 +85,9 @@ pub struct Decision {
     pub prior: Option<Status>,
     pub status: Status,
     pub selected: Evidence,
+    /// Matching citations at the time of import, retained across later edits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corroborations: Vec<Evidence>,
     #[serde(default)]
     pub alternatives: Vec<Evidence>,
     #[serde(default)]

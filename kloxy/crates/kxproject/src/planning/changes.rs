@@ -197,9 +197,20 @@ impl Planning {
         }
         if let Action::Add { kind, name, parent, quantity, source, .. } = a {
             source.validate()?;
-            if let Some(old) = self.items.get(id) {
-                if old.kind == *kind && old.name == *name && old.parent == *parent && old.quantity == *quantity {
-                    return Ok(());
+            if let Some(old) = self.items.get_mut(id) {
+                if old.kind == *kind && old.parent == *parent && old.quantity == *quantity {
+                    if old.name == *name {
+                        return Ok(());
+                    }
+                    if authority == Authority::Planner && *kind == Kind::Room && old.origin.document == source.document && old.origin.version != source.version {
+                        if let Some(ObjectId::Space(room)) = old.binding {
+                            if p.objects().spaces.get(room).is_some_and(|r| r.kind == SpaceKind::Room && r.code == *name && !r.ifc_guid.trim().is_empty()) {
+                                old.name.clone_from(name);
+                                old.origin.clone_from(source);
+                                return Ok(());
+                            }
+                        }
+                    }
                 }
                 return Err("Kennung belegt. Abweichende Angaben prüfen.".into());
             }
@@ -239,8 +250,17 @@ impl Planning {
                     return Err("Berechneten Status nicht direkt setzen.".into());
                 }
                 evidence.validate(*key).map_err(|e| format!("{key:?}: {e}"))?;
-                let mut d =
-                    Decision { status: *status, selected: evidence.clone(), alternatives: vec![], reviewed_by: String::new(), reason: reason.clone(), deferred: false, rejected: vec![], prior: None };
+                let mut d = Decision {
+                    corroborations: vec![],
+                    status: *status,
+                    selected: evidence.clone(),
+                    alternatives: vec![],
+                    reviewed_by: String::new(),
+                    reason: reason.clone(),
+                    deferred: false,
+                    rejected: vec![],
+                    prior: None,
+                };
                 if d.approved() {
                     d.reviewed_by = actor.into();
                 }
@@ -259,6 +279,7 @@ impl Planning {
                     if current.selected == d.selected && current.status == d.status && current.reason == d.reason {
                         return Ok(());
                     }
+                    d.corroborations = current.corroborations.clone();
                     d.rejected = current.rejected.clone();
                     if current.selected != d.selected {
                         d.rejected.push(current.selected.clone());

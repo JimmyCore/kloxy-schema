@@ -169,11 +169,23 @@ fn ifc_renumbering_two_zones_and_service_transfer_are_reversible() {
     p.revert(&delta).unwrap();
     assert_eq!(p, &old);
     p.reapply(&delta).unwrap();
+    batch(p, vec![set("R", Property::Cooling, Status::Excluded, None)]).unwrap();
+    let renamed = || Action::Add { id: "R".into(), kind: Kind::Room, name: "219".into(), parent: Some("T".into()), quantity: None, source: Source { version: "2".into(), ..source() } };
+    assert!(batch(p, vec![renamed()]).is_err());
     model.spaces.last_mut().unwrap().code = "219".into();
     import(p, &model).unwrap();
     let snap = p.planning_snapshot(Target::Brief);
     assert_eq!(snap.counts["T"].assigned, 1);
     assert!(snap.names["R"].contains("219"));
+    let before = p.clone();
+    let delta = batch(p, vec![renamed()]).unwrap();
+    assert!(batch(p, vec![renamed()]).unwrap().is_empty());
+    let cold = Project::from_text(&p.to_text()).unwrap();
+    assert_eq!(cold.planning().items()["R"].name, "219");
+    assert_eq!(cold.planning().effective("R", Property::Cooling).unwrap().1.status, Status::Excluded);
+    p.revert(&delta).unwrap();
+    assert_eq!(*p, before);
+    p.reapply(&delta).unwrap();
     let duplicate = vec![draft("extra", Kind::Room, Some("T")), Action::Match { id: "extra".into(), guid: Some("R".into()), room: None }];
     assert!(batch(p, duplicate).is_err());
     assert!(!p.planning().items().contains_key("extra"));
@@ -400,4 +412,27 @@ fn renamed_fan_keeps_its_reviewed_interface_across_replacement() {
     assert!(promote(&mut reopened, &c).unwrap().is_empty());
     let a = reopened.objects().aggregates.iter().find(|(_, a)| a.code == "VX").unwrap().1;
     assert_eq!(a.interface.as_ref().unwrap().typical_version, 1);
+}
+
+#[test]
+fn matching_reimport_keeps_review_and_both_citations() {
+    let mut p = Project::new();
+    batch(&mut p, pump()).unwrap();
+    let proposal = |value: &str| Action::Set {
+        id: "H".into(),
+        key: Property::Medium,
+        status: Status::Proposed,
+        evidence: Evidence { value: Some(Value::Text(value.into())), unit: String::new(), source: Source { version: "2".into(), ..source() } },
+        reason: String::new(),
+    };
+    batch(&mut p, vec![proposal("Water"), proposal("Water")]).unwrap();
+    let mut p = Project::from_text(&p.to_text()).unwrap();
+    let d = p.planning().effective("H", Property::Medium).unwrap().1;
+    assert_eq!(d.status, Status::Confirmed);
+    assert_eq!(d.reviewed_by, "Reviewer");
+    assert_eq!(d.selected.source.version, "1");
+    assert_eq!(d.corroborations.len(), 1);
+    assert_eq!(d.corroborations[0].source.version, "2");
+    batch(&mut p, vec![proposal("Air")]).unwrap();
+    assert_eq!(p.planning().effective("H", Property::Medium).unwrap().1.status, Status::Conflict);
 }

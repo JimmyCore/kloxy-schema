@@ -65,7 +65,7 @@ impl Decision {
             return Err("Eigenschaft unzulässig.".into());
         }
         self.selected.validate(key)?;
-        for other in self.alternatives.iter().chain(&self.rejected) {
+        for other in self.alternatives.iter().chain(&self.rejected).chain(&self.corroborations) {
             other.validate(key)?;
         }
         if (self.status == Status::Conflict) != self.prior.is_some() || self.prior == Some(Status::Conflict) {
@@ -85,6 +85,12 @@ impl Decision {
     }
     pub(super) fn suggest(&mut self, next: Evidence) {
         if self.selected == next || self.alternatives.contains(&next) || self.rejected.contains(&next) {
+            return;
+        }
+        if self.selected.value == next.value && self.selected.unit == next.unit {
+            if !self.corroborations.contains(&next) {
+                self.corroborations.push(next);
+            }
             return;
         }
         if self.status != Status::Conflict {
