@@ -282,12 +282,50 @@ pub struct TakenObjects {
 }
 
 impl crate::Project {
+    /// A generated drawing carries IDs in its geometry. Reusing a retired ID would
+    /// reconnect it to unrelated history, so preserve the entire graph or decline.
+    fn take_graph(&mut self, own: &Self, schematic: Id<crate::Schematic>) -> Result<TakenObjects, crate::EditError> {
+        use crate::{Delta, EditError, Object};
+        if !own.objects().schematics.is_empty() || !self.objects().schematics.contains(schematic) {
+            return Err(EditError::Broken("Ungültige Schemazuordnung.".into()));
+        }
+        let mut delta = Delta::default();
+        for (id, _) in own.objects().all() {
+            if self.objects().allocated(id) {
+                return Err(EditError::Broken(format!("{}: Objektkennung im Zielprojekt bereits verwendet. Schema separat übernehmen.", id.code())));
+            }
+            let mut object = own.objects().object(id).expect("listed object");
+            if let Object::Plant(plant) = &mut object {
+                plant.schematic = self.plant_home(Some(schematic));
+            }
+            delta.objects.push((id, None, Some(object)));
+        }
+        for (key, item) in own.planning.items() {
+            if self.planning.items().contains_key(key) {
+                return Err(EditError::Broken(format!("{key}: Planung im Zielprojekt bereits vorhanden.")));
+            }
+            delta.planning.insert(key.clone(), (None, Some(item.clone())));
+        }
+        for (holder, attribute, value) in own.values() {
+            delta.values.push(((holder, attribute), None, Some(value.clone())));
+        }
+        let mut staged = self.clone();
+        if staged.reapply(&delta)?.kept != 0 {
+            return Err(EditError::Broken("Objekte konnten nicht vollständig übernommen werden.".into()));
+        }
+        *self = staged;
+        Ok(TakenObjects { articles: own.objects().articles.len(), points: own.objects().data_points.len(), deltas: vec![delta], ..Default::default() })
+    }
+
     /// Takes the project articles and data points of `own` (the objects of a schematic without a project) into this
     /// project file, which the schematic joins as `schematic`. A plant goes by its code; one the project lacks is added.
     /// A data point whose key the project already has is dropped when it is the same, and stays in `left` when it
     /// differs: the drafter chooses.
     pub fn take_objects(&mut self, own: &crate::Project, schematic: Id<crate::Schematic>) -> Result<TakenObjects, crate::EditError> {
         use crate::{Edit, Object};
+        if own.objects().all().iter().any(|(id, _)| !matches!(id, ObjectId::Plant(_) | ObjectId::ProjectArticle(_) | ObjectId::DataPoint(_))) {
+            return self.take_graph(own, schematic);
+        }
         let mut out = TakenObjects { left: own.clone(), ..TakenObjects::default() };
         if !own.planning.empty() {
             let delta = self.adopt_planning(own)?;

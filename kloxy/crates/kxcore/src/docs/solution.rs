@@ -277,6 +277,11 @@ impl Workspace {
         }
         let name = stem(&path);
         let shown = self.doc.shown();
+        let own = match self.doc.own_objects() {
+            Ok(p) => p,
+            Err(e) => return out(self, false, e, vec![]),
+        };
+        let note = Document::transfer_note(&own, own.objects().articles.len(), own.objects().data_points.len(), 0);
         // on kloxy the records are part of the schematic: the change joins a step of its own
         let stepped = self.begin_project_step();
         if stepped {
@@ -284,7 +289,7 @@ impl Workspace {
             self.doc.kloxy_steps_created(step, &file);
         }
         let scope = self.doc.plant_scope_for_new();
-        let made = self.doc.with_kp(|kp| so::take_over(kp, shown.as_ref(), &name, &file_name(&path), scope));
+        let made = self.doc.with_kp(|kp| so::take_over_standalone(own, kp, shown.as_ref(), &name, &file_name(&path), scope));
         let (project, report) = match made.and_then(|m| m.map_err(|e| e.to_string())) {
             Ok(x) => x,
             Err(e) => {
@@ -300,7 +305,11 @@ impl Workspace {
         self.doc.project_files_gone.retain(|f| f != &file);
         // the own project articles and data points go along; the new file is the undo, so its changes need no record
         let page = self.doc.page_nums().first().copied().unwrap_or(1);
-        let own = if stepped { self.doc.take_own_objects(page).map(|(_, note)| note) } else { Ok(String::new()) };
+        let own = if stepped && self.doc.kloxy.as_ref().is_some_and(|k| !k.own_objects().is_empty()) {
+            self.doc.edit_kloxy(page, true, |k| Ok(k.set_own_objects(String::new()))).map(|_| note).map_err(|e| e.to_string())
+        } else {
+            Ok(note)
+        };
         let note = match own.and_then(|note| self.doc.save_project().map(|_| note)) {
             Ok(note) => note,
             Err(e) => {
@@ -347,58 +356,40 @@ impl Workspace {
             Err(e) => return out(self, false, format!("Das Schema kann nicht ins Projekt: {e}"), vec![]),
         };
         let Some(kxproject::ObjectId::Schematic(schematic)) = added.new else { unreachable!("adding a schematic gives a schematic") };
-        // one undo step: undo takes the schematic out of the project again
+        let (deltas, own_note, left) = match self.doc.prepare_transfer(&mut project, schematic) {
+            Ok(transfer) => transfer,
+            Err(e) => return out(self, false, e, vec![]),
+        };
+        let shown = self.doc.shown();
+        let kp = self.doc.kp_copy();
+        let (done, report) = match so::join_new(&mut project, Some(schematic), &kp, shown.as_ref()) {
+            Ok(result) => result,
+            Err(e) => return out(self, false, e.to_string(), vec![]),
+        };
+        let brought = if report.plants + report.places > 0 { format!(" Neu im Projekt: {} Anlagen, {} Orte.", report.plants, report.places) } else { String::new() };
+        // The validated graph and membership belong to the same undo step.
         let stepped = self.begin_project_step();
+        let page = self.doc.page_nums().first().copied().unwrap_or(1);
+        if self.doc.kloxy.as_ref().is_some_and(|k| k.own_objects() != left) {
+            if let Err(e) = self.doc.edit_kloxy(page, true, |k| Ok(k.set_own_objects(left))) {
+                if stepped {
+                    self.doc.rollback_project_step();
+                }
+                return out(self, false, e.to_string(), vec![]);
+            }
+        }
         self.doc.project = Some(ProjectLink { file: file.to_path_buf(), project, schematic });
-        self.doc.project_left = None;
-        self.doc.project_error = None;
         if let Err(e) = self.doc.save_project() {
             self.doc.project = None;
             if stepped {
-                self.doc.drop_project_step();
+                self.doc.rollback_project_step();
             }
             return out(self, false, e, vec![]);
         }
+        self.doc.project_left = None;
+        self.doc.project_error = None;
         self.doc.refresh_numbering();
-        self.doc.record_project([added.delta]);
-        // the plants and places the project does not know yet come in at once, in the same step
-        let shown = self.doc.shown();
-        let kp = self.doc.kp_copy();
-        let mut project = self.doc.project.as_ref().map(|l| l.project.clone()).expect("linked above");
-        let brought = so::join_new(&mut project, Some(schematic), &kp, shown.as_ref()).map_err(|e| e.to_string()).and_then(|(done, report)| {
-            if let Some(link) = self.doc.project.as_mut() {
-                link.project = project;
-            }
-            self.doc.record_project(done.into_iter().map(|a| a.delta));
-            self.doc.save_project()?;
-            Ok(report)
-        });
-        let brought = match brought {
-            Ok(r) if r.plants + r.places > 0 => format!(" Neu im Projekt: {} Anlagen, {} Orte.", r.plants, r.places),
-            Ok(_) => String::new(),
-            Err(e) => {
-                if stepped {
-                    self.doc.rollback_project_step();
-                }
-                return out(self, false, e, vec![]);
-            }
-        };
-        // the own project articles and data points go along, in the same step
-        let page = self.doc.page_nums().first().copied().unwrap_or(1);
-        let own = self.doc.take_own_objects(page).and_then(|(deltas, note)| {
-            self.doc.save_project()?;
-            self.doc.record_project(deltas);
-            Ok(note)
-        });
-        let own_note = match own {
-            Ok(n) => n,
-            Err(e) => {
-                if stepped {
-                    self.doc.rollback_project_step();
-                }
-                return out(self, false, e, vec![]);
-            }
-        };
+        self.doc.record_project(std::iter::once(added.delta).chain(deltas).chain(done.into_iter().map(|a| a.delta)));
         let r = self.doc.reconcile();
         let joined = self.take_updates_here(&r).and_then(|_| {
             // what matches now counts as received; what differs stays a deviation

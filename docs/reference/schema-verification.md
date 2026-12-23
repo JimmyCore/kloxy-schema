@@ -148,6 +148,10 @@ agent tool calls on native, standalone and linked copies. IFC matching on a stan
 copy requires an explicit project handoff after verifying the saved schedule.
 The cases cover quantities, duplicate GUID rejection, cooling exceptions and renumbering.
 They leave equipment wiring and zone approval outside their scope.
+The [pump replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/rating.rs)
+checks 12 more identities covering missing ratings, changed protection, a retained
+manual position and a separate bus profile. The [comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs)
+binds the observations to their case and build.
 The remaining identities stay in `not_run`. Observation does not grant release.
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a
 command bridge and missing pin. The list records are previews. No workshop issue is implied.

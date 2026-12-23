@@ -146,6 +146,10 @@ macro_rules! kinds {
         pub struct Tables { $(pub $table: Table<$kind>,)* }
 
         impl Tables {
+            pub(crate) fn allocated(&self,id:ObjectId)->bool {
+                match id { $(ObjectId::$kind(i)=>i.as_u32()<self.$table.next_id().as_u32(),)* }
+            }
+
             pub fn get(&self, id: ObjectId) -> Option<ObjectRef<'_>> {
                 match id { $(ObjectId::$kind(i) => self.$table.get(i).map(ObjectRef::$kind),)* }
             }

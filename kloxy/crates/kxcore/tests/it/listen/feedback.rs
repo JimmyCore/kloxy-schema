@@ -1,4 +1,6 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod matrix;
+mod rating;
 mod school;
 mod training;
 mod views;
@@ -337,7 +339,7 @@ fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
         || report["candidate"] != candidate
         || report["release"] != "open"
         || report["inputs"] != inputs()
-        || !school::consistent(&report["development"], &report["not_run"], candidate)
+        || !matrix::consistent(&report["development"], &report["not_run"], candidate)
     {
         return false;
     }
@@ -379,9 +381,9 @@ fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
     let coverage = super::release::coverage(&candidate, &inputs());
-    let development = school::collect(&candidate);
+    let development = matrix::collect(&candidate);
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
-    assert!(school::consistent(&development, &json!(pending), &candidate));
+    assert!(matrix::consistent(&development, &json!(pending), &candidate));
     let report = json!({"version":7,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate, &coverage));
@@ -406,6 +408,8 @@ fn feedback_release_comparison() {
         "/coverage/accepted",
         "/release",
         "/not_run/0",
+        "/development/heating~1unseen~1native~1agent/observation/first/article",
+        "/development/heating~1partial~1linked~1desktop/observation/reopened/unrated",
         "/development/rooms~1normal~1native~1agent/observation/saved",
         "/development/rooms~1partial~1linked~1desktop/case",
         "/development/rooms~1unseen~1standalone~1agent/candidate",

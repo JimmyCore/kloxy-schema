@@ -79,7 +79,7 @@ fn school_ifc(count: usize, renumber: bool) -> String {
     text
 }
 
-fn replay(format: &str, client: &str, variant: &str) -> Value {
+pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let p = kxtest::Projekt::mehrzweckhalle("school-matrix");
     let _company = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let path = if format == "linked" {
@@ -156,43 +156,14 @@ fn replay(format: &str, client: &str, variant: &str) -> Value {
     json!({"first":digest(&first),"reviewed":digest(&reviewed),"saved":digest(&saved),"reopened":digest(&cold),"counts":cold["counts"]["K"],"cooling":comparison["rooms"],"excluded":comparison["excluded"],"handoff":format=="standalone"})
 }
 
-fn binding(key: &str, candidate: &str, result: &Value) -> String {
-    kxdocs::versions::digest(&serde_json::to_vec(&json!([key, candidate, result])).unwrap())
-}
-
-pub(super) fn collect(candidate: &str) -> Value {
-    let _settings = kxcore::settings::SettingsHere::enter();
-    let mut rows = json!({});
-    for key in super::super::reference_jobs::required_cases().into_iter().filter(|k| k.starts_with("rooms/")) {
-        let parts = key.split('/').collect::<Vec<_>>();
-        let [_, variant, format, client] = parts.as_slice() else { panic!("invalid matrix key") };
-        let result = replay(format, client, variant);
-        rows[&key] = json!({"candidate":candidate,"case":key,"scope":"roomSchedule","observation":result,"binding":binding(&key,candidate,&result)});
-    }
-    rows
-}
-
-pub(super) fn consistent(rows: &Value, pending: &Value, candidate: &str) -> bool {
-    let Some(observed) = rows.as_object() else { return false };
-    let required = super::super::reference_jobs::required_cases();
-    let remaining = required.iter().filter(|key| !key.starts_with("rooms/")).collect::<Vec<_>>();
-    if *pending != json!(remaining) || observed.len() != 24 || required.len() != remaining.len() + observed.len() {
-        return false;
-    }
-    observed.iter().all(|(key, row)| {
-        if !key.starts_with("rooms/") || !required.contains(key) || row["candidate"] != candidate || row["case"] != *key || row["scope"] != "roomSchedule" {
-            return false;
-        }
-        let v = &row["observation"];
-        let n = if key.contains("/partial/") { 20 } else { 24 };
-        let cooled = (1..=n).filter(|&i| i != 7).map(|i| format!("R{i:02}")).collect::<Vec<_>>();
-        row["binding"] == binding(key, candidate, v)
-            && v["counts"] == json!({"planned":24,"assigned":n,"remaining":24-n,"excess":0})
-            && v["handoff"] == key.contains("/standalone/")
-            && v["cooling"] == json!(cooled)
-            && v["excluded"] == json!(["R07"])
-            && v["first"] != v["reviewed"]
-            && v["saved"] == v["reopened"]
-            && ["first", "reviewed", "saved"].iter().all(|k| v[*k].as_str().is_some_and(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())))
-    })
+pub(super) fn consistent(key: &str, v: &Value) -> bool {
+    let n = if key.contains("/partial/") { 20 } else { 24 };
+    let cooled = (1..=n).filter(|&i| i != 7).map(|i| format!("R{i:02}")).collect::<Vec<_>>();
+    v["counts"] == json!({"planned":24,"assigned":n,"remaining":24-n,"excess":0})
+        && v["handoff"] == key.contains("/standalone/")
+        && v["cooling"] == json!(cooled)
+        && v["excluded"] == json!(["R07"])
+        && v["first"] != v["reviewed"]
+        && v["saved"] == v["reopened"]
+        && ["first", "reviewed", "saved"].iter().all(|k| v[*k].as_str().is_some_and(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())))
 }

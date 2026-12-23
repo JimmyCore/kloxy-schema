@@ -388,7 +388,14 @@ impl Report {
 /// higher locations, and every plant and place it draws. The schematic is listed at `path` (relative to the project
 /// file, with `/`) and remembers what it received, so it starts without deviations.
 pub fn take_over(k: &mut KProject, s: Option<&Shown>, name: &str, path: &str, scope: PlantScope) -> Result<(Project, Report), EditError> {
-    let mut p = Project::new();
+    take_over_standalone(Project::new(), k, s, name, path, scope)
+}
+
+/// Promote an entire standalone graph into a new project, retaining every internal object ID.
+pub fn take_over_standalone(mut p: Project, k: &mut KProject, s: Option<&Shown>, name: &str, path: &str, scope: PlantScope) -> Result<(Project, Report), EditError> {
+    if !p.objects().schematics.is_empty() {
+        return Err(EditError::Broken("Das Schema gehört bereits zu einem Projekt.".into()));
+    }
     let mut head = p.head().clone();
     head.name = name.to_string();
     head.plant_scope = scope;
@@ -397,8 +404,19 @@ pub fn take_over(k: &mut KProject, s: Option<&Shown>, name: &str, path: &str, sc
         Some(ObjectId::Schematic(i)) => Some(i),
         _ => None,
     };
+    let home = p.plant_home(schematic);
+    let plants = p.objects().plants.iter().filter(|(_, plant)| plant.schematic != home).map(|(id, plant)| (id, plant.clone())).collect::<Vec<_>>();
+    for (id, mut plant) in plants {
+        plant.schematic = home;
+        p.apply(&Edit::Set(id.into(), Object::Plant(plant)))?;
+    }
     let mut report = Report::default();
     for (fact, value) in schematic_values(k, s) {
+        if let Fact::PlantName(code) = &fact {
+            if value.is_empty() && p.plant_of(code, schematic).is_some() {
+                continue;
+            }
+        }
         if matches!(fact, Fact::PlantFunction(_)) && value.is_empty() {
             continue;
         }

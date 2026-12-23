@@ -22,41 +22,30 @@ pub struct OwnPointRow {
 }
 
 impl Document {
-    /// Takes the own objects into the project file the schematic has just joined, inside the step that joined it: the
-    /// project file gets them, the store keeps the data points that differ. Gives the changes of the project file and a
-    /// note for the user; nothing without own objects.
-    pub(crate) fn take_own_objects(&mut self, page: i64) -> Result<(Vec<Delta>, String), String> {
-        if self.kloxy.is_none() {
-            return Ok((Vec::new(), String::new()));
-        }
+    /// Stage the whole transfer before writing either membership or local objects.
+    pub(super) fn prepare_transfer(&self, project: &mut Project, schematic: kxproject::Id<kxproject::Schematic>) -> Result<(Vec<Delta>, String, String), String> {
         let own = self.own_objects()?;
-        if own.planning().empty() && own.objects().articles.is_empty() && own.objects().data_points.is_empty() {
-            return Ok((Vec::new(), String::new()));
-        }
-        let link = self.project.as_ref().ok_or("Das Schema gehört zu keinem Projekt.")?;
-        let mut project = link.project.clone();
-        let taken = project.take_objects(&own, link.schematic).map_err(|e| format!("Die Projektartikel und Datenpunkte des Schemas passen nicht ins Projekt: {e}"))?;
-        let left = own_text(&taken.left);
-        let waiting = taken.left.objects().data_points.len();
-        self.edit_kloxy(page, true, |k| Ok(k.set_own_objects(left))).map_err(|e| e.to_string())?;
-        if let Some(l) = self.project.as_mut() {
-            l.project = project;
-        }
+        let taken = project.take_objects(&own, schematic).map_err(|e| format!("Schema kann nicht ins Projekt übernommen werden: {e}"))?;
+        let note = Self::transfer_note(&own, taken.articles, taken.points + taken.same, taken.left.objects().data_points.len());
+        Ok((taken.deltas, note, own_text(&taken.left)))
+    }
+
+    pub(super) fn transfer_note(own: &Project, articles: usize, points: usize, waiting: usize) -> String {
         let mut parts = Vec::new();
         if !own.planning().empty() {
             parts.push("Anlagenplanung".into());
         }
-        if taken.articles > 0 {
-            parts.push(format!("{} Projektartikel", taken.articles));
+        if articles > 0 {
+            parts.push(format!("{} Projektartikel", articles));
         }
-        if taken.points + taken.same > 0 {
-            parts.push(format!("{} Datenpunkte", taken.points + taken.same));
+        if points > 0 {
+            parts.push(format!("{} Datenpunkte", points));
         }
         let mut note = if parts.is_empty() { String::new() } else { format!("Ins Projekt übernommen: {}.", parts.join(", ")) };
         if waiting > 0 {
             note = format!("{note} {waiting} Datenpunkte stehen im Projekt anders: bitte wählen.").trim().to_string();
         }
-        Ok((taken.deltas, note))
+        note
     }
 
     /// The own data points of a schematic in a project that wait for a choice.

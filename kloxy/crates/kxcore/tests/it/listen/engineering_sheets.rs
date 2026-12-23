@@ -78,7 +78,7 @@ fn generated_sample(tag: &str) -> (kxtest::Projekt, kxcore::Workspace, kxcore::p
 fn pump_sample(tag: &str, rated: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
     pump_copy(tag, rated, false)
 }
-fn pump_copy(tag: &str, rated: bool, linked: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
+pub(super) fn pump_copy(tag: &str, rated: bool, linked: bool) -> (kxtest::Projekt, kxcore::Workspace, kxcore::projdata::CompanyDirHere) {
     let p = kxtest::Projekt::mehrzweckhalle(tag);
     let firm = kxcore::projdata::CompanyDirHere::enter(p.firma());
     let catalog = p.firma().join("Katalog");
