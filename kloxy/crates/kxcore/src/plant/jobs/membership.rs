@@ -1,6 +1,7 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+mod generation;
 mod history;
 mod session;
 use super::{drawing_digest, Project};
@@ -23,6 +24,7 @@ pub struct ProjectDraft {
     source_text: String,
     draft: Project,
     inputs: BTreeMap<PathBuf, Input>,
+    generated: Option<generation::Generated>,
 }
 
 fn local_path(relative: &str) -> Result<PathBuf, String> {
@@ -121,7 +123,7 @@ impl ProjectDraft {
             let input = Input::read(&path)?;
             inputs.insert(relative, input);
         }
-        Ok(Self { file, source_text, draft: original.clone(), original, inputs })
+        Ok(Self { file, source_text, draft: original.clone(), original, inputs, generated: None })
     }
 
     pub fn project(&self) -> &Project {
@@ -226,9 +228,15 @@ impl ProjectDraft {
                     guard()?;
                     let dir = stage.join(relative);
                     validate_files(&input.source)?;
-                    let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
-                    kxkxp::io::put_folder_files(&dir, &files).map_err(io)?;
-                    if drawing_digest(&dir).map_err(io)? != input.revision {
+                    let expected = if let Some(g) = self.generated.as_ref().filter(|g| g.relative == *relative) {
+                        kxkxp::io::put_folder_files(&dir, &g.files).map_err(io)?;
+                        g.revision
+                    } else {
+                        let files = kxkxp::io::folder_files(&input.source).map_err(io)?;
+                        kxkxp::io::put_folder_files(&dir, &files).map_err(io)?;
+                        input.revision
+                    };
+                    if drawing_digest(&dir).map_err(io)? != expected {
                         return Err("Kopie weicht von Quelle ab.".into());
                     }
                 }

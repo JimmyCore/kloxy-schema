@@ -375,7 +375,28 @@ IDs and `native restore Project.kxp ID --copy NEW_DIRECTORY` to recover a select
 revision into a separate folder. Recovery checks file digests and native membership
 before making the folder visible. A restored project starts with the selected
 revision. Its source retains the full history. The worker receives whole-project scope for
-the selected KXP. This entry point does not regenerate geometry or issue drawings.
+the selected KXP. Existing geometry remains protected.
+
+### Draw from native proposals
+
+On a new KXP with a single empty sheet 1, supply the [CH roles](schema-norms.md#five-original-briefs)
+through `kx.plant.propose` or use a matching saved plan. End the script with an explicit
+drawing request. For example, after proposing K01, K01.V01, K01.T01 and K01.T02, use
+
+```ts
+const drawing = kx.project.info().drawings[0]
+if (!drawing) throw new Error("Missing drawing")
+return kx.plant.draw(drawing.id, "cooling", "Kühlung West")
+```
+
+Choose `cooling`, `ventilation`, `rooms` or `combined`. Specify the actual
+medium, wired sensors and fans, bus connection for H02.PU001 and exact 0-10V or
+2-10V actuator signals as applicable. The room case describes one room type and
+one cooling exception. The [CLI test](../../kloxy/crates/kxcli/tests/it/drawings.rs)
+shows all four proposal batches. Missing roles, conflicting values and populated
+sheets block generation. Review the returned groups, sheet numbers, placements,
+pins and point keys before publishing a new copy. The drawing is a proposal.
+Open channels, addresses and product choices require separate engineering review.
 
 ## Context for a coding agent
 

@@ -1,7 +1,10 @@
 //! Original training assemblies for the other CH briefs. The short brief stays
 //! in the project, independently of the illustrative choices on the sheets.
+mod authored;
 use super::super::{new_workspace, readings, Brief, Standard, DRAWING, STRUCTURE};
 use super::*;
+pub(in crate::plant::jobs) use authored::Family;
+use authored::Inputs;
 use kxproject::{Connection, IoKind};
 use std::collections::BTreeMap;
 
@@ -109,8 +112,9 @@ pub(in super::super) fn create(root: &std::path::Path, name: &str, profile: Stan
         let request = Request { revision: w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project.planning_revision(), target: Target::Brief, actions };
         let view = w.planning_preview(&request, Authority::Proposal)?;
         w.planning_commit(&request, Authority::Proposal, view["token"].as_str().ok_or("Vorschau fehlt.")?)?;
-        let points = register_assemblies(&mut w, groups)?;
-        draw_assemblies(&mut w, groups, &points)?;
+        let inputs = Inputs::default();
+        let points = register_assemblies(&mut w, groups, &inputs)?;
+        draw_assemblies(&mut w, groups, &points, &inputs, "Kloxy Schema CH · Übungsanlage")?;
         w.save()?;
         drop(w);
         let brief: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
@@ -131,7 +135,23 @@ fn reopen(root: &std::path::Path) -> Result<Workspace, String> {
 
 type Points = BTreeMap<&'static str, Vec<String>>;
 
-fn register_assemblies(w: &mut Workspace, groups: &[Assembly]) -> Result<Points, String> {
+pub(in crate::plant::jobs) fn generate(w: &mut Workspace, family: Family, title: &str) -> Result<Value, String> {
+    let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
+    if project.objects().plants.iter().next().is_some() {
+        return Err("Anlagen bereits gezeichnet.".into());
+    }
+    let inputs = authored::resolve(project, family)?;
+    let groups = family.groups();
+    let points = register_assemblies(w, groups, &inputs)?;
+    draw_assemblies(w, groups, &points, &inputs, title)
+}
+
+impl Inputs {
+    fn name<'a>(&'a self, key: &str, fallback: &'a str) -> &'a str {
+        self.names.get(key).map(String::as_str).unwrap_or(fallback)
+    }
+}
+fn register_assemblies(w: &mut Workspace, groups: &[Assembly], inputs: &Inputs) -> Result<Points, String> {
     let mut points = Points::new();
     let mut links = vec![];
     w.doc.objects_commit(|p, schematic| {
@@ -142,7 +162,7 @@ fn register_assemblies(w: &mut Workspace, groups: &[Assembly]) -> Result<Points,
             a.new.ok_or_else(|| "Kennung fehlt.".into())
         };
         for g in groups {
-            let obj = add(Object::Plant(Plant { code: g.code.into(), name: g.title.into(), schematic, ..Default::default() }))?;
+            let obj = add(Object::Plant(Plant { code: g.code.into(), name: inputs.name(g.code, g.title).into(), schematic, ..Default::default() }))?;
             let ObjectId::Plant(plant) = obj else { return Err("Anlage fehlt.".into()) };
             if g.code != "R01" {
                 links.push(Action::Bind { id: g.code.into(), object: obj });
@@ -150,19 +170,28 @@ fn register_assemblies(w: &mut Workspace, groups: &[Assembly]) -> Result<Points,
             for d in g.devices {
                 let bus = matches!(d.part, Pump);
                 let connection = if bus { Connection::Bus } else { Connection::Wired };
-                let object = add(Object::Aggregate(Aggregate { plant, code: d.code.into(), number: d.number.into(), name: d.title.into(), connection, ..Default::default() }))?;
+                let object = add(Object::Aggregate(Aggregate { plant, code: d.code.into(), number: d.number.into(), name: inputs.name(d.source, d.title).into(), connection, ..Default::default() }))?;
                 if !d.source.is_empty() {
                     links.push(Action::Bind { id: d.source.into(), object });
                 }
                 for &(_, function, text) in d.signals() {
                     let io = if bus { IoKind::Bus } else { function.io() };
-                    let point = DataPoint { plant, aggregate: d.tag(), function, io, number: 1, text: format!("{} · {text}", d.title), ..Default::default() };
+                    let point = DataPoint {
+                        plant,
+                        aggregate: d.tag(),
+                        function,
+                        io,
+                        number: 1,
+                        signal: inputs.signals.get(d.source).cloned().unwrap_or_default(),
+                        text: format!("{} · {text}", inputs.name(d.source, d.title)),
+                        ..Default::default()
+                    };
                     points.entry(g.code).or_default().push(point.key(g.code));
                     add(Object::DataPoint(point))?;
                 }
             }
         }
-        Ok((changes, "Übungsanlage erstellt.".into()))
+        Ok((changes, "Anlage erstellt.".into()))
     })?;
     if !links.is_empty() {
         bind(w, links)?;
@@ -170,7 +199,8 @@ fn register_assemblies(w: &mut Workspace, groups: &[Assembly]) -> Result<Points,
     Ok(points)
 }
 
-fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points) -> Result<(), String> {
+fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inputs: &Inputs, title: &str) -> Result<Value, String> {
+    let mut output = Vec::new();
     let mut layout = GENERATION_SHEET_STRUCTURE.value_in(&w.doc);
     for rule in &mut layout.rules {
         if rule.role == SheetRole::Field {
@@ -180,15 +210,17 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points) -> R
     let plan = plan_sheets(&w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project, &[], &layout, &[], &default_width)?;
     let k = w.doc.kloxy.as_mut().ok_or("KXS fehlt.")?;
     let original = k.open_sheet(1).ok_or("Startblatt fehlt.")?;
-    label(k, 1, [80., 670.], "Kloxy Schema CH · Übungsanlage", 26.)?;
+    label(k, 1, [80., 670.], title, 26.)?;
     label(k, 1, [80., 330.], "Version 1   /   Schnittstellen sind Beispiele. Antriebe, Schutz, Kanäle und Adressen prüfen.", 14.)?;
     for (i, g) in groups.iter().enumerate() {
         let page = |role| plan.sheets.iter().find(|s| s.role == role && s.plant == g.code).map(|s| s.number).ok_or("Blattrolle fehlt.");
         let principle = page(SheetRole::Principle)?;
         let field = page(SheetRole::Field)?;
-        label(k, 1, [80., 570. - 80. * i as f64], &format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, g.title), 17.)?;
+        let mut devices = vec![];
+        let group_name = inputs.name(g.code, g.title);
+        label(k, 1, [80., 570. - 80. * i as f64], &format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, group_name), 17.)?;
         for (n, role, kind) in [(principle, "Prinzip", SheetKind::Principle), (field, "Feldanschlüsse", SheetKind::Electrical)] {
-            let title = format!("{}   /   {} · {role}", g.code, g.title);
+            let title = format!("{}   /   {} · {role}", g.code, group_name);
             add_page(k, original, n, &title, g.code, kind)?;
         }
         let mut x = 110.;
@@ -205,11 +237,21 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points) -> R
             let (device, master) = put(k, field, &def, [centre, 200.], Some(&tag))?;
             let key = format!("{}.{tag}", g.code);
             ops::apply(k, field, |sheet| Edit::SetDeviceText { sheet, device, field: Field::Text(3), text: key }).map_err(|e| e.to_string())?;
-            label(k, field, [centre - 50., 150.], d.title, 10.)?;
+            label(k, field, [centre - 50., 150.], inputs.name(d.source, d.title), 10.)?;
+            let sheet = k.open_sheet(field).ok_or("Blatt fehlt.")?;
+            let model = Store::sheet(k, sheet).ok_or("Blatt fehlt.")?;
+            let symbol = model.devices.iter().find(|item| item.id == device).ok_or("Gerät fehlt.")?;
+            let named: BTreeMap<_, _> = symbol.pins.iter().map(|p| (p.name.clone(), (p.id, p.at))).collect();
+            if named.len() != pins.len() || symbol.pins.len() != pins.len() {
+                return Err("Anschlüsse nicht eindeutig.".into());
+            }
+            let ports: BTreeMap<_, _> = named.iter().map(|(name, (id, _))| (name, id)).collect();
+            let role = if d.source.is_empty() { g.code } else { d.source };
+            devices.push(json!({"key":role,"tag":tag,"placement":master,"pins":ports}));
             for (i, _) in d.signals().iter().enumerate() {
                 let point = ids.next().ok_or("Datenpunkt fehlt.")?;
                 if !bus || i == 0 {
-                    let from = connections::position(k, field, device, i)?;
+                    let from = named.get(pins[i]).ok_or("Anschluss fehlt.")?.1;
                     let (input, _) =
                         put(k, field, &symbols::field(if bus { "KCFBUS" } else { "KCFIO" }, "Ger_A", &[if bus { "BUS" } else { "IO" }], true), [from[0], 620.], Some(&format!("A{tag}{}", i + 1)))?;
                     let to = connections::position(k, field, input, 0)?;
@@ -224,20 +266,22 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points) -> R
             x += 120. * pins.len() as f64;
             let (view, _) = put(k, principle, &symbols::process(d.code), d.at, None)?;
             ops::apply(k, principle, |sheet| Edit::LinkPrinciple { sheet, view, master }).map_err(|e| e.to_string())?;
-            label(k, principle, [d.at[0] - 60., d.at[1] + 62.], d.title, 12.)?;
+            label(k, principle, [d.at[0] - 60., d.at[1] + 62.], inputs.name(d.source, d.title), 12.)?;
         }
         if ids.next().is_some() {
             return Err("Nicht zugeordneter Datenpunkt.".into());
         }
         process(k, principle, g)?;
+        output.push(json!({"plant":g.code,"principle":principle,"field":field,"devices":devices,"points":points[g.code]}));
         if g.code == "R01" {
+            let (count, exception) = inputs.room.clone().unwrap_or((24, "Zimmer 07".into()));
             for n in [field, principle] {
-                label(k, n, [120., 700.], "24 Räume geplant · Zimmer 07 ohne Kühlung · Raumliste und Einzelzuordnung offen", 15.)?;
-                label(k, n, [120., 105.], "Heizung, Lüftung und CO₂ · Kühlung für 23 Räume vorgesehen · keine Mengenermittlung", 12.)?;
+                label(k, n, [120., 700.], &format!("{count} Räume geplant · {exception} ohne Kühlung · Raumliste und Einzelzuordnung offen"), 15.)?;
+                label(k, n, [120., 105.], &format!("Heizung, Lüftung und CO₂ · Kühlung für {} Räume vorgesehen · keine Mengenermittlung", count - 1), 12.)?;
             }
         }
     }
-    Ok(())
+    Ok(json!({"groups":output,"title":title,"verified":false}))
 }
 
 /// The open ends are deliberate boundaries of the illustrative circuit.

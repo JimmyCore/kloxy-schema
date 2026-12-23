@@ -42,8 +42,8 @@ jobs, query a KXP, stage planning edits and recover a retained revision. A nativ
 can be edited after the script directory is removed. Default copies exclude earlier revisions.
 The ten training drawings use bundled inputs. The partial H01 job writes five planning objects and leaves the starter sheet empty.
 A new [authored H01 manifest](reference/engineering-sdk.md#draw-a-mixed-heating-group) can request
-linked principle, field and control sheets. Catalogue verification, regeneration and the
-remaining authored families still require separate checks.
+linked principle, field and control sheets. The other four families support [drawing from native proposals](reference/engineering-sdk.md#draw-from-native-proposals)
+on a blank project. Catalogue verification and regeneration remain open.
 
 ## Next iteration
 

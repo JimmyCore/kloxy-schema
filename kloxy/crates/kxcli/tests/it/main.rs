@@ -248,6 +248,7 @@ fn installed_contracts_match_the_reviewed_v1_client() {
 }
 
 mod approval;
+mod drawings;
 mod manifest;
 mod native;
 mod transcript;

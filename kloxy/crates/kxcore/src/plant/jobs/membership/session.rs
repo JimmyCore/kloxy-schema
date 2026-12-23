@@ -14,6 +14,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
     Info {},
+    Draw { drawing: u32, family: super::super::starter::examples::Family, title: String },
     History {},
     Attach { name: String },
     Query { request: Query },
@@ -59,12 +60,17 @@ impl NativeJob {
         self
     }
     pub(crate) fn staged_text(&self) -> String {
-        format!("{}:{}", self.draft.revision(), self.draft.project().to_text())
+        format!("{}:{}:{:?}", self.draft.revision(), self.draft.project().to_text(), self.draft.generated.as_ref().map(|g| g.revision))
     }
     pub fn info(&self) -> Value {
         let p = self.draft.project();
         let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len()})).collect::<Vec<_>>();
-        json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original})
+        let mut info = json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original});
+        if let Some(g) = &self.draft.generated {
+            info["drawing"] = g.result.clone();
+            info["changed"] = true.into();
+        }
+        info
     }
     /// Read the same bounded projection as a native job, without executing script code.
     pub fn query(&self, request: Query) -> Result<Value, String> {
@@ -103,6 +109,12 @@ impl NativeJob {
         Ok(json!(result))
     }
     fn change(&mut self, op: Operation) -> Result<Value, String> {
+        if self.draft.generated.is_some() {
+            return Err("Zeichnung bereits abgeschlossen.".into());
+        }
+        if let Operation::Draw { drawing, family, title } = op {
+            return self.draft.generate(drawing, family, &title);
+        }
         let p = &mut self.draft.draft;
         match op {
             Operation::History {} => return Ok(json!(self.draft.history()?)),

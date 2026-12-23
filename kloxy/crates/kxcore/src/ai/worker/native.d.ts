@@ -22,9 +22,19 @@ export type Proposal =
   | { op:"set"; id:string; key:"communication"|"power"|"actuation"|"medium"|"heating"|"cooling"|"ventilation"|"shading"|"sensor"|"actuator";
       status:"proposed"; evidence:{value:string|number|boolean; unit?:string; source:PlanningSource} };
 
+export interface AssemblyDrawing {
+  verified: false
+  title: string
+  groups: { plant:string; principle:number; field:number; points:string[];
+    devices:{key:string; tag:string; placement:number; pins:{[name:string]:number}}[] }[]
+}
+
 export interface NativeApi {
   context: { query(request:ContextQuery):ProjectContext }
-  plant: { propose(actions:Proposal[]):NativeProject }
+  plant: {
+    propose(actions:Proposal[]):NativeProject
+    draw(drawing:number, family:"ventilation"|"cooling"|"rooms"|"combined", title:string):AssemblyDrawing
+  }
   project: {
     info():NativeProject
     history():string[]

@@ -14,7 +14,7 @@ const api = (host) => {
   const invoke = host["kx.project.operation"];
   return {
     context: {query: request => invoke({op:"query", request})},
-    plant: {propose: actions => invoke({op:"plan", actions})},
+    plant: {propose: actions => invoke({op:"plan", actions}), draw: (drawing,family,title)=>invoke({op:"draw",drawing,family,title})},
     project: {
       history: () => invoke({op:"history"}),
       attach: name => invoke({op:"attach",name}),
