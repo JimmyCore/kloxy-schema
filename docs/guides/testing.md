@@ -300,3 +300,16 @@ A new file contains none of these patterns. Whoever lowers a limit writes the ne
   `cargo xtask worktree remove <name>` (CLAUDE.md, "Git"). Close shells and tools using that folder first.
   If Git has already unregistered the worktree, inspect any remaining files before cleaning them up.
 - The AI benchmark (`cargo xtask benchmark`) is no test. It costs money and runs only on request.
+
+## Windows offline test package
+
+Run `cargo xtask package` on Windows to build a debug distribution with embedded web assets.
+Keep the printed SHA-256 identifier separately. Check the copy with
+`cargo xtask package --verify "<directory>" --id <digest>`.
+Use a trusted local checkout of `tools/desktop-install.ps1` with
+`-Action Preview -Root <test-folder> -Package <directory> -Id <digest>`.
+Repeat with Install, then Verify. Start the executable in the returned directory.
+Use Rollback with the previous digest to reactivate the retained build.
+The activation record only selects test binaries. It does not revert project files.
+Use disposable projects and an isolated profile. A digest checks integrity and provides
+no publisher signature. This procedure leaves clean-machine and release acceptance open.

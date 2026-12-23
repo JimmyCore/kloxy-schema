@@ -81,7 +81,7 @@ try {
         Start-Sleep -Milliseconds 250
         $app.Refresh()
         if ($app.HasExited) { throw 'Application closed.' }
-        if ($app.MainWindowHandle -eq 0) { continue }
+        if ($app.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
         if ($window.Current.ProcessId -ne $app.Id) { throw 'Wrong window.' }
         $welcome = Get-ProjectControl $window ([Windows.Automation.ControlType]::Window) 'Willkommen bei Kloxy'
@@ -124,7 +124,13 @@ try {
     if (!$InspectOnly) {
         $first = $sheets[$base+1]
         $first.SetFocus()
-        if (!$first.Current.HasKeyboardFocus -or $app.HasExited -or $app.MainWindowHandle -ne $window.Current.NativeWindowHandle) { throw 'Sheet focus lost.' }
+        $timer.Restart()
+        while (!$first.Current.HasKeyboardFocus -and !$app.HasExited -and $timer.Elapsed.TotalSeconds -lt 5) {
+            Start-Sleep -Milliseconds 50
+        }
+        $app.Refresh()
+        if ($app.HasExited -or $app.MainWindowHandle.ToInt64() -ne $window.Current.NativeWindowHandle -or $window.Current.ProcessId -ne $app.Id) { throw 'Wrong window.' }
+        if (!$first.Current.HasKeyboardFocus -or ![Windows.Automation.Automation]::Compare($first,[Windows.Automation.AutomationElement]::FocusedElement)) { throw 'Sheet focus lost.' }
         [Windows.Forms.SendKeys]::SendWait('{TAB}')
         $timer.Restart()
         while (!$sheets[$base+2].Current.HasKeyboardFocus -and $timer.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }

@@ -19,6 +19,7 @@ mod clean;
 mod gate;
 mod layers;
 mod merge;
+mod package;
 mod queue;
 mod testdata;
 mod util;
@@ -28,7 +29,7 @@ mod worktree;
 use std::process::ExitCode;
 use util::Args;
 
-const USAGE: &str = "usage: cargo xtask <check|merge|verify|worktree|clean|testdata|gate|benchmark> [options]
+const USAGE: &str = "usage: cargo xtask <check|merge|verify|worktree|clean|testdata|gate|package|benchmark> [options]
   check [--crate a,b [--filter f]] [--fast] [--all] [--deep]
   merge <branch>
   verify [--if-new] [--status]
@@ -36,6 +37,7 @@ const USAGE: &str = "usage: cargo xtask <check|merge|verify|worktree|clean|testd
   clean [--dry-run] [--release] [--idle <minutes>] [--auto]
   testdata
   gate install | gate status
+  package [--verify <directory> --id <digest>]
   benchmark [--only a,b] [--limit <usd>] [--max-cost <usd>] [--repeat <n>] [--compare <report.json>]";
 
 fn main() -> ExitCode {
@@ -48,6 +50,7 @@ fn main() -> ExitCode {
         Some("clean") => clean::run(&mut args),
         Some("testdata") => testdata::run(&mut args),
         Some("gate") => gate::run(&mut args),
+        Some("package") => package::run(&mut args),
         Some("benchmark") => benchmark(&mut args),
         _ => Err(USAGE.to_string()),
     };
