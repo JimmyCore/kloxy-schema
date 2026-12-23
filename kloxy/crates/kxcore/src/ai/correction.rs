@@ -230,10 +230,10 @@ impl Workspace {
             if let Change::Add(at) = change {
                 let symbol = unique(w.doc.book.index().iter().filter(|candidate| candidate.id == e.symbol))?.id.clone();
                 let def = w.doc.book.named_definition(&symbol).ok_or("Symbol fehlt.")?;
-                w.doc.edit_proposal_geometry(page, |s| kxsdk::api::ops::place(s, page, &def, at, Some(&e.tag))).map_err(|err| err.to_string())?;
+                w.doc.edit_geometry(page, |s| kxsdk::api::ops::place(s, page, &def, at, Some(&e.tag))).map_err(|err| err.to_string())?;
             } else {
                 w.doc
-                    .edit_proposal_geometry(page, |s| {
+                    .edit_geometry(page, |s| {
                         kxsdk::api::ops::apply(s, page, |sheet| match change {
                             Change::Add(_) => unreachable!(),
                             Change::Article(device) => Edit::SetArticle { sheet, device, article: e.article.clone().expect("checked article") },
@@ -343,7 +343,7 @@ pub(crate) fn check_continuation_repair(w: &mut Workspace, from: i64, to: i64) {
     assert!(reroute(w, &m, &expected).is_err());
     expected.links.get_mut("A1").unwrap()[0].pin = "A2".into();
     let other = w.doc.model(to).unwrap();
-    w.doc.edit_proposal_geometry(from, |s| kxsdk::api::ops::apply(s, from, |sheet| rewire(sheet, id, a, b))).unwrap();
+    w.doc.edit_geometry(from, |s| kxsdk::api::ops::apply(s, from, |sheet| rewire(sheet, id, a, b))).unwrap();
     let after = w.doc.model(from).unwrap();
     assert!(same_neighbours(&m, &after, &change));
     assert_eq!(w.doc.model(to).unwrap().wires, other.wires);

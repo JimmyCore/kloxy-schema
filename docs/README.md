@@ -270,7 +270,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-46 | [1B · Exchange standalone and linked projects](#schema-46) | Show losses before export and reconcile external edits without changing the source. | open (code) |
 | SCHEMA-47 | [2B · Turn briefs and source documents into project decisions](#schema-47) | Confirm cited facts once and reopen the same room exceptions, unknowns and conflicts. | open (code) |
 | SCHEMA-30 | [2B · Search the reviewed catalogue in engineering language](#schema-30) | Both clients return the exact variant or explain ambiguity. | active (code) |
-| SCHEMA-48 | [2B · Author company and personal symbol libraries](#schema-48) | Switch motor graphics without rewiring or changing equipment identity. | open (code) |
+| SCHEMA-48 | [2B · Author company and personal symbol libraries](#schema-48) | Switch motor graphics without rewiring or changing equipment identity. | active (code) |
 | SCHEMA-31 | [2B · Bind products to compatible graphics and typicals](#schema-31) | Verify graphics, signal ranges and named pins after reopen. | active (code) |
 | SCHEMA-32 | [3B · Deliver the reviewed product pack and manage updates](#schema-32) | Pin, update and roll back a reviewed pack offline. | open (code) |
 | SCHEMA-21 | [3B · Ship editable Swiss starter templates](#schema-21) | Reopen all five drawing pairs in both Swiss profiles. | active (code) |

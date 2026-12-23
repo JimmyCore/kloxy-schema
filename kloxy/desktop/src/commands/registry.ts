@@ -156,6 +156,7 @@ export const COMMANDS: Command[] = [
   { id: "mod.rotate", label: "Drehen", cmd: "DREHEN", keys: "Strg+R", desc: "Auswahl um 90° nach rechts drehen", stage: T2 },
   { id: "mod.mirror", label: "Spiegeln", cmd: "SPIEGELN", desc: "Auswahl waagrecht spiegeln", stage: T2 },
   { id: "mod.array", label: "Reihe", cmd: "REIHE", keys: "Strg+Umschalt+D", desc: "Auswahl mehrfach im gleichen Abstand einfügen: Zeiger wegziehen, Zahl tippen, Klick", stage: T2 },
+  { id: "mod.redraw", label: "Grafik wechseln", cmd: "GRAFIKWECHSEL", desc: "Grafik bei unveränderten Anschlüssen und gleicher Gerätekennung wechseln", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Gerätegrafik wechseln", cmd: "mod.redraw", kind: "redraw", search: true } }) },
   { id: "mod.swap", label: "Tauschen", cmd: "TAUSCHEN", alias: "W", desc: "Symbol tauschen, Kennzeichen bleibt", own: true, run: () => store.set({ dialog: "choose", choice: { title: "Gerät tauschen", cmd: "mod.swap", kind: "swap", search: true } }) },
   { id: "mod.delete", label: "Löschen", cmd: "LÖSCHEN", keys: "Entf", stage: T4 },
   // Arrange

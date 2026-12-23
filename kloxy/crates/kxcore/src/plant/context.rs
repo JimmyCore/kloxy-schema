@@ -271,6 +271,7 @@ impl Workspace {
             }
             v.push(MenuItem::item("Kennzeichen ändern", "edit.rename", "F2"));
             if project {
+                v.push(MenuItem::item("Grafik wechseln …", "mod.redraw", ""));
                 v.push(MenuItem::item("Tauschen …", "mod.swap", "W"));
                 v.push(MenuItem::item("Artikeltyp …", "dev.type", ""));
                 v.push(MenuItem::item("Artikel zuweisen …", "dev.article", ""));

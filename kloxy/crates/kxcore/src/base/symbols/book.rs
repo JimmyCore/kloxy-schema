@@ -87,6 +87,11 @@ impl SymbolBook {
         kxsdk::api::tools::cached_symbol(&mut self.cache, Self::READ, path)
     }
 
+    /// Recheck a library entry before applying it to an existing device.
+    pub(crate) fn current_definition(&self, path: &Path) -> Option<SymbolDefinition> {
+        (Self::READ)(path).ok()
+    }
+
     pub fn named_definition(&mut self, id: &str) -> Option<Rc<SymbolDefinition>> {
         use kxsdk::api::symbols::{SymbolLibrary, SymbolRef};
         self.definition(SymbolRef::Named(id))

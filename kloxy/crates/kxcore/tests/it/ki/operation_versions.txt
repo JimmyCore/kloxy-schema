@@ -84,6 +84,7 @@ command.mod.lock 1 dde360394d79a8c8d6ad4a38953de2c9
 command.mod.mirror 1 76e3f2ba94db9e909180ab2f77b4baa5
 command.mod.move 1 4b86cbe4a678e249fdc3290cc95bac65
 command.mod.protect 1 233ae7449142988a0e77f6908610b201
+command.mod.redraw 1 6b2958002cc9cc1a99e24cec9a6e3e39
 command.mod.rotate 1 00ba02d9e8b82aaf4b7080b461c31769
 command.mod.rotate.180 1 0f72ce8c1d307952751ef2dc189a01d6
 command.mod.rotate.left 1 9980327eebe15f4516d5a481d3ec7742

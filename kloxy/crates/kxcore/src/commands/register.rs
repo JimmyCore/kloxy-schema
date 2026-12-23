@@ -148,6 +148,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         .ai("Paket gesetzt", "Paket unter die Schienen setzen: 'target' = Paket (Abgang 1~, Abgang 3~, Motorabgang 3~, Heizung 3~), 'x' = Stelle im Blatt."),
     CommandSpec::project("insert.macro").on_view().kloxy(),
     CommandSpec::page("insert.date").on_view().kloxy(),
+    CommandSpec::page("mod.redraw").kloxy(),
     CommandSpec::page("mod.swap").kloxy(),
     CommandSpec::project("proj.data").kloxy(),
     CommandSpec::project("proj.company").kloxy(),

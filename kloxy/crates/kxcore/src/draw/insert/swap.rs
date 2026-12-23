@@ -56,6 +56,67 @@ pub fn swap_candidates(w: &mut Workspace, query: &str, wide: bool, max: usize) -
         .collect()
 }
 
+/// Only expose candidates whose named pins agree. Final coordinates are checked on application.
+pub fn graphic_candidates(w: &mut Workspace, query: &str, max: usize) -> Vec<SwapCandidate> {
+    let Ok((page, device, kind, _, _)) = selected_device(w) else { return vec![] };
+    let Some(model) = w.doc.model(page) else { return vec![] };
+    let Some(placed) = model.device_of(device) else { return vec![] };
+    let Some(identity) = placed.placement.filter(|_| placed.master.is_none() && !placed.pins.is_empty()) else { return vec![] };
+    let register = w.doc.devices();
+    let Some(current) = register.placement(identity) else { return vec![] };
+    let query = query.to_lowercase();
+    let mut seen = std::collections::BTreeSet::new();
+    let index = w.doc.book.index();
+    index
+        .iter()
+        .filter(|s| {
+            if s.kind.trim() != kind.trim() || !s.device || s.pins.len() != placed.pins.len() || s.id.eq_ignore_ascii_case(current.symbol.trim()) {
+                return false;
+            }
+            if !s.pins.iter().zip(&placed.pins).all(|((name, _), pin)| name.trim() == pin.name.trim()) {
+                return false;
+            }
+            if !seen.insert(s.id.to_ascii_uppercase()) {
+                return false;
+            }
+            let hay = format!("{} {} {}", s.id, s.name, s.group).to_lowercase();
+            query.split_whitespace().all(|term| hay.contains(term))
+        })
+        .take(max)
+        .map(|s| SwapCandidate { id: s.id.clone(), name: s.name.clone(), group: s.group.clone(), kind: s.kind.clone() })
+        .collect()
+}
+
+pub fn redraw(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
+    let (page, device, _, _, tag) = match selected_device(w) {
+        Ok(it) => it,
+        Err(e) => return no(w, e),
+    };
+    let id = arg.unwrap_or_default().trim();
+    let index = w.doc.book.index();
+    let mut matches = index.iter().filter(|s| s.id.eq_ignore_ascii_case(id));
+    let first = matches.next();
+    if matches.next().is_some() {
+        return no(w, "Symbolkennung in mehreren Bibliotheken vorhanden. Bibliotheksauswahl prüfen.");
+    }
+    let Some(def) = first.and_then(|i| w.doc.book.current_definition(&i.path)) else {
+        return no(w, format!("Symbol «{id}» ist in den verfügbaren Bibliotheken nicht lesbar."));
+    };
+    if first.is_none_or(|entry| entry.pins != def.pin_list() || entry.name != def.name || entry.kind != kxmodel::kindcode::kind_of(def.role, &def.family)) {
+        return no(w, "Bibliothek geändert. Bitte die Symbole neu laden.");
+    }
+    let placement = w.doc.model(page).and_then(|m| m.device_of(device).and_then(|d| d.placement));
+    if let Err(e) = w.doc.redraw_graphic(page, device, &def) {
+        return no(w, e.to_string());
+    }
+    if let Some(ids) = w.doc.model(page).and_then(|m| m.devices.iter().find(|d| d.placement == placement).map(|d| d.members.clone())) {
+        w.select_ids(page, ids);
+    }
+    w.doc.touch(page);
+    w.doc.book.remember(id);
+    ok(w, format!("{} mit Grafik {} dargestellt.", tag.trim(), def.name), vec![page])
+}
+
 /// `mod.swap`: replaces the selected device with another symbol. Argument: symbol id. Tag, article type,
 /// pin texts, contacts and wires stay (`Edit::Swap`); only symbols of the same group.
 pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {

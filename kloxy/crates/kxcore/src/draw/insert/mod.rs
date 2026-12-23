@@ -23,7 +23,7 @@ pub use kits::{apply_kit_at, insert_kit, kit_index, kit_plan, kits, snap_kit_x, 
 pub(crate) use macros::load_drawing;
 pub use macros::{apply_macro_at, insert_macro, save_objects, save_objects_with};
 pub use rails::{ewd_files, insert_net, macro_dir, macro_file, net_dir, rail_sets};
-pub use swap::{swap, swap_candidates, SwapCandidate};
+pub use swap::{graphic_candidates, redraw, swap, swap_candidates, SwapCandidate};
 
 use crate::workspace::Document;
 use kxmodel::symbol::SymbolDefinition;

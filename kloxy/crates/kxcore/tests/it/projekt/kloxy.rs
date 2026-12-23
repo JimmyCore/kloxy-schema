@@ -2929,6 +2929,59 @@ fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P
     }
 }
 
+#[test]
+fn motor_graphic_preserves_registered_identity_named_pins_and_wiring() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (mut w, _p) = open_with("graphic-motor", |_| {});
+    let path = w.doc.project_path().unwrap().clone();
+    let page = 104;
+    let first = symbol("MOTORA", kxmodel::Role::Main, "Ger_M", &[("U", [0., 0.]), ("V", [40., 0.]), ("W", [80., 0.])]);
+    let mut second = first.clone();
+    second.id = "MOTORB".into();
+    second.name = "Motor B".into();
+    second.frame[2] += 10.;
+    let book = w.doc.kloxy.as_mut().unwrap();
+    let id = put(book, page, &first, [500., 800.], Some("-M400"), &[(kxmodel::Field::Desc, "Ventilator")]);
+    wire(book, page, [500., 800.], [500., 720.]);
+    book.folder.save().unwrap();
+    drop(w);
+    let mut w = Workspace::open(&path);
+    let before = w.doc.model(page).unwrap();
+    let motor = before.device_of(id).unwrap();
+    let placement = motor.placement.unwrap();
+    let redraw = |w: &mut Workspace, def: &kxmodel::symbol::SymbolDefinition| w.doc.redraw_graphic(page, id, def);
+    let mut crossed = second.clone();
+    crossed.pins[1].name = "W".into();
+    crossed.pins[2].name = "V".into();
+    let mut shifted = second.clone();
+    shifted.pins[1].at[1] += 10.;
+    let mark = w.doc.step_mark();
+    for incompatible in [&crossed, &shifted] {
+        assert!(redraw(&mut w, incompatible).is_err());
+        assert_eq!(w.doc.step_mark(), mark);
+        assert_eq!(w.doc.model(page).unwrap().devices, before.devices);
+    }
+    redraw(&mut w, &second).unwrap();
+    let check = |w: &Workspace| {
+        let sheet = w.doc.model(page).unwrap();
+        let next = sheet.devices.iter().find(|d| d.placement == Some(placement)).unwrap();
+        assert_eq!(next.tag(), motor.tag());
+        assert_eq!(next.article, motor.article);
+        let pins = |d: &kxmodel::Placement| d.pins.iter().map(|p| (p.name.clone(), p.at)).collect::<Vec<_>>();
+        assert_eq!(pins(next), pins(motor));
+        assert_eq!(sheet.wires, before.wires);
+        assert_eq!(w.doc.devices().placement(placement).unwrap().symbol, "MOTORB");
+    };
+    check(&w);
+    assert!(w.undo());
+    assert_eq!(w.doc.model(page).unwrap().devices, before.devices);
+    assert!(w.redo());
+    check(&w);
+    w.save().unwrap();
+    drop(w);
+    check(&Workspace::open(&path));
+}
+
 /// Places `def` at `at` on sheet `page` with `tag` and the texts `texts`; gives the device.
 fn put(k: &mut kxkxp::store::Project, page: i64, def: &kxmodel::symbol::SymbolDefinition, at: kxmodel::P, tag: Option<&str>, texts: &[(kxmodel::Field, &str)]) -> kxmodel::ElementId {
     use kxmodel::edit::{Book, Edit, Store};

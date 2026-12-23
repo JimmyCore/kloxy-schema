@@ -87,6 +87,10 @@ pub async fn choices(core: State<'_, CoreHandle>, kind: String, query: Option<St
         }
         "twin" => core.call(|c| c.twin_conflict_choices()).await?.into_iter().map(|(arg, label, hint)| Choice { arg, label, hint }).collect(),
         "cable" => core.call(|c| c.doc.strip_tags(Numbered::Cores)).await?.into_iter().map(|t| Choice { arg: t.clone(), label: t, hint: String::new() }).collect(),
+        "redraw" => {
+            let q = query.unwrap_or_default();
+            core.call(move |c| insert::graphic_candidates(c, &q, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()
+        }
         "swap" => {
             let q = query.unwrap_or_default();
             core.call(move |c| insert::swap_candidates(c, &q, false, 60)).await?.into_iter().map(|s| Choice { arg: s.id, label: s.name, hint: format!("{} · {}", s.group, s.kind) }).collect()

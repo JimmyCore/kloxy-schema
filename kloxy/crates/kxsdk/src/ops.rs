@@ -6,6 +6,35 @@ use kxmodel::symbol::SymbolDefinition;
 use kxmodel::{DevPart, DeviceId, ElementId, Field, SheetId, What, P};
 use std::sync::Arc;
 
+/// Change only the graphic of a registered device. A redraw keeps placement and
+/// wiring. The store checks the actual transformed pin and port coordinates.
+pub fn redraw<S: Schematic + ?Sized>(s: &mut S, page: i64, device: ElementId, def: &SymbolDefinition) -> Result<(), EditError> {
+    let sheet = s.open_sheet(page).ok_or_else(|| no_sheet(page))?;
+    let model = s.sheet(sheet).ok_or(EditError::NoSheet(sheet))?;
+    let placed = model.device_of(device).ok_or(EditError::NoElement(device))?;
+    check_graphic(placed, def)?;
+    s.apply(&Edit::Redraw { sheet, device, symbol: symbol(def) })?;
+    Ok(())
+}
+
+/// Named electrical interfaces must agree before transferring existing connections.
+pub fn check_graphic(placed: &kxmodel::Placement, def: &SymbolDefinition) -> Result<(), EditError> {
+    if placed.placement.is_none() || placed.master.is_some() || !def.device || placed.role != def.role || placed.family != def.family {
+        return Err(EditError::Refused("Das Ersatzsymbol muss zur Geräteart und Rolle passen.".into()));
+    }
+    let mut names = std::collections::BTreeSet::new();
+    if placed.pins.is_empty()
+        || placed.pins.len() != def.pins.len()
+        || placed.pins.iter().zip(&def.pins).any(|(current, next)| {
+            let name = current.name.trim();
+            name.is_empty() || !names.insert(name) || name != next.name.trim()
+        })
+    {
+        return Err(EditError::Refused("Anschlussnamen oder Reihenfolge stimmen nicht eindeutig überein.".into()));
+    }
+    Ok(())
+}
+
 /// Applies the operation that `make` builds for sheet `page`, on either store.
 pub fn apply<S: Schematic + ?Sized>(s: &mut S, page: i64, make: impl FnOnce(SheetId) -> Edit) -> Result<Applied, EditError> {
     let sheet = s.open_sheet(page).ok_or_else(|| no_sheet(page))?;

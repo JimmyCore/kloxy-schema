@@ -215,10 +215,14 @@ impl Document {
         self.transaction(page, if join { Join::Compact } else { Join::New }, true, f, after)
     }
 
-    /// A proposal can still contain provisional tags. Moving one text or a wire must leave
-    /// numbering to acceptance, just like the placement tools in that proposal.
-    pub(crate) fn edit_proposal_geometry<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
+    /// Redrawing graphics and moving provisional objects must leave all existing tags alone.
+    pub(crate) fn edit_geometry<T>(&mut self, page: i64, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.transaction(page, Join::New, false, |k| f(k), |_, _| {})
+    }
+
+    /// A graphics-only change must never renumber the circuit.
+    pub fn redraw_graphic(&mut self, page: i64, device: kxmodel::ElementId, definition: &kxmodel::symbol::SymbolDefinition) -> Result<(), EditError> {
+        self.edit_geometry(page, |s| kxsdk::api::ops::redraw(s, page, device, definition)).map(|_| ())
     }
 
     fn transaction<T>(

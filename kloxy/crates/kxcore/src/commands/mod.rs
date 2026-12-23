@@ -480,6 +480,7 @@ fn exec_core(w: &mut Workspace, id: &str, arg: Option<&str>) -> CommandOut {
         "insert.kit" => crate::draw::insert::insert_kit(w, arg),
         "insert.macro" => crate::draw::insert::insert_macro(w, arg),
         "insert.date" => crate::draw::insert::insert_date(w, arg),
+        "mod.redraw" => crate::draw::insert::redraw(w, arg),
         "mod.swap" => crate::draw::insert::swap(w, arg),
         "mod.lock" => crate::draw::protect::protect(w, true),
         "mod.unlock" => crate::draw::protect::protect(w, false),
