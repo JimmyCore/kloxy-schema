@@ -147,7 +147,10 @@ The final command returns 5 until release evidence exists.
 
 Studio and CLI start their own executable with a private worker argument. Windows
 creates an AppContainer without capabilities and a one-process job with a memory limit.
-The application sends bounded frames over two inherited pipes. Only the host can dispatch
+Both directions share 8 MiB of JSON payload across the initial request, tool calls,
+replies and final result. The sender checks the remaining budget before writing a frame.
+Use independent files for declared sources and native job data. The host rejects
+multiply linked inputs and checks the resolved Windows file handle against its expected path. Only the host can dispatch
 tools or retain the private proposal. If process setup fails the application returns an error.
 Standalone library fixtures still exercise the embedded engine directly. The startup probe
 checks a temporary sentinel and loopback. It does not certify all filesystem ACLs or networks.
@@ -176,6 +179,10 @@ member by stable ID. Dropping the draft cancels all proposed changes. Publish to
 a fresh directory outside the source project. The copy contains the KXP and native
 drawing files, including any detached drawings as standalone files. Job manifests,
 sidecars, unrelated files and EWF conversions are outside this operation.
+
+Undoing an attachment releases the source from the active copy. Redo rechecks its
+saved contents. A new attachment after undo replaces the redo branch. The original
+standalone drawing stays in place.
 
 The host checks relative paths, collisions, source changes and membership after
 reopening the staged files. A changed source or a failed step leaves the target

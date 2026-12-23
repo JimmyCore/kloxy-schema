@@ -200,11 +200,8 @@ fn entry_source(root: &str, entry: &str) -> Result<String, (u8, &'static str)> {
     }
     let root = Path::new(root).canonicalize().map_err(|_| invalid)?;
     let path = root.join(relative);
-    if path.canonicalize().map_err(|_| invalid)? != path || !path.is_file() {
-        return Err(invalid);
-    }
     let mut body = String::new();
-    std::fs::File::open(path).map_err(|_| invalid)?.take(65537).read_to_string(&mut body).map_err(|_| invalid)?;
+    kxcore::ai::worker::host::open_input(&path).map_err(|_| invalid)?.take(65537).read_to_string(&mut body).map_err(|_| invalid)?;
     if body.len() > 65536 {
         return Err((6, "inputLimit"));
     }

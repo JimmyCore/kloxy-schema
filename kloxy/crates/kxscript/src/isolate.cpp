@@ -4,6 +4,16 @@
 #include <windows.h>
 #include <userenv.h>
 
+extern "C" int kx_single_input(HANDLE file, const wchar_t* expected) {
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileType(file) != FILE_TYPE_DISK || !GetFileInformationByHandle(file, &info) ||
+        info.nNumberOfLinks != 1 || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+        return 0;
+    wchar_t path[32768];
+    DWORD count = GetFinalPathNameByHandleW(file, path, 32768, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    return count && count < 32768 && wcscmp(path, expected) == 0;
+}
+
 struct Owned {
     HANDLE h = nullptr;
     ~Owned() { if (h) CloseHandle(h); }

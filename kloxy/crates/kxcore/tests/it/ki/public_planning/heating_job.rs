@@ -630,6 +630,74 @@ fn heating_transactions_match_on_disk_and_in_editor_history() {
 }
 
 #[test]
+fn attachment_history_tracks_the_selected_source() {
+    use kxcore::{
+        ai::worker::native::stage_batch,
+        jobs::ProjectDraft,
+        pages::{create_workspace, ProjectFormat},
+    };
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("member-history");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    drop(HeatingJob::open_example_copy(temp.path(), "source", "h01-ch").unwrap());
+    let file = temp.join("source/Project.kxp");
+    let empty = std::path::Path::new("");
+    drop(create_workspace("Extra", temp.path(), empty, empty, "Reserve", ProjectFormat::Kloxy, false).unwrap());
+    let extra = temp.join("Extra.kxs");
+    let before = crate::projekt::twin::snapshot(&extra);
+    let session = || {
+        let draft = ProjectDraft::open(&file).unwrap();
+        let base = draft.revision();
+        draft.session(&base).unwrap().with_attachment(&extra)
+    };
+    let attach = json!({"op":"attach","name":"Reserve"});
+    let undo = json!({"op":"undo"});
+    let redo = json!({"op":"redo"});
+    let run = |ops| stage_batch(session(), ops, Default::default(), |_| true).unwrap();
+    let plain = run(vec![attach.clone()]);
+    let replay = run(vec![attach.clone(), undo.clone(), redo.clone()]);
+    assert_eq!(plain.info(), replay.info());
+    let branch = run(vec![attach.clone(), undo.clone(), json!({"op":"attach","name":"Selected"})]);
+    assert_eq!(branch.info()["redo"], 0);
+    assert_eq!(branch.info()["undo"], 1);
+    let exported = branch.publish(&temp.join("edition"), false).unwrap();
+    let reopened = ProjectDraft::open(&exported).unwrap();
+    assert!(reopened.project().objects().schematics.iter().any(|(_, d)| d.name == "Selected"));
+    assert_eq!(before, crate::projekt::twin::snapshot(&extra));
+    let removed = run(vec![attach, undo]);
+    let mut editor = Workspace::open(&extra);
+    crate::projekt::apply_edit(&mut editor, 1, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [100., 200.], text: "Manual".into(), size: 10. });
+    editor.save().unwrap();
+    drop(editor);
+    assert!(replay.publish(&temp.join("stale"), false).is_err());
+    assert!(!temp.join("stale").exists());
+    removed.publish(&temp.join("without"), false).unwrap();
+    assert!(!temp.join("without/Extra.kxs").exists());
+}
+
+#[test]
+fn private_job_refuses_shared_inputs_before_a_write() {
+    use kxcore::jobs::ProjectDraft;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("job-input");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    let root = temp.join("source");
+    let mut job = HeatingJob::create(&root, binding(), company(), serde_json::from_str(include_str!("heating.json")).unwrap()).unwrap();
+    let trial = job.preview_pump(&pump(job.ensure_plant(&plant()).unwrap())).unwrap();
+    let file = root.join("Project.kxp");
+    let copy = ProjectDraft::open(&file).unwrap();
+    std::fs::hard_link(&file, temp.join("external.kxp")).unwrap();
+    let before = crate::projekt::twin::snapshot(&root);
+    assert!(job.apply(trial).is_err());
+    assert!(HeatingJob::open(&root, false).is_err());
+    assert!(ProjectDraft::open(&file).is_err());
+    let destination = temp.join("rejected");
+    assert!(copy.publish(&destination).is_err());
+    assert!(!destination.exists());
+    assert_eq!(before, crate::projekt::twin::snapshot(&root));
+}
+
+#[test]
 fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
     let _settings = kxcore::settings::SettingsHere::enter();
     let temp = kxtest::Temp::new("pump-screening");

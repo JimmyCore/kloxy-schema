@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**31 implementation packages** remain · [A](#agent-1) 15 · [B](#agent-2) 16
+**29 implementation packages** remain · [A](#agent-1) 14 · [B](#agent-2) 15
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -47,9 +47,9 @@ Catalogue verification and reconciliation of changed inputs remain open.
 
 ## Next iteration
 
-**Finish one existing package at a time across A and B.** Use the [task rows](#stages)
+**Finish the active packages of one step together across A and B.** Use the [task rows](#stages)
 as the only source of status. Read the “Finish existing work” column from top to bottom,
-left to right. Take the first `active (code)` row whose prerequisites are met. Skip
+left to right. Work through the ready `active (code)` rows of the first unfinished group. Skip
 `done` rows. Keep every `open (code)` row on hold, even when a later step mentions
 starting it early. Do not start a new evidence campaign or a separate agent iteration.
 Use the [Engineering agent project](reference/engineering-agent.md#implementation-iterations)
@@ -57,13 +57,13 @@ for the checks inside the corresponding packages.
 
 ### Implementation packages
 
-Numbers link to the full SCHEMA checks. The order within each group is the order of
-review. A step is complete only when **all** its rows are done and its demonstration
+Numbers link to the full SCHEMA checks. The order within each group is the implementation order.
+Review and merge the group together. A step is complete only when **all** its rows are done and its demonstration
 passes. Finishing the existing work in a step can leave the step itself open.
 
 | Step | Finish existing work in order | Keep on hold | Demonstration for the complete step |
 |---|---|---|---|
-| [1 · Project integrity](#step-1) | [44](#schema-44) → [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
+| [1 · Project integrity](#step-1) | Completed [23](#schema-23), [44](#schema-44), [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | [38](#schema-38) → [24](#schema-24) → [31](#schema-31) → [48](#schema-48) | [47](#schema-47) | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | [32](#schema-32) → [21](#schema-21) → [26](#schema-26) → [18](#schema-18) | [49](#schema-49) | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | [40](#schema-40) → [25](#schema-25) → [33](#schema-33) → [39](#schema-39) → [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
@@ -73,17 +73,19 @@ passes. Finishing the existing work in a step can leave the step itself open.
 
 ### Implementation sequence
 
-1. **Check the current package.** Compare every linked requirement with a reproducible
+1. **Check each active package in the step.** Compare every linked requirement with a reproducible
    test on the integrated code. Use fresh copies of the [same H01 input](#first-project), base revision
    and expected roles. Keep a changed input separate. Identify the first missing check
    or failing example before editing. Do not rebuild passing features.
-2. **Finish and review it.** Keep a failing case and a valid counterpart. Fix the [owning module](reference/architecture.md#ownership-and-boundaries), exercise the supported callers and verify refusal, recovery and cold reopen.
-   Review the entire change against the row, correct findings and run the
-   [package checks](guides/testing.md) at the end. Keep independent acceptance separate.
-3. **Close it on main.** Only after the full row passes, move it to the completed table
-   in its workstream with the same ID and `done`. [Refresh the summary](#updating-the-plan).
-   Record scope, tests, outcomes and limitations in the commit. Confirm the merge gate
-   passed before taking the next row. A partial merge leaves the row active.
+2. **Finish the active work in order.** Keep a failing case and a valid counterpart.
+   Fix the [owning module](reference/architecture.md#ownership-and-boundaries) and
+   cover supported callers, refusal, recovery and cold reopen. Complete the ready
+   packages in the step before the joint review, build and full checks.
+3. **Review and merge once per step.** Review the combined changes against each
+   package, correct findings and run the [checks](guides/testing.md) together.
+   Move only passing rows to the completed table with the same ID and `done`.
+   [Refresh the summary](#updating-the-plan). Record scope, outcomes and limitations
+   per package. Confirm the merge gate passed before moving to another step.
 4. **Handle a genuine blocker.** Record the exact missing input, predecessor or check
    in the owning section. Continue only with another ready, already active row. Resume
    the earliest blocked row as soon as its input is available. Never substitute a
@@ -256,7 +258,6 @@ when another package depends on them. Record the test and scope in the merge com
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-44 | [1A · Isolate external scripts and their effects](#schema-44) | Denied, interrupted or oversized scripts leave no live writes. | active (code) |
 | SCHEMA-38 | [2A · Ship a local command line for project jobs](#schema-38) | Run, interrupt and resume a job on an offline installation. | active (code) |
 | SCHEMA-24 | [2A · Bound agent context and verify provider compatibility](#schema-24) | Scoped and cached results agree. Invalid calls make no edits. | active (code) |
 | SCHEMA-26 | [3A · Give agents revisioned visual evidence](#schema-26) | Crops match the revision and exclude private neighbours. | active (code) |
@@ -287,6 +288,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-19 | Recover interrupted changes and exchange existing projects | Recovery and adapter round trips. | done |
 | SCHEMA-22 | Publish the internal SDK operation catalogue | Registry and compatibility checks. | done |
 | SCHEMA-23 | [Enforce one transaction across SDK, tools and scripts](#schema-23) | H01 planning and desktop command batches verified through approval, undo, redo and cold reopen. | done |
+| SCHEMA-44 | [Isolate external scripts and their effects](#schema-44) | Restricted Windows worker, bounded transfers and input checks exercised on private copies. | done |
 | SCHEMA-36 | Generate the typed engineering SDK | Versioned TypeScript contracts. | done |
 
 </details>
@@ -297,7 +299,6 @@ when another package depends on them. Record the test and scope in the merge com
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-37 | [1B · Manage complete project jobs without a window](#schema-37) | Attach, detach, move and recover native copies without losing IDs. | active (code) |
 | SCHEMA-46 | [1B · Exchange standalone and linked projects](#schema-46) | Show losses before export and reconcile external edits without changing the source. | open (code) |
 | SCHEMA-47 | [2B · Turn briefs and source documents into project decisions](#schema-47) | Confirm cited facts once and reopen the same room exceptions, unknowns and conflicts. | open (code) |
 | SCHEMA-48 | [2B · Author company and personal symbol libraries](#schema-48) | Switch motor graphics without rewiring or changing equipment identity. | active (code) |
@@ -332,6 +333,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-17 | Guide a planner through a whole project change | Proposals use the displayed revision. | done |
 | SCHEMA-29 | Capture product variants with source evidence | Versioned evidence for variants. | done |
 | SCHEMA-30 | [Search the reviewed catalogue in engineering language](#schema-30) | Desktop and agent agree on actuator alternatives and refusals. H01 pump screening preserves the project without a motor rating. | done |
+| SCHEMA-37 | [Manage complete project jobs without a window](#schema-37) | Native project handover, membership history, interrupted publication and restore verified. | done |
 
 </details>
 

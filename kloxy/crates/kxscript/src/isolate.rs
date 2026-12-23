@@ -5,11 +5,18 @@ use std::os::windows::{
     io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
 };
 extern "C" {
+    fn kx_single_input(file: RawHandle, expected: *const u16) -> i32;
     fn kx_restricted() -> i32;
     fn kx_completed(process: RawHandle) -> i32;
     fn kx_network_denied(port: u16) -> i32;
     fn kx_start(image: *const u16, input: RawHandle, output: RawHandle, owner: *mut RawHandle, process: *mut RawHandle) -> u32;
 }
+pub fn single_input(file: &std::fs::File, path: &std::path::Path) -> bool {
+    let expected: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    // Both borrowed inputs remain alive for the synchronous check.
+    unsafe { kx_single_input(file.as_raw_handle(), expected.as_ptr()) != 0 }
+}
+
 pub struct Child {
     pub input: PipeWriter,
     pub output: PipeReader,
