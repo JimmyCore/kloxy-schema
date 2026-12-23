@@ -248,17 +248,43 @@ impl Workspace {
     /// Only for hosts that authorised the complete project. The same tracer
     /// supplies desktop evidence and private script results.
     pub(crate) fn engineering_trace(&self, p: &Project, item: &mut kxsdk::api::tools::context::Entry) -> Result<(), String> {
-        let Some(source @ ObjectId::Aggregate(_)) = p.planning().items().get(&item.id).and_then(|i| i.binding) else {
+        let Some(source @ ObjectId::Aggregate(aggregate)) = p.planning().items().get(&item.id).and_then(|i| i.binding) else {
             item.gaps.push("aggregate".into());
             return Ok(());
         };
         let trace = self.trace_in(p, source, &mut TraceInputs::default())?;
+        if let Some(plant) = p.objects().aggregates.get(aggregate).and_then(|a| p.objects().plants.get(a.plant)) {
+            let owns = |id: kxproject::Id<kxproject::DataPoint>| item.points.iter().any(|point| point.id == id.as_u32());
+            for f in &plant.description.functions {
+                if f.point.is_some_and(owns) || f.clauses.iter().flat_map(|c| c.points()).any(owns) {
+                    item.functions.push(f.key.clone());
+                }
+            }
+            if let Some(member) = plant.schematic.and_then(|id| p.objects().schematics.get(id)) {
+                for mapping in &member.article_mappings {
+                    if trace.facts.iter().any(|f| matches!(f,Evidence::Pin{page,placement,..} if *placement==mapping.placement.as_i64() && self.doc.model(*page).is_some_and(|s|s.id==mapping.sheet))) {
+                        item.products.push(kxsdk::api::tools::context::Product {
+                            placement: mapping.placement.as_i64(),
+                            article: mapping.article.clone(),
+                            version: mapping.version,
+                            variant: serde_json::to_value(&mapping.variant).map_err(|e| e.to_string())?,
+                            sources: mapping.sources.len(),
+                        });
+                    }
+                }
+            }
+        }
         item.pages = trace.pages.into_iter().collect();
         item.gaps = trace.gaps.into_iter().collect();
         for fact in trace.facts {
-            if let Evidence::Point { key, channels, .. } = fact {
-                if let Some(point) = item.points.iter_mut().find(|point| point.key == key) {
-                    point.channels = channels.into_iter().map(|c| format!("{}/{}/{}", c.station, c.slot, c.channel)).collect();
+            use kxsdk::api::tools::context::Endpoint;
+            match fact {
+                Evidence::Pin { page, placement, pin, name, connected, peers, .. } => item.endpoints.push(Endpoint { page, placement, pin, name, connected, peers, media: vec![], process: false }),
+                Evidence::Port { page, placement, pin, name, connected, peers, media } => item.endpoints.push(Endpoint { page, placement, pin, name, connected, peers, media, process: true }),
+                Evidence::Point { key, channels, .. } => {
+                    if let Some(point) = item.points.iter_mut().find(|point| point.key == key) {
+                        point.channels = channels.into_iter().map(|c| format!("{}/{}/{}", c.station, c.slot, c.channel)).collect();
+                    }
                 }
             }
         }

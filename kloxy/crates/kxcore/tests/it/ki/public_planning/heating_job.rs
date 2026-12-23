@@ -82,6 +82,17 @@ fn a_private_heating_brief_reopens_in_studio_and_retries_without_approval_or_dup
         let preview = job.preview_pump(&input).unwrap();
         let stale = job.preview_pump(&input).unwrap();
         let result = job.apply(preview).unwrap();
+        let read = |v, restricted: bool| context::query(job.project(), &job.revision(), serde_json::from_value(v).unwrap(), |id| !restricted || id == "H01", None).unwrap().coverage.unwrap();
+        let legacy = read(json!({"op":"readiness"}), false);
+        let explicit = read(json!({"op":"readiness","target":"electrical","offset":1}), false);
+        assert_eq!(legacy.blockers, explicit.blockers);
+        assert_eq!(legacy.visible, explicit.visible);
+        assert!(!legacy.partial);
+        assert!(read(json!({"op":"readiness","target":"principle"}), false).blockers < legacy.blockers);
+        let restricted = read(json!({"op":"readiness"}), true);
+        assert!(restricted.partial);
+        assert_eq!(restricted.visible, 1);
+        assert!(serde_json::from_value::<Query>(json!({"op":"readiness","target":"unknown"})).is_err());
         assert_eq!(result.pump, "H01.PU001");
         assert_eq!(result.group.plant, "H01");
         assert_ne!(result.group.revision, input.group.revision);
@@ -165,6 +176,9 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         assert!(kxsdk::api::tools::context::query(project, &job.revision(), evidence, |id| id != "H01.PU001", None).is_err());
         let hidden = kxsdk::api::tools::context::query(project, &job.revision(), kxsdk::api::tools::context::Query::Search { text: "PU001".into(), offset: 0 }, |id| id != "H01.PU001", None).unwrap();
         assert!(hidden.items.is_empty());
+        assert_eq!(view.items[0].functions, ["H01-control"]);
+        assert!(view.items[0].endpoints.iter().any(|p| p.name == "R" && p.connected && !p.process && !p.peers.is_empty()));
+        assert!(view.items[0].endpoints.iter().any(|p| p.process && p.connected));
         let run = view.items[0].points.iter().find(|p| p.function == "R01").unwrap();
         assert!(run.channels.iter().any(|ch| ch.ends_with("/E0")));
         let pump_id = project.planning().items()["H01.PU001"].binding.unwrap();
@@ -758,7 +772,14 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
     let task = w.ai_new_task(1).unwrap();
     let plan = w.ai_tool(task, "engineering_planning", &json!({})).unwrap().0;
     let revision_key = plan["planning_revision"].clone();
-    for query in [json!({"op":"overview"}), json!({"op":"trace","key":"H01.PU001"}), json!({"op":"explain","key":"H01.PU001"}), json!({"op":"evidence","key":"H01.PU001","property":"communication"})] {
+    for query in [
+        json!({"op":"readiness"}),
+        json!({"op":"readiness","target":"principle"}),
+        json!({"op":"overview"}),
+        json!({"op":"trace","key":"H01.PU001"}),
+        json!({"op":"explain","key":"H01.PU001"}),
+        json!({"op":"evidence","key":"H01.PU001","property":"communication"}),
+    ] {
         let request = json!({"kind":"context","data":{"revision":revision_key,"query":query}});
         let result = w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).unwrap().0;
         assert_eq!(result["revision"], revision_key);
@@ -782,6 +803,11 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
         let desktop = w.planning(json!({"study":study}), None).unwrap();
         let agent = w.ai_tool(task, "engineering_planning", &json!({"study":study.to_string()})).unwrap().0;
         assert_eq!(desktop["study"], agent);
+        let draft = kxcore::jobs::ProjectDraft::open(&root.join("Project.kxp")).unwrap();
+        let base = draft.revision();
+        let job = draft.session(&base).unwrap();
+        let native = kxcore::ai::worker::native::stage_batch(job, vec![json!({"op":"pumpCandidates","request":study["data"]})], Default::default(), |_| true).unwrap();
+        assert_eq!(native.value, agent);
         assert_eq!(agent["candidates"].as_array().unwrap().len(), count);
         assert!(agent["binding"].is_null());
     }
@@ -861,6 +887,43 @@ fn both_views_and_workshop_lists_survive_each_company_profile_copy() {
             assert_eq!(after.doc.std_load().unwrap().name, "Kanton");
             assert_eq!(after.doc.page_nums(), pages);
             assert_eq!(kxcore::ai::evidence::training::interfaces(&after).unwrap()["roles"], roles);
+        }
+    }
+}
+
+#[test]
+fn reopened_control_claims_reject_text_only_and_wrong_signal_dependencies() {
+    use kxcore::jobs::ProjectDraft;
+    use kxproject::{Edit, Object};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("control-claims");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    for preset in ["h01-ch", "l01-ch", "k01-ch", "r01-ch", "combined-ch"] {
+        let workspace = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
+        let project = workspace.doc.project.as_ref().unwrap().project.clone();
+        drop(workspace);
+        let (id, plant) = project.objects().plants.iter().next().unwrap();
+        let file = temp.path().join(preset).join("Project.kxp");
+        let base = ProjectDraft::open(&file).unwrap().revision();
+        for missing in [true, false] {
+            let mut revised = project.clone();
+            let mut revised_plant = plant.clone();
+            let function = &mut revised_plant.description.functions[0];
+            if missing {
+                function.clauses.clear();
+                function.point = None;
+            } else {
+                let clause = &mut function.clauses[0];
+                clause.depends_on = vec![clause.signal.unwrap()];
+            }
+            revised.apply(&Edit::Set(id.into(), Object::Plant(revised_plant))).unwrap();
+            revised.save(&file).unwrap();
+            let cold = ProjectDraft::open(&file).unwrap();
+            assert!(cold.verify_engineering(&base, preset).is_err());
+            let check = cold.verify_engineering(&cold.revision(), preset).unwrap();
+            let status = if missing { "unverified" } else { "failed" };
+            assert!(check["checks"].as_array().unwrap().iter().any(|c| c["field"] == "description.clauses" && c["status"] == status && c["revision"] == cold.revision()), "{preset} {status}");
+            assert_eq!(check["engineeringRelease"], false);
         }
     }
 }

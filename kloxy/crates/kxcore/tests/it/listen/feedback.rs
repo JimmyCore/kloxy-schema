@@ -167,6 +167,10 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
         assert!(exhausted.attempted.is_empty());
         let fixed = suite.repair_until_checked(&mut w, &failed.revision, 1).unwrap();
         assert_eq!(fixed.stop, Stop::Verified);
+        assert!(!fixed.initial.passed());
+        assert_eq!(fixed.initial.revision, failed.revision);
+        assert!(!fixed.initial.source_revision.is_empty());
+        assert!(fixed.initial.findings.iter().all(|f| !f.field.is_empty()));
         assert_eq!(fixed.attempted, ["feedback"]);
         let repeat = suite.repair_until_checked(&mut w, &fixed.assessment.revision, 1).unwrap();
         assert_eq!(repeat.stop, Stop::Verified);

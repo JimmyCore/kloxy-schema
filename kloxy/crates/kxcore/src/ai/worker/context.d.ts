@@ -1,10 +1,12 @@
 export type ContextQuery =
-  | { op: "overview" | "readiness" | "impact"; offset?: number }
+  | { op: "readiness"; target?: "brief" | "principle" | "hardware" | "electrical" | "workshop"; offset?: number }
+  | { op: "overview" | "impact"; offset?: number }
   | { op: "assembly"; key: string; offset?: number }
   | { op: "resolve" | "trace" | "explain"; key: string }
   | { op: "evidence"; key: string; property: "communication" | "power" | "actuation" | "medium" | "heating" | "cooling" | "ventilation" | "shading" | "sensor" | "actuator"; offset?: number }
   | { op: "search"; text: string; offset?: number };
 export interface ProjectContext {
+  coverage?: { target: string; visible: number; partial: boolean; blockers: number; deferred: number };
   staged: boolean;
   revision: string;
   next: number | null;
@@ -30,9 +32,12 @@ export interface ProjectContext {
       alternatives: number;
     }[];
     points: { id: number; key: string; signal: string; function: string; channels: string[] }[];
+    products?: {placement:number; article:string; version:number; variant:unknown; sources:number}[];
+    functions?: string[];
+    endpoints?: {page:number; placement:number; pin:number; name:string; process:boolean; connected:boolean; peers:number[]; media:string[]}[];
     gaps: string[];
     pages: number[];
     questions: string[];
-    blockers?: { property: string | null; action: string; deferred: boolean; affected: number }[];
+    blockers?: { property: string | null; action: string; deferred: boolean; affected: number; source: { document: string; version: string; location: string; author: string } }[];
   }[];
 }

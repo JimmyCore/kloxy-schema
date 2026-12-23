@@ -3,8 +3,8 @@
 mod authored;
 use super::super::{new_workspace, readings, Brief, Standard, DRAWING, STRUCTURE};
 use super::*;
-pub(in crate::plant::jobs) use authored::Family;
 use authored::Inputs;
+pub(in crate::plant::jobs) use authored::{Family, Intent};
 use kxproject::{Connection, IoKind};
 use std::collections::BTreeMap;
 
@@ -135,12 +135,34 @@ fn reopen(root: &std::path::Path) -> Result<Workspace, String> {
 
 type Points = BTreeMap<&'static str, Vec<String>>;
 
+pub(in crate::plant::jobs) fn assess(p: &kxproject::Project, family: Family, intent: &[Intent]) -> Value {
+    let reason = family.check_intent(intent).and_then(|_| authored::resolve(p, family)).err();
+    let readiness = p.scoped_readiness(Target::Electrical, |_| true);
+    let blockers = readiness.questions.iter().filter(|q| q.blocker).count();
+    json!({"family":family,"eligible":reason.is_none() && p.objects().plants.iter().next().is_none(),
+        "reason":reason,"electricalBlockers":blockers,"partial":["planning"],"unsupported":["workshop","commissioning"],"verified":false})
+}
+
 pub(in crate::plant::jobs) fn generate(w: &mut Workspace, family: Family, title: &str) -> Result<Value, String> {
     let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
     if project.objects().plants.iter().next().is_some() {
         return Err("Anlagen bereits gezeichnet.".into());
     }
     let inputs = authored::resolve(project, family)?;
+    if matches!(family, Family::Heating) {
+        let mut result = super::draw_mixed(w, title, None)?;
+        let devices = result["devices"].as_array_mut().ok_or("Geräte fehlen.")?;
+        if devices.len() != MIXED.len() {
+            return Err("Geräte fehlen.".into());
+        }
+        for (device, role) in devices.iter_mut().zip(MIXED.iter()) {
+            device["tag"] = json!(format!("{}{}", role.code, role.number));
+            device.as_object_mut().ok_or("Gerät fehlt.")?.remove("field");
+        }
+        return Ok(
+            json!({"title":title,"verified":false,"groups":[{"plant":"H01","principle":result["sheets"]["principle"],"field":result["sheets"]["field"],"points":result["points"],"devices":result["devices"]}]}),
+        );
+    }
     let groups = family.groups();
     let points = register_assemblies(w, groups, &inputs)?;
     draw_assemblies(w, groups, &points, &inputs, title)
@@ -190,6 +212,10 @@ fn register_assemblies(w: &mut Workspace, groups: &[Assembly], inputs: &Inputs) 
                     add(Object::DataPoint(point))?;
                 }
             }
+        }
+        let plants = p.objects().plants.iter().map(|(id, _)| id).collect::<Vec<_>>();
+        for plant in plants {
+            changes.push(descriptions::propose(p, plant)?);
         }
         Ok((changes, "Anlage erstellt.".into()))
     })?;

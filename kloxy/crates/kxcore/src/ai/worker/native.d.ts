@@ -29,11 +29,37 @@ export interface AssemblyDrawing {
     devices:{key:string; tag:string; placement:number; pins:{[name:string]:number}}[] }[]
 }
 
+export type Family = "heating"|"ventilation"|"cooling"|"rooms"|"combined"
+export type EngineeringIntent =
+  | {kind:"measurement";sensor:string;after:string}
+  | {kind:"running";command:string;feedback:string}
+  | {kind:"demand";output:string;source:string}
+export interface PortLabel {key:string;port:string;point:string;text:string}
+
+export type Purpose = "pump"|"valve"|"feeder"|"protection"|"switching"|"cable"
+export interface SelectionRow {
+  purpose:Purpose; article:string; source:PlanningSource; reviewed_by:string;
+  limits:{[quantity:string]:{min:number;max:number;unit:string}};
+  alternatives:string[]; unchecked:string[]
+}
+export interface SelectionInputs {
+  item:string; reviewed_by:string;
+  inputs:{[quantity:string]:{value:number;unit:string;source:PlanningSource}}
+}
+export interface PumpVariant {medium:string;row:SelectionRow}
 export interface NativeApi {
   context: { query(request:ContextQuery):ProjectContext }
   plant: {
     propose(actions:Proposal[]):NativeProject
-    draw(drawing:number, family:"ventilation"|"cooling"|"rooms"|"combined", title:string):AssemblyDrawing
+    pumpCandidates(request:SelectionInputs & {medium:{value:string;source:PlanningSource}; variants:PumpVariant[]}):{
+      candidates:PumpVariant[]; excluded:{article:string; fields:string[]; source:PlanningSource}[];
+      issue:string|null; unchecked:string[]; preliminary:true; binding:null; safety_approved:false
+    }
+    compare(request:SelectionInputs & {purpose:Purpose; rows:SelectionRow[]}):{
+      matches:SelectionRow[]; issue:string|null; unchecked:string; safety_approved:false
+    }
+    assess(family:Family, intent?:EngineeringIntent[]):{family:Family;eligible:boolean;reason:string|null;electricalBlockers:number;partial:string[];unsupported:string[];verified:false}
+    draw(drawing:number, family:Family, title:string, labels?:PortLabel[], intent?:EngineeringIntent[]):AssemblyDrawing
   }
   project: {
     info():NativeProject

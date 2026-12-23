@@ -445,17 +445,59 @@ if (!drawing) throw new Error("Missing drawing")
 return kx.plant.draw(drawing.id, "cooling", "Kühlung West")
 ```
 
-Choose `cooling`, `ventilation`, `rooms` or `combined`. Specify the actual
+Choose `heating`, `cooling`, `ventilation`, `rooms` or `combined`. Specify the actual
 medium, wired sensors and fans, bus connection for H02.PU001 and exact 0-10V or
 2-10V actuator signals as applicable. The room case describes one room type and
 one cooling exception. The [CLI test](../../kloxy/crates/kxcli/tests/it/drawings.rs)
-shows all four proposal batches. Missing roles, conflicting values and populated
+shows all five proposal batches in both profiles. Missing roles, conflicting values and populated
 sheets block new generation. On an unchanged native copy, repeating the same request
 returns the recorded groups without a new edit. The project records the template,
 version, title and fingerprints of the project and drawing. A changed request, project
 or drawing requires reconciliation before replacement. Review the returned groups, sheet numbers, placements,
 pins and point keys before publishing a new copy. The drawing is a proposal.
 Open channels, addresses and product choices require separate engineering review.
+
+For a mixed H01 supply, use water, a wired pump, two wired sensors and a
+2-10V mixing valve. Check the proposed inputs before placement. A script may
+return a partial plan and ask for the missing choice. An assessment checks
+planning inputs. The drawing operation also checks the selected sheet and
+its saved revision. To label the run indication by its real port, use
+
+```ts
+const intent: EngineeringIntent[] = [
+  {kind:"measurement", sensor:"H01.T01", after:"H01.V01"},
+  {kind:"running", command:"H01.PU001.S01", feedback:"H01.PU001.R01"}
+]
+const decision = kx.plant.assess("heating", intent)
+if (!decision.eligible) return decision
+const sheet = kx.project.info().drawings[0]
+if (!sheet) throw new Error("Missing drawing")
+return kx.plant.draw(sheet.id, "heating", "Heizkreis West", [
+  {key:"H01.PU001", port:"R", point:"H01.PU001.R01", text:"Pumpe in Betrieb"}
+], intent)
+```
+
+A label changes a point description on a new assembly. It cannot move a terminal,
+replace an existing wire or turn a command into feedback. Use
+`kx.plant.pumpCandidates` for preliminary duty screening and `kx.plant.compare`
+for a table comparison against planning evidence. Each accepts up to 128 rows.
+The host resolves exact equipment and named pins using the separately reviewed
+`native products` operation. A script has no catalogue write permission.
+
+### Check a saved engineering example
+
+Run `native info <project.kxp>` and then
+`native verify <project.kxp> --revision <revision> --preset h01-ch --json`.
+Choose h01, l01, k01, r01 or combined with the ch or compact suffix. The verifier
+opens the single saved KXS independently. It compares scoped points and function
+dependencies, process neighbours, actual field paths, printed pages and point lists.
+Descriptions, overrides and test obligations belong to the native project. The
+report includes the source revision, applicable case, object, field, expected and
+observed values. Open questions and absent evidence block verification with exit 5.
+Existing commissioning results whose definitions lack the new equipment or
+signal dependencies may require rechecking after an upgrade.
+A changed source returns exit 4. The examples leave controller and field acceptance
+open. No command in this workflow issues a project.
 
 ## Context for a coding agent
 
@@ -469,6 +511,11 @@ const pump = kx.context.query({ op: "trace", key: "H01.PU001" })
 ```
 
 Use overview, search, assembly and readiness with the returned next offset.
+Readiness defaults to electrical. Request brief, principle, hardware, electrical
+or workshop explicitly with `target`. The coverage block counts visible items,
+blocking questions and deferred blockers before pagination. Partial visibility
+cannot clear a project. Trace includes linked functions, named pins, process
+ports, channel references and pinned product versions when available.
 Resolve, explain and trace accept a stable planning key or a unique short tag.
 Use the exact key to inspect evidence for one property. For example,
 `kx.context.query({op:"evidence", key:"H01.PU001", property:"communication"})`

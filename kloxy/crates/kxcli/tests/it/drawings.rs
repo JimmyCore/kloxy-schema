@@ -60,6 +60,7 @@ fn authored_families_reopen_under_both_profiles() {
         let info = run(&["native", "info", &path], Value::Null, 0);
         let base = info["revision"].as_str().unwrap();
         for (family, raw, count) in [
+            ("heating", include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json"), 6),
             ("cooling", include_str!("../../../kxcore/src/plant/jobs/starter/cooling.json"), 3),
             ("ventilation", include_str!("../../../kxcore/src/plant/jobs/starter/ventilation.json"), 9),
             ("rooms", include_str!("../../../kxcore/src/plant/jobs/starter/rooms.json"), 1),
@@ -67,9 +68,19 @@ fn authored_families_reopen_under_both_profiles() {
         ] {
             let actions = proposals(raw);
             let title = format!("West {first}");
-            let script = format!("kx.plant.propose({}); return kx.plant.draw(kx.project.info().drawings[0]!.id,'{family}','{title}');", json!(actions));
+            let labels = if family == "heating" { json!([{"key":"H01.PU001","point":"H01.PU001.R01","port":"R","text":"Pumpe in Betrieb"}]) } else { json!([]) };
+            let script = format!("kx.plant.propose({}); return kx.plant.draw(kx.project.info().drawings[0]!.id,'{family}','{title}',{labels});", json!(actions));
             let preview = ["native", "run", &path, "--revision", base, "--preview"];
             if first == 100 {
+                if family == "heating" {
+                    run(&preview, json!(script.replace("\"port\":\"R\"", "\"port\":\"S\"")), 5);
+
+                    let incompatible = script.replace(&format!(",{labels});"), &format!(",{labels},[{{kind:'running',command:'H01.PU001.S01',feedback:'H01.PU001.S01'}}]);"));
+                    assert_ne!(script, incompatible);
+                    run(&preview, json!(incompatible), 5);
+                    let partial = run(&preview, json!("return kx.plant.assess('heating');"), 0);
+                    assert_eq!(partial["value"]["eligible"], false);
+                }
                 let bad = match family {
                     "rooms" => script.replace("\"value\":false", "\"value\":true"),
                     "combined" => script.replace("\"bus\"", "\"wired\""),
@@ -90,6 +101,7 @@ fn authored_families_reopen_under_both_profiles() {
             assert_eq!(published["value"], *drawing);
             let saved = published["file"].as_str().unwrap();
             let preset = match family {
+                "heating" => "h01",
                 "rooms" => "r01",
                 "ventilation" => "l01",
                 "cooling" => "k01",
@@ -97,12 +109,34 @@ fn authored_families_reopen_under_both_profiles() {
             };
             let profile = if first == 100 { "ch" } else { "compact" };
             let mut workspace = kxcore::Workspace::open(&root.join(&copy).join("Project.kxs"));
-            let checked = kxcore::ai::evidence::training::review(&mut workspace, &format!("{preset}-{profile}")).unwrap();
-            assert_eq!(checked.paths.len(), count);
-            assert!(!checked.issued);
+            if preset == "h01" {
+                let feedback = kxcore::ai::evidence::heating::review(&mut workspace, &format!("h01-{profile}")).unwrap();
+                assert!(feedback.verified);
+                assert!(workspace.doc.project.as_ref().unwrap().project.objects().data_points.iter().any(|(_, p)| p.text == "Pumpe in Betrieb"));
+                assert_eq!(groups[0]["devices"][0]["tag"], "PU001");
+                assert!(groups[0]["devices"][0]["pins"]["R"].is_number());
+            } else {
+                let checked = kxcore::ai::evidence::training::review(&mut workspace, &format!("{preset}-{profile}")).unwrap();
+                assert_eq!(checked.paths.len(), count);
+                assert!(!checked.issued);
+            }
             drop(workspace);
             let current = run(&["native", "info", saved], Value::Null, 0);
             let revision = current["revision"].as_str().unwrap();
+            let report = run(&["native", "verify", saved, "--revision", revision, "--preset", &format!("{preset}-{profile}")], Value::Null, 5);
+            assert_eq!(report["revision"], revision);
+            assert_eq!(report["functions"].as_array().unwrap().len(), groups.len());
+            assert_eq!(report["protocols"].as_array().unwrap().len(), groups.len());
+            assert_eq!(report["engineeringRelease"], false);
+            assert_eq!(report["status"], "blocked");
+            for check in report["checks"].as_array().unwrap() {
+                assert_eq!(check["revision"], revision);
+                match check["field"].as_str().unwrap() {
+                    "print.warnings" => assert!(check["observed"].is_array()),
+                    "article.variant" | "function.evidence" | "normative.clause" => assert_eq!(check["status"], "unverified"),
+                    _ => assert_eq!(check["status"], "verified", "{family} {check}"),
+                }
+            }
             let overview = run(&["native", "query", saved, "--scope", "project", "--revision", revision], json!({"op":"overview"}), 0);
             assert!(!overview["items"].as_array().unwrap().is_empty());
             let repeat = run(&["native", "run", saved, "--revision", revision, "--preview"], json!(script), 0);

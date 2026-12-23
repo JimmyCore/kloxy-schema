@@ -42,6 +42,8 @@ pub enum Query {
         key: String,
     },
     Readiness {
+        #[serde(default = "electrical")]
+        target: Target,
         #[serde(default)]
         offset: usize,
     },
@@ -51,11 +53,27 @@ pub enum Query {
     },
 }
 
+fn electrical() -> Target {
+    Target::Electrical
+}
+
+/// Counts cover the permitted graph before pagination. A partial read cannot clear the project.
+#[derive(Debug, Serialize)]
+pub struct Coverage {
+    pub target: Target,
+    pub visible: usize,
+    pub partial: bool,
+    pub blockers: usize,
+    pub deferred: usize,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Context {
     pub revision: String,
     pub staged: bool,
     pub items: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<Coverage>,
     pub next: Option<usize>,
     /// None when there is no staged change to inspect.
     pub affected: Option<Vec<String>>,
@@ -87,6 +105,12 @@ pub struct Entry {
     pub parent: Option<String>,
     pub fields: Vec<Field>,
     pub points: Vec<Point>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub endpoints: Vec<Endpoint>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub products: Vec<Product>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub functions: Vec<String>,
     pub gaps: Vec<String>,
     pub pages: Vec<i64>,
     pub questions: Vec<String>,
@@ -95,11 +119,33 @@ pub struct Entry {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Product {
+    pub placement: i64,
+    pub article: String,
+    pub version: u32,
+    pub variant: serde_json::Value,
+    pub sources: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Endpoint {
+    pub page: i64,
+    pub placement: i64,
+    pub pin: u32,
+    pub name: String,
+    pub process: bool,
+    pub connected: bool,
+    pub peers: Vec<u32>,
+    pub media: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Blocker {
     pub property: Option<Property>,
     pub action: String,
     pub deferred: bool,
     pub affected: usize,
+    pub source: kxproject::planning::Source,
 }
 
 #[derive(Debug, Serialize)]
@@ -162,8 +208,8 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
             entries.retain(|(id, item)| id.to_lowercase().contains(&q) || item.name.to_lowercase().contains(&q));
             offset
         }
-        Query::Readiness { offset } => {
-            readiness = Some(project.scoped_readiness(Target::Electrical, &visible));
+        Query::Readiness { offset, target } => {
+            readiness = Some(project.scoped_readiness(target, &visible));
             details = true;
             offset
         }
@@ -222,6 +268,13 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
         return Err(invalid());
     }
     let next = (offset + PAGE < entries.len()).then_some(offset + PAGE);
+    let coverage = readiness.as_ref().map(|r| Coverage {
+        target: r.target,
+        visible: entries.len(),
+        partial: entries.len() != plan.items().len(),
+        blockers: r.questions.iter().filter(|q| q.blocker).count(),
+        deferred: r.questions.iter().filter(|q| q.blocker && q.deferred).count(),
+    });
     let mut items = Vec::new();
     for (id, item) in entries.into_iter().skip(offset).take(PAGE) {
         let mut fields = Vec::new();
@@ -261,7 +314,7 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
             if !questions.contains(&question.action) {
                 questions.push(question.action.clone());
             }
-            blockers.push(Blocker { property: question.key, action: question.action.clone(), deferred: question.deferred, affected: question.affected.len() });
+            blockers.push(Blocker { property: question.key, action: question.action.clone(), deferred: question.deferred, source: question.source.clone(), affected: question.affected.len() });
         }
         items.push(Entry {
             id: id.clone(),
@@ -270,6 +323,9 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
             parent: item.parent.clone().filter(|p| visible(p)),
             fields,
             points,
+            endpoints: vec![],
+            products: vec![],
+            functions: vec![],
             gaps: vec![],
             pages: vec![],
             questions,
@@ -283,5 +339,5 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
         }
         None => (None, next),
     };
-    Ok(Context { staged, revision: revision.into(), items, next: evidence_next.or(next), affected, evidence })
+    Ok(Context { coverage, staged, revision: revision.into(), items, next: evidence_next.or(next), affected, evidence })
 }

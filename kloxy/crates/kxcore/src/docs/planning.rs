@@ -136,7 +136,13 @@ impl Workspace {
                 if p.planning_revision() != revision {
                     return Err("Planung geändert. Übersicht erneut laden.".into());
                 }
-                let view = kxsdk::api::tools::context::query(&p, &revision, query, |_| true, None).map_err(|_| "Kontext fehlt oder ist nicht eindeutig.")?;
+                let trace = matches!(query, kxsdk::api::tools::context::Query::Trace { .. });
+                let mut view = kxsdk::api::tools::context::query(&p, &revision, query, |_| true, None).map_err(|_| "Kontext fehlt oder ist nicht eindeutig.")?;
+                if trace {
+                    for item in &mut view.items {
+                        self.engineering_trace(&p, item)?;
+                    }
+                }
                 serde_json::to_value(view).map_err(|e| e.to_string())
             }
             Study::Rooms(c) => p.planning().compare_rooms(&c),
