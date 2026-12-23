@@ -10,6 +10,7 @@ pub use pack::product_pack;
 mod products;
 mod profile;
 mod session;
+mod studio;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
 pub use session::{NativeAccess, NativeJob};
@@ -18,6 +19,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+pub use studio::{ModulePreview, StudioModule};
 
 #[derive(Clone)]
 struct Input {

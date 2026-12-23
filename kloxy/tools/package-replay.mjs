@@ -14,7 +14,11 @@ const pkg = resolve(directory);
 const root = resolve(output);
 const manifest = await verify(pkg, id);
 mkdirSync(root);
-const report = {
+const started = performance.now();
+const attempt = {mode:"offlineReplay",build:id,path:"coding",tools:manifest.version,profile:hashProfile(),
+  task:"public-h01",attempt:1,model:null,usage:null,reviewed:false,failures:[],corrections:0};
+function hashProfile() {return manifest.files["standard.json"].sha256;}
+const report = {attempt,
   format: 1, kind: "scriptedReplay", package: id, version: manifest.version,
   release: "open", status: "failed", steps: [],
   omitted: ["humanReview", "liveAgent", "studio", "installation"],
@@ -71,6 +75,7 @@ function run(args, expected = 0, input) {
   const response = JSON.parse(result.stdout);
   step.outcome = response.code ?? response.status;
   step.digest = hash(result.stdout);
+  if (result.status) attempt.failures.push({operation:step.command,code:response.code,exit:result.status});
   assert.equal(result.status, expected, JSON.stringify(step));
   return response;
 }
@@ -98,12 +103,17 @@ try {
   const entry = ["--job",job,"--entry","main.ts"];
   const draft = ["run",...entry,"--draft"];
   writeFileSync(script,source.replace("group.pump(","group.missingPump("),{flag:"wx"});
+  attempt.script = hash(readFileSync(script));
   assert.equal(run(draft,2).code,"typeError");
   assert.deepEqual(snapshot(),initial);
+  attempt.initial = report.steps.at(-1).digest;
   writeFileSync(script,source);
+  attempt.corrections++;
+  attempt.correctedScript=hash(source);
   assert.equal(run(["check",...entry]).checked,true);
   const preview = run(["run",...entry,"--preview"]);
   assert.deepEqual(snapshot(),initial);
+  attempt.displayed=report.steps.at(-1).digest;
   const saved = run(draft);
   assert.deepEqual(saved.affected,preview.affected);
   assert.equal(saved.pump.pump,"H01.PU001");
@@ -171,6 +181,9 @@ try {
   report.revision = saved.revision;
   report.status = "passed";
 } finally {
+  attempt.final_revision=report.revision;
+  attempt.elapsedMs=Math.round(performance.now()-started);
+  attempt.calls=report.steps.length;
   const file = join(root,"replay.json");
   writeFileSync(file,JSON.stringify(report,null,2)+"\n",{flag:"wx"});
   console.log(JSON.stringify({file,status:report.status,steps:report.steps.length}));

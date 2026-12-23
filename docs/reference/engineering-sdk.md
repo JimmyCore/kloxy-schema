@@ -477,7 +477,16 @@ return kx.plant.draw(sheet.id, "heating", "Heizkreis West", [
 ], intent)
 ```
 
-A label changes a point description on a new assembly. It cannot move a terminal,
+A label changes a point description. For a later revision repeat the drawing request
+with the same template, title and point binding. Change the text and request
+`--preview-archive`. Inspect the regeneration changes before using the returned
+preview ID with `--archive` and a new output directory. The source remains intact.
+The response records the generated base, the current label and the new request.
+A manual label survives an unchanged request. Divergent edits to one label stop
+the transaction. A missing origin or changed pin requires reconciliation.
+Undo and redo operate on one staged revision. Archive history supports restoration
+after restart. Regeneration preserves the existing KXS, including manual terminal
+moves. It cannot move a terminal,
 replace an existing wire or turn a command into feedback. Use
 `kx.plant.pumpCandidates` for preliminary duty screening and `kx.plant.compare`
 for a table comparison against planning evidence. Each accepts up to 128 rows.

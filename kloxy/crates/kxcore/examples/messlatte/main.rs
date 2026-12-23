@@ -40,6 +40,9 @@ struct Run {
     tools: Vec<String>,
     report: String,
     /// what is counted, by the definitions every report shares
+    initial: Option<String>,
+    displayed: Option<String>,
+    final_revision: Option<String>,
     outcome: Outcome,
 }
 
@@ -199,6 +202,18 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
     loop {
         w.poll_ai();
         let Some(i) = w.ai.sessions.iter().position(|s| s.id == sid) else { break };
+        // Snapshot at the caller boundary only once. Never backfill an earlier draft after repair.
+        if r.displayed.is_none() {
+            let mut effort = kxagents::effort::Effort::default();
+            w.ai.sessions[i].draft.report(&mut effort);
+            if effort.first_shown_ok.is_some() {
+                let digest = kxdocs::versions::digest(&w.doc.page_bytes(t.page).0);
+                if effort.repairs_before_display == Some(0) && effort.retries == Some(0) {
+                    r.initial = Some(digest.clone());
+                }
+                r.displayed = Some(digest);
+            }
+        }
         match w.ai.sessions[i].card.clone() {
             Some(Card::Question { .. }) => {
                 r.outcome.questions += 1;
@@ -284,6 +299,7 @@ fn run_task(t: &Task, a: &Args, round: usize, sample: u64) -> Run {
         match w.save().and_then(|_| w.doc.path.clone().ok_or("Pfad fehlt".into())) {
             Ok(path) => {
                 let mut reopened = aufgaben::open(&path, &dir.join("reopened"));
+                r.final_revision = Some(kxdocs::versions::digest(&reopened.doc.page_bytes(t.page).0));
                 r.checks = (t.checks)(&mut reopened, &before);
             }
             Err(e) => o.stopped = Some(e),
@@ -471,6 +487,25 @@ fn main() {
     let summary = Summary::of(&outcomes);
     let file = a.label.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>();
     let _ = std::fs::create_dir_all(&a.out);
+    // The private transcript and checks remain separate from shareable observations.
+    let caller: Vec<_> = runs
+        .iter()
+        .map(|r| {
+            let mut outcome = r.outcome.clone();
+            if outcome.stopped.is_some() {
+                outcome.stopped = Some("stopped".into());
+            }
+            if !outcome.gate.is_empty() {
+                outcome.gate = vec!["blocked".into()];
+            }
+            json!({"build":std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_|"local".into()),
+            "mode":"live","path":"builtin","tools":env!("CARGO_PKG_VERSION"),
+            "profile":kxdocs::versions::digest(include_bytes!("../../../../../docs/reference/schema-norms.md")),
+            "outcome":outcome,"initial":r.initial,"displayed":r.displayed,"final_revision":r.final_revision,
+            "retrieved":null,"reviewed":false,"edits":null})
+        })
+        .collect();
+    std::fs::write(a.out.join(format!("{file}.caller.json")), serde_json::to_vec_pretty(&caller).unwrap()).expect("save caller observations");
     let md_path = a.out.join(format!("{file}.md"));
     let _ = std::fs::write(&md_path, &md);
     let report = json!({ "blind_pairs":blind_pairs,"stand": a.label, "model": model, "repeat": a.repeat, "summary": summary, "cost_per_verified": summary.cost_per_verified(), "comparison": compared, "runs": data });

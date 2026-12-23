@@ -23,6 +23,7 @@ export type Proposal =
       status:"proposed"; evidence:{value:string|number|boolean; unit?:string; source:PlanningSource} };
 
 export interface AssemblyDrawing {
+  regeneration?: { drawingPreserved:boolean; templateVersion:number; changes:{key:string; point:string; port:string; base:string; current:string; requested:string; protected:boolean}[] }
   verified: false
   title: string
   groups: { plant:string; principle:number; field:number; points:string[];

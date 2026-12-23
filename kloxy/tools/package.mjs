@@ -38,6 +38,8 @@ export async function verify(dir, expected) {
   assert.equal(meta.sha256, expected, "Wrong package identity");
   const manifest = json(join(dir,"manifest.json"));
   assert.equal(manifest.format,1);
+  assert.equal(manifest.contract,1);
+  assert.match(manifest.version,/^\d+\.\d+\.\d+$/);
   assert.equal(manifest.worker,"embedded");
   assert.equal(manifest.channel,"test");
   assert.deepEqual(Object.keys(manifest.files).sort(),files);

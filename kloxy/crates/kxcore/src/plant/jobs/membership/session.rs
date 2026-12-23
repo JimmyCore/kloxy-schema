@@ -207,8 +207,16 @@ impl NativeJob {
         }
         if let Operation::Draw { drawing, family, title, labels, intent } = op {
             family.check_intent(&intent)?;
-            self.complete = true;
-            return self.draft.generate(drawing, family, &title, &labels);
+            if self.past.len() >= 32 {
+                return Err("Änderungslimit erreicht.".into());
+            }
+            let (result, delta) = self.draft.generate(drawing, family, &title, &labels)?;
+            self.complete = self.draft.generated.is_some();
+            if !delta.is_empty() {
+                self.past.push(Step { delta, attachment: None });
+                self.future.clear();
+            }
+            return Ok(result);
         }
         let p = &mut self.draft.draft;
         match op {

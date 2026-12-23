@@ -314,6 +314,11 @@ pub struct AssemblyOrigin {
     pub project: String,
     pub drawing: String,
     pub groups: Vec<AssemblyGroup>,
+    /// Last generated values, keyed by the scoped data point, independent of later manual edits.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub labels: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub interfaces: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

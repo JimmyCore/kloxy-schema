@@ -27,12 +27,13 @@ function Assert-Distribution([string]$Folder, [string]$Identity) {
     if ($manifest.format -ne 1 -or $manifest.contract -ne 1 -or $manifest.channel -ne 'test' -or $manifest.worker -ne 'embedded' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {
         throw 'Unsupported distribution.'
     }
+    if (@($manifest.files.PSObject.Properties).Count -ne $files.Count) { throw 'Unexpected component list.' }
     if (@(Get-ChildItem -LiteralPath $Folder -Force).Count -ne ($files.Count + 1)) { throw 'Unexpected distribution contents.' }
     foreach ($name in $files) {
         $path = Join-Path $Folder $name
         Assert-LocalItem $path $false
         $required = $manifest.files.$name
-        if (!$required -or (Get-Item -LiteralPath $path).Length -ne $required.size -or
+        if (!$required -or $required.size -le 0 -or $required.sha256 -notmatch '^[a-f0-9]{64}$' -or (Get-Item -LiteralPath $path).Length -ne $required.size -or
             (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $required.sha256) {
             throw "Component mismatch: $name"
         }
@@ -58,7 +59,8 @@ if ($Action -in 'Preview','Install') {
 }
 if ($Action -eq 'Preview') {
     $current = Read-Activation
-    [ordered]@{active=$current.active;proposed=$Id;version=$version;userDataChanges=@();destination=$destination} | ConvertTo-Json
+    $from = if ($current) { Assert-Distribution (Join-Path $Root $current.active) $current.active }
+    [ordered]@{fromVersion=$from;migration='none';active=$current.active;proposed=$Id;version=$version;userDataChanges=@();destination=$destination} | ConvertTo-Json
     return
 }
 if ($Action -eq 'Verify') {
@@ -77,6 +79,9 @@ $lock = [IO.File]::Open($lockPath,'OpenOrCreate','ReadWrite','None')
 try {
     $current = Read-Activation
     if ($Action -eq 'Rollback' -and $current.previous -ne $Id) { throw 'Not the retained previous package.' }
+    if ($Action -eq 'Install' -and $current -and $current.active -ne $Id) {
+        [void](Assert-Distribution (Join-Path $Root $current.active) $current.active)
+    }
     if ($Action -eq 'Install' -and !(Test-Path -LiteralPath $destination)) {
         $stage = Join-Path $Root ('.staging-' + [guid]::NewGuid())
         [void](New-Item -ItemType Directory -Path $stage)

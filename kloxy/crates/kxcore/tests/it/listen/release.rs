@@ -1,5 +1,7 @@
 //! The plan owns the denominator. Only observations from a separate run can fill it.
+mod cases;
 mod observations;
+mod replays;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,10 +58,12 @@ fn reconcile<'a>(ids: impl IntoIterator<Item = &'a str>, key: &str, observations
 }
 
 pub(super) fn coverage(candidate: &str, inputs: &Value) -> Value {
-    match std::env::var_os("KLOXY_EVIDENCE_DIR") {
+    let mut report = match std::env::var_os("KLOXY_EVIDENCE_DIR") {
         Some(dir) => observations::score(std::path::Path::new(&dir), candidate, inputs).expect("invalid independent observations"),
         None => calculate(candidate, inputs, &[]),
-    }
+    };
+    report["replays"] = json!(replays::collect(candidate).expect("invalid replay evidence"));
+    report
 }
 
 fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) -> Value {
@@ -79,6 +83,7 @@ fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Obser
         }
     }
     let definitions: BTreeMap<_, _> = rows(stages).filter(|r| r[1].contains('-')).map(|r| (r[1], (r[2], r[3]))).collect();
+    assert_eq!(definitions.len(), rows(stages).filter(|r| r[1].contains('-')).count(), "duplicate stage identity");
     let checks = plan.split_once("## Step 1").unwrap().1.split_once("## After Schema").unwrap().0;
     let key = if candidate.trim().is_empty() || inputs["profile"].as_str().is_none_or(|s| s.trim().is_empty()) {
         String::new()
@@ -103,7 +108,7 @@ fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Obser
     let sign_off = reconcile(["SCHEMA-R"], &key, observations);
     let prerequisites = reconcile(evidence.iter().copied().filter(|id| *id != "SCHEMA-R"), &key, observations);
     let all = reconcile(evidence, &key, observations);
-    json!({"baseline":key,"areas":areas,"accepted":accepted,"required":areas.len(),"crossChecks":all,
+    json!({"baseline":key,"candidate":candidate,"areas":areas,"accepted":accepted,"required":areas.len(),"crossChecks":all,
         "readyForReview":accepted==areas.len() && prerequisites["complete"]==true,
         "signOff":sign_off, "eligible":accepted==areas.len() && all["complete"]==true})
 }

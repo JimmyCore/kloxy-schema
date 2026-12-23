@@ -22,7 +22,7 @@ struct Record {
     within_budget: bool,
 }
 
-fn read(root: &Path, name: &str) -> Result<Vec<u8>, String> {
+pub(super) fn read(root: &Path, name: &str) -> Result<Vec<u8>, String> {
     if name.is_empty() || name.starts_with('.') || name.ends_with('.') || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) {
         return Err("invalid artifact name".into());
     }
@@ -34,7 +34,9 @@ fn read(root: &Path, name: &str) -> Result<Vec<u8>, String> {
 }
 
 fn independent(name: &str, runner: &str) -> bool {
-    !name.trim().is_empty() && !name.trim().eq_ignore_ascii_case(runner.trim()) && !["agent", "reporter", "local"].iter().any(|x| x.eq_ignore_ascii_case(name.trim()))
+    !name.trim().is_empty()
+        && !name.trim().eq_ignore_ascii_case(runner.trim())
+        && !["agent", "reporter", "local", "kloxy", "codex"].iter().any(|x| name.trim().split(|c: char| !c.is_alphabetic()).any(|part| x.eq_ignore_ascii_case(part)))
 }
 
 pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Value, String> {
@@ -46,6 +48,9 @@ pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Valu
     let mut artifacts = BTreeSet::new();
     let mut observations = Vec::new();
     let mut links = Vec::new();
+    if inputs["cases"].as_object().is_some_and(|m| m.keys().any(|id| !required.iter().any(|r| r == id))) {
+        return Err("unknown frozen evidence identity".into());
+    }
     for r in &records {
         if !required.iter().any(|id| id == &r.id) || !ids.insert(&r.id) {
             return Err("unknown or duplicate evidence identity".into());
@@ -69,12 +74,22 @@ pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Valu
         {
             return Err("artifact does not match submitted outcome".into());
         }
-        let reviewed = candidate != "local"
+        let cases = super::cases::reconcile(&root, candidate, &r.id, &inputs["cases"][&r.id], &result["observations"])?;
+        let reviewed = !candidate.trim().eq_ignore_ascii_case("local")
             && !r.runner.trim().is_empty()
             && independent(&r.reviewer, &r.runner)
             && (r.id != "SCHEMA-R" || (independent(&r.trade_reviewer, &r.runner) && independent(&r.trade_reviewer, &r.reviewer)));
-        observations.push(Observation { id: &r.id, key: &r.baseline, path: &r.artifact, executed: r.executed, waived: r.waived, passed: r.passed, reviewed, within_budget: r.within_budget });
-        links.push(json!({"id":r.id,"artifact":r.artifact,"sha256":r.sha256,"executed":r.executed,"reviewed":reviewed}));
+        observations.push(Observation {
+            id: &r.id,
+            key: &r.baseline,
+            path: &r.artifact,
+            executed: r.executed,
+            waived: r.waived,
+            passed: r.passed && cases["complete"] == true,
+            reviewed,
+            within_budget: r.within_budget,
+        });
+        links.push(json!({"cases":cases,"id":r.id,"artifact":r.artifact,"sha256":r.sha256,"executed":r.executed,"reviewed":reviewed}));
     }
     let mut report = super::calculate(candidate, inputs, &observations);
     report["artifacts"] = json!(links);
@@ -84,9 +99,12 @@ pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Valu
 #[test]
 fn observations_must_reference_the_recorded_result() {
     let temp = kxtest::Temp::new("independent-evidence");
-    let inputs = json!({"profile":"public"});
+    let inputs = json!({"profile":"public","cases":{"PLAN-V":[{"case":"school","path":"editor","revision":"1","profile":"ch","expected":"ok"}]}});
+    let raw = json!({"case":"school","candidate":"build","path":"editor","revision":"1","profile":"ch","actual":"ok","executed":true,"waived":false,"acceptedCritical":false}).to_string();
+    std::fs::write(temp.join("run.json"), &raw).unwrap();
+    let hash = format!("{:x}", Sha256::digest(raw));
     let key = super::calculate("build", &inputs, &[])["baseline"].clone();
-    let artifact = json!({"id":"PLAN-V","baseline":key,"runner":"test-runner","passed":true,"executed":true,"waived":false,"within_budget":true,"observations":[{"case":"school"}]});
+    let artifact = json!({"id":"PLAN-V","baseline":key,"runner":"test-runner","passed":true,"executed":true,"waived":false,"within_budget":true,"observations":[{"case":"school","file":"run.json","sha256":hash}]});
     let bytes = serde_json::to_vec(&artifact).unwrap();
     std::fs::write(temp.join("result.json"), &bytes).unwrap();
     let mut row = artifact;

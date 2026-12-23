@@ -44,13 +44,15 @@ pub(super) struct PortLabel {
 }
 
 /// Only label a point that belongs to this generated device and its named signal pin.
-fn label_points(project: &mut Project, groups: &[kxproject::AssemblyGroup], labels: &[PortLabel], repeat: bool) -> Result<(), String> {
+fn label_points(project: &mut Project, origin: &mut AssemblyOrigin, labels: &[PortLabel], repeat: bool) -> Result<(kxproject::Delta, Vec<Value>), String> {
+    let mut delta = kxproject::Delta::default();
+    let mut changes = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for label in labels {
         if label.text.trim().is_empty() || label.text.chars().count() > 80 || label.text.chars().any(char::is_control) || !seen.insert(&label.point) {
             return Err("Ungültige oder doppelte Punktbeschriftung.".into());
         }
-        let mut candidates = groups.iter().flat_map(|g| g.devices.iter().map(move |d| (g, d))).filter(|(_, d)| d.key == label.key && d.pins.contains_key(&label.port));
+        let mut candidates = origin.groups.iter().flat_map(|g| g.devices.iter().map(move |d| (g, d))).filter(|(_, d)| d.key == label.key && d.pins.contains_key(&label.port));
         let Some((group, device)) = candidates.next() else { return Err("Anschluss fehlt.".into()) };
         if candidates.next().is_some() || !group.points.contains(&label.point) {
             return Err("Zuordnung prüfen.".into());
@@ -66,21 +68,57 @@ fn label_points(project: &mut Project, groups: &[kxproject::AssemblyGroup], labe
                 (_, "MV001", "X01") => "U",
                 _ => code.get(..1).ok_or("Punktfunktion fehlt.")?,
             };
-            if points.next().is_some() || pin != label.port || (repeat && p.text != label.text) {
+            if points.next().is_some() || pin != label.port {
                 return Err("Punkt oder Anschluss geändert.".into());
             }
             (id, p.clone())
         };
-        if !repeat {
+        let base = origin.labels.get(&label.point);
+        if repeat && base.is_none() && point.text != label.text {
+            return Err("Generierter Ausgangswert fehlt.".into());
+        }
+        if repeat && base.is_some_and(|s| s != &point.text && s != &label.text) && point.text != label.text {
+            return Err("Beschriftung beidseitig geändert.".into());
+        }
+        let keep = repeat && base == Some(&label.text) && point.text != label.text;
+        if repeat && (point.text != label.text || base.is_some_and(|s| s != &label.text)) {
+            changes.push(json!({"key":label.key,"point":label.point,"port":label.port,"base":base,"current":point.text,"requested":label.text,"protected":keep}));
+        }
+        if !repeat || base.is_some() {
+            origin.labels.insert(label.point.clone(), label.text.clone());
+        }
+        if !keep && point.text != label.text {
             point.text.clone_from(&label.text);
-            project.apply(&Edit::Set(id.into(), Object::DataPoint(point))).map_err(|e| e.to_string())?;
+            delta = delta.then(project.apply(&Edit::Set(id.into(), Object::DataPoint(point))).map_err(|e| e.to_string())?.delta);
         }
     }
-    Ok(())
+    Ok((delta, changes))
+}
+
+/// Bind the generated field interfaces without claiming ownership of their coordinates.
+fn interfaces(workspace: &Workspace, origin: &AssemblyOrigin) -> Result<String, String> {
+    let mut entries = Vec::new();
+    for group in &origin.groups {
+        let model = workspace.doc.model(group.field).ok_or("Feldblatt fehlt.")?;
+        for d in &model.devices {
+            for p in &d.pins {
+                entries.push((group.field, d.placement.map(|id| id.as_i64()), p.id.as_u32(), p.name.clone()));
+            }
+        }
+        for entry in &group.devices {
+            let mut devices = model.devices.iter().filter(|d| d.placement.map(|p| p.as_i64()) == Some(entry.placement));
+            let device = devices.next().ok_or("Bauteil fehlt.")?;
+            if devices.next().is_some() || device.pins.len() != entry.pins.len() || device.pins.iter().any(|pin| entry.pins.get(&pin.name) != Some(&i64::from(pin.id.as_u32()))) {
+                return Err("Anschlüsse geändert.".into());
+            }
+        }
+    }
+    entries.sort();
+    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&entries).map_err(|e| e.to_string())?)))
 }
 
 impl ProjectDraft {
-    pub(super) fn generate(&mut self, drawing: u32, family: Family, title: &str, labels: &[PortLabel]) -> Result<Value, String> {
+    pub(super) fn generate(&mut self, drawing: u32, family: Family, title: &str, labels: &[PortLabel]) -> Result<(Value, kxproject::Delta), String> {
         if labels.len() > 64 || title.trim().is_empty() || title.chars().count() > 40 || title.chars().any(char::is_control) || self.generated.is_some() {
             return Err("Ungültiger Zeichnungsauftrag.".into());
         }
@@ -101,17 +139,44 @@ impl ProjectDraft {
             if origin.template != template || origin.title != title || origin.version != TEMPLATE_VERSION {
                 return Err("Geänderter Auftrag erfordert einen Abgleich.".into());
             }
+            let files = kxkxp::io::folder_files(source).map_err(|e| e.to_string())?;
+            let manual = origin.drawing != drawing_fingerprint(&files);
             let mut current = self.draft.clone();
-            let mut unmarked = selected.clone();
+            let mut member = selected.clone();
+            let mut next = origin.clone();
+            if manual {
+                if labels.is_empty() {
+                    return Err("Bestehende Änderungen geschützt.".into());
+                }
+                if origin.interfaces.is_empty() || interfaces(&Workspace::open(source), origin)? != origin.interfaces {
+                    return Err("Schnittstellen geändert.".into());
+                }
+            }
+            let mut unmarked = member.clone();
             unmarked.assembly = None;
             current.apply(&Edit::Set(id.into(), Object::Schematic(unmarked))).map_err(|e| e.to_string())?;
-            let files = kxkxp::io::folder_files(source).map_err(|e| e.to_string())?;
-            if origin.project != project_fingerprint(&current, origin)? || origin.drawing != drawing_fingerprint(&files) {
+            if labels.is_empty() && origin.project != project_fingerprint(&current, origin)? {
                 return Err("Bestehende Änderungen geschützt.".into());
             }
-            self.check()?;
-            label_points(&mut current, &origin.groups, labels, true)?;
-            return Ok(json!({"title":title,"groups":origin.groups,"verified":false}));
+            let (mut delta, changes) = label_points(&mut current, &mut next, labels, true)?;
+            let mut result = json!({"title":title,"groups":origin.groups,"verified":false});
+            if !changes.is_empty() || manual {
+                result["regeneration"] = json!({"changes":changes,"drawingPreserved":manual,"templateVersion":origin.version});
+            }
+            if next != *origin || !delta.is_empty() {
+                next.project = project_fingerprint(&current, &next)?;
+                member.assembly = Some(next);
+                let mut staged = self.draft.clone();
+                if staged.reapply(&delta).map_err(|e| e.to_string())?.kept != 0 {
+                    return Err("Projektkonflikt.".into());
+                }
+                delta = delta.then(staged.apply(&Edit::Set(id.into(), Object::Schematic(member))).map_err(|e| e.to_string())?.delta);
+                self.check()?;
+                self.draft = staged;
+            } else {
+                self.check()?;
+            }
+            return Ok((result, delta));
         }
         let filename = self.file.file_name().ok_or("Projekt fehlt.")?;
         let (project, output) = kxadapter::native::stage_import(&std::env::temp_dir().join("drawing"), false, |stage| {
@@ -143,13 +208,23 @@ impl ProjectDraft {
             let mut project = cold.draft;
             let mut origin = AssemblyOrigin {
                 template,
+                interfaces: String::new(),
+                labels: Default::default(),
                 version: TEMPLATE_VERSION,
                 title: title.into(),
                 project: String::new(),
                 drawing: drawing_fingerprint(&files),
                 groups: serde_json::from_value(result["groups"].clone()).map_err(|e| e.to_string())?,
             };
-            label_points(&mut project, &origin.groups, labels, false)?;
+            origin.interfaces = interfaces(&Workspace::open(&dir), &origin)?;
+            for (_, p) in project.objects().data_points.iter() {
+                let plant = project.objects().plants.get(p.plant).ok_or("Anlage fehlt.")?;
+                let key = p.key(&plant.code);
+                if origin.groups.iter().any(|g| g.points.contains(&key)) {
+                    origin.labels.insert(key, p.text.clone());
+                }
+            }
+            label_points(&mut project, &mut origin, labels, false)?;
             origin.project = project_fingerprint(&project, &origin)?;
             let mut member = project.objects().schematics.get(id).ok_or("Zeichnung fehlt.")?.clone();
             member.assembly = Some(origin);
@@ -160,6 +235,6 @@ impl ProjectDraft {
         self.draft = project;
         let result = output.result.clone();
         self.generated = Some(output);
-        Ok(result)
+        Ok((result, Default::default()))
     }
 }

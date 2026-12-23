@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**13 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 5
+**12 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 4
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -43,7 +43,9 @@ The ten training drawings use bundled inputs. The partial H01 job writes five pl
 A new [authored H01 manifest](reference/engineering-sdk.md#draw-a-mixed-heating-group) can request
 linked principle, field and control sheets. The other four families support [drawing from native proposals](reference/engineering-sdk.md#draw-from-native-proposals)
 on a blank project. Exact repeats of these four requests preserve the native revision.
-Catalogue verification and reconciliation of changed inputs remain open.
+A reviewed regeneration can change generated point descriptions while retaining manual
+terminal moves and protecting concurrent text edits. Catalogue verification and changes
+to the assembly topology still need separate review.
 
 ## Next iteration
 
@@ -70,7 +72,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | Completed [40](#schema-40), [25](#schema-25), [33](#schema-33), [39](#schema-39), [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
 | [5 · Editing and parity](#step-5) | [34](#schema-34) → [27](#schema-27) → [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
-| [6 · Installed product](#step-6) | [43](#schema-43) → [52](#schema-52) → [45](#schema-45) → [54](#schema-54) → [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
+| [6 · Installed product](#step-6) | Completed [43](#schema-43). [52](#schema-52) → [45](#schema-45) → [54](#schema-54) → [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
 ### Implementation sequence
@@ -345,6 +347,14 @@ when another package depends on them. Record the test and scope in the merge com
 
 **A · SDK, isolation, checks and delivery**
 
+The [installed replay](guides/testing.md#installed-scripted-replay) covers H01, cold Studio
+reopen, rollback and offline reinstall. SCHEMA-45 still needs the SCHEMA-42 review bundle
+and the SCHEMA-52 version upgrade. SCHEMA-54 can score independent paired records offline.
+Connect the SCHEMA-50 conversation and verify retrieval and corrections on that path when
+available. SCHEMA-28 ingests frozen cases and reports local replays without review credit.
+Reconcile the remaining implementation results, including SCHEMA-53 resource measurements,
+before closing that row.
+
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
@@ -386,12 +396,16 @@ when another package depends on them. Record the test and scope in the merge com
 
 **B · Projects, catalogue, drawings and editor**
 
+SCHEMA-52 has passed activation between two different 0.1.0 builds in an isolated profile,
+including rollback and reinstall. Supply a supported earlier version and its independently
+retained package ID for the [upgrade test](guides/testing.md#installed-scripted-replay)
+on a clean standard Windows account. Keep that result separate from same-version activation.
+
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-34 | [5B · Expose the planner workflow to desktop agents](#schema-34) | Expose scoped selection, comparison and allowed actions. | active (code) |
 | SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
 | SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | open (code) |
-| SCHEMA-43 | [6B · Regenerate a project across module boundaries](#schema-43) | Regenerate without overwriting hand edits or unrelated modules. | active (code) |
 | SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
 
 <details>
@@ -423,6 +437,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-40 | [4B · Expose the engineering context to scripts and CLI](#schema-40) | Share target-specific coverage, scoped sources, named ports and function references across agent and script reads. | done |
 | SCHEMA-33 | [4B · Ship regulation and control examples with both drawing sets](#schema-33) | Bind native function descriptions and commissioning records to plant signals in all ten examples. | done |
 | SCHEMA-39 | [4B · Expose high-level plant and drawing operations](#schema-39) | Preflight five native assembly families, compare variants and label points by named port in a reviewed copy. | done |
+| SCHEMA-43 | [6B · Regenerate a project across module boundaries](#schema-43) | Regenerate without overwriting hand edits or unrelated modules. | done |
 
 </details>
 

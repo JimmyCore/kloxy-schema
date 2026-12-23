@@ -45,6 +45,7 @@ fn approve(w: &mut Workspace, brief: &Value) -> u64 {
 }
 
 fn run(linked: bool, school: bool, automatic: bool) -> Value {
+    let started = std::time::Instant::now();
     let metrics = std::cell::RefCell::new(Vec::new());
     let call = |w: &mut Workspace, task: u64, name: &str, input: Value| measured_call(&metrics, w, task, name, input);
     let _settings = kxcore::settings::SettingsHere::enter();
@@ -264,13 +265,22 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
         assert!(kxcore::exec(&mut w, "file.save").ok);
         assert_eq!(before, snapshot(sample.path()), "external changes must not be overwritten");
     }
-    json!({"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
+    let attempt = json!({"mode":"offlineReplay","build":std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_|"local".into()),
+        "path":"builtin","model":null,"tools":env!("CARGO_PKG_VERSION"),"profile":inputs()["profile"],"attempt":1,
+        "initial":visuals["initial"],"displayed":kxdocs::versions::digest(review["findings"].to_string().as_bytes()),
+        "final_revision":checked["revision"],"elapsedMs":started.elapsed().as_millis(),"calls":metrics.borrow().len(),
+        "repairs":effort.repairs_before_display,"reviewed":false});
+    json!({"attempt":attempt,"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
         "control":{"missing":missing,"echo":echo,"unrelated":unrelated},"expected":brief,"visuals":visuals,"protected_at":moved.at,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
         "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null,"operations":metrics.into_inner()})
 }
 
 fn inputs() -> Value {
-    json!({"profile":kxdocs::versions::digest(include_bytes!("../../../../../../docs/reference/schema-norms.md")),
+    let cases: Value = std::env::var_os("KLOXY_CASES_FILE")
+        .map(|p| serde_json::from_slice(&kxkxp::io::read_limited(std::path::Path::new(&p)).expect("frozen cases")).expect("invalid case definitions"))
+        .unwrap_or_else(|| json!({}));
+    assert!(cases.is_object());
+    json!({"cases":cases,"profile":kxdocs::versions::digest(include_bytes!("../../../../../../docs/reference/schema-norms.md")),
         "presets":kxcore::ai::evidence::training::PRESETS,
         "reference_jobs":kxdocs::versions::digest(include_bytes!("reference_jobs.json")),
         "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})

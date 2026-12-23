@@ -21,6 +21,29 @@ For SCHEMA-R also supply a separate trade_reviewer. Keep the signed originals wi
 reviewers. The importer checks identity labels and content consistency. Authentication of
 reviewers and verification of their signatures remain external.
 
+Set KLOXY_CASES_FILE before recording the baseline. Supply a JSON object keyed
+by evidence ID. Each value is an array of expected cases with nonempty case,
+path, revision, profile and expected strings. Pin applicable render digests,
+product_role, clause and integer budgets by metric. An absent case list earns
+no credit. Each observations entry supplies case, file and sha256 for a separate
+runner JSON in the same directory. Include reviewed for a clause. Each runner
+records the case, candidate, path, revision, profile, actual outcome, executed,
+waived, acceptedCritical, metrics and the applicable pinned fields.
+KLOXY_REPLAY_FILES accepts a platform path list of local CLI transcripts,
+replay.json and delivery.json for diagnostics on the matching package candidate.
+
+Live rows require mode live and a runs array. Freeze study on the expected case
+without runs. The scorer joins these two inputs to form the
+[paired comparison input](../../kloxy/crates/kxagents/src/trials.rs).
+Freeze the two builds, caller path, model, profile, hardware and task references.
+Keep the task map outside the agent process. Join the caller observations to
+the reference map only after the run. Use opaque revision IDs and digests for
+scripts and retrieval. Exclude the held-out fixtures and their near copies from
+all retrieval. Route each miss to its owner through a separate public regression.
+A missing completion contributes infinite time. A null median or tail indicates
+an unavailable or infinite measurement. The interval counts a task once and
+requires every repetition to pass on first display.
+
 Each artifact is a distinct JSON file in that directory. Copy id, baseline, runner and the
 four outcome booleans into the artifact alongside a nonempty observations array. Use the
 lowercase SHA-256 of its exact bytes in the index. A changed requirement, input or build
