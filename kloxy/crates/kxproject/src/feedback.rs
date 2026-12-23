@@ -30,6 +30,50 @@ pub struct Feedback {
     pub unresolved: Vec<String>,
 }
 
+impl std::fmt::Display for Delay {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Milliseconds(n) => write!(f, "{n} ms"),
+            Self::Seconds(n) => write!(f, "{n} s"),
+            Self::Minutes(n) => write!(f, "{n} min"),
+        }
+    }
+}
+
+impl Condition {
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Self::CommandOn => "Befehl EIN",
+            Self::CommandOff => "Befehl AUS",
+        }
+    }
+}
+
+impl Project {
+    pub(crate) fn control_expectation(&self, plant: &Plant, function: &crate::functions::Function, mut text: String) -> Result<String, String> {
+        let key = |id| self.objects().data_points.get(id).map(|p| p.key(&plant.code)).ok_or("Funktionssignal fehlt");
+        if let Some(fb) = &function.feedback {
+            let delay = fb.delay.as_ref().map(ToString::to_string).unwrap_or_else(|| "Wartezeit offen".into());
+            text.push_str(&format!(" · {} {} · Rückmeldung {} · Alarm {} · {} · {}", fb.condition.label(), key(fb.command)?, key(fb.observed)?, key(fb.indication)?, delay, fb.source));
+            for question in &fb.unresolved {
+                text.push_str(&format!(" · Offen – {question}"));
+            }
+        }
+        for clause in &function.clauses {
+            let target = clause.signal.map(key).transpose()?.unwrap_or_else(|| "Signal offen".into());
+            text.push_str(&format!(" · {} · {} · {}", target, clause.expected, clause.source));
+            if !clause.depends_on.is_empty() {
+                let inputs = clause.depends_on.iter().copied().map(key).collect::<Result<Vec<_>, _>>()?;
+                text.push_str(&format!(" · Abhängig von {}", inputs.join(", ")));
+            }
+            if let Some(delay) = &clause.delay {
+                text.push_str(&format!(" · {delay}"));
+            }
+        }
+        Ok(text)
+    }
+}
+
 impl Feedback {
     pub fn roles(&self) -> [(&'static str, Id<DataPoint>, PointFunction); 3] {
         [("command", self.command, PointFunction::Switch), ("observed", self.observed, PointFunction::Feedback), ("indication", self.indication, PointFunction::Alarm)]
@@ -163,10 +207,27 @@ fn feedback_survives_copy_undo_and_file_round_trip() {
     });
     let delta = p.apply(&Edit::Set(plant.into(), Object::Plant(changed))).unwrap().delta;
     let old = p.protocol(plant).unwrap();
+    let expected = &old.tests.iter().find(|t| t.id == "fn-pump").unwrap().expected;
+    for field in ["30 s", "Befehl EIN", "Brief", "Abhängig von"] {
+        assert!(expected.contains(field), "{expected}");
+    }
+    let mut prior = p.objects().plants.get(plant).unwrap().clone();
+    let mut previous = old.tests.iter().find(|t| t.id == "fn-pump").unwrap().clone();
+    previous.expected.clear();
+    previous.result.state = crate::commissioning::State::Passed;
+    prior.commissioning.insert(previous.id.clone(), previous);
+    let legacy = p.apply(&Edit::Set(plant.into(), Object::Plant(prior))).unwrap().delta;
+    let check = p.protocol(plant).unwrap();
+    let stale = check.tests.iter().find(|t| t.id == "fn-pump").unwrap();
+    assert!(stale.outdated);
+    assert_eq!(stale.result.state, crate::commissioning::State::Open);
+    p.revert(&legacy).unwrap();
     let mut updated = p.objects().plants.get(plant).unwrap().clone();
     updated.description.functions[0].feedback.as_mut().unwrap().delay = Some(Delay::Seconds(45));
     let delay = p.apply(&Edit::Set(plant.into(), Object::Plant(updated))).unwrap().delta;
     let new = p.protocol(plant).unwrap();
+    let revised = &new.tests.iter().find(|t| t.id == "fn-pump").unwrap().expected;
+    assert_eq!(*revised, expected.replace("30 s", "45 s"));
     assert_eq!(old.tests.iter().zip(&new.tests).filter(|(a, b)| a.definition != b.definition).map(|(_, b)| b.id.as_str()).collect::<Vec<_>>(), ["fn-pump"]);
     assert_eq!(p.functional_evidence()[0]["controller_tested"], false);
     p.revert(&delay).unwrap();

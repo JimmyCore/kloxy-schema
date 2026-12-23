@@ -32,6 +32,12 @@ pub struct Test {
     pub outdated: bool,
 }
 
+impl Test {
+    fn same_requirement(&self, other: &Self) -> bool {
+        self.subject == other.subject && self.action == other.action && self.expected == other.expected && self.definition == other.definition
+    }
+}
+
 pub type Records = BTreeMap<String, Test>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,9 +69,7 @@ impl Protocol {
         let mut rows: Records = returned.tests.into_iter().map(|t| (t.id.clone(), t)).collect();
         for current in &self.tests {
             let t = rows.get_mut(&current.id).ok_or("Prüfpunkt fehlt oder ist doppelt.")?;
-            if (t.subject.as_str(), t.action.as_str(), t.expected.as_str(), t.definition.as_str())
-                != (current.subject.as_str(), current.action.as_str(), current.expected.as_str(), current.definition.as_str())
-            {
+            if !t.same_requirement(current) {
                 return Err(format!("{} hat sich geändert. Protokoll neu erstellen.", current.subject));
             }
             let r = &t.result;
@@ -113,11 +117,16 @@ impl Project {
         let mut tests = Vec::new();
         let mut add = |key: String, subject: String, action: String, expected: String, definition: String| {
             let prior = plant.commissioning.get(&key);
-            let outdated = prior.is_some_and(|old| old.definition != definition || old.outdated);
-            // A field correction needs a fresh observation. Preserve an unfinished
-            // retest only while the definition still matches the saved draft.
-            let result = prior.filter(|old| old.definition == definition).map(|old| old.result.clone()).unwrap_or_default();
-            tests.push(Test { id: key, subject, action, expected, definition, result, outdated });
+            let mut test = Test { id: key, subject, action, expected, definition, result: ResultRow::default(), outdated: false };
+            if let Some(old) = prior {
+                if old.same_requirement(&test) {
+                    test.result = old.result.clone();
+                    test.outdated = old.outdated;
+                } else {
+                    test.outdated = true;
+                }
+            }
+            tests.push(test);
         };
         for (pid, p) in self.objects().data_points.iter().filter(|(_, d)| d.plant == id) {
             add(
@@ -149,7 +158,7 @@ impl Project {
                 format!("fn-{}", f.key),
                 format!("{} · {}", f.key, point.map(|d| d.key(&plant.code)).unwrap_or_default()),
                 action.into(),
-                format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")),
+                self.control_expectation(plant, f, format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")))?,
                 {
                     let mut raw = serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?;
                     for id in f.clauses.iter().flat_map(crate::feedback::Clause::points).chain(f.feedback.iter().flat_map(|v| v.roles().map(|(_, p, _)| p))) {

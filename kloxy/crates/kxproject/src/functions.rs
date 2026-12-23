@@ -174,6 +174,9 @@ impl Chapter {
             }
             for (n, clause) in f.clauses.iter().enumerate() {
                 self.fields.insert(format!("{prefix}.clause.{n}"), format!("{} · {}", clause.source, clause.expected));
+                if let Some(delay) = &clause.delay {
+                    self.fields.insert(format!("{prefix}.clause.{n}.delay"), delay.to_string());
+                }
                 for id in clause.points() {
                     if let Some(point) = self.points.iter_mut().find(|p| p.id == id) {
                         if !point.functions.contains(&f.key) {
@@ -183,6 +186,10 @@ impl Chapter {
                 }
             }
             if let Some(feedback) = &f.feedback {
+                self.fields.insert(format!("{prefix}.condition"), feedback.condition.label().into());
+                if let Some(delay) = &feedback.delay {
+                    self.fields.insert(format!("{prefix}.delay"), delay.to_string());
+                }
                 self.fields.insert(format!("{prefix}.source"), feedback.source.clone());
                 self.findings.extend(feedback.unresolved.iter().map(|question| format!("{} · {question}", f.key)));
                 for (role, id, _) in feedback.roles() {

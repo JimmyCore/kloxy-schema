@@ -276,7 +276,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-21 | [3B · Ship editable Swiss starter templates](#schema-21) | Reopen all five drawing pairs in both Swiss profiles. | active (code) |
 | SCHEMA-49 | [3B · Edit and version company rules and templates](#schema-49) | Preview an override, migrate one project and restore the previous profile. | open (code) |
 | SCHEMA-40 | [4B · Expose the engineering context to scripts and CLI](#schema-40) | Explain choices, changes and missing links in the allowed scope. | active (code) |
-| SCHEMA-33 | [4B · Ship regulation and control examples with both drawing sets](#schema-33) | Trace control clauses to actual devices, signals and tests. | open (code) |
+| SCHEMA-33 | [4B · Ship regulation and control examples with both drawing sets](#schema-33) | Trace control clauses to actual devices, signals and tests. | active (code) |
 | SCHEMA-39 | [4B · Expose high-level plant and drawing operations](#schema-39) | Generate editable linked sheets from authored input in all five families. | active (code) |
 | SCHEMA-34 | [5B · Expose the planner workflow to desktop agents](#schema-34) | Expose scoped selection, comparison and allowed actions. | active (code) |
 | SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
