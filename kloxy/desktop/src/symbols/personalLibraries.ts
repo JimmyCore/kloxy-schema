@@ -60,13 +60,30 @@ export function updateFolder(root: Folder, next: Folder): Folder {
   return children.some((c, i) => c !== root.children[i]) ? { ...root, children } : root;
 }
 
+export const MAX_FOLDER_DEPTH = 23;
+
+export function copyFolder(item: Folder, siblings: Folder[]): Folder {
+  const names = new Set(siblings.map((s) => s.name.trim().toLocaleLowerCase("de-CH")));
+  const clone = (source: Folder): Folder => ({
+    ...folder(source.name),
+    symbols: source.symbols.map((ref) => ({ ...ref })),
+    children: source.children.map(clone),
+  });
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? " (Kopie)" : " (Kopie " + n + ")";
+    const name = item.name.trim().slice(0, 100 - suffix.length).trimEnd() + suffix;
+    if (!names.has(name.toLocaleLowerCase("de-CH"))) return { ...clone(item), name };
+  }
+}
+
 export function moveFolder(root: Folder, key: string, target: string | null): Folder {
   const row = outline(root).find(({ item }) => item.key === key);
   if (!row?.parent) return root;
   const rest = updateFolder(root, { ...row.parent, children: row.parent.children.filter((item) => item.key !== key) });
   if (target === null) return rest;
-  const dest = outline(rest).find(({ item }) => item.key === target)?.item;
-  return dest ? updateFolder(rest, { ...dest, children: [...dest.children, row.item] }) : root;
+  const dest = outline(rest).find(({ item }) => item.key === target);
+  if (!dest || outline(row.item).some((child) => dest.depth + 1 + child.depth > MAX_FOLDER_DEPTH)) return root;
+  return updateFolder(rest, { ...dest.item, children: [...dest.item.children, row.item] });
 }
 
 export function setMember(item: Folder, ref: Member, add: boolean): Folder {
@@ -79,7 +96,7 @@ export function setMember(item: Folder, ref: Member, add: boolean): Folder {
 export function validateLayout(layout: LibraryLayout): string {
   const seen = new Set<string>();
   function check(items: Folder[], depth: number): string {
-    if (!Array.isArray(items) || depth > 24) return "Zu viele Ordnerebenen oder ungültige Ordnerstruktur.";
+    if (!Array.isArray(items) || depth > MAX_FOLDER_DEPTH + 1) return "Zu viele Ordnerebenen oder ungültige Ordnerstruktur.";
     const names = new Set<string>();
     for (const item of items) {
       if (typeof item?.key !== "string" || !/^U:[\da-f-]+$/i.test(item.key) || seen.has(item.key) || !Array.isArray(item.symbols)) return "Ungültige Ordnerkennung.";

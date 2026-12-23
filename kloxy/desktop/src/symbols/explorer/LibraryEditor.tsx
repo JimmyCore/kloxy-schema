@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Section, SymEntry } from "../explorerRows";
-import { copyStandard, folder, member, moveFolder, outline, resolveMember, setMember, updateFolder, type Folder } from "../personalLibraries";
+import { copyFolder, MAX_FOLDER_DEPTH, copyStandard, folder, member, moveFolder, outline, resolveMember, setMember, updateFolder, type Folder } from "../personalLibraries";
 import { Thumb } from "./Thumb";
 import "./libraryEditor.css";
 
@@ -25,7 +25,9 @@ export function LibraryEditor({ initial, focus, isNew, standard, byId, onSave, o
   const [limit, setLimit] = useState(60);
   const rows = useMemo(() => outline(draft), [draft]);
   const { item, parent, depth } = rows.find((r) => r.item.key === selected) ?? rows[0];
-  const descendants = useMemo(() => new Set(outline(item).map((r) => r.item.key)), [item]);
+  const subtree = useMemo(() => outline(item), [item]);
+  const descendants = useMemo(() => new Set(subtree.map((r) => r.item.key)), [subtree]);
+  const height = subtree.reduce((max, row) => Math.max(max, row.depth), 0);
   const change = (next: Folder) => setDraft(updateFolder(draft, next));
   const select = (key: string) => {
     setConfirm(false);
@@ -65,6 +67,13 @@ export function LibraryEditor({ initial, focus, isNew, standard, byId, onSave, o
     select(child.key);
   };
 
+  const duplicate = () => {
+    if (!parent) return;
+    const copy = copyFolder(item, parent.children);
+    change({ ...parent, children: [...parent.children, copy] });
+    select(copy.key);
+  };
+
   const remove = () => {
     if (!parent) return onSave(null);
     setDraft(moveFolder(draft, item.key, null));
@@ -86,7 +95,8 @@ export function LibraryEditor({ initial, focus, isNew, standard, byId, onSave, o
               </button>
             ))}
           </div>
-          <button type="button" disabled={depth >= 23} onClick={addFolder}>+ Unterordner</button>
+          <button type="button" disabled={depth >= MAX_FOLDER_DEPTH} onClick={addFolder}>+ Unterordner</button>
+          {parent && <button type="button" onClick={duplicate}>Ordner kopieren</button>}
           {isNew && !draft.children.length && !draft.symbols.length && standard.length > 0 && (
             <button type="button" onClick={() => setDraft({ ...draft, children: copyStandard(standard) })}>Kloxy-Vorgabe übernehmen</button>
           )}
@@ -97,7 +107,7 @@ export function LibraryEditor({ initial, focus, isNew, standard, byId, onSave, o
           </label>
           {parent && <label>Übergeordneter Ordner
             <select value={parent.key} onChange={(e) => setDraft(moveFolder(draft, item.key, e.target.value))}>
-              {rows.filter((r) => !descendants.has(r.item.key)).map((r) => (
+              {rows.filter((r) => !descendants.has(r.item.key) && r.depth + 1 + height <= MAX_FOLDER_DEPTH).map((r) => (
                 <option key={r.item.key} value={r.item.key}>{"— ".repeat(r.depth)}{r.item.name}</option>
               ))}
             </select>

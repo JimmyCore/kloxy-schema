@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyStandard, folder, member, moveFolder, outline, personalTree, readLayout, resolveMember, setMember, updateFolder, validateLayout } from "../src/symbols/personalLibraries.ts";
+import { copyFolder, MAX_FOLDER_DEPTH, copyStandard, folder, member, moveFolder, outline, personalTree, readLayout, resolveMember, setMember, updateFolder, validateLayout } from "../src/symbols/personalLibraries.ts";
 import { buildRows, type SymEntry } from "../src/symbols/explorerRows.ts";
 import type { SymFound } from "../src/symbols/ipc.ts";
 
@@ -71,4 +71,39 @@ test("search is scoped to the library, follows folder names and never rebinds a 
   assert.equal(missing.missing, 1);
   assert.equal(missing.count, 0);
   assert.equal(child.symbols.length, 1);
+});
+
+test("copies preserve missing sources with independent keys and references", () => {
+  const root = folder("Werkstatt");
+  const original = folder("Motoren");
+  original.children.push(setMember(folder("Reserve"), member(motor("A1")), true));
+  root.children.push(original);
+  const copy = copyFolder(original, root.children);
+  root.children.push(copy);
+  root.children.push(copyFolder(original, root.children));
+  assert.equal(copy.name, "Motoren (Kopie)");
+  assert.equal(root.children[2].name, "Motoren (Kopie 2)");
+  assert.equal(validateLayout({ roots: [root], active: root.key }), "");
+  const refs = copy.children[0].symbols;
+  assert.deepEqual(refs, original.children[0].symbols);
+  assert.notEqual(refs[0], original.children[0].symbols[0]);
+  assert.equal(personalTree(copy, new Map(), null, "", []).missing, 1);
+  const changed = moveFolder(root, copy.key, null);
+  assert.equal(changed.children[0], original);
+  assert.equal(original.children[0].symbols.length, 1);
+});
+
+test("a move checks the full height of the source subtree", () => {
+  const root = folder("Werkstatt");
+  const branch = folder("Motoren");
+  branch.children.push(folder("Reserve"));
+  root.children.push(branch);
+  let dest = root;
+  for (let i = 0; i < MAX_FOLDER_DEPTH - 1; i++) {
+    const child = folder(String(i));
+    dest.children.push(child);
+    dest = child;
+  }
+  assert.equal(moveFolder(root, branch.key, dest.key), root);
+  assert.equal(validateLayout({ roots: [root], active: root.key }), "");
 });
