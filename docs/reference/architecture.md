@@ -66,8 +66,10 @@ they are needed to reproduce a run.
 
 ## Work packages
 
-Follow the [current iteration](../README.md#next-iteration) and
-[checks by step](../README.md#implementation-checks). Test the same
+For the engineering agent use its [implementation packages](../README.md#agent-implementation)
+and [independent acceptance](../README.md#agent-acceptance). For Schema follow the
+[current iteration](../README.md#next-iteration) and [checks by step](../README.md#implementation-checks).
+Both projects use the module boundaries below and test the same
 [reference jobs](schematic-integration.md#reference-jobs) through each supported caller.
 The [CLI guide](engineering-sdk.md) covers available commands. The [SDK contract](sdk-contract.md)
 describes the target drawing API and module boundaries. Windows accessibility exposes the
@@ -75,7 +77,7 @@ visible planner workflow separately.
 
 ### Integration order
 
-Begin with a [partial heating brief](../README.md#first-project).
+For Schema begin with a [partial heating brief](../README.md#first-project).
 Verify the generated result against the [CH test standard](schema-norms.md#company-test-standard)
 and [release criteria](../README.md#release-table). Deferred transports stay
 outside the [release decision](../README.md#release-decision).
