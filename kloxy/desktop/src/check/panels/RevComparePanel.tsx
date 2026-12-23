@@ -1,3 +1,4 @@
+import { activateRow } from "../../shell/access";
 import { useEffect, useRef, useState } from "react";
 import { core } from "../../ipc";
 import { check, type RevCompare } from "../ipc";
@@ -147,7 +148,7 @@ export function RevComparePanel() {
     >
       <div style={{ display: "flex", gap: 8, alignItems: "center", padding: "0 var(--form-pad)", flexWrap: "wrap" }}>
         <span className="sg-muted">Früherer Stand</span>
-        <select className="sg-input" style={{ width: 280 }} value={id} aria-label="Früherer Stand" onChange={(e) => setId(e.target.value)}>
+        <select className="sg-input" style={{ width: 280 }} value={id} id="compare-version" aria-label="Früherer Stand" onChange={(e) => setId(e.target.value)}>
           {rows.map((r) => (
             <option key={r.id} value={r.id}>{revLabel(r)}</option>
           ))}
@@ -170,7 +171,7 @@ export function RevComparePanel() {
       <div style={{ maxHeight: 96, overflow: "auto", padding: "0 var(--form-pad)" }}>
         {res && res.existed && res.changes.length === 0 && <span className="sg-muted">Keine Änderungen auf diesem Blatt.</span>}
         {(res?.changes ?? []).map((c, i) => (
-          <div key={i} className={`sg-row${i === sel ? " is-selected" : ""}`} role="button" onClick={() => showChange(i)} style={{ padding: 0 }}>
+          <div key={i} className={`sg-row${i === sel ? " is-selected" : ""}`} id={`compare-change-${i}`} role="button" tabIndex={0} onKeyDown={activateRow} aria-pressed={i===sel} onClick={() => showChange(i)} style={{ padding: 0 }}>
             <span style={{ color: REV_COLORS[c.kind], minWidth: 84 }}>{c.kind}</span>
             <span className="label">{c.what}</span>
           </div>

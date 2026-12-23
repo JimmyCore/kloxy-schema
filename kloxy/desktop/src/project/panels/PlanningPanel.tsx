@@ -144,16 +144,16 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
   return <Win title={"Anlagenplanung" + (frozen ? " · Vorschau" : "")} width={1120} height={760} error={error} onClose={back} footer={<>
     <Btn disabled={busy} onClick={back}>Zurück</Btn>
     <Btn disabled={busy} onClick={()=>void run([])}>{frozen?"Verwerfen":"Aktualisieren"}</Btn>
-    {frozen ? <Btn primary disabled={busy} onClick={()=>void run(pending,true)}>Änderungen übernehmen</Btn>
-      : <Btn primary disabled={busy||!text.trim()||!snapshot} onClick={parse}>Vorschau</Btn>}
+    {frozen ? <Btn id="planning-apply" primary disabled={busy} onClick={()=>void run(pending,true)}>Änderungen übernehmen</Btn>
+      : <Btn id="planning-preview" primary disabled={busy||!text.trim()||!snapshot} onClick={parse}>Vorschau</Btn>}
   </>}>
     <div className="sg-planning">
-      <div className="sg-plan-tools">
+      <div id="planning-decisions" role="group" aria-label="Planungsentscheidungen" aria-busy={busy} className="sg-plan-tools">
         <select aria-label="Ergebnis" value={target} disabled={busy||frozen} onChange={e=>void run([],false,e.target.value)}>{Object.entries(targets).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-        <input placeholder="Kennung oder Quelle" value={query} onChange={e=>search(e.target.value)}/>
+        <input id="planning-search" aria-label="Kennung oder Quelle" placeholder="Kennung oder Quelle" value={query} onChange={e=>search(e.target.value)}/>
         <select aria-label="Status" value={status} onChange={e=>filter(e.target.value)}><option value="">Alle Status</option>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
         <label><input type="checkbox" checked={blocking} onChange={e=>blockers(e.target.checked)}/> Nur Blocker</label>
-        <strong>{questions.filter(q=>q.blocker).length} Blocker · {questions.length} Prüfungen</strong>
+        <strong role="status">{questions.filter(q=>q.blocker).length} Blocker · {questions.length} Prüfungen</strong>
       </div>
       {frozen && view ? <section>
         {pending.some(a => a.op === "match") && <p>Raumzuordnungen zur Prüfung · {pending.filter(a => a.op === "match").length}</p>}
@@ -194,7 +194,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
       </>}
       {!!view?.functions.length && <details><summary>Funktionsnachweise · Steuerungsverhalten ungeprüft</summary><pre>{JSON.stringify(view.functions,null,2)}</pre></details>}
       {Object.entries(snapshot?.counts ?? {}).map(([id,c])=><p key={id}><b>{id}</b> · {c.assigned} von {c.planned} zugeordnet · {c.remaining} verbleibend · {c.excess} über Soll</p>)}
-      <details open={blocking || !!selected}><summary>Offene Entscheidungen ({open.length})</summary>
+      <details open={blocking || !!selected}><summary id="planning-questions">Offene Entscheidungen ({open.length})</summary>
         {open.slice(0,limit).map((q,i)=><section key={[q.id,q.key,i].join("-")} tabIndex={0}
           aria-label={q.id+" "+q.action}
           onKeyDown={event=>{
@@ -214,7 +214,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
           })}</div>
           {q.choices.map(c=><div key={c.value}>{c.value} · {c.consequence} · Ausschlussgrund · {c.reject_if}
             {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && editLine(q.id,label(q.key),c.value,"","Vorgeschlagen")}>Vergleichen</Btn>}</div>)}
-          {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : editLine(q.id,label(q.key),null,"","Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
+          {q.key && !frozen && <Btn id={`decision-${encodeURIComponent(q.id)}-${q.key}-${q.deferred ? "resume" : "review"}`} disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : editLine(q.id,label(q.key),null,"","Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
         </section>)}
         {open.length>limit && <Btn onClick={()=>expand(limit+50)}>Weitere Entscheidungen</Btn>}
       </details>

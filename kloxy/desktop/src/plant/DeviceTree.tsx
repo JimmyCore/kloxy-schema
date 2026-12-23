@@ -1,3 +1,4 @@
+import { activateRow } from "../shell/access";
 // Linke Spalte, Reiter „Geräte“: Gerätebaum nach Kennzeichen und Objektliste des Blatts. Die Daten kommen aus dem
 // Kern (`kxcore::devtree`); ein Klick wählt im Kern aus (`sel.set`) und springt zur Stelle auf dem Blatt.
 
@@ -90,7 +91,7 @@ export function DeviceTree() {
             return (
               <div key={key}>
                 <div
-                  role="button"
+                  role="button" tabIndex={0} onKeyDown={activateRow} aria-expanded={open}
                   className="sg-row"
                   title={`${t.label}${t.place ? " " + t.place : ""}, ${t.rows.length} Symbol${t.rows.length === 1 ? "" : "e"}`}
                   onClick={() => {
@@ -106,7 +107,7 @@ export function DeviceTree() {
                 </div>
                 {open &&
                   t.rows.map((r) => (
-                    <div key={r.sym} role="button" className="sg-row" style={{ paddingLeft: 40 }} title={`${r.name || r.sign}, Lage ${r.lage}${r.typ ? ", " + r.typ : ""}`} onClick={() => r.page && void showSymbol(r.page, r.sym)}>
+                    <div key={r.sym} role="button" tabIndex={0} onKeyDown={activateRow} className="sg-row" style={{ paddingLeft: 40 }} title={`${r.name || r.sign}, Lage ${r.lage}${r.typ ? ", " + r.typ : ""}`} onClick={() => r.page && void showSymbol(r.page, r.sym)}>
                       <span className="label">{r.name || r.sign || `Symbol ${r.sym}`}</span>
                       <span className="end sg-mono">{r.lage}</span>
                     </div>
@@ -130,7 +131,7 @@ export function ObjectList() {
   const o: PageObjects | null = useKernel(() => (page ? structure.pageObjects(page) : Promise.resolve(null)), [page, nav]);
   const [, bump] = useState(0);
   if (!page) return <Empty text="Kein Schema geöffnet." />;
-  if (!o) return <Empty text="Die Objekte werden geladen …" />;
+  if (!o || o.page !== page) return <Empty text="Die Objekte werden geladen …" />;
   if (o.groups.length === 0) return <Empty text={`Blatt ${page} hat keine Objekte.`} />;
   return (
     <>
@@ -141,7 +142,7 @@ export function ObjectList() {
         return (
           <div key={g.kind}>
             <div
-              role="button"
+              role="button" tabIndex={0} onKeyDown={activateRow} aria-expanded={open}
               className="sg-row"
               style={{ fontWeight: 600 }}
               onClick={() => {
@@ -155,7 +156,7 @@ export function ObjectList() {
             </div>
             {open &&
               g.rows.map((r, i) => (
-                <div key={i} role="button" className="sg-row" style={{ paddingLeft: 40 }} title={`${r.label}${r.sub ? ", " + r.sub : ""}`} onClick={() => void selectKernel(page, `blatt=${page};ids=${r.ids.join(",")}`, r.at)}>
+                <div key={i} id={`drawing-object-${page}-${g.kind}-${i}`} role="button" tabIndex={0} onKeyDown={activateRow} className="sg-row" style={{ paddingLeft: 40 }} title={`${r.label}${r.sub ? ", " + r.sub : ""}`} onClick={() => void selectKernel(page, `blatt=${page};ids=${r.ids.join(",")}`, r.at)}>
                   <span className={`label${g.kind === "device" ? " sg-mono" : ""}`}>{r.label}</span>
                   <span className="end">{r.sub}</span>
                 </div>

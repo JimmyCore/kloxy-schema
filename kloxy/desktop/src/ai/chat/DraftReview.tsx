@@ -45,7 +45,7 @@ export function DraftReview({ session, disabled }: { session: number; disabled: 
     }
   }
   return (
-    <details>
+    <details id="drawing-review" aria-busy={pending}>
       <summary>Zeichenauftrag prüfen</summary>
       <fieldset style={{ maxHeight: "42vh", overflow: "auto", minWidth: 0 }} disabled={disabled || pending}>
         <p>Für eine reine Punktzuordnung die Blattangaben leer lassen. Für eine Platzierung genügt das Gerät ohne Anschlüsse.</p>

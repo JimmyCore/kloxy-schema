@@ -38,8 +38,8 @@ export function Win({ title, icon, width = 640, height, room = 220, hint, error,
   );
 }
 
-export const Btn = ({ children, onClick, primary, disabled, danger, title }: { children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; danger?: boolean; title?: string }) => (
-  <button type="button" className={`sg-btn ${primary ? "sg-btn--primary" : danger ? "sg-btn--danger" : "sg-btn--secondary"}`} disabled={disabled} title={title} onClick={onClick}>{children}</button>
+export const Btn = ({ id, children, onClick, primary, disabled, danger, title }: { id?: string; children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; danger?: boolean; title?: string }) => (
+  <button type="button" id={id} className={`sg-btn ${primary ? "sg-btn--primary" : danger ? "sg-btn--danger" : "sg-btn--secondary"}`} disabled={disabled} title={title} onClick={onClick}>{children}</button>
 );
 
 // Multiline row with a top-aligned label.

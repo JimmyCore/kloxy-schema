@@ -1,3 +1,4 @@
+import { activateRow } from "../access";
 import { Info, Warning, WarningOctagon } from "@phosphor-icons/react";
 import type { Problem } from "../../ipc";
 import { useUi, view } from "../../state";
@@ -19,7 +20,7 @@ export function ProblemList() {
     }
   };
   return (
-    <table className="sg-table">
+    <table id="project-findings" aria-label="Prüfbefunde" data-workspace-zone="" tabIndex={-1} className="sg-table">
       <thead>
         <tr><th style={{ width: 28 }} /><th>Befund</th><th style={{ width: 90 }}>Quelle</th><th style={{ width: 60 }}>Blatt</th></tr>
       </thead>
@@ -27,7 +28,7 @@ export function ProblemList() {
         {problems.map((p, i) => {
           const a = { size: 14, "aria-label": SEV_LABEL[p.severity], style: { flex: "none", color: p.severity === "fehler" ? "var(--danger)" : "var(--ink)" } } as const;
           return (
-            <tr key={i} style={{ cursor: p.page > 0 || p.source === "Abgleich" ? "pointer" : "default" }} title={p.source === "Abgleich" ? "Abgleich öffnen" : undefined} onClick={() => (p.source === "Abgleich" ? openPanel("pr.reconcile") : go(p))}>
+            <tr key={i} id={`finding-${i}`} tabIndex={p.page > 0 || p.source === "Abgleich" ? 0 : undefined} onKeyDown={activateRow} style={{ cursor: p.page > 0 || p.source === "Abgleich" ? "pointer" : "default" }} title={p.source === "Abgleich" ? "Abgleich öffnen" : undefined} onClick={() => (p.source === "Abgleich" ? openPanel("pr.reconcile") : go(p))}>
               <td>{p.severity === "fehler" ? <WarningOctagon {...a} weight="fill" /> : p.severity === "warnung" ? <Warning {...a} /> : <Info {...a} />}</td>
               <td style={{ userSelect: "text" }}>{p.text}</td>
               <td className="sg-muted">{p.source}</td>

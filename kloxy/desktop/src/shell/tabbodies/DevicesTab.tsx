@@ -24,9 +24,9 @@ function DevicesTab() {
       <div style={{ padding: "6px 12px 0" }}>
         <span className="sg-seg" role="group" aria-label="Ansicht">
           {DEV_VIEWS.map((x) => (
-            <span key={x.id} role="button" aria-pressed={x.id === v} title={x.tip} className={`sg-toggle${x.id === v ? " is-on" : ""}`} onClick={() => pick(x.id)}>
+            <button type="button" id={`devices-${x.id}`} key={x.id} aria-pressed={x.id === v} title={x.tip} className={`sg-toggle${x.id === v ? " is-on" : ""}`} onClick={() => pick(x.id)}>
               {x.label}
-            </span>
+            </button>
           ))}
         </span>
       </div>

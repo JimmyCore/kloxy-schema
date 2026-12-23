@@ -33,6 +33,15 @@ function ProjectLinks() {
   const library = useDock(s => activeTab(s, "left2") === "symbole");
   return (
     <>
+      <Branch title="Bearbeiten">
+        <button type="button" id="navigate-objects" className="pn-link" onClick={() => {
+          showTab("inspektor");
+          showTab("geraete", { focus: true });
+        }}><List size={15} />Blattobjekte</button>
+        <button type="button" id="navigate-decisions" className="pn-link" onClick={() => runCommand("proj.engineering")}><Table size={15} />Engineering</button>
+        <button type="button" id="navigate-products" className="pn-link" onClick={() => runCommand("pr.catalog")}><Books size={15} />Produktkatalog</button>
+        <button type="button" id="navigate-compare" className="pn-link" onClick={() => runCommand("rev.compare")}><List size={15} />Revisionen vergleichen</button>
+      </Branch>
       <Branch title="Auswertungen">
         <button type="button" className="pn-link" onClick={() => runCommand("list.open.datenpunkte")}>
           <Table size={15} />Datenpunkte
@@ -75,7 +84,7 @@ export function ProjectNavigator({ single, mode, pick, children }: {
   const name = useUi(s => s.docName);
   const picker = !single && <PageViewPicker icon mode={mode} pick={pick} />;
   return (
-    <nav className="pn" aria-label="Projektnavigation">
+    <nav id="project-navigation" tabIndex={-1} data-workspace-zone="" className="pn" aria-label="Projektnavigation">
       <button type="button" className="pn-link" onClick={() => runCommand("proj.data")}>
         <IdentificationCard size={15} />Projektinformationen
       </button>

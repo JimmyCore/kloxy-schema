@@ -1,4 +1,6 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod branches;
+mod large;
 mod matrix;
 mod neighbour;
 mod rating;
@@ -344,7 +346,8 @@ fn observations_match(run: &Value) -> bool {
 
 fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 8
+        || report["version"] != 9
+        || !large::consistent(&report["bounded"])
         || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
         || report["coverage"] != *coverage
@@ -392,16 +395,22 @@ fn automatic_repair_rechecks_neighbours_after_reopen() {
 #[test]
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
+    let bounded = large::collect();
+    assert!(large::consistent(&bounded), "{bounded}");
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
     let coverage = super::release::coverage(&candidate, &inputs());
     let development = matrix::collect(&candidate);
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
+    assert!(pending.is_empty());
+    assert_eq!(development.as_object().unwrap().len(), 120);
     assert!(matrix::consistent(&development, &json!(pending), &candidate));
-    let report = json!({"version":8,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let report = json!({"version":9,"bounded":bounded,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate, &coverage));
     assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
     for pointer in [
+        "/training/combined-ch/independent/checks/0/revision",
+        "/training/h01-ch/independent/engineeringRelease",
         "/training/combined-ch/drawing/paths/0/pin",
         "/training/l01-compact/drawing/paths/4/endpoint",
         "/training/combined-compact/drawing/paths/5/field",
@@ -420,7 +429,12 @@ fn feedback_release_comparison() {
         "/coverage/eligible",
         "/coverage/accepted",
         "/release",
-        "/not_run/0",
+        "/bounded/loaded",
+        "/not_run",
+        "/development/combined~1normal~1linked~1desktop/expected/required",
+        "/development/ventilation~1normal~1standalone~1desktop/observation/saved",
+        "/development/cooling~1partial~1linked~1agent/observation/first",
+        "/development/combined~1conflict~1native~1agent/observation/stale",
         "/development/heating~1conflict~1native~1agent/observation/first/status",
         "/development/heating~1unseen~1native~1agent/observation/first/article",
         "/development/heating~1partial~1linked~1desktop/observation/reopened/unrated",
@@ -451,6 +465,11 @@ fn feedback_release_comparison() {
             *bad["runs"][0][stage].pointer_mut(path).unwrap() = Value::Null;
         }
         assert!(!consistent(&bad, &candidate, &coverage), "{path}");
+    }
+    if let Some(path) = std::env::var_os("KLOXY_COMPARISON_REPORT") {
+        let file = std::fs::File::create_new(path).unwrap();
+        serde_json::to_writer(&file, &report).unwrap();
+        file.sync_all().unwrap();
     }
     println!("KLOXY_H01 {report}");
 }

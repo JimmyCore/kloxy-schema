@@ -8,6 +8,7 @@ export function PageRow({ num, title, depth = 0, missing, onMenu, drag }: { num:
   const line = drag?.line === "top" ? "inset 0 2px 0 var(--ink)" : drag?.line === "bottom" ? "inset 0 -2px 0 var(--ink)" : undefined;
   return (
     <div
+      aria-label={`${num} ${title}${cur ? " · aktiv" : ""}`}
       role="button"
       tabIndex={missing ? -1 : 0}
       aria-current={cur ? "page" : undefined}

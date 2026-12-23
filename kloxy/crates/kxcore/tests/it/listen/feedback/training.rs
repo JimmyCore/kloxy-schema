@@ -23,6 +23,7 @@ pub(super) fn collect() -> Value {
         assert_eq!(&w.doc.project.as_ref().unwrap().project, native.project());
         let drawing = if preset.starts_with("h01-") { json!(kxcore::ai::evidence::heating::review(&mut w, preset).unwrap()) } else { json!(training::review(&mut w, preset).unwrap()) };
         let revision = drawing["revision"].as_str().unwrap();
+        let independent = kxcore::ai::evidence::functions::inspect(&mut w, preset, revision).unwrap();
         let mut lists = json!({});
         for kind in LISTS {
             let data = w.doc.table_data(kind).unwrap();
@@ -33,7 +34,7 @@ pub(super) fn collect() -> Value {
         }
         drop(w);
         assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(&target)).is_empty());
-        results[preset] = json!({"drawing":drawing,"lists":lists});
+        results[preset] = json!({"drawing":drawing,"lists":lists,"independent":independent});
     }
     results
 }
@@ -56,6 +57,16 @@ pub(super) fn consistent(samples: &Value) -> bool {
             let sample = &samples[format!("{family}-{layout}")];
             let view = &sample["drawing"];
             let Some(revision) = view["revision"].as_str().filter(|s| !s.is_empty()) else { return false };
+            let independent = &sample["independent"];
+            if independent["revision"] != revision
+                || independent["records"] != *view
+                || independent["issued"] != false
+                || independent["engineeringRelease"] != false
+                || independent["status"] != "blocked"
+                || independent["checks"].as_array().is_none_or(|rows| rows.is_empty() || rows.iter().any(|r| r["revision"] != revision || r["appliesTo"] != format!("{family}-{layout}")))
+            {
+                return false;
+            }
             let lists = &sample["lists"];
             if view["issued"] != false || view["records"]["rows"] != n || lists["datenpunkte"]["table"] != view["records"] || lists.as_object().is_none_or(|m| m.len() != LISTS.len()) {
                 return false;

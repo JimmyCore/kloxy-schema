@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**12 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 4
+**9 implementation packages** remain · [A](#agent-1) 6 · [B](#agent-2) 3
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -71,7 +71,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | Completed [40](#schema-40), [25](#schema-25), [33](#schema-33), [39](#schema-39), [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | [34](#schema-34) → [27](#schema-27) → [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
 | [6 · Installed product](#step-6) | Completed [43](#schema-43). [52](#schema-52) → [45](#schema-45) → [54](#schema-54) → [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
@@ -358,9 +358,7 @@ before closing that row.
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
-| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
-| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
 | SCHEMA-54 | [6A · Capture and compare independent agent attempts](#schema-54) | Score the first proposal, later fixes, elapsed time and failures separately for each path. | active (code) |
@@ -386,6 +384,8 @@ before closing that row.
 | SCHEMA-18 | [3A · Generate and reconcile every workshop output](#schema-18) | Generate the issue from one revision and reconcile each page, list and correction. | done |
 | SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | done |
 | SCHEMA-41 | [4A · Provide engineering assertions and a repair loop](#schema-41) | Freeze task obligations, retain first findings, stop on ambiguity or budget and recheck repaired neighbours after reopening. | done |
+| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | done |
+| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | done |
 | SCHEMA-38 | [Ship a local command line for project jobs](#schema-38) | Installed CLI exercised offline with 16 job contracts, interrupted review, resume and native drawing inspection. | done |
 | SCHEMA-24 | [Bound agent context and verify provider compatibility](#schema-24) | Revisioned evidence, bounded context on 500 sheets and offline provider failures checked. | done |
 | SCHEMA-36 | Generate the typed engineering SDK | Versioned TypeScript contracts. | done |
@@ -403,7 +403,6 @@ on a clean standard Windows account. Keep that result separate from same-version
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-34 | [5B · Expose the planner workflow to desktop agents](#schema-34) | Expose scoped selection, comparison and allowed actions. | active (code) |
 | SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
 | SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | open (code) |
 | SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
@@ -437,6 +436,7 @@ on a clean standard Windows account. Keep that result separate from same-version
 | SCHEMA-40 | [4B · Expose the engineering context to scripts and CLI](#schema-40) | Share target-specific coverage, scoped sources, named ports and function references across agent and script reads. | done |
 | SCHEMA-33 | [4B · Ship regulation and control examples with both drawing sets](#schema-33) | Bind native function descriptions and commissioning records to plant signals in all ten examples. | done |
 | SCHEMA-39 | [4B · Expose high-level plant and drawing operations](#schema-39) | Preflight five native assembly families, compare variants and label points by named port in a reviewed copy. | done |
+| SCHEMA-34 | [5B · Expose the planner workflow to desktop agents](#schema-34) | Expose scoped selection, comparison and allowed actions. | done |
 | SCHEMA-43 | [6B · Regenerate a project across module boundaries](#schema-43) | Regenerate without overwriting hand edits or unrelated modules. | done |
 
 </details>

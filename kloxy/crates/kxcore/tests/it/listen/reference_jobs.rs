@@ -76,6 +76,19 @@ fn coverage(m: &Matrix) -> Result<BTreeSet<String>, String> {
     Ok(ids)
 }
 
+pub(super) fn expectations() -> BTreeMap<String, serde_json::Value> {
+    let mut expected = BTreeMap::new();
+    for (family, job) in load().jobs {
+        for (variant, goal) in &job.cases {
+            expected.insert(
+                format!("{family}/{variant}"),
+                serde_json::json!({"goal":goal,"required":job.required,"forbidden":job.forbidden,"open":job.open,"protected":job.protected,"outputs":job.outputs}),
+            );
+        }
+    }
+    expected
+}
+
 pub(super) fn required_cases() -> BTreeSet<String> {
     coverage(&load()).expect("valid development matrix")
 }

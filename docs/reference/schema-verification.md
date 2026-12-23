@@ -162,7 +162,7 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 8 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+KLOXY_CANDIDATE. Version 9 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
 checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The [school replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/school.rs) records
@@ -178,9 +178,35 @@ checks six more identities. H02 occupies E2 while H01 is assigned to E3. Both re
 reject the binding and check the corrected H01 assignment again after reopening.
 The [comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs)
 binds the observations to their case and build.
-The remaining identities stay in `not_run`. Observation does not grant release.
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a
 command bridge and missing pin. The list records are previews. No workshop issue is implied.
+
+A further 48 [branch observations](../../kloxy/crates/kxcore/tests/it/listen/feedback/branches.rs)
+exercise ventilation and cooling decisions, missing inputs, contradictions and extensions.
+The feedback station provides six normal input observations and 24 combined destination
+checks covering missing, reassigned and corrected inputs. Each identity records its original
+expectations and the scope actually observed. A source decision or point assignment by itself
+cannot establish a physical path, alarm delay, cabinet transfer or workshop issue.
+The comparison rejects missing identities, a nonempty `not_run`, stale bindings and changed
+expectations. The independent CH results retain print warnings and unresolved clauses.
+The 500-sheet native read checks one loaded sheet, cancellation, one write and cold reopen.
+Set `KLOXY_COMPARISON_REPORT` to a new JSON path for a machine-readable copy. A passing
+comparison can report failed checks. Only the separate release process can grant approval.
+
+### External Windows workflow
+
+Use a dedicated Windows session with no Kloxy process running. Run
+[desktop-access.ps1](../../kloxy/tools/desktop-access.ps1) with `-Exe` and `-Cli` pointing to
+the packaged application and the CLI. Use `-Preset h01-ch` and repeat with
+`-Preset h01-compact -BrowserLanguage en-US -DisplayScale 1.25`. These are WebView
+requests. Record the host culture separately. Each run creates a disposable profile,
+changes a training copy and writes `access.json` in the output directory.
+The probe uses UI Automation and keyboard events, rejects a wrong window and stale focus,
+checks sheet activation, catalog search, cancellation, deferral, zoom and selection,
+then closes and reopens the application to inspect the saved decision.
+Use F6 and Shift+F6 to move between visible work areas. The selection inspector
+lists up to 16 objects and 16 connections, with at most four sheet references per connection.
+The inspection-only option omits edits. A failed run retains a bounded redacted control tree.
 
 Repair can insert an explicitly requested, unambiguous symbol at its approved position
 or reposition an unwired group. An article correction requires the reviewed type and
