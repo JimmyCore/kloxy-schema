@@ -10,6 +10,7 @@ They expose different contracts. Start with `kloxy-cli help --json` and
 |---|---|---|
 | Inspect contracts offline | [Discovery](#offline-contract-discovery) | Schemas, examples, types and input validation. |
 | Plan H01 from a partial brief | [Single file](#run-a-local-typescript-entry-on-windows) or [manifest](#multi-file-windows-heating-jobs) | A private planning draft. The KXS starts with an empty sheet. |
+| Draw H01 from a new manifest | [Mixed heating](#draw-a-mixed-heating-group) | A private draft with linked principle, field and control sheets. |
 | Approve, discard or recover | [Review and recovery](#approve-or-discard-a-running-manifest) | Inspect the actual preview and recover a retained revision. |
 | Inspect a planning decision | [Context queries](#context-for-a-coding-agent) | Read the saved revision from the CLI or inspect a staged proposal in the script. |
 | Open an example with drawings | [Bundled examples](#offline-contract-discovery) | Five training cases, each in two sheet profiles. |
@@ -227,6 +228,32 @@ checks the full graph. The budget is three corrections. Repeated findings stop.
 The `repairs` array records the original diagnostic, file, line and replacement.
 Source files, evidence, units and equipment keys are never rewritten. This mechanism
 does not infer missing engineering facts or repair drawings.
+
+### Draw a mixed heating group
+
+Use a fresh manifest with the H01 input above. Request the drawings after the assembly.
+The following synthetic example requires a matching 450 W data sheet row, water as
+medium, wired pump and both wired sensors, and a valve actuation of `2-10V`.
+Keep the source, author, version and location on each reading.
+
+```ts
+export function main(kx: HeatingApi) {
+  const source = kx.inputs.require("heating", { version: "1" })
+  const group = kx.plant.ensure({ key: "heating/main", label: "H01", type: "mixedHeating", source })
+  group.assembly({ key: "circulation", connection: "wired",
+    power: { state: "known", value: 450, unit: "W" }, source })
+  return kx.drawMixed({ title: "Nord", feedback: "independentContact", input: "E0" })
+}
+```
+
+Run the manifest with `--preview`. For unknown pump power, keep the request at
+`{ state: "unknown" }` and omit the power reading. Inspect `drawing.missing` on
+an incomplete preview. A complete preview reports the sheets, device placements,
+named pins, points and draft revision. Publish with `--draft --expect PREVIEW_ID`
+or the interactive review below. The host checks the reopened run indication at E0.
+This models a requested independent contact. Equipment ratings, protection,
+unassigned channels and real feedback still need engineering review. The result
+remains unverified and cannot overwrite an existing job.
 
 ### Approve or discard a running manifest
 

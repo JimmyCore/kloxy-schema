@@ -83,7 +83,7 @@ fn snapshot(path: &Path) -> Result<Snapshot, Error> {
 pub(super) struct Review<'a> {
     frozen: &'a Snapshot,
     target: &'a Path,
-    expected: Option<&'a str>,
+    pub(super) expected: Option<&'a str>,
     pub control: Option<&'a super::control::Control>,
 }
 
@@ -143,13 +143,17 @@ pub(super) fn dispatch(file: &str, job: Option<&str>, mode: Option<bool>, expect
                 profile,
                 brief,
                 apply,
-                |stage| {
-                    execute(stage).map_err(|err| {
+                |stage, job| {
+                    sample::execute_job(stage, job, &frozen.body, Some(&review), apply, &unchanged).map_err(|err| {
                         failure.set(err);
                         "Run failed".to_string()
                     })
                 },
                 || {
+                    if !kxcore::users::may(kxcore::users::Role::Draw) {
+                        failure.set((3, "operationDenied"));
+                        return Err("Permission revoked".into());
+                    }
                     if control.is_some_and(|c| c.stop.load(std::sync::atomic::Ordering::Acquire)) {
                         failure.set(super::control::CANCELLED);
                         return Err("Cancelled".into());

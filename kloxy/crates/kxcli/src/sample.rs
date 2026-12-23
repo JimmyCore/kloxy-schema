@@ -219,12 +219,15 @@ pub(super) fn run(root: &str, entry: &str, apply: bool) -> Response {
 }
 
 pub(super) fn execute(root: &Path, body: &str, review: Option<&super::manifest::Review<'_>>, apply: bool, allowed: &dyn Fn() -> bool) -> Response {
-    use kxcore::ai::worker::Failure;
     let dir = root.canonicalize().map_err(|_| (2, "invalidJob"))?;
     #[cfg(windows)]
     let _writer = if apply { Some(writer(&dir)?) } else { None };
     let _settings = kxcore::settings::SettingsHere::enter();
-    let mut job = HeatingJob::open(&dir, false).map_err(|_| (2, "invalidJob"))?;
+    let job = HeatingJob::open(&dir, false).map_err(|_| (2, "invalidJob"))?;
+    execute_job(&dir, job, body, review, apply, allowed)
+}
+pub(super) fn execute_job(dir: &Path, mut job: HeatingJob, body: &str, review: Option<&super::manifest::Review<'_>>, apply: bool, allowed: &dyn Fn() -> bool) -> Response {
+    use kxcore::ai::worker::Failure;
     let base = job.revision();
     let stop = review.and_then(|r| r.control).map(|c| c.stop.clone()).unwrap_or_default();
     let permitted = || kxcore::users::may(kxcore::users::Role::Draw) && allowed();
@@ -239,6 +242,40 @@ pub(super) fn execute(root: &Path, body: &str, review: Option<&super::manifest::
     let repairs = trial.repairs.clone();
     let calls = trial.calls;
     let mut preview = json!({"status":"completed","verdict":"incomplete","repairs":repairs,"mode":"preview","base":base,"pump":trial.pump(),"affected":affected,"calls":calls});
+    if trial.drawing_requested() {
+        let review = review.ok_or((3, "operationDenied"))?;
+        let trial_pump = trial.pump().pump.clone();
+        let drawing = trial.draw_private().map_err(|_| (5, "drawingFailed"))?;
+        let ready = drawing["ready"] == true;
+        preview["drawing"] = drawing;
+        if !ready {
+            if apply {
+                return Err((5, "drawingIncomplete"));
+            }
+            return Ok(preview);
+        }
+        let revision = job.revision();
+        drop(job);
+        let cold = HeatingJob::open(dir, true).map_err(|_| (5, "reopenFailed"))?;
+        if cold.revision() != revision {
+            return Err((5, "missingEvidence"));
+        }
+        let trace = cold.context(&revision, kxsdk::api::tools::context::Query::Trace { key: trial_pump }, None).map_err(|_| (5, "missingEvidence"))?;
+        if !trace.items.iter().flat_map(|item| &item.points).any(|p| p.key == "H01.PU001.R01" && p.channels.iter().any(|ch| ch.ends_with("/E0"))) {
+            return Err((5, "missingFeedback"));
+        }
+        preview["drawing"]["revision"] = revision.clone().into();
+        if apply && review.control.is_none() && review.expected.is_none() {
+            return Err((4, "previewRequired"));
+        }
+        preview["previewId"] = review.compare(&preview)?.into();
+        if apply {
+            preview["mode"] = "draft".into();
+            preview["revision"] = revision.into();
+            preview["reopened"] = true.into();
+        }
+        return Ok(preview);
+    }
     let preview_id = review.map(|guard| guard.compare(&preview)).transpose()?;
     if !apply {
         preview["previewId"] = json!(preview_id);
@@ -246,7 +283,7 @@ pub(super) fn execute(root: &Path, body: &str, review: Option<&super::manifest::
     }
     let pump = trial.apply().map_err(|_| (4, "draftChanged"))?;
     drop(job);
-    let cold = HeatingJob::open(&dir, true).map_err(|_| (5, "reopenFailed"))?;
+    let cold = HeatingJob::open(dir, true).map_err(|_| (5, "reopenFailed"))?;
     if cold.revision() != pump.group.revision || !cold.project().planning().items().contains_key(&pump.pump) {
         return Err((5, "missingEvidence"));
     }

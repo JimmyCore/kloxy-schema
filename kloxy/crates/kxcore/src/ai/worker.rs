@@ -27,6 +27,9 @@ impl From<JobError> for Failure {
 /// Implementations operate on a private project copy and discard unpublished changes on drop.
 /// Authorisation also checks the selected job, source revision and current rights.
 pub trait PrivateDraft {
+    fn request_drawing(&mut self, _input: Value) -> Result<Value, Failure> {
+        Err(Failure::Denied)
+    }
     fn context(&self, _request: context::Query) -> Result<context::Context, Failure> {
         Err(Failure::Denied)
     }
@@ -48,6 +51,10 @@ fn resolve(draft: &impl PrivateDraft, source: &mut Source) -> Result<(), Failure
 fn call(draft: &mut impl PrivateDraft, id: &str, input: Value) -> Result<Value, Failure> {
     let invalid = |_| Failure::Contract(JobError::InvalidInput {});
     match id {
+        heating::DRAW => {
+            draft.authorize(id, "", None)?;
+            draft.request_drawing(input)
+        }
         context::QUERY => {
             draft.authorize(id, "", None)?;
             let request = serde_json::from_value(input).map_err(invalid)?;

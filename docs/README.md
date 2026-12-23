@@ -40,8 +40,10 @@ editable principle and electrical drawings, checked lists and a revision the pla
 The [Windows CLI](reference/engineering-sdk.md#available-workflows) can run TypeScript
 jobs, query a KXP, stage planning edits and recover a retained revision. A native handover
 can be edited after the script directory is removed. Default copies exclude earlier revisions.
-The ten training drawings use bundled inputs. An authored H01 job still writes five planning objects and an empty starter
-sheet. Its next output is an editable principle and electrical pair.
+The ten training drawings use bundled inputs. The partial H01 job writes five planning objects and leaves the starter sheet empty.
+A new [authored H01 manifest](reference/engineering-sdk.md#draw-a-mixed-heating-group) can request
+linked principle, field and control sheets. Catalogue verification, regeneration and the
+remaining authored families still require separate checks.
 
 ## Next iteration
 

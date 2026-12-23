@@ -27,19 +27,43 @@ pub(super) fn position(k: &mut Drawing, page: i64, device: ElementId, index: usi
     model.devices.iter().find(|d| d.id == device).and_then(|d| d.pins.get(index)).map(|p| p.at).ok_or_else(|| "Anschluss fehlt.".into())
 }
 
-pub(super) fn electrical(k: &mut Drawing, page: i64, control: i64, points: &[String]) -> Result<Vec<PlacementId>, String> {
+#[derive(serde::Serialize)]
+pub(super) struct DeviceRef {
+    key: &'static str,
+    placement: PlacementId,
+    field: ElementId,
+    pins: std::collections::BTreeMap<String, ElementId>,
+}
+
+pub(super) fn electrical(k: &mut Drawing, page: i64, control: i64, points: &[String], labels: &[String; 4]) -> Result<Vec<DeviceRef>, String> {
     let mut masters = vec![];
     let mut sources = vec![];
-    for (item, (id, x, names)) in MIXED.iter().zip([("KCHM01", 220., &["S", "R"][..]), ("KCHY01", 550., &["Y", "U"][..]), ("KCHT01", 810., &["X"][..]), ("KCHT01", 1010., &["X"][..])]) {
+    for ((item, label_text), (id, x, names)) in
+        MIXED.iter().zip(labels).zip([("KCHM01", 220., &["S", "R"][..]), ("KCHY01", 550., &["Y", "U"][..]), ("KCHT01", 810., &["X"][..]), ("KCHT01", 1010., &["X"][..])])
+    {
         let def = symbols::field(id, "Ger_M", names, false);
         let tag = format!("{}{}", item.code, item.number);
         let (device, placement) = put(k, page, &def, [x, 200.], Some(&tag))?;
         ops::apply(k, page, |sheet| Edit::SetDeviceText { sheet, device, field: Field::Text(3), text: format!("H01.{tag}") }).map_err(|e| e.to_string())?;
-        masters.push(placement);
-        label(k, page, [x - 70., 145.], item.name, 11.)?;
-        for index in 0..names.len() {
-            sources.push(position(k, page, device, index)?);
+
+        label(k, page, [x - 70., 145.], label_text, 11.)?;
+        let sheet = k.open_sheet(page).ok_or("Blatt fehlt.")?;
+        let model = Store::sheet(k, sheet).ok_or("Blatt fehlt.")?;
+        let symbol = model.devices.iter().find(|d| d.id == device).ok_or("Gerät fehlt.")?;
+        let mut pins = std::collections::BTreeMap::new();
+        for name in names {
+            let mut candidates = symbol.pins.iter().filter(|p| p.name == *name);
+            let pin = candidates.next().ok_or("Benannter Anschluss fehlt.")?;
+            if candidates.next().is_some() {
+                return Err("Mehrdeutiger Anschluss.".into());
+            }
+            sources.push(pin.at);
+            pins.insert(pin.name.clone(), pin.id);
         }
+        masters.push(DeviceRef { key: item.id, placement, field: device, pins });
+    }
+    if sources.len() != points.len() {
+        return Err("Anschlüsse und Datenpunkte stimmen nicht überein.".into());
     }
     for (i, (from, point)) in sources.iter().zip(points).enumerate() {
         let x = from[0];
@@ -69,11 +93,11 @@ pub(super) fn electrical(k: &mut Drawing, page: i64, control: i64, points: &[Str
     Ok(masters)
 }
 
-pub(super) fn hydraulic(k: &mut Drawing, page: i64, masters: &[PlacementId]) -> Result<(), String> {
-    for ((item, at), master) in MIXED.iter().zip([[530., 510.], [300., 510.], [790., 510.], [790., 270.]]).zip(masters) {
+pub(super) fn hydraulic(k: &mut Drawing, page: i64, masters: &[DeviceRef], labels: &[String; 4]) -> Result<(), String> {
+    for (((item, label_text), at), master) in MIXED.iter().zip(labels).zip([[530., 510.], [300., 510.], [790., 510.], [790., 270.]]).zip(masters) {
         let (view, _) = put(k, page, &symbols::process(item.code), at, None)?;
-        ops::apply(k, page, |sheet| Edit::LinkPrinciple { sheet, view, master: *master }).map_err(|e| e.to_string())?;
-        label(k, page, [at[0] - 65., at[1] + 75.], item.name, 12.)?;
+        ops::apply(k, page, |sheet| Edit::LinkPrinciple { sheet, view, master: master.placement }).map_err(|e| e.to_string())?;
+        label(k, page, [at[0] - 65., at[1] + 75.], label_text, 12.)?;
     }
     for endpoints in [
         [[100., 510.], [270., 510.]],

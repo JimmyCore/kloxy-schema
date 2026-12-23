@@ -36,8 +36,8 @@ Planner in the editor     Built-in agent     Coding agent via local SDK
 ```
 
 The diagram shows the full authoring path. Each caller exposes a subset of the shared
-operations. A [private H01 job](engineering-sdk.md#multi-file-windows-heating-jobs) currently
-writes the plant plan. [Native project scripts](engineering-sdk.md#native-project-scripts)
+operations. A [private H01 job](engineering-sdk.md#multi-file-windows-heating-jobs) writes the plant plan.
+A fresh [drawing request](engineering-sdk.md#draw-a-mixed-heating-group) can add the H01 views. [Native project scripts](engineering-sdk.md#native-project-scripts)
 work on a selected KXP and publish changes to a separate copy. [Bundled examples](engineering-sdk.md#offline-contract-discovery)
 provide drawings for testing the later steps.
 

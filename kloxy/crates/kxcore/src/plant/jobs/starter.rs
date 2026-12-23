@@ -1,4 +1,4 @@
-//! Original training sheets. They are built only in a fresh, private project.
+//! Sheet construction for fresh private drafts and original training examples.
 mod connections;
 pub(super) mod examples;
 mod symbols;
@@ -65,7 +65,7 @@ pub(super) fn inputs(Starter::MixedHeatingV1: Starter) -> (HeatingInput, Value) 
     (binding, json!({"target":"brief","rows":rows}))
 }
 
-fn register(w: &mut Workspace) -> Result<Vec<String>, String> {
+fn register(w: &mut Workspace, plant_name: &str, names: &[String; 4]) -> Result<Vec<String>, String> {
     let mut points = Vec::new();
     let mut links = Vec::new();
     w.doc.objects_commit(|p, schematic| {
@@ -75,11 +75,11 @@ fn register(w: &mut Workspace) -> Result<Vec<String>, String> {
             changes.push(a.delta);
             a.new.ok_or_else(|| "Kennung fehlt.".into())
         };
-        let group = add(Object::Plant(Plant { code: "H01".into(), name: "Heizgruppe gemischt".into(), schematic, ..Default::default() }))?;
+        let group = add(Object::Plant(Plant { code: "H01".into(), name: plant_name.into(), schematic, ..Default::default() }))?;
         let ObjectId::Plant(plant) = group else { return Err("Anlage fehlt.".into()) };
         links.push(Action::Bind { id: "H01".into(), object: group });
-        for item in &MIXED {
-            let obj = add(Object::Aggregate(Aggregate { plant, code: item.code.into(), number: item.number.into(), name: item.name.into(), ..Default::default() }))?;
+        for (item, name) in MIXED.iter().zip(names) {
+            let obj = add(Object::Aggregate(Aggregate { plant, code: item.code.into(), number: item.number.into(), name: name.clone(), ..Default::default() }))?;
             links.push(Action::Bind { id: item.id.into(), object: obj });
         }
         use PointFunction::*;
@@ -95,7 +95,7 @@ fn register(w: &mut Workspace) -> Result<Vec<String>, String> {
             points.push(point.key("H01"));
             add(Object::DataPoint(point))?;
         }
-        Ok((changes, "Übungsanlage erstellt.".into()))
+        Ok((changes, "Heizgruppe erstellt.".into()))
     })?;
     bind(w, links)?;
     Ok(points)
@@ -109,7 +109,17 @@ fn bind(w: &mut Workspace, links: Vec<Action>) -> Result<(), String> {
 }
 
 pub(super) fn draw(w: &mut Workspace, Starter::MixedHeatingV1: Starter) -> Result<(), String> {
-    let points = register(w)?;
+    draw_mixed(w, "Heizgruppe gemischt", None).map(drop)
+}
+
+pub(super) fn draw_mixed(w: &mut Workspace, title: &str, power_w: Option<u32>) -> Result<Value, String> {
+    let plan = w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project.planning();
+    let mut names = [String::new(), String::new(), String::new(), String::new()];
+    for (slot, item) in names.iter_mut().zip(&MIXED) {
+        *slot = plan.items().get(item.id).ok_or("Gerät fehlt.")?.name.clone();
+    }
+    let plant_name = plan.items().get("H01").ok_or("Heizgruppe fehlt.")?.name.clone();
+    let points = register(w, &plant_name, &names)?;
     let mut layout = GENERATION_SHEET_STRUCTURE.value_in(&w.doc);
     for rule in &mut layout.rules {
         if matches!(rule.role, SheetRole::Field | SheetRole::Control) {
@@ -132,14 +142,17 @@ pub(super) fn draw(w: &mut Workspace, Starter::MixedHeatingV1: Starter) -> Resul
         };
         add_page(k, original, n, title, "H01", if n == principle { SheetKind::Principle } else { SheetKind::Electrical })?;
     }
-    label(k, 1, [80., 670.], "H01    /    Heizgruppe gemischt", 26.)?;
+    label(k, 1, [80., 670.], &format!("H01    /    {title}"), 26.)?;
     label(k, 1, [80., 580.], &format!("{principle}     Prinzipschema Wasser"), 16.)?;
     label(k, 1, [80., 530.], &format!("{field}     Elektro und I/O"), 16.)?;
-    label(k, 1, [80., 390.], "Kloxy Schema CH    ·    Übungsentwurf    /    Version 1", 13.)?;
+    let note = power_w.map_or_else(|| "Kloxy Schema CH    ·    Übungsentwurf    /    Version 1".to_string(), |watts| format!("Entwurf    ·    Pumpenleistung {watts} W    ·    Ventil 2–10 V"));
+    label(k, 1, [80., 390.], &note, 13.)?;
     label(k, 1, [80., 480.], &format!("{control}     Betriebsrückmeldung · Eingänge"), 16.)?;
-    let masters = electrical(k, field, control, &points)?;
-    hydraulic(k, principle, &masters)?;
-    Ok(())
+    let masters = electrical(k, field, control, &points, &names)?;
+    hydraulic(k, principle, &masters, &names)?;
+    Ok(
+        json!({"plant":"H01","title":title,"sheets":{"principle":principle,"control":control,"field":field},"points":points,"devices":masters,"input":{"point":points[1],"address":"E0"},"verified":false}),
+    )
 }
 
 fn label(k: &mut Drawing, page: i64, at: P, text: &str, size: f64) -> Result<(), String> {
@@ -169,7 +182,7 @@ fn add_page(k: &mut Drawing, original: kxmodel::SheetId, n: i64, title: &str, pl
         .map_err(String::from)?;
     k.set_sheet_kind(sheet, Some(kind)).map_err(|e| e.to_string())?;
     label(k, n, [70., 770.], title, 23.)?;
-    label(k, n, [70., 60.], "Übungsanlage    ·    Antrieb, Leistung und Schutz offen    ·    Keine Ausführungsfreigabe", 12.)?;
+    label(k, n, [70., 60.], "Entwurf    ·    Antrieb und Schutz prüfen    ·    Keine Ausführungsfreigabe", 12.)?;
 
     Ok(())
 }

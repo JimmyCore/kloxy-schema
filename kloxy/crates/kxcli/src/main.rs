@@ -95,7 +95,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
                 projects.extend(["nativePreview", "nativeCopy", "nativeArchive", "nativeAttach"]);
             }
             Ok(
-                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"nativeProjects":projects,"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","context":["overview","assembly","resolve","search","trace","explain","readiness","impact"],"manifest":available,"freshManifestDrawings":if available {vec!["drawMixed"]}else{vec![]},"nativeProjects":projects,"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
             )
         }
         ["describe", id] => plant_contracts().into_iter().find(|entry| entry["id"] == *id).ok_or((2, "unknownOperation")),

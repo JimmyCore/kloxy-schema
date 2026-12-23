@@ -151,3 +151,71 @@ export function main(kx: HeatingApi) {
     log.record(&args, 0, &opened);
     log.finish("manifest");
 }
+
+#[test]
+fn authored_heating_drawings_require_explicit_inputs_and_review() {
+    for first in [100, 500] {
+        check_drawings(first);
+    }
+}
+fn check_drawings(first: i64) {
+    let root = kxtest::Temp::new("draw-heating");
+    let run = |args: &[&str], code: i32| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kloxy-cli")).current_dir(root.path()).args(args).arg("--json").output().unwrap();
+        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(code), "{v}");
+        v
+    };
+    let mut profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
+    if first == 500 {
+        profile["values"]["generation.sheet_structure"] = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/compact.json")).unwrap();
+    }
+    let mut brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    let spec = json!({"version":1,"entry":"main.ts","files":["main.ts"],"profile":"Kloxy-CH","inputs":"input.json"});
+    fs::write(root.join("draft.json"), spec.to_string()).unwrap();
+    let script = r#"export function main(kx: HeatingApi){
+ const source=kx.inputs.require("heating",{version:"1"});
+ const group=kx.plant.ensure({key:"heating/main",label:"H01",type:"mixedHeating",source});
+ group.assembly({key:"circulation",connection:"wired",power:{state:"unknown"},source});
+ return kx.drawMixed({title:"Nord",feedback:"independentContact",input:"E0"});
+}"#;
+    let entry = root.join("main.ts");
+    let inputs = root.join("input.json");
+    fs::write(&entry, script).unwrap();
+    fs::write(&inputs, json!({"version":1,"profile":profile,"brief":brief}).to_string()).unwrap();
+    let preview = ["run", "--manifest", "draft.json", "--preview"];
+    let incomplete = run(&preview, 0);
+    assert_eq!(incomplete["drawing"]["ready"], false);
+    assert!(incomplete["drawing"]["missing"].as_array().unwrap().contains(&json!("H01.PU001.power")));
+    assert!(!root.join("draft.draft").exists());
+    assert_eq!(run(&["run", "--manifest", "draft.json", "--draft"], 5)["code"], "drawingIncomplete");
+    let rows = brief["rows"].as_array_mut().unwrap();
+    rows[2]["key"] = "actuation".into();
+    rows[2]["value"] = "2-10V".into();
+    rows[4]["key"] = "communication".into();
+    rows[4]["value"] = "wired".into();
+    rows.push(json!({"id":"H01.PU001","key":"power","value":450,"unit":"W","input":"data_sheet","document":"Synthetic","version":"1","location":"1","author":"Fixture"}));
+    fs::write(&inputs, json!({"version":1,"profile":profile,"brief":brief}).to_string()).unwrap();
+    let complete = script.replace("state:\"unknown\"", "state:\"known\",unit:\"W\",value:450");
+    fs::write(&entry, &complete).unwrap();
+    let expected_page = first + 1;
+    let first = run(&preview, 0);
+    assert_eq!(first["drawing"]["ready"], true, "{first}");
+    assert_eq!(run(&["run", "--manifest", "draft.json", "--draft"], 4)["code"], "previewRequired");
+    assert!(!root.join("draft.draft").exists());
+    let publish = ["run", "--manifest", "draft.json", "--draft", "--expect", first["previewId"].as_str().unwrap()];
+    fs::write(&entry, complete.replace("Nord", "Sued")).unwrap();
+    assert_eq!(run(&publish, 4)["code"], "stalePreview");
+    assert!(!root.join("draft.draft").exists());
+    fs::write(&entry, &complete).unwrap();
+    let result = run(&publish, 0);
+    assert_eq!(result["drawing"], first["drawing"]);
+    assert_eq!(run(&publish, 4)["code"], "targetExists");
+    assert_eq!(result["drawing"]["verified"], false);
+    assert_eq!(result["drawing"]["input"]["point"], "H01.PU001.R01");
+    assert_eq!(result["drawing"]["sheets"]["principle"], expected_page);
+    assert_ne!(result["drawing"]["devices"][0]["pins"]["R"], result["drawing"]["devices"][0]["pins"]["S"]);
+    let copied = run(&["copy", "draft.draft/Project.kxp", "--job", "delivery"], 0);
+    let file = copied["project"].as_str().unwrap();
+    assert_eq!(run(&["open", file], 0)["drawings"].as_array().unwrap().len(), 1);
+}

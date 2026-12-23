@@ -142,6 +142,7 @@ pub struct HeatingJob {
     actions: Vec<Action>,
     inputs: Vec<u8>,
     protected: bool,
+    fresh: bool,
 }
 
 /// Dropping the preview cancels it. Only the host can submit it to the private workspace.
@@ -154,6 +155,44 @@ pub struct Preview {
 }
 
 impl Preview {
+    pub(crate) fn mixed_inputs(&self) -> Result<u32, Vec<&'static str>> {
+        use kxproject::planning::Status;
+        let plan = self.projected.planning();
+        let mut gaps = Vec::new();
+        let fields = [
+            ("H01", Kind::Plant, Property::Medium, "Wasser"),
+            ("H01.PU001", Kind::Pump, Property::Communication, "wired"),
+            ("H01.V01", Kind::Valve, Property::Actuation, "2-10V"),
+            ("H01.T01", Kind::Sensor, Property::Communication, "wired"),
+            ("H01.T02", Kind::Sensor, Property::Communication, "wired"),
+        ];
+        if plan.items().len() != fields.len() {
+            gaps.push("H01.scope");
+        }
+        let selected = |id: &str, key| {
+            plan.effective(id, key)
+                .filter(|(owner, d)| *owner == id && matches!(d.status, Status::Proposed | Status::Confirmed) && !d.deferred && d.alternatives.is_empty())
+                .and_then(|(_, d)| d.selected.value.as_ref())
+        };
+        for (id, kind, key, value) in fields {
+            let single = plan.items().get(id).is_some_and(|item| item.kind == kind && item.binding.is_none() && item.quantity.unwrap_or(1) == 1);
+            if !single || !matches!(selected(id, key), Some(Value::Text(s)) if s == value) {
+                gaps.push(id);
+            }
+        }
+        let power = match selected("H01.PU001", Property::Power) {
+            Some(Value::Number(n)) if *n > 0. && n.fract() == 0. && *n <= u32::MAX as f64 => *n as u32,
+            _ => {
+                gaps.push("H01.PU001.power");
+                0
+            }
+        };
+        if gaps.is_empty() {
+            Ok(power)
+        } else {
+            Err(gaps)
+        }
+    }
     pub fn pump(&self) -> &PumpRef {
         &self.pump
     }
@@ -225,7 +264,7 @@ impl HeatingJob {
 
     /// Keep the initial project private through execution and cold verification.
     pub fn build<T>(root: &Path, binding: HeatingInput, profile: Standard, brief: serde_json::Value, publish: bool, execute: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-        Self::build_guarded(root, binding, profile, brief, publish, execute, || Ok(()))
+        Self::build_guarded(root, binding, profile, brief, publish, |stage, _| execute(stage), || Ok(()))
     }
 
     pub fn build_guarded<T>(
@@ -234,7 +273,7 @@ impl HeatingJob {
         profile: Standard,
         brief: serde_json::Value,
         publish: bool,
-        execute: impl FnOnce(&Path) -> Result<T, String>,
+        execute: impl FnOnce(&Path, Self) -> Result<T, String>,
         validate: impl FnMut() -> Result<(), String>,
     ) -> Result<T, String> {
         let manifest = Manifest { format: 1, restored_from: None, binding, profile, brief, starter: None };
@@ -244,7 +283,9 @@ impl HeatingJob {
             publish,
             |staged| {
                 Self::initialise(staged, manifest, structure, actions)?;
-                execute(staged)
+                let mut job = Self::open(staged, false)?;
+                job.fresh = true;
+                execute(staged, job)
             },
             validate,
         )
@@ -307,7 +348,7 @@ impl HeatingJob {
         {
             return Err("Projekt oder Blattprofil geändert.".into());
         }
-        Ok(Self { drawing, root, workspace, binding: manifest.binding, actions, inputs, protected })
+        Ok(Self { drawing, root, workspace, binding: manifest.binding, actions, inputs, protected, fresh: false })
     }
 
     /// Fork a retained draft. Only the host metadata changes, never the native files.
@@ -332,6 +373,21 @@ impl HeatingJob {
         Ok(revision)
     }
 
+    pub(crate) fn is_fresh(&self) -> bool {
+        self.fresh
+    }
+    /// Only the outer import can publish this workspace. Failure discards it as a unit.
+    pub(crate) fn draw_mixed(&mut self, title: &str, power: u32) -> Result<serde_json::Value, String> {
+        if !self.fresh || self.protected {
+            return Err("Neuer privater Auftrag erforderlich.".into());
+        }
+        self.fresh = false;
+        self.current_source().map_err(|_| "Auftrag geändert.")?;
+        let result = starter::draw_mixed(&mut self.workspace, title, Some(power))?;
+        self.workspace.save()?;
+        self.drawing = drawing_revision(&self.root).map_err(|e| e.to_string())?;
+        Ok(result)
+    }
     pub fn project(&self) -> &Project {
         &self.workspace.doc.project.as_ref().expect("validated native project").project
     }

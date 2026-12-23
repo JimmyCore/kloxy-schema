@@ -2,7 +2,18 @@
 use super::*;
 use crate::jobs::{HeatingJob, Preview};
 
+type DrawingPlan = (String, Result<u32, Vec<&'static str>>);
+pub(super) const DRAW: &str = "kx.plant.drawMixed";
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DrawingRequest {
+    title: String,
+    feedback: String,
+    input: String,
+}
+
 struct Heating<'a> {
+    drawing: Option<DrawingPlan>,
     job: &'a HeatingJob,
     revision: &'a str,
     allowed: &'a dyn Fn() -> bool,
@@ -27,6 +38,23 @@ impl PrivateDraft for Heating<'_> {
         Ok(EditScope { project: &self.job.project().head().number, revision: self.revision, protected: false })
     }
 
+    fn request_drawing(&mut self, input: Value) -> Result<Value, Failure> {
+        let req: DrawingRequest = serde_json::from_value(input).map_err(|_| Failure::Denied)?;
+        if !self.job.is_fresh()
+            || self.drawing.is_some()
+            || req.feedback != "independentContact"
+            || req.input != "E0"
+            || req.title.trim().is_empty()
+            || req.title.chars().count() > 32
+            || req.title.chars().any(char::is_control)
+        {
+            return Err(Failure::Denied);
+        }
+        let inputs = self.preview.as_ref().ok_or(Failure::Denied)?.mixed_inputs();
+        let status = serde_json::json!({"ready":inputs.is_ok(),"missing":inputs.as_ref().err().cloned().unwrap_or_default()});
+        self.drawing = Some((req.title, inputs));
+        Ok(status)
+    }
     fn context(&self, request: context::Query) -> Result<context::Context, Failure> {
         Ok(self.job.context(self.revision, request, self.preview.as_ref())?)
     }
@@ -60,6 +88,7 @@ impl PrivateDraft for Heating<'_> {
 pub struct HeatingPreview<'a> {
     job: &'a mut HeatingJob,
     staged: Preview,
+    drawing: Option<DrawingPlan>,
     allowed: &'a dyn Fn() -> bool,
     stop: Arc<AtomicBool>,
     pub calls: usize,
@@ -74,11 +103,33 @@ impl HeatingPreview<'_> {
         &self.staged.affected
     }
 
-    pub fn apply(self) -> Result<PumpRef, Failure> {
+    pub fn drawing_requested(&self) -> bool {
+        self.drawing.is_some()
+    }
+    pub fn draw_private(mut self) -> Result<Value, Failure> {
+        let (title, inputs) = self.drawing.take().ok_or(Failure::Denied)?;
+        let power = match inputs {
+            Ok(n) => n,
+            Err(missing) => return Ok(serde_json::json!({"ready":false,"missing":missing})),
+        };
+        self.check_apply()?;
+        self.job.apply_guarded(self.staged, || (self.allowed)() && !self.stop.load(Ordering::Acquire)).map_err(Failure::Worker)?;
+        let mut result = self.job.draw_mixed(&title, power).map_err(Failure::Worker)?;
+        result["ready"] = true.into();
+        Ok(result)
+    }
+    fn check_apply(&self) -> Result<(), Failure> {
         if self.stop.load(Ordering::Relaxed) {
             return Err(Failure::Cancelled);
         }
         if !(self.allowed)() {
+            return Err(Failure::Denied);
+        }
+        Ok(())
+    }
+    pub fn apply(self) -> Result<PumpRef, Failure> {
+        self.check_apply()?;
+        if self.drawing_requested() {
             return Err(Failure::Denied);
         }
         self.job.apply_guarded(self.staged, || (self.allowed)() && !self.stop.load(Ordering::Acquire)).map_err(Failure::Worker)
@@ -91,6 +142,7 @@ pub const EXAMPLE: &str = include_str!("heating.ts");
 const BRIDGE: &str = r#"
 const api = (host) => ({
     context: {query: (request) => host["kx.context.query"](request)},
+    drawMixed: request => host["kx.plant.drawMixed"](request),
     inputs: {require: (input, {version}) => ({input, version, confirmed:false})},
     plant: {ensure: (request) => {
         const group = host["kx.plant.ensure"](request);
@@ -120,18 +172,19 @@ pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules
     if job.revision() != base {
         return Err(JobError::StaleRevision {}.into());
     }
-    let draft = Heating { job, revision: base, allowed, group: None, preview: None };
+    let draft = Heating { job, revision: base, allowed, group: None, preview: None, drawing: None };
     let (draft, outcome) = if host::installed() {
         let limits = kxscript::Limits::default();
         let mut tx = Transaction::new(draft, 1, stop.clone(), &limits)?;
         let sdk = crate::ai::catalogue::declarations().map_err(Failure::Worker)?;
-        let request = host::Request { modules, body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID, context::QUERY], limits: &limits, check_only: false };
+        let request = host::Request { modules, body: code, sdk: &sdk, bridge: BRIDGE, tools: &[EnsurePlant::ID, EnsurePump::ID, context::QUERY, DRAW], limits: &limits, check_only: false };
         let result = host::execute(request, stop.clone(), |name, args| tx.dispatch(name, args));
         (tx.finish()?, result.map_err(|e| Failure::Worker(e.message))?)
     } else {
         let entry = format!("{BRIDGE}\nreturn ((kx)=>{{\n{code}\n}})(api(globalThis.kx));");
         preview(draft, 1, &entry, stop.clone())?
     };
-    let staged = draft.preview.ok_or(Failure::Denied)?;
-    Ok(HeatingPreview { job, staged, allowed, stop, repairs: if modules { outcome.value } else { serde_json::json!([]) }, calls: outcome.calls })
+    let Heating { preview, drawing, .. } = draft;
+    let staged = preview.ok_or(Failure::Denied)?;
+    Ok(HeatingPreview { job, staged, drawing, allowed, stop, repairs: if modules { outcome.value } else { serde_json::json!([]) }, calls: outcome.calls })
 }
