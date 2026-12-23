@@ -218,7 +218,23 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         let mut pending = HeatingJob::open(&root, false).unwrap();
         let prior = pending.preview_pump(&pump(pending.ensure_plant(&plant()).unwrap())).unwrap();
         let (terminal_id, pin_id, before) = (terminal.id, a.id, a.at);
+        let planning = w.planning(serde_json::json!({"revision":"","actions":[]}), None).unwrap();
+        let change = serde_json::json!({"revision":planning["snapshot"]["revision"],"actions":[{
+            "op":"set","id":"H01.PU001","key":"power","status":"proposed",
+            "evidence":{"value":1.5,"unit":"kW","source":{"document":"Brief","version":"1","location":"1","author":"Test"}}
+        }]});
+        let proposal = w.planning(change.clone(), None).unwrap();
+        let diff = &proposal["impact"]["changes"][0];
+        assert!(diff["before"]["fields"]["power"].is_null());
+        assert_eq!(diff["after"]["fields"]["power"]["selected"]["value"], 1.5);
+        for page in [p, e] {
+            assert!(proposal["sheets"][page.to_string()].as_array().unwrap().contains(&diff["after"]["binding"]));
+        }
         crate::projekt::apply_edit(&mut w, e, |sheet| kxmodel::edit::Edit::Move { sheet, ids: vec![terminal_id], by: [0., 10.], wires: kxmodel::edit::Wires::Follow });
+        let moved = w.doc.page_bytes(e).0;
+        let token = proposal["token"].as_str().unwrap().to_owned();
+        assert_eq!(w.planning(change, Some(token)).unwrap_err(), "Vorschau veraltet. Neu prüfen.");
+        assert_eq!(w.doc.page_bytes(e).0, moved);
         w.save().unwrap();
         drop(w);
         assert_eq!(pending.apply(prior).unwrap_err(), format!("{:?}", JobError::StaleRevision {}));
@@ -926,4 +942,26 @@ fn reopened_control_claims_reject_text_only_and_wrong_signal_dependencies() {
             assert_eq!(check["engineeringRelease"], false);
         }
     }
+}
+
+#[test]
+fn training_print_geometry_survives_reopen_without_approving_incomplete_examples() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("print-geometry");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("company"));
+    let mut total = 0;
+    for &name in kxcore::ai::evidence::training::PRESETS {
+        drop(kxcore::jobs::open_training_copy(temp.path(), name, name).unwrap());
+        let mut w = Workspace::open(&temp.path().join(name).join("Project.kxs"));
+        let report = kxcore::ai::evidence::functions::inspect(&mut w, name, "reopened").unwrap();
+        let checks = report["checks"].as_array().unwrap();
+        let pages = w.doc.page_nums();
+        for page in &pages {
+            let check = checks.iter().find(|c| c["field"] == "print.warnings" && c["object"].as_str().and_then(|n| n.parse::<i64>().ok()) == Some(*page)).unwrap();
+            assert_eq!(check["observed"], serde_json::json!([]), "{name} sheet {page}");
+        }
+        assert!(checks.iter().any(|c| c["field"] == "normative.clause" && c["observed"].is_null()));
+        total += pages.len();
+    }
+    assert_eq!(total, 36);
 }

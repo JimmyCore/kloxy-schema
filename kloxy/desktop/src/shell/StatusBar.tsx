@@ -187,7 +187,7 @@ export function StatusBar() {
         ))}
       </span>
       <span className="sg-sep" style={{ height: 14 }} />
-      <button type="button" id="drawing-zoom" data-sfield="zoom" className={`sg-sbtn sg-mono${pop === "zoom" ? " is-open" : ""}`} style={{ minWidth: 64, justifyContent: "flex-end" }} aria-haspopup="dialog" aria-expanded={pop === "zoom"} title={`Zoom (${command("view.fit").keys ?? ""} Blattbreite)`} onClick={() => open("zoom")}>
+      <button type="button" id="drawing-zoom" data-sfield="zoom" className={`sg-sbtn sg-mono${pop === "zoom" ? " is-open" : ""}`} style={{ minWidth: 64, justifyContent: "flex-end" }} aria-haspopup="dialog" aria-expanded={pop === "zoom"} title={`Zoom (${command("view.fit").keys ?? ""} Blattbreite) · ${navigator.language} · ${Math.round(window.devicePixelRatio * 100)} %`} onClick={() => open("zoom")}>
         {Math.round(zoom * 100)} % <CaretDown size={10} weight="bold" />
       </button>
       <span className="sg-sep" style={{ height: 14 }} />

@@ -236,15 +236,14 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inpu
     let plan = plan_sheets(&w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project, &[], &layout, &[], &default_width)?;
     let k = w.doc.kloxy.as_mut().ok_or("KXS fehlt.")?;
     let original = k.open_sheet(1).ok_or("Startblatt fehlt.")?;
-    label(k, 1, [80., 670.], title, 26.)?;
-    label(k, 1, [80., 330.], "Version 1   /   Schnittstellen sind Beispiele. Antriebe, Schutz, Kanäle und Adressen prüfen.", 14.)?;
+    let mut contents = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let page = |role| plan.sheets.iter().find(|s| s.role == role && s.plant == g.code).map(|s| s.number).ok_or("Blattrolle fehlt.");
         let principle = page(SheetRole::Principle)?;
         let field = page(SheetRole::Field)?;
         let mut devices = vec![];
         let group_name = inputs.name(g.code, g.title);
-        label(k, 1, [80., 570. - 80. * i as f64], &format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, group_name), 17.)?;
+        contents.push(([80., 570. - 80. * i as f64], format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, group_name)));
         for (n, role, kind) in [(principle, "Prinzip", SheetKind::Principle), (field, "Feldanschlüsse", SheetKind::Electrical)] {
             let title = format!("{}   /   {} · {role}", g.code, group_name);
             add_page(k, original, n, &title, g.code, kind)?;
@@ -306,6 +305,11 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inpu
                 label(k, n, [120., 105.], &format!("Heizung, Lüftung und CO₂ · Kühlung für {} Räume vorgesehen · keine Mengenermittlung", count - 1), 12.)?;
             }
         }
+    }
+    label(k, 1, [80., 670.], title, 26.)?;
+    label(k, 1, [80., 330.], "Version 1   /   Schnittstellen sind Beispiele. Antriebe, Schutz, Kanäle und Adressen prüfen.", 14.)?;
+    for (at, line) in contents {
+        label(k, 1, at, &line, 17.)?;
     }
     Ok(json!({"groups":output,"title":title,"verified":false}))
 }

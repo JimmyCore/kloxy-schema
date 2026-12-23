@@ -580,7 +580,7 @@ pub fn check_forms_cmd(w: &mut Workspace) -> CommandOut {
             let page = w.view.page();
             let mut msg = msg;
             if let Some(sheet) = w.doc.model(page) {
-                let warnings = crate::check::readability::print_warnings(&sheet, &w.doc.page_items(page), 1., 4.);
+                let warnings = crate::check::readability::print_warnings(&w.doc.devices(), &sheet, &w.doc.page_items(page), 1., 4.);
                 if !warnings.is_empty() {
                     msg.push_str(&format!(" Druckbild Blatt {page} · {} Hinweise · {}", warnings.len(), warnings.iter().take(3).cloned().collect::<Vec<_>>().join(" · ")));
                 }

@@ -125,12 +125,12 @@ pub(crate) fn offset(sheet: &Sheet, page: i64, items: &[Item], label: ElementId)
 }
 
 /// Warnings on the actual page primitives used by the PDF writer. No manual edit is blocked.
-pub(crate) fn print_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64) -> Vec<String> {
-    scoped_warnings(sheet, items, scale, min_pt, None)
+pub(crate) fn print_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64) -> Vec<String> {
+    scoped_warnings(devices, sheet, items, scale, min_pt, None)
 }
 
 /// Restrict both primitives and model geometry to the same disclosure set.
-pub(crate) fn scoped_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64, scope: Option<&std::collections::BTreeSet<ElementId>>) -> Vec<String> {
+pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64, scope: Option<&std::collections::BTreeSet<ElementId>>) -> Vec<String> {
     let visible = |id: ElementId| scope.is_none_or(|set| set.contains(&id));
     let [left, bottom, width, height] = sheet.header.paper;
     let (right, top) = (left + width, bottom + height);
@@ -185,7 +185,11 @@ pub(crate) fn scoped_warnings(sheet: &Sheet, items: &[Item], scale: f64, min_pt:
                 warnings.insert(format!("{id}: Text überschneidet {other}"));
             }
         }
+        let card = obj.and_then(|id| sheet.group_of(id)).and_then(|row| row.placement).and_then(|id| devices.placement(id)).filter(|row| kxplant::plc::draw::is_row(row)).and_then(|row| row.card);
         for (device, rect) in &shapes {
+            if card.is_some() && device.placement == card {
+                continue;
+            }
             if b.overlaps(rect) && !obj.is_some_and(|o| device.id == o || device.members.contains(&o) || device.texts.iter().any(|t| t.id == o)) {
                 warnings.insert(format!("{id}: Text über Symbol {}", device.tag()));
             }
@@ -271,7 +275,7 @@ fn rendered_process_port_and_label_are_identified_individually() {
     sheet.header.paper = [0., 0., 100., 100.];
     assert!(offset(&sheet, 1, &[text(1, 10.), text(2, 11.)], id(1)).is_some());
     sheet.header.paper = [7., 9., 5., 8.];
-    let warnings = print_warnings(&sheet, &[text(1, 14.)], 0.01, 4.);
+    let warnings = print_warnings(&Default::default(), &sheet, &[text(1, 14.)], 0.01, 4.);
     assert!(warnings.iter().any(|s| s.contains("Schrift nicht angegeben")));
     let mut title = text(1, 10.);
     title.obj = None;
@@ -280,7 +284,7 @@ fn rendered_process_port_and_label_are_identified_individually() {
         *font = "Helvetica".into();
     }
     sheet.header.paper = [0., 0., 100., 20.];
-    assert!(print_warnings(&sheet, &[title], 1., 1.).iter().any(|s| s.contains("Rahmen: Text beschnitten")));
+    assert!(print_warnings(&Default::default(), &sheet, &[title], 1., 1.).iter().any(|s| s.contains("Rahmen: Text beschnitten")));
     sheet.header.paper = [7., 9., 5., 8.];
     assert!(warnings.iter().any(|s| s.contains("klein")));
     assert!(warnings.iter().any(|s| s.contains("beschnitten")));
@@ -294,9 +298,27 @@ fn a_marked_junction_is_not_an_ambiguous_crossing() {
     sheet.header.paper = [0., 0., 100., 100.];
     let id = ElementId::from_u32;
     sheet.wires = vec![Wire { id: id(1), a: [10., 20.], b: [30., 20.], width: 1. }, Wire { id: id(2), a: [20., 10.], b: [20., 30.], width: 1. }];
-    assert_eq!(print_warnings(&sheet, &[], 1., 4.).len(), 1);
+    assert_eq!(print_warnings(&Default::default(), &sheet, &[], 1., 4.).len(), 1);
     sheet.junctions.push(Junction { id: id(3), at: [20., 20.] });
-    assert!(print_warnings(&sheet, &[], 1., 4.).is_empty());
-    assert!(scoped_warnings(&sheet, &[], 1., 4., Some(&[id(1)].into())).is_empty());
-    assert_eq!(scoped_warnings(&sheet, &[], 1., 4., Some(&[id(1), id(2)].into())).len(), 1);
+    assert!(print_warnings(&Default::default(), &sheet, &[], 1., 4.).is_empty());
+    assert!(scoped_warnings(&Default::default(), &sheet, &[], 1., 4., Some(&[id(1)].into())).is_empty());
+    assert_eq!(scoped_warnings(&Default::default(), &sheet, &[], 1., 4., Some(&[id(1), id(2)].into())).len(), 1);
+}
+
+#[test]
+fn only_seated_channel_labels_belong_to_their_card() {
+    let _settings = crate::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("channel-labels");
+    let _company = crate::projdata::CompanyDirHere::enter(temp.path().join("company"));
+    let mut w = crate::jobs::open_training_copy(temp.path(), "card", "h01-ch").unwrap();
+    let sheet = w.doc.model(102).unwrap();
+    let devices = w.doc.devices();
+    let items = w.doc.page_items(102);
+    let row = sheet.devices.iter().find(|d| d.placement.and_then(|p| devices.placement(p)).is_some_and(kxplant::plc::draw::is_row)).unwrap();
+    let label = items.iter().find(|i| i.obj.is_some_and(|id| row.contains(id)) && bounds(i).is_some()).unwrap();
+    assert!(print_warnings(&devices, &sheet, std::slice::from_ref(label), 1., 4.).is_empty());
+    let mut foreign = label.clone();
+    foreign.obj = None;
+    assert!(print_warnings(&devices, &sheet, &[foreign], 1., 4.).iter().any(|s| s.contains("Text über Symbol")));
+    assert!(print_warnings(&devices, &sheet, &[label.clone(), label.clone()], 1., 4.).iter().any(|s| s.contains("Text überschneidet")));
 }

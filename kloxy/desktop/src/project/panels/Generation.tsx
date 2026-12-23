@@ -120,9 +120,9 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
       {data?.plants.map(p=><details key={p.code} open>
         <summary>{p.code} · {p.name} · {p.state==="released"?"Freigegeben":p.state==="generated"?"Erzeugt":p.state==="complete"?"Vollständig":"Erfasst"} · {p.parts} erzeugte Teile · {p.lacking} fehlende Angaben</summary>
         <Btn disabled={busy||!!p.lacking||p.state==="released"} onClick={()=>void draw(p.code)}>{p.parts?"Neu erzeugen":"Erzeugen"}</Btn>
-        {p.state==="generated"&&<>
-          <Btn disabled={busy||!!data.blockers[p.code]} onClick={()=>void update(p.code,null)}>Freigeben</Btn>
-          {data.blockers[p.code]&&<div>Freigabe gesperrt · {data.blockers[p.code]}</div>}
+        {p.state!=="released"&&<>
+          <Btn id={`release-${p.code}`} disabled={busy||p.state!=="generated"||!!data.blockers[p.code]} onClick={()=>void update(p.code,null)}>Freigeben</Btn>
+          {(p.state!=="generated"||data.blockers[p.code])&&<div role="status" id={`release-blocker-${p.code}`}>Freigabe gesperrt · {data.blockers[p.code]||"Anlage noch nicht erzeugt"}</div>}
         </>}
         {data.coverage.filter(c=>c.tag.startsWith(p.code+".")).map(c=><div key={c.aggregate}>{c.tag} · {c.connection} · {c.typical??"Von Hand zu zeichnen"}</div>)}
       </details>)}

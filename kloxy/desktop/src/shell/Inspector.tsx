@@ -76,7 +76,7 @@ export function Inspector() {
           <b className={dev ? "sg-mono" : ""} title={d?.title}>{headTitle(d?.title, units)}</b>
           <span className="what" title={d?.sub || undefined}>{headSub(d?.sub, selPage)}</span>
         </div>
-        {current && d && <span className="acts">
+        {current && d && <span key={JSON.stringify([selPage, selectionKey, generation])} className="acts">
           <button type="button" className="sg-btn sg-btn--icon" id="selection-duplicate" aria-keyshortcuts="Control+D" title="Duplizieren (Strg+D)" aria-label="Duplizieren" onClick={() => runCommand("mod.copy")}>
             <Copy size={16} />
           </button>

@@ -290,7 +290,7 @@ pub fn inspect(w: &mut Workspace, preset: &str, revision: &str) -> Result<Value,
     checks.push(Check::compare("CH-ISSUE", preset, "handover.points", json!(true), records.get("records").filter(|v| !v.is_null()).map_or(Value::Null, |_| json!(true))));
     for page in w.doc.page_nums() {
         let items = w.doc.page_items(page);
-        let warnings = w.doc.model(page).filter(|_| !items.is_empty()).map(|sheet| crate::check::readability::print_warnings(&sheet, &items, 1., 4.));
+        let warnings = w.doc.model(page).filter(|_| !items.is_empty()).map(|sheet| crate::check::readability::print_warnings(&w.doc.devices(), &sheet, &items, 1., 4.));
         checks.push(Check::compare("CH-SHEET", &page.to_string(), "print.warnings", json!([]), json!(warnings)));
     }
     let mut scope = Check::compare("CH-SCOPE", preset, "normative.clause", json!("reviewed"), Value::Null);

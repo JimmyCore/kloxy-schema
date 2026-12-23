@@ -20,7 +20,7 @@ if (Get-Process -Name kloxy -ErrorAction SilentlyContinue) { throw 'Use a separa
 $root = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $report = [ordered]@{
     phase = "opening"
-    version = 2
+    version = 3
     keyboard = 'notRun'
     monitor = [Windows.Forms.SystemInformation]::PrimaryMonitorSize.ToString()
     focus = 'unknown'
@@ -107,6 +107,60 @@ function Invoke-KeyboardAction {
     Start-Sleep -Milliseconds 350
 }
 
+function Get-SavedProject {
+    $files = @(Get-Item -LiteralPath (Join-Path $job 'Project.kxp')) + @(Get-ChildItem -LiteralPath $drawing -Recurse -File | Sort-Object FullName)
+    if ($files.Count -lt 2) { throw 'Saved project missing.' }
+    return (($files | ForEach-Object { $_.FullName + '=' + (Get-FileHash -LiteralPath $_.FullName).Hash }) -join '|')
+}
+
+function Test-Display {
+    $report.phase = 'display'
+    $zoom = Wait-AccessibleControl -Id 'drawing-zoom'
+    if ($zoom.Current.HelpText -notmatch '([a-z]{2}(?:-[a-z]{2})?)\s+\S+\s+(\d+) %$') { throw 'WebView settings unavailable.' }
+    $report.effectiveLanguage = $Matches[1]
+    $report.effectiveScale = [int]$Matches[2] / 100
+    $report.requestedLanguage = $BrowserLanguage
+    $report.requestedScale = [double]$DisplayScale
+    $report.steps += 'webViewSettings'
+}
+
+function Test-BlockedApproval {
+    $report.phase = 'approval'
+    $saved = Get-SavedProject
+    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Generierung und Bausteine' -Role Button)
+    [void](Wait-AccessibleControl -Id 'release-blocker-H01')
+    $control = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'release-H01'))
+    if (!$control -or $control.Current.IsEnabled -or $control.Current.Name -ne 'Freigeben') { throw 'Incomplete plant can be released.' }
+    $action = $null
+    if ($control.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$action)) {
+        try { $action.Invoke(); throw 'Blocked approval accepted.' }
+        catch [Windows.Automation.ElementNotEnabledException] {}
+    }
+    Invoke-KeyboardAction (Wait-AccessibleControl -Label ("Zur"+[char]252+"ck") -Role Button)
+    if ((Get-SavedProject) -cne $saved) { throw 'Blocked approval changed saved project.' }
+    $report.steps += 'blockedApprovalUnchanged'
+}
+
+function Test-SheetChanges($Entry) {
+    $report.phase = 'sheetComparison'
+    $saved = Get-SavedProject
+    Invoke-KeyboardAction $Entry 'H01.PU001;Leistung;1,5;Vorgeschlagen'
+    Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-preview')
+    $content = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+    foreach ($page in ($base+1),($base+3)) {
+        $section = Wait-AccessibleControl -Id "planning-sheet-$page"
+        $lines = ($section.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join ''
+        if ($section.Current.Name -ne "Blatt $page" -or $lines -notmatch "H01\.PU001\s+\S+\s+Leistung\s+\S+\s+$([char]8211)\s+$([char]8594)\s+1\.5 kW Vorgeschlagen") {
+            throw "Missing pump power comparison on sheet $page."
+        }
+        $report.steps += "compare-$page"
+    }
+    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Verwerfen' -Role Button)
+    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit) '^a{BACKSPACE}'
+    if ((Get-SavedProject) -cne $saved) { throw 'Cancelled change modified project.' }
+}
+
 function Test-PlanningControls {
     $report.phase = 'catalogue'
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-products')
@@ -117,6 +171,7 @@ function Test-PlanningControls {
     Invoke-KeyboardAction $search '{ESC}'
     $report.phase = 'decisions'
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-decisions')
+    if (!$ReplayId) { Test-BlockedApproval }
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Anlagenplanung' -Role Button)
     $disabled = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'planning-preview'))
@@ -124,6 +179,7 @@ function Test-PlanningControls {
     $report.steps += 'emptyProposalBlocked'
     $entry = Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Autor' -Role Edit) 'Test'
+    if (!$ReplayId) { Test-SheetChanges $entry; $entry = Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit }
     Invoke-KeyboardAction $entry 'H77;Anlage;Heizgruppe{ENTER}H77;Medium;Wasser;Vorgeschlagen'
     $draft = $entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
     if ($draft -notmatch '^H77;Anlage;Heizgruppe\s+H77;Medium;Wasser;Vorgeschlagen$') { throw 'Planning entry mismatch.' }
@@ -155,7 +211,7 @@ function Test-SelectionControls {
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-objects')
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'devices-objekte')
     $row = Wait-AccessibleControl -Id "drawing-object-$($base+2)-device-0"
-    Invoke-KeyboardAction $row ' '
+    Invoke-KeyboardAction $row
     $report.phase = 'inspector'
     [void](Wait-AccessibleControl -Id 'selection-inspector')
     $summary = Wait-AccessibleControl -Id 'selection-summary'
@@ -163,6 +219,8 @@ function Test-SelectionControls {
     $zoom = (Wait-AccessibleControl -Id 'drawing-zoom').Current.Name
     $previous = $summary.Current.Name
     Invoke-KeyboardAction $row '^-'
+    $changed = [Diagnostics.Stopwatch]::StartNew()
+    while ((Wait-AccessibleControl -Id 'drawing-zoom').Current.Name -eq $zoom -and $changed.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
     if (!$zoom -or (Wait-AccessibleControl -Id 'drawing-zoom').Current.Name -eq $zoom) { throw 'Zoom did not change.' }
     $current = Wait-AccessibleControl -Id 'selection-summary'
     if ($current.Current.Name -ne $previous) { throw 'Zoom changed selection.' }
@@ -170,12 +228,28 @@ function Test-SelectionControls {
     $inspector = Wait-AccessibleControl -Id 'selection-inspector'
     $content = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Text)
     $prior = ($inspector.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join '|'
+    $saved = Get-SavedProject
+    $obsolete = Wait-AccessibleControl -Id 'selection-delete'
+    $delete = $obsolete.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
     $other = Wait-AccessibleControl -Id "drawing-object-$($base+2)-device-1"
-    Invoke-KeyboardAction $other ' '
+    Invoke-KeyboardAction $other
     [void](Wait-AccessibleControl -Id 'selection-summary')
-    $newText = ($inspector.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join '|'
+    $transition = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 100
+        $inspector = Wait-AccessibleControl -Id 'selection-inspector'
+        $newText = ($inspector.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join '|'
+    } while ((!$newText -or $newText -eq $prior) -and $transition.Elapsed.TotalSeconds -lt 5)
     if (!$prior -or !$newText -or $newText -eq $prior) {throw 'Inspector did not follow the new selection.'}
     $report.steps += 'changedSelection'
+    $report.phase = 'staleSelection'
+    $live = Wait-AccessibleControl -Id 'selection-delete'
+    if ([Windows.Automation.Automation]::Compare($obsolete,$live)) { throw 'Old selection action still active.' }
+    try { $delete.Invoke(); throw 'Stale delete accepted.' }
+    catch [Windows.Automation.ElementNotAvailableException] {}
+    $current = ($inspector.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join '|'
+    if ($current -cne $newText -or (Get-SavedProject) -cne $saved) { throw 'Stale selection modified the drawing.' }
+    $report.steps += 'staleSelectionUnchanged'
 }
 
 function Test-ReopenSelection {
@@ -226,12 +300,12 @@ function Test-ReopenSelection {
 
 function Test-WorkspaceKeyboard {
     param($Sheets, [int]$Base)
+    $report.phase = 'sheetActivation'
     foreach ($offset in 1,3,2) {
         $target = $Sheets[$Base+$offset]
-        $target.SetFocus()
-        Start-Sleep -Milliseconds 180
-        Send-VerifiedKey $target '{ENTER}'
-        Start-Sleep -Milliseconds 350
+        Invoke-KeyboardAction $target
+        $activation = [Diagnostics.Stopwatch]::StartNew()
+        while (!$target.Current.Name.EndsWith('aktiv') -and $activation.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
         if (!$target.Current.Name.EndsWith('aktiv')) { throw 'Sheet activation not reflected in the navigator.' }
         $report.steps += "activate-$($Base+$offset)"
     }
@@ -254,8 +328,11 @@ function Test-WorkspaceKeyboard {
     if (!$refused) {throw 'Stale keyboard focus accepted.'}
     $report.steps += 'staleFocusRejected'
     Send-VerifiedKey $nav '{F6}'
-    Start-Sleep -Milliseconds 300
-    $next = [Windows.Automation.AutomationElement]::FocusedElement
+    $transition = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 100
+        $next = [Windows.Automation.AutomationElement]::FocusedElement
+    } while ([Windows.Automation.Automation]::Compare($nav,$next) -and $transition.Elapsed.TotalSeconds -lt 5)
     if ([Windows.Automation.Automation]::Compare($nav,$next)) { throw 'Workspace focus did not advance.' }
     Send-VerifiedKey $next '+{F6}'
     [void](Wait-AccessibleControl -Label 'Projektnavigation' -Role Group -Focused)
@@ -371,6 +448,7 @@ try {
         $timer.Restart()
         while (!$sheets[$base+2].Current.HasKeyboardFocus -and $timer.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
         if (!$sheets[$base+2].Current.HasKeyboardFocus) { throw 'Unexpected keyboard focus.' }
+        Test-Display
         Test-WorkspaceKeyboard $sheets $base
         Test-PlanningControls
         Test-SelectionControls

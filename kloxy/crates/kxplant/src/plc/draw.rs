@@ -133,6 +133,10 @@ pub fn card_page(
     };
     let plan = supply(&pins, frame);
     for (name, y) in &plan.rails {
+        // Without continuation markers a rail with no connected terminal is floating.
+        if breaks.is_none() && !plan.wires.iter().any(|(_, end)| end[1] == *y) {
+            continue;
+        }
         kxsdk::api::ops::add_wires(s, page, &[([plan.x[0], *y], [plan.x[1], *y])], None, false);
         let Some((sp, sn)) = breaks else { continue };
         for (sym, x, next) in [(sn, plan.x[1], true), (sp, plan.x[0], false)] {

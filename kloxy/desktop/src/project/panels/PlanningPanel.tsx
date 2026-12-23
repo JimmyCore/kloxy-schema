@@ -8,6 +8,28 @@ import "./planning.css";
 const example = "K;Raumtyp;Klassenzimmer;24\nK;Kühlung;Ja;Bestätigt\nK;Sensor;CO₂;Bestätigt\nH;Anlage;Heizgruppe\nP;Pumpe;Umwälzpumpe;H\nP;Leistung;1,5;Vorgeschlagen";
 const label = (key: string) => fields[key as keyof typeof fields] || key;
 
+/** Show only the changes whose bound equipment actually occurs on this sheet. */
+function SheetChanges({ view }: { view: View }) {
+  return Object.entries(view.sheets).map(([page, objects]) => {
+    const rows = view.impact.changes.flatMap(({ id, before, after }) => {
+      const binding = after.binding ?? before?.binding;
+      if (!binding || !objects.includes(binding)) return [];
+      const keys = new Set([...Object.keys(before?.fields ?? {}), ...Object.keys(after.fields)]);
+      return [...keys].flatMap(key => {
+        const old = before?.fields[key], next = after.fields[key];
+        if (JSON.stringify(old) === JSON.stringify(next)) return [];
+        const describe = (d: typeof next | undefined) =>
+          d ? [d.selected.value ?? "–", d.selected.unit, statuses[d.status]].filter(v => v !== "").join(" ") : "–";
+        return [<li key={JSON.stringify([id,key])}>{id} · {label(key)} · {describe(old)} → {describe(next)}</li>];
+      });
+    });
+    return rows.length ? <section key={page} id={`planning-sheet-${page}`} aria-label={`Blatt ${page}`}>
+      <strong>Blatt {page}</strong>
+      <ul>{rows}</ul>
+    </section> : null;
+  });
+}
+
 function Catalogue({ insert }: { insert: (text:string)=>void }) {
   const [types, setTypes] = useState<PlantTypeOut[]>([]);
   const [current, choose] = useState("");
@@ -163,6 +185,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
         {Object.entries(view.traces).map(([id, trace]) => <p key={id}>
           {trace.tag} ({id}) · Blätter {trace.pages.join(", ") || "–"} · {trace.gaps.length} offene Nachweise
         </p>)}
+        <SheetChanges view={view} />
         <p>{view.impact.checks.join(" · ")}</p>
         <details><summary>Vorher und nachher · Geräte, Datenpunkte, I/O und Blätter</summary>
           <pre>{JSON.stringify({...view.impact,io:view.io,sheets:view.sheets,traces:view.traces},null,2)}</pre>

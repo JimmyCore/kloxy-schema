@@ -75,7 +75,7 @@ impl Workspace {
         let items = self.doc.page_items(view.page);
         let (svg, pdf, clipped) = render(view, &items, stop)?;
         let sheet = self.doc.model(view.page).ok_or("Blatt nicht verfügbar.")?;
-        let warnings = crate::check::readability::scoped_warnings(&sheet, &items, 1., 4., Some(view.objects));
+        let warnings = crate::check::readability::scoped_warnings(&self.doc.devices(), &sheet, &items, 1., 4., Some(view.objects));
         if stop.load(Ordering::Acquire) || self.repair_revision(task) != revision {
             return Err("Bildauftrag abgebrochen oder veraltet.".into());
         }
