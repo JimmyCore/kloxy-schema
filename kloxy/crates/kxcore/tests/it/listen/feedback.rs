@@ -326,12 +326,12 @@ fn observations_match(run: &Value) -> bool {
         })
 }
 
-fn consistent(report: &Value, candidate: &str) -> bool {
+fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
     if candidate.trim().is_empty()
         || report["version"] != 6
         || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
-        || report["coverage"] != super::release::coverage(candidate, &inputs())
+        || report["coverage"] != *coverage
         || report["scope"] != "H01"
         || report["candidate"] != candidate
         || report["release"] != "open"
@@ -377,10 +377,11 @@ fn automatic_repair_rechecks_neighbours_after_reopen() {
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
-    let report = json!({"version":6,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":super::release::coverage(&candidate, &inputs()),"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let coverage = super::release::coverage(&candidate, &inputs());
+    let report = json!({"version":6,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
-    assert!(consistent(&report, &candidate));
-    assert!(!consistent(&report, &format!("{candidate}-stale")));
+    assert!(consistent(&report, &candidate, &coverage));
+    assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
     for pointer in [
         "/training/combined-ch/drawing/paths/0/pin",
         "/training/l01-compact/drawing/paths/4/endpoint",
@@ -416,14 +417,14 @@ fn feedback_release_comparison() {
     ] {
         let mut bad = report.clone();
         *bad.pointer_mut(pointer).unwrap() = json!("verified");
-        assert!(!consistent(&bad, &candidate), "{pointer}");
+        assert!(!consistent(&bad, &candidate, &coverage), "{pointer}");
     }
     for path in ["/0/observed/links", "/1/observed/0/connected", "/2/observed/channels/0/channel", "/3/observed/at"] {
         let mut bad = report.clone();
         for stage in ["repaired", "saved", "reopened"] {
             *bad["runs"][0][stage].pointer_mut(path).unwrap() = Value::Null;
         }
-        assert!(!consistent(&bad, &candidate), "{path}");
+        assert!(!consistent(&bad, &candidate, &coverage), "{path}");
     }
     println!("KLOXY_H01 {report}");
 }

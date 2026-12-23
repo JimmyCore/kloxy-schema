@@ -10,6 +10,27 @@ and individual checks. Keep the development cases separate from blind jobs. The
 
 ## Release calculation
 
+### Independent evidence input
+
+Run the H01 comparison with a fixed KLOXY_CANDIDATE. Save its coverage.baseline before
+collecting results. With no KLOXY_EVIDENCE_DIR the comparison reports zero observations.
+Point KLOXY_EVIDENCE_DIR at a trusted local directory supplied by the reviewers. Its
+observations.json contains an array of records. Each record contains id, baseline, runner,
+reviewer, artifact, sha256 and the four booleans executed, waived, passed and within_budget.
+For SCHEMA-R also supply a separate trade_reviewer. Keep the signed originals with the
+reviewers. The importer checks identity labels and content consistency. Authentication of
+reviewers and verification of their signatures remain external.
+
+Each artifact is a distinct JSON file in that directory. Copy id, baseline, runner and the
+four outcome booleans into the artifact alongside a nonempty observations array. Use the
+lowercase SHA-256 of its exact bytes in the index. A changed requirement, input or build
+changes the baseline. Editing only a status leaves the baseline stable. Local runs cannot
+supply review credit. The report distinguishes readyForReview from eligible and never
+issues a release. A paired model report requires contiguous attempts starting at one per
+task. Older unnumbered reports remain readable for diagnostics.
+
+### Frozen inputs
+
 Freeze the supported tasks, model and client profiles, product manifest, rule scope and budgets
 before running the candidate. Use an evidence key comprising build, input and expectation digests,
 company and catalogue versions, family, variant, storage, caller and attempt. Record the initial

@@ -213,7 +213,7 @@ fn blind_tasks_use_offline_tools_and_reopened_sheets() {
     let _settings = kxcore::settings::SettingsHere::enter();
     let mut families = std::collections::BTreeMap::new();
     let mut trials = vec![];
-    for _round in 0..2 {
+    for attempt in 1..=2 {
         for task in aufgaben::tasks() {
             let Some((i, fault)) = aufgaben::blind(task.id) else { continue };
             let tmp = kxtest::Temp::new(task.id);
@@ -264,6 +264,7 @@ fn blind_tasks_use_offline_tools_and_reopened_sheets() {
             let checks_ok = checks.iter().all(|c| c.ok);
             assert_eq!(checks_ok, !fault, "{}", task.id);
             let mut outcome = reference::outcome(task.id);
+            outcome.attempt = attempt;
             outcome.fixture = kxsdk::api::plant::regenerate::fnv_hex(&format!("{}:{}", task.id, task.prompt));
             outcome.model = "synthetic".into();
             outcome.accepted = accepted;

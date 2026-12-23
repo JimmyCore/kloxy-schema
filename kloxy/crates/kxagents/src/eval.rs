@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Outcome {
+    /// One-based repetition per task. Zero identifies older, unnumbered reports.
+    pub attempt: usize,
     pub effort: crate::effort::Effort,
     pub id: String,
     pub model: String,

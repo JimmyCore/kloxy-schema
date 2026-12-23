@@ -426,11 +426,12 @@ fn main() {
         for t in &tasks {
             if total >= a.max_cost {
                 let stopped = Some(format!("not started: total limit {:.2} $ reached", a.max_cost));
-                runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { stopped, ..reference::outcome(t.id) }, ..Default::default() });
+                runs.push(Run { id: t.id.into(), prompt: t.prompt.into(), outcome: Outcome { attempt: round, stopped, ..reference::outcome(t.id) }, ..Default::default() });
                 continue;
             }
             eprintln!("== {} ({round}/{}) …", t.id, a.repeat);
-            let r = run_task(t, &a, round, sample);
+            let mut r = run_task(t, &a, round, sample);
+            r.outcome.attempt = round;
             let o = &r.outcome;
             total += o.cost;
             eprintln!("   {} in {:.0} s, {} rounds, {} tools, {:.2} $ (total {:.2} $)", result_of(o), o.seconds, o.rounds, o.tool_calls, o.cost, total);

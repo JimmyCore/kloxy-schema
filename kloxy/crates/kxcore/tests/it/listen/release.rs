@@ -1,4 +1,5 @@
 //! The plan owns the denominator. Only observations from a separate run can fill it.
+mod observations;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,12 +56,19 @@ fn reconcile<'a>(ids: impl IntoIterator<Item = &'a str>, key: &str, observations
 }
 
 pub(super) fn coverage(candidate: &str, inputs: &Value) -> Value {
-    calculate(candidate, inputs, &[])
+    match std::env::var_os("KLOXY_EVIDENCE_DIR") {
+        Some(dir) => observations::score(std::path::Path::new(&dir), candidate, inputs).expect("invalid independent observations"),
+        None => calculate(candidate, inputs, &[]),
+    }
 }
 
 fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) -> Value {
-    let table = PLAN.split_once("## Release table").unwrap().1.split_once("## Stages").unwrap().0;
-    let stages = PLAN.split_once("## Stages").unwrap().1.split_once("### Deferred").unwrap().0;
+    score_plan(PLAN, candidate, inputs, observations)
+}
+
+fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Observation<'_>]) -> Value {
+    let table = plan.split_once("## Release table").unwrap().1.split_once("## Stages").unwrap().0;
+    let stages = plan.split_once("## Stages").unwrap().1.split_once("### Deferred").unwrap().0;
     let (implementation, trials) = stages.split_once("### Engineering inputs").unwrap();
     let mut packages_done = BTreeMap::new();
     let evidence: BTreeSet<_> = rows(trials).filter_map(|row| row[1].contains('-').then_some(row[1])).collect();
@@ -70,14 +78,18 @@ fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) 
             assert!(packages_done.insert(id, row[4] == "done").is_none());
         }
     }
+    let definitions: BTreeMap<_, _> = rows(stages).filter(|r| r[1].contains('-')).map(|r| (r[1], (r[2], r[3]))).collect();
+    let checks = plan.split_once("## Step 1").unwrap().1.split_once("## After Schema").unwrap().0;
     let key = if candidate.trim().is_empty() || inputs["profile"].as_str().is_none_or(|s| s.trim().is_empty()) {
         String::new()
     } else {
-        kxdocs::versions::digest(json!([candidate, inputs, table.replace("\r\n", "\n"), trials.replace("\r\n", "\n")]).to_string().as_bytes())
+        kxdocs::versions::digest(json!([candidate, inputs, table.replace("\r\n", "\n"), definitions, checks.replace("\r\n", "\n")]).to_string().as_bytes())
     };
     let mut areas = BTreeMap::new();
     for row in rows(table).skip(1) {
-        let open: Vec<_> = packages(row[3]).filter(|id| !packages_done[id.as_str()]).collect();
+        let mapped: Vec<_> = packages(row[3]).collect();
+        assert!(!mapped.is_empty() && mapped.iter().all(|id| packages_done.contains_key(id.as_str())));
+        let open: Vec<_> = mapped.into_iter().filter(|id| !packages_done[id.as_str()]).collect();
         let needed = row[4].trim_end_matches('.').rsplit_once(". ").unwrap().1.replace("PERF-1 through PERF-6", "PERF-1, PERF-2, PERF-3, PERF-4, PERF-5, PERF-6");
         let ids: Vec<_> = needed.split(", ").collect();
         assert!(ids.iter().all(|id| evidence.contains(id)), "{needed}");
@@ -88,9 +100,12 @@ fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) 
     }
     assert_eq!(areas.len(), 27);
     let accepted = areas.values().filter(|r| r["accepted"] == true).count();
+    let sign_off = reconcile(["SCHEMA-R"], &key, observations);
+    let prerequisites = reconcile(evidence.iter().copied().filter(|id| *id != "SCHEMA-R"), &key, observations);
     let all = reconcile(evidence, &key, observations);
     json!({"baseline":key,"areas":areas,"accepted":accepted,"required":areas.len(),"crossChecks":all,
-        "eligible":accepted==areas.len() && all["complete"]==true})
+        "readyForReview":accepted==areas.len() && prerequisites["complete"]==true,
+        "signOff":sign_off, "eligible":accepted==areas.len() && all["complete"]==true})
 }
 
 #[test]
@@ -112,7 +127,7 @@ fn incomplete_trials_never_count_as_accepted() {
     ] {
         assert_eq!(score(&[bad])["issues"]["trial"], reason);
     }
-    let report = coverage("local", &json!({"profile":"public"}));
+    let report = calculate("local", &json!({"profile":"public"}), &[]);
     let key = report["baseline"].as_str().unwrap();
     let mut observations: Vec<_> = report["crossChecks"]["required"].as_array().unwrap().iter().map(|id| Observation { id: id.as_str().unwrap(), key, ..ok }).collect();
     let scored = calculate("local", &json!({"profile":"public"}), &observations);
@@ -126,4 +141,31 @@ fn incomplete_trials_never_count_as_accepted() {
     assert_eq!(calculate("local", &json!({"profile":"public"}), &observations)["areas"]["Standards and rule coverage"]["issues"]["NORM-1"], "missing");
     assert_eq!(report["eligible"], false);
     assert_eq!(report["crossChecks"]["required"].as_array().unwrap().len(), 47);
+}
+
+#[test]
+fn progress_does_not_replace_a_reviewed_run_or_final_approval() {
+    let inputs = json!({"profile":"public"});
+    let initial = calculate("build", &inputs, &[]);
+    let done = PLAN.replace("active (code)", "done").replace("open (code)", "done");
+    let scored = |runs: &[Observation<'_>]| score_plan(&done, "build", &inputs, runs);
+    assert_eq!(scored(&[])["baseline"], initial["baseline"]);
+    assert_eq!(scored(&[])["accepted"], 0);
+    let changed = done.replace("Enforce one transaction", "Change the transaction");
+    assert_ne!(score_plan(&changed, "build", &inputs, &[])["baseline"], initial["baseline"]);
+    let mut runs: Vec<_> = initial["crossChecks"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| Observation { id: id.as_str().unwrap(), key: initial["baseline"].as_str().unwrap(), path: "test", executed: true, waived: false, passed: true, reviewed: true, within_budget: true })
+        .collect();
+    let final_review = runs.remove(runs.iter().position(|r| r.id == "SCHEMA-R").unwrap());
+    let pending = scored(&runs);
+    assert_eq!(pending["accepted"], 27);
+    assert_eq!(pending["readyForReview"], true);
+    assert_eq!(pending["eligible"], false);
+    runs.push(final_review);
+    assert_eq!(scored(&runs)["eligible"], true);
+    runs[0].passed = false;
+    assert_eq!(scored(&runs)["eligible"], false);
 }
