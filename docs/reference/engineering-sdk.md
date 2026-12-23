@@ -42,6 +42,13 @@ as `brief`. The host stages the two operations, applies them only to that privat
 checks the reopened revision. Existing targets are refused. A failed run may leave a private
 draft for inspection. The resulting proposal still requires engineering review.
 
+The example returns the ordered operation IDs in `operations` alongside the call count.
+The [Rust host](../../kloxy/crates/kxcore/src/ai/worker/heating.rs) can stage a structured
+batch with `stage_calls` or run a script with `stage`. Both require the selected job,
+base revision, cancellation handle and current grant. Inspect the affected IDs before
+consuming the preview once. Dropping it discards the change. The host can transfer the
+private job into the editor with `into_workspace` to preserve its in-session undo history.
+
 For an editable training drawing run
 `kloxy-cli example h01-ch --job School --json` or
 `kloxy-cli example h01-compact --job Compact --json`. Use a fresh directory under a trusted

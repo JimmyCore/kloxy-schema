@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**33 implementation packages** remain · [A](#agent-1) 16 · [B](#agent-2) 17
+**32 implementation packages** remain · [A](#agent-1) 15 · [B](#agent-2) 17
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -63,7 +63,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 
 | Step | Finish existing work in order | Keep on hold | Demonstration for the complete step |
 |---|---|---|---|
-| [1 · Project integrity](#step-1) | [23](#schema-23) → [44](#schema-44) → [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
+| [1 · Project integrity](#step-1) | [44](#schema-44) → [37](#schema-37) | [46](#schema-46) | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | [38](#schema-38) → [24](#schema-24) → [30](#schema-30) → [31](#schema-31) → [48](#schema-48) | [47](#schema-47) | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | [32](#schema-32) → [21](#schema-21) → [26](#schema-26) → [18](#schema-18) | [49](#schema-49) | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | [40](#schema-40) → [25](#schema-25) → [33](#schema-33) → [39](#schema-39) → [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
@@ -256,7 +256,6 @@ when another package depends on them. Record the test and scope in the merge com
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-23 | [1A · Enforce one transaction across SDK, tools and scripts](#schema-23) | One approved batch survives undo, redo and reopen across callers. | active (code) |
 | SCHEMA-44 | [1A · Isolate external scripts and their effects](#schema-44) | Denied, interrupted or oversized scripts leave no live writes. | active (code) |
 | SCHEMA-38 | [2A · Ship a local command line for project jobs](#schema-38) | Run, interrupt and resume a job on an offline installation. | active (code) |
 | SCHEMA-24 | [2A · Bound agent context and verify provider compatibility](#schema-24) | Scoped and cached results agree. Invalid calls make no edits. | active (code) |
@@ -287,6 +286,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-15 | Repair related findings without weakening the brief | Scoped repairs respect protected work. | done |
 | SCHEMA-19 | Recover interrupted changes and exchange existing projects | Recovery and adapter round trips. | done |
 | SCHEMA-22 | Publish the internal SDK operation catalogue | Registry and compatibility checks. | done |
+| SCHEMA-23 | [Enforce one transaction across SDK, tools and scripts](#schema-23) | H01 planning and desktop command batches verified through approval, undo, redo and cold reopen. | done |
 | SCHEMA-36 | Generate the typed engineering SDK | Versioned TypeScript contracts. | done |
 
 </details>

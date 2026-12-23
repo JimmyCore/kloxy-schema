@@ -27,6 +27,8 @@ impl From<JobError> for Failure {
 /// Implementations operate on a private project copy and discard unpublished changes on drop.
 /// Authorisation also checks the selected job, source revision and current rights.
 pub trait PrivateDraft {
+    /// Record successful operations without retaining arguments or source content.
+    fn record(&mut self, _operation: &str) {}
     fn request_drawing(&mut self, _input: Value) -> Result<Value, Failure> {
         Err(Failure::Denied)
     }
@@ -131,6 +133,7 @@ impl<D: PrivateDraft> Transaction<D> {
                 self.remaining = self.remaining.checked_sub(1).ok_or_else(|| Failure::Worker("Aufruflimit erreicht.".into()))?;
                 let draft = self.draft.as_mut().map_err(|_| Failure::Denied)?;
                 let value = call(draft, id, input)?;
+                draft.record(id);
                 self.check()?;
                 Ok(value)
             })

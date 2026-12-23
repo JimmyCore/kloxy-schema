@@ -13,6 +13,7 @@ struct DrawingRequest {
 }
 
 struct Heating<'a> {
+    operations: Vec<String>,
     drawing: Option<DrawingPlan>,
     job: &'a HeatingJob,
     revision: &'a str,
@@ -22,6 +23,9 @@ struct Heating<'a> {
 }
 
 impl PrivateDraft for Heating<'_> {
+    fn record(&mut self, operation: &str) {
+        self.operations.push(operation.to_owned());
+    }
     fn authorize(&self, _: &str, _: &str, group: Option<&PlantRef>) -> Result<EditScope<'_>, Failure> {
         if !(self.allowed)() {
             return Err(Failure::Denied);
@@ -91,11 +95,15 @@ pub struct HeatingPreview<'a> {
     drawing: Option<DrawingPlan>,
     allowed: &'a dyn Fn() -> bool,
     stop: Arc<AtomicBool>,
+    operations: Vec<String>,
     pub calls: usize,
     pub repairs: Value,
 }
 
 impl HeatingPreview<'_> {
+    pub fn operations(&self) -> &[String] {
+        &self.operations
+    }
     pub fn pump(&self) -> &PumpRef {
         self.staged.pump()
     }
@@ -163,7 +171,21 @@ pub fn stage<'a>(job: &'a mut HeatingJob, base: &str, code: &str, stop: Arc<Atom
 }
 
 pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules: bool, stop: Arc<AtomicBool>, allowed: &'a dyn Fn() -> bool) -> Result<HeatingPreview<'a>, Failure> {
-    if modules && !host::installed() {
+    stage_input(job, base, Input::Script { code, modules }, stop, allowed)
+}
+
+/// Batch entries use the same operation IDs, version and request types as worker callbacks.
+pub fn stage_calls<'a>(job: &'a mut HeatingJob, base: &str, calls: Vec<(String, Value)>, stop: Arc<AtomicBool>, allowed: &'a dyn Fn() -> bool) -> Result<HeatingPreview<'a>, Failure> {
+    stage_input(job, base, Input::Calls(calls), stop, allowed)
+}
+
+enum Input<'a> {
+    Calls(Vec<(String, Value)>),
+    Script { code: &'a str, modules: bool },
+}
+
+fn stage_input<'a>(job: &'a mut HeatingJob, base: &str, input: Input<'_>, stop: Arc<AtomicBool>, allowed: &'a dyn Fn() -> bool) -> Result<HeatingPreview<'a>, Failure> {
+    if matches!(input, Input::Script { modules: true, .. }) && !host::installed() {
         return Err(Failure::Denied);
     }
     if !allowed() {
@@ -172,8 +194,24 @@ pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules
     if job.revision() != base {
         return Err(JobError::StaleRevision {}.into());
     }
-    let draft = Heating { job, revision: base, allowed, group: None, preview: None, drawing: None };
-    let (draft, outcome) = if host::installed() {
+    let draft = Heating { operations: vec![], job, revision: base, allowed, group: None, preview: None, drawing: None };
+    let (draft, repairs) = match input {
+        Input::Calls(calls) => (preview_calls(draft, 1, calls, stop.clone())?.0, serde_json::json!([])),
+        Input::Script { code, modules } => {
+            let (draft, outcome) = run_script(draft, code, modules, stop.clone())?;
+            (draft, if modules { outcome.value } else { serde_json::json!([]) })
+        }
+    };
+    if !allowed() {
+        return Err(Failure::Denied);
+    }
+    let Heating { preview, drawing, operations, .. } = draft;
+    let staged = preview.ok_or(Failure::Denied)?;
+    Ok(HeatingPreview { job, staged, drawing, allowed, stop, repairs, calls: operations.len(), operations })
+}
+
+fn run_script<'a>(draft: Heating<'a>, code: &str, modules: bool, stop: Arc<AtomicBool>) -> Result<(Heating<'a>, kxscript::Outcome), Failure> {
+    Ok(if host::installed() {
         let limits = kxscript::Limits::default();
         let mut tx = Transaction::new(draft, 1, stop.clone(), &limits)?;
         let sdk = crate::ai::catalogue::declarations().map_err(Failure::Worker)?;
@@ -183,8 +221,5 @@ pub fn stage_source<'a>(job: &'a mut HeatingJob, base: &str, code: &str, modules
     } else {
         let entry = format!("{BRIDGE}\nreturn ((kx)=>{{\n{code}\n}})(api(globalThis.kx));");
         preview(draft, 1, &entry, stop.clone())?
-    };
-    let Heating { preview, drawing, .. } = draft;
-    let staged = preview.ok_or(Failure::Denied)?;
-    Ok(HeatingPreview { job, staged, drawing, allowed, stop, repairs: if modules { outcome.value } else { serde_json::json!([]) }, calls: outcome.calls })
+    })
 }

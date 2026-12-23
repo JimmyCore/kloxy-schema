@@ -136,6 +136,7 @@ pub(super) fn create(path: &str, input: impl Read) -> Response {
     let base = job.revision();
     let trial = stage(&mut job, &base, kxcore::ai::worker::heating::EXAMPLE, Arc::default(), &|| true).map_err(|_| (5, "previewFailed"))?;
     let affected = trial.affected().to_vec();
+    let operations = trial.operations().to_vec();
     let calls = trial.calls;
     let pump = trial.apply().map_err(|_| (4, "draftChanged"))?;
     drop(job);
@@ -144,7 +145,7 @@ pub(super) fn create(path: &str, input: impl Read) -> Response {
         return Err((5, "missingEvidence"));
     }
     Ok(json!({"version":1,"status":"completed","verdict":"incomplete","operation":"example.heating","base":base,
-        "revision":pump.group.revision,"pump":pump,"affected":affected,"calls":calls,"reopened":true}))
+        "revision":pump.group.revision,"pump":pump,"affected":affected,"calls":calls,"operations":operations,"reopened":true}))
 }
 
 /// Only bundled inputs can create a drawing. Never open a caller-supplied job here.

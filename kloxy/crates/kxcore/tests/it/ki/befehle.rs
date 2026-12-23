@@ -212,3 +212,44 @@ fn drawing_commands_require_current_authority_even_on_forced_acceptance() {
     assert!(w.doc.proposal.current.is_none());
     assert_eq!(all_bytes(&mut w), before);
 }
+
+#[test]
+fn approved_command_pair_matches_script_and_survives_reopen() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    for linked in [false, true] {
+        let p = Projekt::mehrzweckhalle("command-pair");
+        let path = if linked {
+            p.path().to_path_buf()
+        } else {
+            let native = p.dir().join("copy.kxs");
+            kxadapter::ewf::convert_project(p.path(), &native).unwrap();
+            native
+        };
+        let mut w = Workspace::open(&path);
+        let page = page_without_rails(&w);
+        let sid = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == sid).unwrap().ctx_page = page;
+        let before = all_bytes(&mut w);
+        let first = json!({"id":"term.number","all":true,"start":500});
+        let second = json!({"id":"sheet.refresh"});
+        w.ai_tool(sid, "run_command", &first).unwrap();
+        w.ai_tool(sid, "run_command", &second).unwrap();
+        w.accept_proposal().unwrap();
+        let expected = all_bytes(&mut w);
+        assert!(before != expected);
+        assert!(w.undo());
+        assert_eq!(before, all_bytes(&mut w));
+        let input = json!({"code":format!("kx.run_command({first});kx.run_command({second});")});
+        w.ai_tool(sid, "run_script", &input).unwrap();
+        assert!(w.proposal_open());
+        w.accept_proposal().unwrap();
+        assert!(all_bytes(&mut w) == expected);
+        assert!(w.undo());
+        assert_eq!(all_bytes(&mut w), before);
+        assert!(w.redo());
+        assert!(all_bytes(&mut w) == expected);
+        w.save().unwrap();
+        drop(w);
+        assert!(all_bytes(&mut Workspace::open(&path)) == expected);
+    }
+}

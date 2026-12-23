@@ -388,6 +388,14 @@ impl HeatingJob {
         self.drawing = drawing_revision(&self.root).map_err(|e| e.to_string())?;
         Ok(result)
     }
+    /// Hand the private session to the editor with its undo history intact.
+    pub fn into_workspace(self) -> Result<Workspace, JobError> {
+        if self.protected {
+            return Err(JobError::ProtectedEdit {});
+        }
+        self.current_source()?;
+        Ok(self.workspace)
+    }
     pub fn project(&self) -> &Project {
         &self.workspace.doc.project.as_ref().expect("validated native project").project
     }

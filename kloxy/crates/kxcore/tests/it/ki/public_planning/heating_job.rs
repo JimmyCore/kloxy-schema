@@ -547,3 +547,84 @@ fn native_copy_survives_process_exit_at_publication() {
         assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(&source)).is_empty());
     }
 }
+
+#[test]
+fn heating_transactions_match_on_disk_and_in_editor_history() {
+    use kxcore::ai::worker::heating::{stage, stage_calls, EXAMPLE};
+    use std::{cell::Cell, sync::Arc};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("batch-heating");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    let root = temp.join("source");
+    let mut expected = None;
+    for script in [false, true] {
+        let root = root.with_extension(if script { "script" } else { "batch" });
+        let mut job = HeatingJob::create(&root, binding(), company(), serde_json::from_str(include_str!("heating.json")).unwrap()).unwrap();
+        let base = job.revision();
+        let group = job.ensure_plant(&plant()).unwrap();
+        let calls = || vec![(EnsurePlant::ID.to_owned(), json!(plant())), (EnsurePump::ID.to_owned(), json!(pump(group.clone())))];
+        let granted = Cell::new(true);
+        let allowed = || granted.get();
+        let snapshot = || crate::projekt::twin::snapshot(&root);
+        let original = snapshot();
+        for field in ["revision", "project", "plant"] {
+            let mut batch = calls();
+            batch[1].1["group"][field] = json!("other");
+            assert!(stage_calls(&mut job, &base, batch, Arc::default(), &allowed).is_err());
+        }
+        let mut generic = calls();
+        generic.push(("run_command".into(), json!({"id":"file.save"})));
+        assert!(stage_calls(&mut job, &base, generic, Arc::default(), &allowed).is_err());
+        let typed = job.preview_pump(&pump(group.clone())).unwrap();
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let preview = if script { stage(&mut job, &base, EXAMPLE, stop.clone(), &allowed) } else { stage_calls(&mut job, &base, calls(), stop.clone(), &allowed) }.unwrap();
+        assert_eq!(preview.operations(), [EnsurePlant::ID, EnsurePump::ID]);
+        assert_eq!(preview.calls, 2);
+        assert_eq!(preview.affected(), typed.affected);
+        assert_eq!(json!(preview.pump()), json!(typed.pump()));
+        if script {
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        } else {
+            granted.set(false);
+        }
+        assert!(preview.apply().is_err());
+        granted.set(true);
+        assert!(crate::projekt::twin::changed(&original, &snapshot()).is_empty());
+        let preview = if script { stage(&mut job, &base, EXAMPLE, Arc::default(), &allowed) } else { stage_calls(&mut job, &base, calls(), Arc::default(), &allowed) }.unwrap();
+        let applied = preview.apply().unwrap();
+        assert_ne!(applied.group.revision, base);
+        assert!(stage_calls(&mut job, &base, calls(), Arc::default(), &allowed).is_err());
+        let mut editor = job.into_workspace().unwrap();
+        let items = |w: &Workspace| json!(w.doc.project.as_ref().unwrap().project.planning().items());
+        let saved = items(&editor);
+        assert_eq!(saved.as_object().unwrap().len(), 5);
+        assert_eq!(expected.get_or_insert(saved.clone()), &saved);
+        assert!(editor.undo());
+        assert_eq!(items(&editor), json!({}));
+        assert!(editor.redo());
+        assert_eq!(items(&editor), saved);
+        if !script {
+            assert!(editor.undo());
+            let task = editor.ai_new_task(1).unwrap();
+            editor.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = editor.doc.page_nums()[0];
+            let mut input: serde_json::Value = serde_json::from_str(include_str!("heating.json")).unwrap();
+            input["revision"] = json!(editor.doc.project.as_ref().unwrap().project.planning_revision());
+            let view = editor.ai_tool(task, "engineering_planning", &input).unwrap().0;
+            assert_eq!(view["total"], 5);
+            assert_eq!(items(&editor), json!({}));
+            input["token"] = view["token"].clone();
+            editor.ai_tool(task, "engineering_planning", &input).unwrap();
+            assert!(editor.proposal_open());
+            editor.accept_proposal().unwrap();
+            assert_eq!(items(&editor), saved);
+            assert!(editor.undo());
+            assert_eq!(items(&editor), json!({}));
+            assert!(editor.redo());
+            assert_eq!(items(&editor), saved);
+        }
+        editor.save().unwrap();
+        drop(editor);
+        let reopened = Workspace::open(&root.join("Project.kxs"));
+        assert_eq!(items(&reopened), saved);
+    }
+}
