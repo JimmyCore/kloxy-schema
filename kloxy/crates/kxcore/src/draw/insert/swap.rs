@@ -131,6 +131,9 @@ pub fn swap(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
         Ok(d) => d,
         Err(e) => return no(w, e),
     };
+    if let Err(e) = w.doc.check_graphic_change(page, device) {
+        return no(w, e.to_string());
+    }
     let Some(info) = w.doc.book.find(id) else { return no(w, format!("Symbol „{id}“ nicht gefunden.")) };
     let Some(sym) = w.doc.book.symbol(&info.path) else { return no(w, format!("Symbol „{id}“ ist defekt.")) };
     let symbol = kxsdk::api::ops::symbol(&sym);

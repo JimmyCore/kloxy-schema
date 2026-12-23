@@ -272,7 +272,7 @@ when another package depends on them. Record the test and scope in the merge com
 | SCHEMA-30 | [2B · Search the reviewed catalogue in engineering language](#schema-30) | Both clients return the exact variant or explain ambiguity. | active (code) |
 | SCHEMA-48 | [2B · Author company and personal symbol libraries](#schema-48) | Switch motor graphics without rewiring or changing equipment identity. | active (code) |
 | SCHEMA-31 | [2B · Bind products to compatible graphics and typicals](#schema-31) | Verify graphics, signal ranges and named pins after reopen. | active (code) |
-| SCHEMA-32 | [3B · Deliver the reviewed product pack and manage updates](#schema-32) | Pin, update and roll back a reviewed pack offline. | open (code) |
+| SCHEMA-32 | [3B · Deliver the reviewed product pack and manage updates](#schema-32) | Pin, update and roll back a reviewed pack offline. | active (code) |
 | SCHEMA-21 | [3B · Ship editable Swiss starter templates](#schema-21) | Reopen all five drawing pairs in both Swiss profiles. | active (code) |
 | SCHEMA-49 | [3B · Edit and version company rules and templates](#schema-49) | Preview an override, migrate one project and restore the previous profile. | open (code) |
 | SCHEMA-40 | [4B · Expose the engineering context to scripts and CLI](#schema-40) | Explain choices, changes and missing links in the allowed scope. | active (code) |

@@ -220,8 +220,22 @@ impl Document {
         self.transaction(page, Join::New, false, |k| f(k), |_, _| {})
     }
 
+    pub(crate) fn check_graphic_change(&self, page: i64, device: kxmodel::ElementId) -> Result<(), EditError> {
+        let Some(link) = self.project.as_ref() else { return Ok(()) };
+        let member = link.project.objects().schematics.get(link.schematic).ok_or_else(|| EditError::Refused("Projektzuordnung fehlt.".into()))?;
+        if member.article_mappings.is_empty() {
+            return Ok(());
+        }
+        let Some(placement) = self.model(page).and_then(|m| m.device_of(device).and_then(|d| d.placement)) else { return Ok(()) };
+        if member.article_mappings.iter().any(|m| m.placement == placement || m.principle.as_ref().is_some_and(|v| v.placement == placement)) {
+            return Err(EditError::Refused("Grafik ist an eine geprüfte Artikelzuordnung gebunden. Zuerst die Zuordnung prüfen.".into()));
+        }
+        Ok(())
+    }
+
     /// A graphics-only change must never renumber the circuit.
     pub fn redraw_graphic(&mut self, page: i64, device: kxmodel::ElementId, definition: &kxmodel::symbol::SymbolDefinition) -> Result<(), EditError> {
+        self.check_graphic_change(page, device)?;
         self.edit_geometry(page, |s| kxsdk::api::ops::redraw(s, page, device, definition)).map(|_| ())
     }
 

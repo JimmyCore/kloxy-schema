@@ -104,3 +104,20 @@ pub(super) fn restore(file: &str, id: &str, target: &str) -> Response {
     let path = ProjectDraft::restore(Path::new(file), id, &target).map_err(|_| (4, "restoreFailed"))?;
     Ok(json!({"file":path}))
 }
+
+pub(super) fn products(file: &str, base: &str, root: &str, copy: Option<(&str, &str)>) -> Response {
+    let draft = ProjectDraft::open(Path::new(file)).map_err(|_| (2, "invalidProject"))?;
+    if draft.revision() != base {
+        return Err((4, "draftChanged"));
+    }
+    let catalog = Path::new(root);
+    if !catalog.is_dir() {
+        return Err((2, "invalidCatalog"));
+    }
+    if let Some((path, token)) = copy {
+        let target = std::path::absolute(path).map_err(|_| (2, "invalidTarget"))?;
+        draft.migrate_products(base, catalog, token, &target).map_err(|_| (4, "migrationRefused"))
+    } else {
+        draft.preview_products(base, catalog).map_err(|_| (2, "invalidCatalogOrMapping"))
+    }
+}

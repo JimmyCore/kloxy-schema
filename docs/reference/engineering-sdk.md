@@ -460,3 +460,18 @@ is no proof of a connection. This scope has no manufacturer search or release au
 
 Follow the [performance tests and limits](sdk-contract.md#efficiency-acceptance) for the
 installed SDK. Compare the same approvals, inputs and saved result across runs.
+
+### Reviewed product revisions
+
+Use `native info <file.kxp>` to get the saved revision. Run
+`native products <file.kxp> --revision <base> --catalog <trusted-folder> --preview`
+with a local company catalogue. Inspect each placement, previous and proposed sources,
+version and successor. A withdrawn or ambiguous product, inconsistent version,
+unverified fact or changed electrical interface blocks the whole copy.
+A successor is a suggestion only. The migration never substitutes a different order code.
+
+For a compatible change repeat the command replacing `--preview` with
+`--copy <new-folder> --expect <previewId>`. The host checks the catalogue again
+and verifies the drawing references in staging. Keep the original folder for rollback.
+Only existing article mappings are checked. Revalidate the affected lists and issue
+before engineering approval. A new mapping must be reviewed separately.

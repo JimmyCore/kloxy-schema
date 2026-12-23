@@ -3,6 +3,7 @@
 mod articles;
 mod generation;
 mod history;
+mod products;
 mod session;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
