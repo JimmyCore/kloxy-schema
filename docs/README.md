@@ -190,6 +190,68 @@ the product manifest, 28 function checks with reviewed sequences, 10 ranges with
 and 10 clause checks with the applicable rule profile. These are repeated observations across
 profiles. Keep missing evidence visible. A deliberately incomplete example should still block issue.
 
+<details>
+<summary>Agent A consolidation review · candidate 1c6d8afa</summary>
+
+The public comparison uses the same implementation as the handover at f48a1d19.
+Only this plan changed between those commits. The package built for the review has
+SHA-256 `504d3706a5abe0ad3c9950375244e20a836ff67f549af17443478e2a704ab46f`. The earlier UI logs identify their
+binaries separately. Do not combine them with this build as one installation test.
+
+The offline run on 2026-12-23 used the public fixtures, both CH presets and no independent
+observations. Its comparison SHA-256 is
+`cba68d4c062e71ca853acf0b8bfc1ceb9cea57993095271fde6905ddd875bf46`.
+All 120 development observations match the handover and their cold reads. The 22 print
+failures and 88 missing checks differ only in revision IDs. The filtered run passed four
+tests in 1,243 seconds including queueing and compilation. The integration test binary
+took 343 seconds. Two targeted runs passed 28 and nine tests respectively, with some
+overlap with the comparison. These timings are local diagnostics.
+
+The focused review covers all 18 completed A rows. The table names the production
+boundary, a test or recorded observation and the limit of the result. Keep independent
+acceptance separate. In the test column, paths below `listen`, `ki` and `projekt` refer
+to the kxcore integration suite.
+
+| Row | Production boundary | Test or observation | Disposition |
+|---|---|---|---|
+| DRAFT-8 | Workspace engineering review and repair | `listen/feedback` school and retrofit, native and linked | Four repaired snapshots match after reopen. First findings stay visible. |
+| SCHEMA-1 | Planning inputs and reference case loader | `coverage_is_pinned_before_replay` | The 120 IDs are defined. Track execution coverage under SCHEMA-20. |
+| SCHEMA-6 | SDK principle graph | `branches_preserve_open_ports_and_report_the_changed_sheet` | Graph checks retain open ports. Check the actual fan and mixer routes in the matrix. |
+| SCHEMA-11 | Evidence path and control inspectors | `public_drawing_reviews_refuse_a_broken_signal` | Broken signals are rejected. A local input cannot demonstrate the combined transfer. |
+| SCHEMA-12 | SDK sheet plan and wiring router | Circuit wrapping and dense routing with manual rails | Deterministic layout controls pass. B must attribute the print findings before judging the templates. |
+| SCHEMA-13 | Readability checker and `print_warnings` | Rotated labels and process port controls | 22 of 36 sheet checks fail. B compares rendered output and separates layout defects from false positives. |
+| SCHEMA-15 | Proposal correction and neighbour checks | `engineering_feedback_repairs_only_the_new_wire_and_discard_restores_the_sheet` | Local repair and discard preserve the original sheet. |
+| SCHEMA-19 | Native publication and revision recovery | Process exit at publication and interrupted workshop swap | Original state survives interruption. |
+| SCHEMA-22 | SDK registry and AI catalogue | Schema derivation and pinned script inventory | Typed operation definitions match the reviewed inventory. |
+| SCHEMA-23 | Worker and native transaction dispatch | Shared calls, per-operation permissions and heating history | Reviewed changes survive reopen. Revoked authority blocks publication. |
+| SCHEMA-44 | Restricted script host, channel and compiler | Transfer limits, strict checks and staged job permissions | Offline negative controls pass. Restricted-account acceptance stays separate. |
+| SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. The portable bundle remains under SCHEMA-42. |
+| SCHEMA-18 | Workshop revision verification | Snapshot, omitted output and damaged second issue controls | Omitted outputs fail and fallback requires an explicit revision. The combined issue still needs a matrix case. |
+| SCHEMA-25 | Independent control and function checks | Wrong signal dependencies and ten reopened CH sets | Missing evidence blocks issue. Resolve the 88 unverified checks separately from print failures. |
+| SCHEMA-41 | Assertion freeze, assessment and repair | `automatic_repair_rechecks_neighbours_after_reopen` | Repairs recheck neighbours and preserve first findings. |
+| SCHEMA-38 | CLI contracts and project commands | `offline_contract_discovery_in_an_independent_process` | Discovery, refusal controls and 97 packaged CLI steps pass. Installation evidence remains separate. |
+| SCHEMA-24 | AI context and provider adapters | Requested sheet at end of project, truncated streams and malformed calls | Offline controls reject malformed batches. The 500-sheet probe loads and rewrites one sheet. |
+| SCHEMA-36 | Generated engineering declarations | `installed_contracts_match_the_reviewed_v1_client` | Contract and declarations match the reviewed client. |
+
+**SCHEMA-20 remains open.** Run the [case checks](#case-checks) with the pinned candidate.
+Compare `combined/normal/native/agent` with `heating/normal/native/agent`.
+The required route crosses both cabinets to A2.station.DI1. The observed channel is
+station 1, E2. All six normal pairs have identical observations. The
+[expectation builder](../kloxy/crates/kxcore/tests/it/listen/reference_jobs.rs) validates
+roles on input but drops them from all 120 expectations. The
+[comparison](../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs) checks identity
+and persistence without proving all expected paths or outputs.
+
+A treats these 120 observations as partial for the complete comparison. Heating lacks
+the full alarm and circuit trace. Ventilation and cooling record decisions without
+the required physical paths. The room result lists the excluded code without its
+stable GUID. Combined lacks both the intermediate links and the corrected issue.
+Preserve the valid narrow checks. A must add failing controls for role omission, a
+broken intermediate link, stale issue and the other family faults before changing
+the comparison. B owns the Windows proposal checks and print triage. Cross-review remains pending. The release score stays 0/27.
+
+</details>
+
 ### Consolidation order
 
 | Order | Owner | Required result |
