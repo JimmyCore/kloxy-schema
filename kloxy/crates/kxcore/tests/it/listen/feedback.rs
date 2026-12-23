@@ -1,4 +1,5 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod school;
 mod training;
 mod views;
 use kxcore::{exec_arg, Workspace};
@@ -328,7 +329,7 @@ fn observations_match(run: &Value) -> bool {
 
 fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 6
+        || report["version"] != 7
         || !training::consistent(&report["training"])
         || !views::consistent(&report["views"])
         || report["coverage"] != *coverage
@@ -336,7 +337,7 @@ fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
         || report["candidate"] != candidate
         || report["release"] != "open"
         || report["inputs"] != inputs()
-        || report["not_run"] != json!(super::reference_jobs::required_cases())
+        || !school::consistent(&report["development"], &report["not_run"], candidate)
     {
         return false;
     }
@@ -378,7 +379,10 @@ fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
     let coverage = super::release::coverage(&candidate, &inputs());
-    let report = json!({"version":6,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":super::reference_jobs::required_cases(),"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let development = school::collect(&candidate);
+    let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
+    assert!(school::consistent(&development, &json!(pending), &candidate));
+    let report = json!({"version":7,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     assert!(consistent(&report, &candidate, &coverage));
     assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
@@ -402,6 +406,10 @@ fn feedback_release_comparison() {
         "/coverage/accepted",
         "/release",
         "/not_run/0",
+        "/development/rooms~1normal~1native~1agent/observation/saved",
+        "/development/rooms~1partial~1linked~1desktop/case",
+        "/development/rooms~1unseen~1standalone~1agent/candidate",
+        "/development/rooms~1conflict~1linked~1desktop/observation/excluded",
         "/inputs/brief",
         "/runs/0/visuals/after/objects",
         "/runs/0/visuals/after/scale",
