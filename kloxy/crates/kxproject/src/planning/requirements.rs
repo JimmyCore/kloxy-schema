@@ -72,10 +72,7 @@ impl Project {
                 }
             }
         }
-        let mut questions = self.planning_readiness(Target::Electrical, |id| facts.contains_key(id), &mut BTreeMap::new(), &mut BTreeMap::new()).questions;
-        for q in &mut questions {
-            q.affected.retain(|id| facts.contains_key(id.as_str()));
-        }
+        let questions = self.scoped_readiness(Target::Electrical, |id| facts.contains_key(id)).questions;
         let (revision, blocked) = match self.requirement_revision(plant) {
             Ok(r) => (r, None),
             Err(e) => (None, Some(e)),

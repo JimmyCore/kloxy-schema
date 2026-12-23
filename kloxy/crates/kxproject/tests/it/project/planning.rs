@@ -39,6 +39,10 @@ fn school_schedule_keeps_exceptions_and_counts_only_unique_bindings() {
     batch(p, actions.clone()).unwrap();
     assert!(batch(p, actions).unwrap().is_empty());
     batch(p, vec![set("R0", Property::Cooling, Status::Excluded, None)]).unwrap();
+    let scoped = p.scoped_readiness(Target::Electrical, |id| matches!(id, "K" | "R1"));
+    let heating = scoped.questions.iter().find(|q| q.id == "K" && q.key == Some(Property::Heating)).unwrap();
+    assert_eq!(heating.affected, ["R1"]);
+    assert!(scoped.questions.iter().all(|q| q.affected.iter().all(|id| id == "K" || id == "R1")));
     let profile = || rooms::Profile { source: source(), reviewed_by: "test".into(), equipment: [("fan".into(), 1)].into(), points: 3, minutes: Some(5), cost_cents: None };
     let q = rooms::Comparison { room_type: "K".into(), service: Property::Cooling, individual: profile(), shared: profile() };
     let report = p.planning().compare_rooms(&q).unwrap();

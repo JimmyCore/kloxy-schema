@@ -414,6 +414,12 @@ const pump = kx.context.query({ op: "trace", key: "H01.PU001" })
 
 Use overview, search, assembly and readiness with the returned next offset.
 Resolve, explain and trace accept a stable planning key or a unique short tag.
+Use the exact key to inspect evidence for one property. For example,
+`kx.context.query({op:"evidence", key:"H01.PU001", property:"communication"})`
+returns the selected citation, alternatives, corroborating sources and rejected claims.
+Each citation preserves its original value, unit, source revision and location. Read
+up to 32 citations per request and pass the returned next offset until it is null.
+A missing decision or hidden source owner yields no result.
 The group method `assembly` accepts the same request as `pump`, stages the
 bound brief once and returns the pump reference and first page of the plan.
 Subsequent script queries read this proposal. Impact is available only then.

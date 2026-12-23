@@ -163,11 +163,15 @@ impl Project {
         Snapshot { revision: self.planning_revision(), items: self.planning.items.clone(), names, counts, readiness }
     }
 
-    pub(super) fn planning_readiness(&self, target: Target, include: impl Fn(&str) -> bool, names: &mut BTreeMap<String, String>, counts: &mut BTreeMap<String, Count>) -> Readiness {
+    pub fn scoped_readiness(&self, target: Target, include: impl Fn(&str) -> bool) -> Readiness {
+        self.planning_readiness(target, include, &mut BTreeMap::new(), &mut BTreeMap::new())
+    }
+
+    fn planning_readiness(&self, target: Target, include: impl Fn(&str) -> bool, names: &mut BTreeMap<String, String>, counts: &mut BTreeMap<String, Count>) -> Readiness {
         let items = &self.planning.items;
         let mut children: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for (id, x) in items {
-            if let Some(parent) = &x.parent {
+            if let Some(parent) = x.parent.as_ref().filter(|_| include(id)) {
                 children.entry(parent).or_default().push(id.clone())
             }
         }

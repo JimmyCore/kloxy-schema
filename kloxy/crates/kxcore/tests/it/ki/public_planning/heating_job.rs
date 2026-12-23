@@ -62,6 +62,9 @@ fn a_private_heating_brief_reopens_in_studio_and_retries_without_approval_or_dup
         assert!(assembly.items.iter().any(|item| item.id == "H01.V01"));
         let detail = job.context(&base, Query::Explain { key: "PU001".into() }, Some(&trial)).unwrap();
         assert_eq!(detail.items[0].id, "H01.PU001");
+        let evidence = |offset| Query::Evidence { key: "H01.PU001".into(), property: kxproject::planning::Property::Communication, offset };
+        assert!(job.context(&base, evidence(0), Some(&trial)).unwrap().evidence.is_some());
+        assert!(job.context(&base, evidence(1), Some(&trial)).is_err());
         assert!(job.context("stale", Query::Overview { offset: 0 }, None).is_err());
         assert!(context::query(job.project(), &base, Query::Resolve { key: "PU001".into() }, |_| false, None).is_err());
         drop(trial);
@@ -153,6 +156,8 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         let point = ObjectId::from(id);
         let q = kxsdk::api::tools::context::Query::Trace { key: "H01.PU001".into() };
         let view = job.context(&job.revision(), q, None).unwrap();
+        let evidence = kxsdk::api::tools::context::Query::Evidence { key: "H01.PU001".into(), property: kxproject::planning::Property::Communication, offset: 0 };
+        assert!(kxsdk::api::tools::context::query(project, &job.revision(), evidence, |id| id != "H01.PU001", None).is_err());
         let hidden = kxsdk::api::tools::context::query(project, &job.revision(), kxsdk::api::tools::context::Query::Search { text: "PU001".into(), offset: 0 }, |id| id != "H01.PU001", None).unwrap();
         assert!(hidden.items.is_empty());
         let run = view.items[0].points.iter().find(|p| p.function == "R01").unwrap();

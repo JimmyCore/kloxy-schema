@@ -29,6 +29,12 @@ pub enum Query {
         #[serde(default)]
         offset: usize,
     },
+    Evidence {
+        key: String,
+        property: Property,
+        #[serde(default)]
+        offset: usize,
+    },
     Explain {
         key: String,
     },
@@ -53,6 +59,24 @@ pub struct Context {
     pub next: Option<usize>,
     /// None when there is no staged change to inspect.
     pub affected: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Vec<Citation>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Relation {
+    Selected,
+    Alternative,
+    Corroboration,
+    Rejected,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Citation {
+    pub relation: Relation,
+    #[serde(flatten)]
+    pub evidence: kxproject::planning::Evidence,
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +90,16 @@ pub struct Entry {
     pub gaps: Vec<String>,
     pub pages: Vec<i64>,
     pub questions: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blockers: Vec<Blocker>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Blocker {
+    pub property: Option<Property>,
+    pub action: String,
+    pub deferred: bool,
+    pub affected: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -94,9 +128,22 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
     let staged = affected.is_some();
     let plan = project.planning();
     let invalid = || JobError::InvalidInput {};
-    let mut entries = plan.items().iter().filter(|(id, _)| visible(id)).collect::<Vec<_>>();
+    let exact = match &request {
+        Query::Evidence { key, .. } | Query::Resolve { key } | Query::Explain { key } | Query::Trace { key } => plan.items().get_key_value(key),
+        _ => None,
+    };
+    let mut entries = if let Some((id, item)) = exact {
+        if !visible(id) {
+            return Err(invalid());
+        }
+        vec![(id, item)]
+    } else {
+        plan.items().iter().filter(|(id, _)| visible(id)).collect::<Vec<_>>()
+    };
     let text = |s: &str| if s.trim().is_empty() || s.len() > 256 { Err(invalid()) } else { Ok(s.trim().to_lowercase()) };
     let trace = matches!(&request, Query::Trace { .. });
+    let mut evidence = None;
+    let mut evidence_next = None;
     let mut details = false;
     let mut readiness = None;
     let mut changes = None;
@@ -116,7 +163,7 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
             offset
         }
         Query::Readiness { offset } => {
-            readiness = Some(project.planning_snapshot(Target::Electrical).readiness);
+            readiness = Some(project.scoped_readiness(Target::Electrical, &visible));
             details = true;
             offset
         }
@@ -131,6 +178,30 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
             let page: Vec<_> = scoped.iter().skip(offset).take(PAGE).cloned().collect();
             entries.retain(|(id, _)| page.contains(id));
             changes = Some((page, scoped.len(), offset));
+            0
+        }
+        Query::Evidence { key, property, offset } => {
+            text(&key)?;
+            if exact.is_none() {
+                return Err(invalid());
+            }
+            let (_, decision) = plan.effective(&key, property).filter(|(owner, _)| visible(owner)).ok_or_else(invalid)?;
+            let count = 1 + decision.alternatives.len() + decision.corroborations.len() + decision.rejected.len();
+            if offset >= count {
+                return Err(invalid());
+            }
+            evidence = Some(
+                std::iter::once((Relation::Selected, &decision.selected))
+                    .chain(decision.alternatives.iter().map(|e| (Relation::Alternative, e)))
+                    .chain(decision.corroborations.iter().map(|e| (Relation::Corroboration, e)))
+                    .chain(decision.rejected.iter().map(|e| (Relation::Rejected, e)))
+                    .skip(offset)
+                    .take(PAGE)
+                    .map(|(relation, e)| Citation { relation, evidence: e.clone() })
+                    .collect(),
+            );
+            evidence_next = (offset + PAGE < count).then_some(offset + PAGE);
+            details = true;
             0
         }
         Query::Resolve { key } | Query::Explain { key } | Query::Trace { key } => {
@@ -184,8 +255,26 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
                 }
             }
         }
-        let questions = readiness.iter().flat_map(|r| &r.questions).filter(|q| q.id == *id && q.blocker).map(|q| q.action.clone()).collect();
-        items.push(Entry { id: id.clone(), name: item.name.clone(), kind: item.kind, parent: item.parent.clone().filter(|p| visible(p)), fields, points, gaps: vec![], pages: vec![], questions });
+        let mut questions = Vec::new();
+        let mut blockers = Vec::new();
+        for question in readiness.iter().flat_map(|r| &r.questions).filter(|q| q.id == *id && q.blocker) {
+            if !questions.contains(&question.action) {
+                questions.push(question.action.clone());
+            }
+            blockers.push(Blocker { property: question.key, action: question.action.clone(), deferred: question.deferred, affected: question.affected.len() });
+        }
+        items.push(Entry {
+            id: id.clone(),
+            name: item.name.clone(),
+            kind: item.kind,
+            parent: item.parent.clone().filter(|p| visible(p)),
+            fields,
+            points,
+            gaps: vec![],
+            pages: vec![],
+            questions,
+            blockers,
+        });
     }
     let (affected, next) = match changes {
         Some((ids, total, start)) => {
@@ -194,5 +283,5 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
         }
         None => (None, next),
     };
-    Ok(Context { staged, revision: revision.into(), items, next, affected })
+    Ok(Context { staged, revision: revision.into(), items, next: evidence_next.or(next), affected, evidence })
 }

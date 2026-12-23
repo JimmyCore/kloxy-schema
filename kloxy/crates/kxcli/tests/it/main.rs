@@ -143,6 +143,22 @@ return equipment;"#;
             let request = json!({"op":"trace","key":"H01.PU001"});
             let direct = run(&query, request.clone(), 0);
             assert_eq!(direct["items"][0]["id"], "H01.PU001");
+            let evidence = run(&query, json!({"op":"evidence","key":"H01.PU001","property":"communication"}), 0);
+            assert_eq!(evidence["evidence"][0]["relation"], "selected");
+            assert!(evidence["evidence"][0]["source"]["version"].is_string());
+            assert_eq!(evidence, run(&preview, json!("return kx.context.query({op:'evidence',key:'H01.PU001',property:'communication'});"), 0)["value"]);
+            let rows: Vec<_> = (0..33)
+                .map(|n| {
+                    json!({"op":"set","id":"H01.PU001","key":"power","status":"proposed",
+                "evidence":{"value":100+n,"unit":"W","source":{"document":"Pump","version":n.to_string(),"location":"p1","author":"Supplier"}}})
+                })
+                .collect();
+            let claims = format!("kx.plant.propose({}); return kx.context.query({{op:'evidence',key:'H01.PU001',property:'power',offset:32}});", json!(rows));
+            let page = run(&preview, json!(claims), 0);
+            assert_eq!(page["value"]["evidence"][0]["relation"], "alternative");
+            assert_eq!(page["value"]["evidence"][0]["value"], 132.0);
+            assert_eq!(page["value"]["evidence"][0]["unit"], "W");
+            assert!(page["value"]["next"].is_null());
             let script = json!("return kx.context.query({op:'trace',key:'H01.PU001'});");
             assert_eq!(direct, run(&preview, script, 0)["value"]);
             assert_eq!(run(&["native", "query", &file, "--scope", "project", "--revision", "stale"], request, 4)["code"], "draftChanged");
