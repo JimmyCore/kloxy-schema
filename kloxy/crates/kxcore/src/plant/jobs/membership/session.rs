@@ -60,14 +60,20 @@ impl Operation {
     }
 }
 
+// The source snapshot belongs to the attachment step, including across undo and redo.
+struct Step {
+    delta: Delta,
+    attachment: Option<(std::path::PathBuf, super::Input)>,
+}
+
 /// Only the host can construct or publish a session. History is local to the script.
 pub struct NativeJob {
     draft: ProjectDraft,
     base: String,
     attachment: Option<std::path::PathBuf>,
     complete: bool,
-    past: Vec<Delta>,
-    future: Vec<Delta>,
+    past: Vec<Step>,
+    future: Vec<Step>,
 }
 
 impl ProjectDraft {
@@ -163,19 +169,26 @@ impl NativeJob {
             Operation::Info {} => return Ok(self.info()),
             Operation::Query { request } => return self.query(request),
             Operation::Undo {} => {
-                let delta = self.past.pop().ok_or("Keine Änderung.")?;
-                if p.revert(&delta).map_err(|e| e.to_string())?.kept != 0 {
+                let step = self.past.pop().ok_or("Keine Änderung.")?;
+                if p.revert(&step.delta).map_err(|e| e.to_string())?.kept != 0 {
                     return Err("Projektkonflikt.".into());
                 }
-                self.future.push(delta);
+                if let Some((relative, _)) = &step.attachment {
+                    self.draft.inputs.remove(relative);
+                }
+                self.future.push(step);
                 return Ok(self.info());
             }
             Operation::Redo {} => {
-                let delta = self.future.pop().ok_or("Keine Wiederholung.")?;
-                if p.reapply(&delta).map_err(|e| e.to_string())?.kept != 0 {
+                let step = self.future.pop().ok_or("Keine Wiederholung.")?;
+                if p.reapply(&step.delta).map_err(|e| e.to_string())?.kept != 0 {
                     return Err("Projektkonflikt.".into());
                 }
-                self.past.push(delta);
+                if let Some((relative, input)) = &step.attachment {
+                    input.check()?;
+                    self.draft.inputs.insert(relative.clone(), input.clone());
+                }
+                self.past.push(step);
                 return Ok(self.info());
             }
             _ => {}
@@ -183,10 +196,16 @@ impl NativeJob {
         if self.past.len() >= 32 {
             return Err("Änderungslimit erreicht.".into());
         }
+        let mut attachment = None;
         let delta = match op {
             Operation::Attach { name } => {
                 let path = self.attachment.as_deref().ok_or("Keine Zeichnung bereitgestellt.")?;
-                self.draft.attach_change(path, &name)?.1
+                let (id, delta) = self.draft.attach_change(path, &name)?;
+                let item = self.draft.project().objects().schematics.get(id).ok_or("Zeichnung fehlt.")?;
+                let relative = local_path(&item.file())?;
+                let input = self.draft.inputs.get(&relative).ok_or("Quelle fehlt.")?;
+                attachment = Some((relative, input.clone()));
+                delta
             }
             Operation::Plan { actions } => {
                 if actions.is_empty() || actions.len() > 256 || !actions.iter().all(|a| matches!(a, Action::Add { .. } | Action::Set { status: Status::Proposed, .. })) {
@@ -207,7 +226,7 @@ impl NativeJob {
             _ => unreachable!(),
         };
         if !delta.is_empty() {
-            self.past.push(delta);
+            self.past.push(Step { delta, attachment });
             self.future.clear();
         }
         Ok(self.info())

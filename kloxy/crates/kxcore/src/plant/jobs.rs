@@ -324,7 +324,10 @@ impl HeatingJob {
                 return Err("Projektverweis ausserhalb des Auftrags.".into());
             }
         }
-        let inputs = fs::read(root.join(INPUTS)).map_err(|e| e.to_string())?;
+        for name in [INPUTS, PROJECT] {
+            kxscript::host::open_input(&root.join(name)).map_err(|e| e.to_string())?;
+        }
+        let inputs = kxkxp::io::read_limited(&root.join(INPUTS)).map_err(|e| e.to_string())?;
         let manifest: Manifest = serde_json::from_slice(&inputs).map_err(|e| e.to_string())?;
         let (structure, actions) = manifest.read()?;
         let project = Project::read(&root.join(PROJECT)).map_err(|e| e.to_string())?;
@@ -464,7 +467,8 @@ impl HeatingJob {
 
     fn current_source(&self) -> Result<(), JobError> {
         if drawing_revision(&self.root).ok() != Some(self.drawing)
-            || fs::read(self.root.join(INPUTS)).ok().as_ref() != Some(&self.inputs)
+            || [INPUTS, PROJECT].iter().any(|name| kxscript::host::open_input(&self.root.join(name)).is_err())
+            || kxkxp::io::read_limited(&self.root.join(INPUTS)).ok().as_ref() != Some(&self.inputs)
             || Project::read(&self.root.join(PROJECT)).ok().as_ref() != Some(self.project())
         {
             return Err(JobError::StaleRevision {});

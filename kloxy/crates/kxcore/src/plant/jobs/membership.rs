@@ -14,7 +14,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone)]
 struct Input {
+    standalone: bool,
     source: PathBuf,
     revision: u64,
 }
@@ -29,11 +31,17 @@ pub struct ProjectDraft {
     generated: Option<generation::Generated>,
 }
 
+fn reserved(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")).is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+}
+
 fn local_path(relative: &str) -> Result<PathBuf, String> {
     let parts = relative.split('/');
     if parts.clone().any(|p| p.eq_ignore_ascii_case("Project.kxp.history"))
         || !relative.to_ascii_lowercase().ends_with(".kxs")
-        || parts.clone().any(|p| p.is_empty() || p.trim() != p || p.ends_with('.') || p.contains(['\\', ':', '<', '>', '"', '|', '?', '*']) || p.chars().any(char::is_control))
+        || parts.clone().any(|p| p.is_empty() || reserved(p) || p.trim() != p || p.ends_with('.') || p.contains(['\\', ':', '<', '>', '"', '|', '?', '*']) || p.chars().any(char::is_control))
     {
         return Err("Ungültiger relativer Zeichnungspfad.".into());
     }
@@ -52,7 +60,7 @@ fn io(error: std::io::Error) -> String {
 }
 
 impl Input {
-    fn read(path: &Path) -> Result<Self, String> {
+    fn read(path: &Path, standalone: bool) -> Result<Self, String> {
         let source = path.canonicalize().map_err(io)?;
         if !source.extension().is_some_and(|s| s.eq_ignore_ascii_case("kxs")) {
             return Err("KXS erwartet.".into());
@@ -60,7 +68,7 @@ impl Input {
         validate_files(&source)?;
         let revision = drawing_digest(&source).map_err(io)?;
         kxadapter::native::open_kxs(&source, None)?;
-        Ok(Self { source, revision })
+        Ok(Self { source, revision, standalone })
     }
     fn check(&self) -> Result<(), String> {
         validate_files(&self.source)?;
@@ -89,10 +97,14 @@ pub(super) fn validate_files(dir: &Path) -> Result<(), String> {
         if name.eq_ignore_ascii_case(kxkxp::io::SHEETS) {
             check(&path)?;
             for sheet in fs::read_dir(path).map_err(io)? {
-                check(&sheet.map_err(io)?.path())?;
+                let path = sheet.map_err(io)?.path();
+                check(&path)?;
+                if path.is_file() {
+                    kxscript::host::open_input(&path).map_err(io)?;
+                }
             }
         } else if kxkxp::io::is_format_file(&name.to_lowercase()) {
-            check(&path)?;
+            kxscript::host::open_input(&path).map_err(io)?;
         }
     }
     Ok(())
@@ -106,6 +118,7 @@ impl ProjectDraft {
             return Err("KXP erwartet.".into());
         }
         let dir = file.parent().ok_or("Projektordner fehlt.")?;
+        kxscript::host::open_input(&file).map_err(io)?;
         let source_text = String::from_utf8(kxkxp::io::read_limited(&file).map_err(io)?).map_err(|_| "Ungültiger Projekttext.")?;
         let original = Project::from_text(&source_text).map_err(|e| e.to_string())?;
         let mut inputs = BTreeMap::new();
@@ -122,7 +135,7 @@ impl ProjectDraft {
             if owner.file.canonicalize().map_err(io)? != file || owner.schematic != id {
                 return Err("Mehrdeutige Projektzuordnung.".into());
             }
-            let input = Input::read(&path)?;
+            let input = Input::read(&path, false)?;
             inputs.insert(relative, input);
         }
         Ok(Self { file, source_text, draft: original.clone(), original, inputs, reviewed_history: None, generated: None })
@@ -147,7 +160,7 @@ impl ProjectDraft {
         if kxproject::find_project(source).map_err(|e| e.to_string())?.is_some() {
             return Err("Zeichnung ist bereits einem Projekt zugeordnet.".into());
         }
-        let input = Input::read(source)?;
+        let input = Input::read(source, true)?;
         let added = kxsdk::api::project::solution::add_schematic(&mut self.draft, name, file).map_err(|e| e.to_string())?;
         let Some(ObjectId::Schematic(id)) = added.new else { unreachable!() };
         self.inputs.insert(relative, input);
@@ -186,11 +199,15 @@ impl ProjectDraft {
                 return Err("Projektverlauf inzwischen geändert.".into());
             }
         }
-        if self.file.canonicalize().map_err(io)? != self.file || kxkxp::io::read_limited(&self.file).map_err(io)? != self.source_text.as_bytes() {
+        kxscript::host::open_input(&self.file).map_err(io)?;
+        if kxkxp::io::read_limited(&self.file).map_err(io)? != self.source_text.as_bytes() {
             return Err("Quelldatei inzwischen geändert.".into());
         }
         for input in self.inputs.values() {
             input.check()?;
+            if input.standalone && kxproject::find_project(&input.source).map_err(|e| e.to_string())?.is_some() {
+                return Err("Zeichnung inzwischen einem Projekt zugeordnet.".into());
+            }
         }
         Ok(())
     }
@@ -292,7 +309,8 @@ mod tests {
     use super::*;
     #[test]
     fn members_use_portable_relative_paths() {
-        for bad in ["..", "../Other.kxs", "C:/Other.kxs", "/Other.kxs", "X//Other.kxs", "X/./Other.kxs", "Other.kxs:alias.kxs", "X. /Other.kxs", "Other.ewf"] {
+        for bad in ["NUL.kxs", "com1/Other.kxs", "Lpt².kxs", "..", "../Other.kxs", "C:/Other.kxs", "/Other.kxs", "X//Other.kxs", "X/./Other.kxs", "Other.kxs:alias.kxs", "X. /Other.kxs", "Other.ewf"]
+        {
             assert!(local_path(bad).is_err(), "{bad}");
         }
         assert_eq!(local_path("Haus 2/Kälte.kxs").unwrap(), Path::new("Haus 2").join("Kälte.kxs"));

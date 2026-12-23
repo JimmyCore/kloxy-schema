@@ -9,6 +9,29 @@ mod check;
 
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 
+/// Check the opened file as well as its canonical path before reading any script input.
+pub fn open_input(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+    if path.canonicalize()? != path {
+        return Err(denied());
+    }
+    let file = std::fs::File::open(path)?;
+    #[cfg(windows)]
+    if !crate::isolate::single_input(&file, path) {
+        return Err(denied());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = file.metadata()?;
+        let expected = std::fs::symlink_metadata(path)?;
+        if !meta.is_file() || meta.nlink() != 1 || (meta.dev(), meta.ino()) != (expected.dev(), expected.ino()) {
+            return Err(denied());
+        }
+    }
+    Ok(file)
+}
+
 pub fn installed() -> bool {
     INSTALLED.load(std::sync::atomic::Ordering::Acquire)
 }

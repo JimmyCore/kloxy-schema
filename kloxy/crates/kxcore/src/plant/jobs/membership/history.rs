@@ -28,9 +28,7 @@ fn directory(file: &Path) -> PathBuf {
 
 fn read(dir: &Path, name: &str) -> Result<Vec<u8>, String> {
     let file = dir.join(name);
-    if file.canonicalize().map_err(io)? != file {
-        return Err("Externer Verlaufspfad.".into());
-    }
+    kxscript::host::open_input(&file).map_err(io)?;
     read_limited(&file).map_err(io)
 }
 

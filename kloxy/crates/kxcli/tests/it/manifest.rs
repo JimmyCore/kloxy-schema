@@ -2,6 +2,19 @@
 use serde_json::{json, Value};
 use std::{fs, process::Command};
 
+fn saved_tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(saved_tree(&path));
+        } else {
+            files.insert(path.clone(), fs::read(path).unwrap());
+        }
+    }
+    files
+}
+
 #[test]
 fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
     let temp = kxtest::Temp::new("module-job");
@@ -119,17 +132,26 @@ export function main(kx: HeatingApi) {
     spec.as_object_mut().unwrap().remove("inputs");
     fs::write(&manifest, spec.to_string()).unwrap();
     let update = ["run", "--manifest", "plant.job.json", "--job", "plant.job.draft", "--draft"];
-    let snapshot = fs::read(target.join("Project.kxp")).unwrap();
+    for name in ["original.ewf", "original.ewf.bak", "Project.kxs/local.cache"] {
+        fs::write(target.join(name), b"unrelated").unwrap();
+    }
+    let snapshot = saved_tree(&target);
     assert_eq!(review(&log, &exe, &root, Some("plant.job.draft"), 6, |_| None)["code"], "cancelled");
-    assert_eq!(fs::read(target.join("Project.kxp")).unwrap(), snapshot);
+    assert_eq!(saved_tree(&target), snapshot);
     assert_eq!(resume(&saved["revision"], 0)["revision"], saved["revision"]);
     let repeated = run(&update, 0);
     assert_eq!(repeated["affected"], json!([]));
     assert_eq!(repeated["revision"], saved["revision"]);
-    let bytes = fs::read(target.join("Project.kxp")).unwrap();
+    let bytes = saved_tree(&target);
     fs::write(&file, helper.replace("circulation", "foreign")).unwrap();
     run(&update, 5);
-    assert_eq!(bytes, fs::read(target.join("Project.kxp")).unwrap());
+    assert_eq!(bytes, saved_tree(&target));
+    let alias = root.join("alias.ts");
+    fs::hard_link(&file, &alias).unwrap();
+    spec["files"][1] = "alias.ts".into();
+    fs::write(&manifest, spec.to_string()).unwrap();
+    assert_eq!(run(&check, 2)["code"], "invalidManifest");
+    assert_eq!(saved_tree(&target), bytes);
     spec["files"][1] = "../pump.ts".into();
     fs::write(&manifest, spec.to_string()).unwrap();
     assert_eq!(run(&check, 2)["code"], "invalidManifest");

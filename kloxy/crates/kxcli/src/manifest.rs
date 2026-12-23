@@ -3,7 +3,7 @@ use super::{sample, Response};
 use kxcore::jobs::HeatingJob;
 use serde::Deserialize;
 use serde_json::json;
-use std::{collections::BTreeMap, fs::File, io::Read, path::Path};
+use std::{collections::BTreeMap, io::Read, path::Path};
 
 type Error = (u8, &'static str);
 const INVALID: Error = (2, "invalidManifest");
@@ -30,10 +30,7 @@ struct Snapshot {
 
 fn read(path: &Path) -> Result<String, Error> {
     let mut text = String::new();
-    let file = File::open(path).map_err(|_| INVALID)?;
-    if !file.metadata().map_err(|_| INVALID)?.is_file() {
-        return Err(INVALID);
-    }
+    let file = kxcore::ai::worker::host::open_input(path).map_err(|_| INVALID)?;
     file.take(65537).read_to_string(&mut text).map_err(|_| INVALID)?;
     if text.len() > 65536 {
         return Err(LIMIT);
@@ -45,11 +42,7 @@ fn relative(root: &Path, name: &str, suffix: &str) -> Result<String, Error> {
     if !name.ends_with(suffix) || name.len() > 240 || name.split('/').any(|p| p.is_empty() || p.starts_with('.') || p.ends_with([' ', '.']) || p.contains([':', '\\'])) {
         return Err(INVALID);
     }
-    let path = root.join(name);
-    if path.canonicalize().map_err(|_| INVALID)? != path {
-        return Err(INVALID);
-    }
-    read(&path)
+    read(&root.join(name))
 }
 
 fn snapshot(path: &Path) -> Result<Snapshot, Error> {
