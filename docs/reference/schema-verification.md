@@ -162,14 +162,15 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 9 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+KLOXY_CANDIDATE. Version 10 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
 checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The [school replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/school.rs) records
 24 scoped room-schedule observations under `development`. It runs desktop planning and
 agent tool calls on native, standalone and linked copies. IFC matching on a standalone
 copy requires an explicit project handoff after verifying the saved schedule.
-The cases cover quantities, duplicate GUID rejection, cooling exceptions and renumbering.
+R07 keeps its IFC GUID and cooling exclusion through renumbering to R77. The comparison
+checks the binding, quantities and duplicate GUID refusal after cold reopen.
 They leave equipment wiring and zone approval outside their scope.
 The [pump replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/rating.rs)
 checks 12 more identities covering missing ratings, changed protection, a retained
@@ -183,13 +184,31 @@ command bridge and missing pin. The list records are previews. No workshop issue
 
 A further 48 [branch observations](../../kloxy/crates/kxcore/tests/it/listen/feedback/branches.rs)
 exercise ventilation and cooling decisions, missing inputs, contradictions and extensions.
-The feedback station provides six normal input observations and 24 combined destination
-checks covering missing, reassigned and corrected inputs. Each identity records its original
-expectations and the scope actually observed. A source decision or point assignment by itself
-cannot establish a physical path, alarm delay, cabinet transfer or workshop issue.
-The comparison rejects missing identities, a nonempty `not_run`, stale bindings and changed
-expectations. The independent CH results retain print warnings and unresolved clauses.
-The 500-sheet native read checks one loaded sheet, cancellation, one write and cold reopen.
+The six normal heating runs observe station 1, E2. The 24
+[transfer runs](../../kloxy/crates/kxcore/tests/it/listen/feedback/transfer.rs)
+install two PLC stations and read three project cables through A1.X1.1 and A2.X1.1
+to station 2, E1. The standalone run reopens its drawing before adding a project.
+The partial case omits the destination and withholds issue. The conflict case starts on
+station 1. The public unseen case builds the cabinets in reverse order. For resolved
+destinations a synthetic commissioning return allows an initial archive. A changed
+point invalidates it until retest. Compare the corrected issue with the cold protocol.
+This checks project cable ends and the PLC assignment separately. Physical continuity
+through every drawn pin still needs direct evidence.
+
+Each development row retains the expected roles, source request, caller and four stages.
+The [assessment](../../kloxy/crates/kxcore/tests/it/listen/feedback/score.rs)
+lists observations, missing checks and failures. `developmentCounts` partitions all 120 IDs
+into passed, partial, failed and unrun. The runner rejects failed or unrun cases,
+duplicates, substituted observations, stale bindings and changed expectations.
+A partial result can pass its scoped checks without completing the case. Synthetic fault
+controls and public unseen cases have no independent review weight.
+
+The ten Swiss examples remain separate. Each has a required inventory of rule, field and
+object identities. The runner checks observations, status, severity, source and revision
+and compares the report with the original in-memory capture. Print warnings and missing
+clauses still block issue. On the 500-sheet copy the runner cancels a native batch after
+rename, compares the source files and revision, then checks one loaded sheet, one write
+and cold reopen.
 Set `KLOXY_COMPARISON_REPORT` to a new JSON path for a machine-readable copy. A passing
 comparison can report failed checks. Only the separate release process can grant approval.
 

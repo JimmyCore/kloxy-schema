@@ -82,7 +82,7 @@ pub(super) fn expectations() -> BTreeMap<String, serde_json::Value> {
         for (variant, goal) in &job.cases {
             expected.insert(
                 format!("{family}/{variant}"),
-                serde_json::json!({"goal":goal,"required":job.required,"forbidden":job.forbidden,"open":job.open,"protected":job.protected,"outputs":job.outputs}),
+                serde_json::json!({"goal":goal,"roles":job.roles,"required":job.required,"forbidden":job.forbidden,"open":job.open,"protected":job.protected,"outputs":job.outputs}),
             );
         }
     }

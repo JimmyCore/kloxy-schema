@@ -332,6 +332,45 @@ For remaining gaps B owns product checks and A owns comparison coverage.
 
 </details>
 
+<details>
+<summary>Phase 3 · comparison review · 2026-12-24</summary>
+
+A reviewed the [runner](../kloxy/crates/kxcore/tests/it/listen/feedback.rs) against
+the frozen product at `1c6d8afa`. Version 10 separates the validity of the report from
+the completeness of its evidence. The [development counts](reference/schema-verification.md#verification-handoff)
+are **0 passed, 120 partial, 0 failed, 0 unrun**. The 24 public unseen cases are included
+in development. No independent evidence was added. The release score remains 0/27.
+
+| Boundary | Reproduction and original result | Control and retest |
+|---|---|---|
+| SCHEMA-20 · identity | A single-station H01 observation satisfied the combined check. All 120 expectations omitted roles. | Compare caller, request, roles, inputs, first proposal, repair, save and cold reopen. Reject a relabelled H01 observation with a new digest, a swapped caller, missing or duplicated identity, stale candidate and a partial result labelled passed. |
+| SCHEMA-20 · transfer | The old destination check had no intermediate links or corrected issue. | Read the KXP cables through A1.X1.1 and A2.X1.1 and the second PLC input E1. Break the middle link with E1 unchanged, duplicate it or redirect to station 1. The finding names the broken path. The 18 resolved runs reject stale issue, retest the changed point and compare the corrected archive protocol after reopen. The six missing destinations remain open without issue. |
+| SCHEMA-20 · heating, ventilation, cooling | The first comparison could not distinguish missing physical observations from complete coverage. | Independent scoring controls reject echo, neighbour feedback, premature alarm, return air on supply and K02 on mixer B. The ventilation copies retain a moved terminal. The real planning reads still lack the full process and control traces. A synthetic control cannot fill those gaps. |
+| SCHEMA-20 · rooms | A room code alone satisfied the exclusion. | Read the bound IFC space on both sides of save. Reassigning cooling to the renumbered exclusion fails. The 20-room input retains four outstanding assignments. |
+| SCHEMA-20 · cancellation | Dropping a dirty reader reported cancellation. | Interrupt the native batch after rename on the 500-sheet copy. The original files and revision match after cold reopen. The separate edit reads and writes one sheet. |
+| SCHEMA-20 · Swiss drawings | Deleting, duplicating, clearing or falsely verifying the H01 sheet 102 warning passed on the frozen report. | All four changes fail. Check the complete inventory, source, severity, revision and status. Compare coordinated edits with captured observations. Check both L02 ports on one register. The ten sets contain 350 checks, including 22 print failures and 88 unverified observations. |
+
+**Remaining work.** Keep SCHEMA-20 active. A needs physical traces, reviewed delay and
+alarm onset, zone links, open ports and the outstanding workshop outputs for the affected
+cases. The combined fixture checks project cables and PLC assignments separately. An
+independently drawn installation still needs its own comparison. A owns the SCHEMA-25
+evidence resolvers. B owns print triage and Windows approval checks. No product code,
+acceptance results or performance limits changed.
+
+**Verification.** Retained the four original feedback tests and added the independent
+physical fault controls. The school and branch cases share the planning preview and
+approval helper. Both station fixtures share CPU and module setup. No test was removed.
+Both filtered runs passed five tests. The integration binary took 343 s before the changes,
+433 s on the first run and 486 s on the final run with concurrent work. These local timings
+include the new two-station setup and reissues. They do not isolate application performance.
+The six test ratchets, four focused fixture, issue and SDK graph tests and the fast check passed.
+A separate comparison with the frozen report confirmed all 350 Swiss observations after
+excluding revision IDs. Final report SHA-256
+`90b389f69c88200eda543a5baecb2cccba16f69798aeefdc8d16a62b061576c2`.
+Phase 3 test coverage is reviewed. Keep the combined merge and release checks in phase 5.
+
+</details>
+
 ### Consolidation order
 
 | Order | Owner | Required result |
