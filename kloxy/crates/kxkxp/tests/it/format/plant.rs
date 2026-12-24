@@ -15,6 +15,23 @@ fn opened(d: &Dir) -> Project {
 }
 
 #[test]
+fn rewind_restores_allocators_even_for_a_sheet_loaded_after_the_mark() {
+    let d = Dir::new("rewind-ids");
+    let mut p = opened(&d);
+    let first = p.folder.read(1).unwrap().clone();
+    let second = p.folder.stored(2).unwrap();
+    let plant = p.plant().clone();
+    let mark = p.mark();
+    p.folder.sheet(1).unwrap().head.next_id += 1;
+    p.folder.sheet(2).unwrap().head.next_id += 2;
+    p.folder.data.plant.next_id += 3;
+    p.rewind(mark);
+    assert_eq!(p.folder.loaded(1), Some(&first));
+    assert_eq!(p.folder.loaded(2), Some(&second));
+    assert_eq!(p.plant(), &plant);
+}
+
+#[test]
 fn a_change_of_the_plant_model_is_one_undo_step_that_takes_back_only_itself() {
     let d = Dir::new("plant-undo");
     let mut p = opened(&d);

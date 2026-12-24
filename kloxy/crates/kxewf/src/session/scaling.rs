@@ -8,9 +8,27 @@ use kxmodel::{ElementId, Placement, Sheet};
 
 type P = [f64; 2];
 
-/// What the library says about a symbol that tells its plain size: where its pins stand.
+/// What the library says about a symbol that tells its plain size: its drawing frame and where its pins stand.
 pub(super) struct Plain {
     ends: Vec<P>,
+    size: P,
+}
+
+impl Plain {
+    fn of(file: &crate::library::SymbolFile) -> Self {
+        let [_, _, w, h] = file.frame();
+        Self { ends: file.pins().iter().map(|p| p.1).collect(), size: [w.abs(), h.abs()] }
+    }
+
+    // Pins can move independently of the drawing. The frame follows the drawing
+    // even when it is rotated, mirrored or a single pin has moved.
+    fn frame_scale(&self, [x0, y0, x1, y1]: [f64; 4]) -> Option<u32> {
+        let size = [x1 - x0, y1 - y0];
+        let percent = percent_of(&[self.size], &[size])?;
+        let [w, h] = self.size.map(|v| v * factor(percent));
+        let matches = |[x, y]: P| (x - w).abs() < 0.01 && (y - h).abs() < 0.01;
+        (matches(size) || matches([size[1], size[0]])).then_some(percent)
+    }
 }
 
 impl Session {
@@ -19,7 +37,7 @@ impl Session {
         if let Some(found) = self.plain_sizes.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
             return found.clone();
         }
-        let found = self.symbol_lookup.as_ref().and_then(|f| f(id)).map(|s| std::sync::Arc::new(Plain { ends: s.pins().iter().map(|p| p.1).collect() }));
+        let found = self.symbol_lookup.as_ref().and_then(|f| f(id)).map(|s| std::sync::Arc::new(Plain::of(&s)));
         self.plain_sizes.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), found.clone());
         found
     }
@@ -27,13 +45,16 @@ impl Session {
     /// Tells the session the library symbol `id` (a session that has no libraries, such as the one a conversion builds, learns
     /// the plain size of the symbols it places this way).
     pub fn learn_symbol(&self, id: &str, file: &crate::library::SymbolFile) {
-        let plain = std::sync::Arc::new(Plain { ends: file.pins().iter().map(|p| p.1).collect() });
+        let plain = std::sync::Arc::new(Plain::of(file));
         self.plain_sizes.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), Some(plain));
     }
 
     /// The size a placed symbol is drawn at in percent of its library symbol; 100 when it has none or is no step.
     fn percent_placed(&self, d: &Placement) -> u32 {
         let Some(plain) = self.plain_of(&d.symbol_name) else { return 100 };
+        if let Some(percent) = d.frame.and_then(|frame| plain.frame_scale(frame)) {
+            return percent;
+        }
         let placed: Vec<P> = d.pins.iter().map(|p| [p.at[0] - d.at[0], p.at[1] - d.at[1]]).collect();
         percent_of(&plain.ends, &placed).unwrap_or(100)
     }

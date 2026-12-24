@@ -523,9 +523,18 @@ impl History for Project {
         a.same(b)
     }
 
-    fn rewind(&mut self, mark: Mark) {
-        let back = self.since(&mark);
+    fn rewind(&mut self, mut mark: Mark) {
+        // Undo reserves ids for redo. An aborted transaction publishes no ids, so
+        // restore the original sheet files instead, including counter-only changes.
+        let mut back = self.since(&mark);
+        back.sheets.clear();
         back.revert(self);
+        self.folder.data.plant.next_id = mark.plant.next_id;
+        let changed: Vec<_> = self.folder.shared_sheets().filter_map(|(id, _)| (!self.kept_at(&mark, id)).then_some(id)).collect();
+        for id in changed {
+            self.folder.rewind_sheet(id, mark.sheets.remove(&id));
+            self.forget(id);
+        }
     }
 
     fn changes_since(&self, mark: &Mark) -> Vec<Change> {

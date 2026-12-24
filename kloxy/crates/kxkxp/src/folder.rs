@@ -226,6 +226,16 @@ impl Folder {
         self.sheets.insert(sheet.head.id, Arc::new(sheet));
     }
 
+    /// Restore the shared file so a rejected edit does not dirty a saved sheet.
+    /// A sheet opened during the edit has its original version on disk.
+    pub(crate) fn rewind_sheet(&mut self, id: u32, original: Option<Arc<SheetFile>>) {
+        if let Some(file) = original.or_else(|| self.stored(id).map(Arc::new)) {
+            self.sheets.insert(id, file);
+        } else {
+            self.drop_sheet(id);
+        }
+    }
+
     /// Takes a sheet out; its file goes with the next save if it is no longer in the book.
     pub fn drop_sheet(&mut self, id: u32) {
         self.sheets.remove(&id);

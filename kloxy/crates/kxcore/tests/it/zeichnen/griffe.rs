@@ -118,12 +118,16 @@ fn tief_drag_wire_middle() {
     let (s0, k0) = (slanted(&w), linked(&w));
     let mut fails = Vec::new();
     let mut checked = 0;
+    let mut refused = 0;
+    let history = |w: &Workspace| (w.doc.can_undo(), w.doc.can_redo(), w.doc.is_dirty());
     let cands: Vec<[f64; 4]> = lines(&w).into_iter().map(|(_, l)| l).filter(|l| ((l[2] - l[0]).powi(2) + (l[3] - l[1]).powi(2)).sqrt() > 60.0).collect();
     for l in cands.iter().step_by(3).take(40) {
         let m = [(l[0] + l[2]) / 2.0, (l[1] + l[3]) / 2.0];
         let vertical = (l[0] - l[2]).abs() < 0.01;
         let d = if vertical { [20.0, 0.0] } else { [0.0, 20.0] };
         let before = bytes(&mut w);
+        let state = history(&w);
+        let original = w.doc.model(PAGE).unwrap();
         w.input(ev("down", m[0], m[1]));
         w.input(ev("up", m[0], m[1]));
         if w.view.selection().is_empty() || !w.sel().iter().all(|i| kind(&w, *i) == "Line") {
@@ -136,7 +140,13 @@ fn tief_drag_wire_middle() {
         let mv = w.input(ev("move", m[0] + d[0], m[1] + d[1]));
         let out = w.input(ev("up", m[0] + d[0], m[1] + d[1]));
         if out.committed.is_none() {
-            fails.push(format!("Leitung {l:?}: nicht verschoben (Vorschau {})", mv.drag.is_some()));
+            assert!(mv.drag.is_some() && out.message.contains("die zu einem anderen Netz gehört"), "wire {l:?}: {}", out.message);
+            assert_eq!(w.doc.model(PAGE).unwrap(), original);
+            assert_eq!(bytes(&mut w), before);
+            assert_eq!(history(&w), state);
+            refused += 1;
+            w.input(ev("down", -3000.0, -3000.0));
+            w.input(ev("up", -3000.0, -3000.0));
             continue;
         }
         checked += 1;
@@ -151,6 +161,7 @@ fn tief_drag_wire_middle() {
         w.input(ev("down", -3000.0, -3000.0));
         w.input(ev("up", -3000.0, -3000.0));
     }
+    assert!(checked >= 2 && refused >= 4, "moved {checked}, protected {refused}");
     eprintln!("geprüft {checked}, Abweichungen {}", fails.len());
     for f in fails.iter().take(20) {
         eprintln!("  {f}");

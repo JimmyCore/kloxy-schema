@@ -218,12 +218,15 @@ impl Project {
         // Same tag text + location = same device (coil and its contacts share
         // one Ken although their kinds differ). Only devices without own tag
         // (external, "+Ort" only) are told apart by their kind.
+        // Cable cores and device contacts each share a tag only within their own register.
+        let is_cable = |k: &str| crate::model::KindCode::parse(k.trim()).class() == kxmodel::Class::Cable;
+        let cable = is_cable(kind);
         let family = ken_family(kind);
         for r in self.kens() {
             if r.get_str("txt").unwrap_or_default() == txt
                 && r.get_str("anl").unwrap_or_default() == anl
                 && r.get_str("ort").unwrap_or_default() == ort
-                && (!txt.is_empty() || r.get_str("kind").map(|k| ken_family(&k) == family).unwrap_or(true))
+                && r.get_str("kind").map_or(!cable, |k| is_cable(&k) == cable && (!txt.is_empty() || ken_family(&k) == family))
             {
                 return rec_index(r);
             }

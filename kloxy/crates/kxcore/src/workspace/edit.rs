@@ -294,44 +294,42 @@ impl Document {
                 })
             });
         k.end_placements();
+        let value = match done {
+            Ok(value) => value,
+            Err(e) => {
+                k.rewind(own_mark.unwrap_or(mark));
+                if let Some(prev) = joined {
+                    self.kloxy_steps.undo.push(prev);
+                }
+                return Err(e);
+            }
+        };
         let step = k.since(&mark);
         let does_nothing = own_mark.is_some_and(|m| k.since(&m).is_empty());
         let changed = if does_nothing { 0 } else { step.changes().len() };
-        match done {
-            Ok(value) => {
-                let stepped = !step.is_empty() && !does_nothing;
-                if stepped {
-                    if let Some((_, chain)) = self.kloxy_steps.undo.last_mut().filter(|_| join == Join::Append) {
-                        chain.0.push(step);
-                    } else {
-                        let id = match &joined {
-                            Some((id, _)) => *id,
-                            None => {
-                                self.step_seq += 1;
-                                self.step_seq
-                            }
-                        };
-                        self.kloxy_steps.undo.push((id, step.into()));
+        let stepped = !step.is_empty() && !does_nothing;
+        if stepped {
+            if let Some((_, chain)) = self.kloxy_steps.undo.last_mut().filter(|_| join == Join::Append) {
+                chain.0.push(step);
+            } else {
+                let id = match &joined {
+                    Some((id, _)) => *id,
+                    None => {
+                        self.step_seq += 1;
+                        self.step_seq
                     }
-                    self.kloxy_steps.forget_redo();
-                    self.kloxy_steps.dirty = true;
-                    self.follow.tag_renames.extend(renamed);
-                    // an edit may reach other sheets (a renamed device)
-                    self.touch_all();
-                } else if let Some(prev) = joined {
-                    self.kloxy_steps.undo.push(prev);
-                }
-                Ok(Edited { value, changed, stepped })
+                };
+                self.kloxy_steps.undo.push((id, step.into()));
             }
-            Err(e) => {
-                step.revert(k);
-                if let Some(prev) = joined {
-                    prev.1.apply(k);
-                    self.kloxy_steps.undo.push(prev);
-                }
-                Err(e)
-            }
+            self.kloxy_steps.forget_redo();
+            self.kloxy_steps.dirty = true;
+            self.follow.tag_renames.extend(renamed);
+            // an edit may reach other sheets (a renamed device)
+            self.touch_all();
+        } else if let Some(prev) = joined {
+            self.kloxy_steps.undo.push(prev);
         }
+        Ok(Edited { value, changed, stepped })
     }
 }
 
