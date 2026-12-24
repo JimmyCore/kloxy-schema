@@ -54,7 +54,7 @@ impl ProjectDraft {
             let mut check = self.original.planning_preview(&self.draft, target);
             check.include_missing(&self.draft, &catalog);
             let questions = check.snapshot.readiness.questions;
-            outputs.insert(target, json!({"blocked":questions.iter().any(|q|q.blocker),"questions":questions}));
+            outputs.insert(target, json!({"blocked":questions.iter().any(|q|q.blocker),"questions":questions,"coverageComplete":request.unsupported_pages.is_empty()}));
         }
         let comparison = request.comparison.as_ref().map(|c| self.draft.planning().compare_rooms(c)).transpose()?;
         let mut sheets = Vec::new();

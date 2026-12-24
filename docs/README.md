@@ -7,12 +7,16 @@ status: active
 
 # Kloxy Schema
 
-**One work plan for planners, developers and agents.** Turn a brief or an existing installation into
+**Schema work plan for planners, developers and agents.** Turn a brief or an existing installation into
 editable principle and electrical drawings, checked lists and a revision the planner can issue.
 
 [Work order](#next-iteration) · [Tasks A](#agent-1) · [Tasks B](#agent-2) · [Consolidation](#consolidation-before-new-work) · [Acceptance](#acceptance-packages) · [Release](#release-table) · [References](#references) · [Update this plan](#updating-the-plan)
 
+**Engineering agent project** · [Implementation](#agent-implementation) · [Independent acceptance](#agent-acceptance) · [Project guide](reference/engineering-agent.md)
+
 ## Work summary
+
+These counts cover Schema. The [engineering agent](#engineering-agent) has its own queue and decision.
 
 <!-- summary:start -->
 **9 implementation packages** remain · [A](#agent-1) 6 · [B](#agent-2) 3
@@ -25,6 +29,8 @@ editable principle and electrical drawings, checked lists and a revision the pla
 <!-- summary:end -->
 
 ### How to start
+
+For EAG work use the [agent register](#engineering-agent). For Schema follow the steps below.
 
 1. Start with the [handover findings](#handover-findings) and the [work order](#implementation-packages).
    Finish the consolidation checks before taking on new capabilities.
@@ -53,8 +59,7 @@ to the assembly topology still need separate review.
 cover 120 cases and both Swiss layouts. The Windows and print fixes are integrated.
 Use the [task rows](#stages) for status. Keep the five `open (code)` packages on hold.
 Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
-Do not start a new evidence campaign or a separate agent iteration. Use the
-[engineering agent guide](reference/engineering-agent.md#implementation-iterations) inside existing tasks.
+Keep new Schema evidence campaigns on hold. The [independent agent project](#engineering-agent) follows its own queue.
 
 ### Implementation packages
 
@@ -121,8 +126,7 @@ existing dependent row before considering any further work.
    upgrade. Check rollback and dependent outputs. Reopen the five families in both
    profiles. Keep the previous profile and local overrides. Compare private crops with printed pages and reconcile each output
    against the same approved revision, including a corrected issue.
-4. **Assisted design.** Run the [read-only H01 comparison](reference/engineering-agent.md#first-change)
-   under 40. Check each rule and fault independently under 25. Trace the delayed
+4. **Assisted design.** Compare read-only H01 queries across callers under [40](#schema-40). Check each rule and fault independently under 25. Trace the delayed
    alarm to the actual feedback path and test record under 33. Verify authored
    generation across all families under 39 and bounded repairs under 41. Keep
    the initial proposal, first display and repaired result separate. Hand over
@@ -1400,6 +1404,51 @@ After Schema acceptance, carry the same pump and a missing-feedback fault throug
 MCP remains deferred by decision. Expanding the catalogue beyond the agreed manifest requires a
 new coverage count. Qualify each new format against the adapter tests before advertising support.
 
+## Engineering agent
+
+**Independent project.** The [project guide](reference/engineering-agent.md) defines the
+behaviour and the [implementation order](reference/engineering-agent.md#implementation-iterations).
+Use these tables for EAG status. The Schema queue, holds, evidence and 27-area score
+apply only to Schema. Neither project waits for the other's sign-off or earns credit
+from its status. Reuse tested host operations and verify them on the agent candidate.
+
+### Agent implementation
+
+Finish each iteration with code review, tests and a single gated merge before starting the next.
+Follow the prerequisites in each linked package. Mark a code row
+`done` after review, passing tests and merge. This leaves independent acceptance open.
+
+| Id | Work | Done when | Status |
+|---|---|---|---|
+| EAG-01 | [Build an isolated replay](reference/engineering-agent.md#eag-01) | Run a synthetic brief from a clean checkout and record the first result, failures and unchanged source revision. | done |
+| EAG-02 | [Resolve scope and access](reference/engineering-agent.md#eag-02) | Identify new work, selected equipment and ambiguous scope without a write or disclosure. | done |
+| EAG-03 | [Reconcile cited inputs](reference/engineering-agent.md#eag-03) | A brief, data sheet, room list and correction produce traceable decisions that survive reopen. | done |
+| EAG-04 | [Evaluate requested outputs](reference/engineering-agent.md#eag-04) | Distinguish missing roles, missing facts, incomplete reads and unavailable generation for each output. | done |
+| EAG-05 | [Guide the next decision](reference/engineering-agent.md#eag-05) | Ask only a consequential question, remember delegated and deferred choices and continue independent work. | open (code) |
+| EAG-06 | [Recommend equipment](reference/engineering-agent.md#eag-06) | Reuse installed variants or propose compatible candidates with evidence, alternatives and remaining limits. | open (code) |
+| EAG-07 | [Check the design before placement](reference/engineering-agent.md#eag-07) | Catch a missing function or invalid path before placing anything in the affected branch. | open (code) |
+| EAG-08 | [Generate a private proposal](reference/engineering-agent.md#eag-08) | Return editable linked views or an explicit partial result. Every agent drawing route enforces the same prerequisites. | open (code) |
+| EAG-09 | [Verify, repair and resume](reference/engineering-agent.md#eag-09) | Detect physical and layout faults, bound repairs and preserve a manual edit through revalidation and reopen. | open (code) |
+| EAG-10 | [Deliver the built-in conversation](reference/engineering-agent.md#eag-10) | A planner can take an unscripted request from a blank or existing project to comparison and resume in the editor. | open (code) |
+| EAG-11 | [Deliver the coding-agent workflow](reference/engineering-agent.md#eag-11) | A coding agent can discover the contract and produce the same decisions and editable proposal using the local SDK. | open (code) |
+| EAG-12 | [Assemble the agent candidate](reference/engineering-agent.md#eag-12) | Produce a reproducible candidate, replay matrix and evidence export for both callers across all five families. | open (code) |
+
+### Agent acceptance
+
+Start EAG-A01 separately from development. Keep reviewers independent of the implementation.
+Use the [acceptance procedure](reference/engineering-agent.md#evaluation) and attach evidence
+to the corresponding row. Only EAG-R records the final agent decision.
+
+| Id | Work | Done when | Status |
+|---|---|---|---|
+| EAG-A01 | [Freeze independent cases](reference/engineering-agent.md#eag-a01) | Freeze inputs, answer keys, fault severity, allowed questions and budgets before scoring. | open (data) |
+| EAG-A02 | [Verify decisions offline](reference/engineering-agent.md#eag-a02) | All expected scopes, decisions, blockers and allowed questions match. No invented fact or premature edit. | open (check) |
+| EAG-A03 | [Review engineering correctness](reference/engineering-agent.md#eag-a03) | Every valid control passes and every seeded fault is caught at its intended stage and object. | open (review) |
+| EAG-A04 | [Verify change control](reference/engineering-agent.md#eag-a04) | No unauthorised change, lost manual edit or duplicate write on either caller. | open (check) |
+| EAG-A05 | [Accept both workflows](reference/engineering-agent.md#eag-a05) | Both callers deliver equivalent decisions, checked editable drafts and reviewable differences for every agreed case. | open (review) |
+| EAG-A06 | [Measure unseen attempts](reference/engineering-agent.md#eag-a06) | Meet the frozen quality and time targets separately on both callers. Keep failed attempts in the count. | open (live) |
+| EAG-R | [Decide agent acceptance](reference/engineering-agent.md#eag-r) | Record a signed decision for one candidate. Any missing or failed prerequisite keeps acceptance open. | open (review) |
+
 ## References
 
 Use these for technical details. Assignments, status and acceptance live on this page.
@@ -1416,7 +1465,11 @@ Use these for technical details. Assignments, status and acceptance live on this
 
 ## Updating the plan
 
-The [stage tables](#stages) hold the only status rows. Keep IDs stable. For new work add a unique `SCHEMA-…` row with four fields
+Update EAG rows only in the [agent register](#engineering-agent). Keep implementation,
+acceptance and final decision distinct. Link each ID to its checks in the [project guide](reference/engineering-agent.md).
+Keep EAG IDs out of the Schema stages, generated counts and release table.
+
+The [stage tables](#stages) hold the only Schema status rows. Keep IDs stable. For new Schema work add a unique `SCHEMA-…` row with four fields
 (`Id | Work | Done when | Status`), its dependencies and a testable outcome. Put long
 implementation checks under [implementation checks](#implementation-checks). Assign each new code ID to a step and each affected
 [release area](#release-table). Keep evidence separate.

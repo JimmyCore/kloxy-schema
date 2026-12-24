@@ -1,4 +1,6 @@
+export type RequiredRole = "pump" | "valve" | "fan" | "damper" | "sensor" | "room_device" | "room";
 export type ContextQuery =
+  | { op: "intake"; target: "brief" | "principle" | "hardware" | "electrical" | "workshop"; key?: string; required?: RequiredRole[]; offset?: number }
   | { op: "readiness"; target?: "brief" | "principle" | "hardware" | "electrical" | "workshop"; offset?: number }
   | { op: "overview" | "impact"; offset?: number }
   | { op: "assembly"; key: string; offset?: number }
@@ -6,6 +8,7 @@ export type ContextQuery =
   | { op: "evidence"; key: string; property: "communication" | "power" | "actuation" | "medium" | "heating" | "cooling" | "ventilation" | "shading" | "sensor" | "actuator"; offset?: number }
   | { op: "search"; text: string; offset?: number };
 export interface ProjectContext {
+  intake?: { scope: "noPlan" | "select" | "selected" | "incomplete"; missingRoles: RequiredRole[]; planningBlocked: boolean; generation: "notRequested" | "requiresPreview" | "unsupported" };
   coverage?: { target: string; visible: number; partial: boolean; blockers: number; deferred: number };
   staged: boolean;
   revision: string;

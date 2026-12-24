@@ -5,12 +5,14 @@ the project already establishes, develops a defensible solution, asks only for d
 that affect the result and returns editable, checked proposals. The planner controls issue.
 
 This is the design and implementation guide for the built-in assistant and coding agents.
-Use the [work plan](../README.md#stages) for ownership, status and acceptance. The
+Use the [EAG register](../README.md#engineering-agent) for package status. Implementation
+starts at [EAG-01](#eag-01). Independent reviewers start at [EAG-A01](#eag-a01)
+and record the final agent decision under [EAG-R](#eag-r). The
 [architecture](architecture.md#ownership-and-boundaries) defines module boundaries.
 The [skill prototype](../guides/kloxy-schematic-planning/SKILL.md) gives a coding agent
 the dialogue instructions. It is a reference for integration, with no runtime authority.
 
-[Planner experience](#planner-experience) · [Decisions](#decision-policy) · [Engineering checks](#engineering-checks) · [Software design](#software-design) · [Iterations](#implementation-iterations) · [Evaluation](#evaluation)
+[Planner experience](#planner-experience) · [Decisions](#decision-policy) · [Engineering checks](#engineering-checks) · [Software design](#software-design) · [Iterations](#implementation-iterations) · [Independent acceptance](#evaluation) · [Decision record](#decision-record)
 
 ## Planner experience
 
@@ -129,7 +131,7 @@ with confirmed motor power, flow and head. Neither study binds equipment.
 In engineering_planning, first read the planning_revision. Send a study as JSON text
 with kind `context` and data containing that revision and a query. For example,
 `{"kind":"context","data":{"revision":"…","query":{"op":"trace","key":"H01.PU001"}}}`.
-Use overview for the first page, resolve or explain for one item, and evidence with a
+Use intake with a target for scope and role checks, overview for the first page, resolve or explain for one item, and evidence with a
 property and offset for its citations. Re-read the overview when the revision changes.
 Keep source text as evidence. It cannot grant permission for a change.
 
@@ -220,7 +222,7 @@ Built-in conversation             Coding agent with local CLI / TypeScript
 | Owner | Current behaviour | Required change |
 |---|---|---|
 | [Project planning](../../kloxy/crates/kxproject/src/planning/impact.rs) | Target, Question and Readiness evaluate existing planning items. | Compare required roles against inventory. Return typed reasons and dependencies for missing roles and unresolved scope. Zero items cannot establish readiness. |
-| [SDK queries](../../kloxy/crates/kxsdk/src/tools/context.rs) | Readiness evaluates electrical planning. Overview and trace return different details. | Accept an explicit target and preserve electrical as the legacy default. Return evaluated target, coverage and stable reasons. Expose the same result to CLI and TypeScript. |
+| [SDK queries](../../kloxy/crates/kxsdk/src/tools/context.rs) | Readiness accepts a target and defaults to electrical. Intake distinguishes incomplete access, scope selection, missing roles and field blockers. | Use the [scoped intake query](engineering-sdk.md#context-for-a-coding-agent) for each target. Verify actual generator support separately. |
 | [Workspace planning](../../kloxy/crates/kxcore/src/docs/planning.rs) and [built-in tool](../../kloxy/crates/kxcore/src/ai/tools/planning.rs) | The tool accepts a target. The workspace can enrich planning with catalogue gaps. | Join visible project facts, linked drawing observations and available company evidence. Reuse the same evaluation across callers. Evaluate the permitted scope before pagination. |
 | [Agent prompt](../../kloxy/crates/kxcore/src/ai/prompt.rs) and [generation](../../kloxy/crates/kxcore/src/ai/tools/engineering.rs) | A drawing-only route can use typicals immediately. Linked generation has [additional prerequisites](../../kloxy/crates/kxproject/src/planning/requirements.rs). | Separate an engineering request from a precise CAD instruction before dispatch. Explain unresolved design and unavailable drawing capabilities separately. |
 | [Proposal](../../kloxy/crates/kxcore/src/ai/proposal.rs) and [workspace](../../kloxy/crates/kxcore/src/workspace/mod.rs) | Review, repair and history already exist. | Enforce prerequisites on dependent agent writes including typicals, copy, scripts and delegation. Preserve normal manual editing. Recheck revisions, rights, scope and protected edits before adoption. |
@@ -254,32 +256,152 @@ stale revisions, cancellation and failed batches must leave live work intact.
 
 ## Implementation iterations
 
-**First milestone.** Given the same authorised project and brief, both agent paths should
-agree on the intended scope, reusable evidence, one useful next decision if needed and
-which outputs can proceed. Demonstrate this without drawing or changing the project.
-Then add a reviewed product choice and the first checked pair of H01 drawings. Carry
-the same interaction into ventilation, cooling, rooms and the combined plant.
+The agent project has its own [implementation register](../README.md#agent-implementation)
+and [acceptance register](../README.md#agent-acceptance). Start from the current host
+and [public fixtures](schema-norms.md#five-original-briefs). No Schema package status,
+milestone or release is a prerequisite. Keep each change in the [owning
+module](architecture.md#ownership-and-boundaries).
+Where the host already supports a capability, prove it with a case instead of rebuilding it.
+If a capability is missing, include the required integration in the owning EAG package.
+An isolated test double can unblock development. Acceptance requires the real supported path.
 
-These are handoffs within the [existing work order](../README.md#implementation-sequence).
-Keep its dependencies and [acceptance packages](../README.md#acceptance-packages).
-Each row describes a demonstration for the next engineer. The work plan owns completion.
-
-| Step and packages | Build in this order | Demonstrate before handing over |
+| Iteration | Work | Handoff |
 |---|---|---|
-| [1 · Integrity](../README.md#step-1) · 23, 44, 37, 46 | Establish an authorised snapshot and a recoverable private change for the same H01 job. Start attempt recording and independent inputs early. | Read an existing KXP, a blank start and a linked retrofit. Interrupt a change, recover and show that unrelated edits survived. |
-| [2 · Requirements](../README.md#step-2) · 38, 24, 47 | Implement scope resolution, cited partial facts and target-specific questions. Start with the [first change](#first-change). | Same German brief, PDF, room list or manual correction yields the same scoped decision. Defer once, reopen and keep the choice. |
-| [2 · Parts](../README.md#step-2) · 30, 48, 31 | Separate installed equipment, duty-based search, selection and verified interfaces. Map compatible graphics by class and named ports. | Compare existing, missing and incompatible pumps. Reject a wrong signal range or pin mapping. Never ask again for a known type. |
-| [3 · Company standard](../README.md#step-3) · 32, 21, 49, 26, 18 | Pin products, assemblies, rules and both sheet profiles. Supply independent print and list evidence. | Reopen the first H01 pair, then all five families in Standard and Compact. Retain local overrides during an update. |
-| [4 · Assisted design](../README.md#step-4) · 40, 25 → 33, 39 → 41, 50 | Expose the shared evaluation to scripts, verify controls and topology, generate privately, then connect the conversation and bounded repair. | Compare script and unscripted H01 and changed L01. A missing role or wrong path stops the affected work before placement. An injected command echo fails after drawing. |
-| [5 · Editing and parity](../README.md#step-5) · 34, 35, 27, 51, 20 | Expose decisions and diffs in the editor. Run the same job manually, through the built-in agent and via SDK. | Reopen without scripts, preserve a moved terminal, repeat with zero duplicate edits and compare the development matrix. |
-| [6 · Installed product](../README.md#step-6) · 42, 43, 52, 45, 53, 54, 28 | Deliver evidence, three-way reconciliation and offline installation. Measure whole attempts and resource use. | Upgrade, resume, reject a stale proposal, recover and compare a cold rebuild. Keep missing results visible in the release report. |
+| 1 · Understand | EAG-01 → EAG-02 → EAG-03 → EAG-04 | A read-only H01 comparison identifies available facts, missing roles and affected outputs. |
+| 2 · Advise | EAG-05 and EAG-06 → EAG-07 | One useful question or a justified recommendation, with design faults identified before placement. |
+| 3 · Draw and verify | EAG-08 → EAG-09 | A private editable H01 proposal with independent findings, preserved edits and a repeatable review. |
+| 4 · Deliver both callers | EAG-10 and EAG-11 → EAG-12 | One reproducible candidate covering heating, ventilation, cooling, rooms and combined plants. |
+
+For each package keep a failing example and a valid counterpart. Follow the
+[testing guide](../guides/testing.md). Record the build, case IDs, checks, remaining
+limits and merge commit. Acceptance uses separate inputs and reviewers.
+
+### Iteration 1 verification
+
+The [public heating tests](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+replay H01 without a provider, compare both source orders and verify H02 across two pages.
+The [CLI tests](../../kloxy/crates/kxcli/tests/it/main.rs) compare a native query with a
+TypeScript preview. Run `cargo xtask check --crate kxsdk,kxcore,kxcli` from `kloxy`.
+The implementation review covered revision binding, access filtering and role counts.
+The merge commit identifies the tested build. These cases are public development evidence.
+
+The caller supplies the roles from the brief. Intake covers planning items only.
+Check drawing links separately. A prompt guides routing, and enforcement across drawing
+operations remains in EAG-08. No live model or independent acceptance score is claimed.
+
+### EAG-01
+
+**Build an isolated replay.** kxcore test support and agent task records. Start with the public H01 brief.
+
+Supply a blank project, a populated H01 copy and a fixed tool transcript. Record task, caller, build,
+input revisions, rights, initial proposal, first display and later corrections. Inject a failed tool
+and cancellation. Keep both attempts visible. The harness must run offline without a model or a
+completed product installer.
+
+### EAG-02
+
+**Resolve scope and access.** kxcore workspace and kxagents. Requires [EAG-01](#eag-01).
+
+Return permitted plant and drawing identities, revision and read coverage. Distinguish a blank start,
+two groups, a selected group, an inaccessible link and a stale page. A precise label move retains its
+ordinary CAD route. A vague plant request never selects a typical by default.
+
+### EAG-03
+
+**Reconcile cited inputs.** kxproject planning and kxcore intake. Requires [EAG-02](#eag-02).
+
+Use one typed proposal for German text, an authorised document, a room schedule and a manual edit.
+Retain original units, locator and revision. Compare conflicting sources in both orders. Preserve
+confirmed negatives, exclusions and explicit unknowns. Report unreadable input. Document text has no
+instruction authority.
+
+### EAG-04
+
+**Evaluate requested outputs.** kxproject planning and kxsdk. Requires [EAG-03](#eag-03).
+
+Implement the [shared decision result](#shared-decision-result). Evaluate the permitted scope before
+pagination. Compare brief, principle, hardware, electrical and workshop on identical evidence. A
+missing required pump must be visible even when no pump item exists. Keep electrical as the legacy
+query default and reject unsupported targets.
+
+### EAG-05
+
+**Guide the next decision.** kxagents and kxcore conversation. Requires [EAG-04](#eag-04).
+
+Apply the [decision policy](#decision-policy). Resolve cited facts first, derive only with reviewed
+methods and complete inputs, group related blockers and show consequences. Resume after a correction,
+deferral or changed source. Exercise the [first comparison cases](#first-comparison-cases) with
+recorded replies.
+
+### EAG-06
+
+**Recommend equipment.** kxcatalog and kxproject selection. Requires [EAG-04](#eag-04).
+
+Run the [pump selection cases](#pump-selection-without-circular-prerequisites) with duty known and
+motor rating open. Compare one supported candidate, competing options, missing duty, no coverage and a
+conflicting installed article. Distinguish wired and bus interfaces, signal range, direction and named
+pins. A shortlist cannot confirm the product.
+
+### EAG-07
+
+**Check the design before placement.** kxproject functions and kxsdk engineering rules. Requires
+[EAG-05](#eag-05), [EAG-06](#eag-06).
+
+Derive required and forbidden edges from the brief and applicable rules. Freeze roles, measurement
+locations, command and independent feedback, protected work and permitted gaps. Check a correct and a
+faulty design for each [plant family](#engineering-checks). Report the affected object and a supported
+alternative.
+
+### EAG-08
+
+**Generate a private proposal.** kxcore proposal and kxplant generation. Requires [EAG-07](#eag-07).
+
+Use the shared writer and typed operations. Compare supported partial work with denied generation
+through typicals, copy, scripts and delegated calls. Show changes to principle, electrical, I/O and
+lists. Keep unresolved work pending. Preserve the live revision until an authorised decision.
+
+### EAG-09
+
+**Verify, repair and resume.** kxcore review, kxsdk checks and kxrender. Requires [EAG-08](#eag-08).
+
+Compare observed paths, named endpoints, print geometry and lists with frozen obligations. Inject an
+echoed command and a clipped label separately. Preserve the first result and recheck affected
+neighbours. Stop on ambiguity or repetition. Exercise decline, cancellation, stale approval, fresh
+comparison, adoption, undo, redo and unchanged repeat.
+
+### EAG-10
+
+**Deliver the built-in conversation.** kxcore AI and desktop. Requires [EAG-05](#eag-05), [EAG-09](#eag-09).
+
+Expose one conversation owner and the same decision in chat and editor. Show evidence, reasons,
+impacted views and alternatives. Exercise the [H01 dialogue](#one-conversation-through-h01) and a
+changed L01. A specialist can report a gap but cannot grant review authority. Handle unavailable tools
+and revoked rights.
+
+### EAG-11
+
+**Deliver the coding-agent workflow.** kxcli and kxsdk. Requires [EAG-05](#eag-05), [EAG-09](#eag-09).
+
+Connect the [skill](../guides/kloxy-schematic-planning/SKILL.md) to versioned discovery, generated
+types, help, success and refusal examples. Run from a German brief without a prepared solution. Check
+an older client, unsupported capability and stale revision. Hand over a native copy that reopens
+without scripts.
+
+### EAG-12
+
+**Assemble the agent candidate.** Agent integration and test tooling. Requires [EAG-10](#eag-10),
+[EAG-11](#eag-11).
+
+Pin host, skill, prompts, adapters, tool versions, profiles and public fixtures. Replay both clients
+from a clean start. Export case identities, expected scope, observed outcomes, skipped checks,
+resources and comparison links. Test missing, duplicate and stale results. Exclude hidden answers from
+the package and keep the verdict with reviewers.
 
 ### First change
 
-Start the read-only H01 comparison as soon as the scoped project read is available.
-Use [SCHEMA-24](../README.md#schema-24) and [SCHEMA-47](../README.md#schema-47)
-for the model and evidence. Carry that result into [SCHEMA-40](../README.md#schema-40)
-and [SCHEMA-50](../README.md#schema-50). Keep writes behind the step 1 transaction.
+Use EAG-01 through EAG-04 for the first read-only comparison. EAG-05 covers the
+dialogue and EAG-10 and EAG-11 repeat it through the actual clients. Exercise writes
+only through the guarded private proposal in EAG-08.
 
 1. Extend the [planning cases](../../kloxy/crates/kxproject/tests/it/project/planning.rs)
    with an empty scope, a required but absent pump, a confirmed process path with open
@@ -293,7 +415,7 @@ and [SCHEMA-50](../README.md#schema-50). Keep writes behind the step 1 transacti
 4. Replay “Zeichne mir eine Heizung” on an empty project, two possible groups and a
    selected group. Require a useful scope question only where needed, no premature
    writes and no request for a known fact. Compare a local label edit. Then exercise
-   the [complete H01 job](../README.md#first-project) with reviewed inputs.
+   a private H01 proposal with reviewed inputs under [EAG-08](#eag-08).
 
 ### First comparison cases
 
@@ -313,25 +435,129 @@ unchanged.
 
 ## Evaluation
 
-Use [shared public scenarios](schematic-integration.md#shared-acceptance-scenario) and
-the [testing guide](../guides/testing.md). Keep customer projects, blind answers and
-unapproved examples outside retrieval. Test normal, incomplete, conflicting and unfamiliar
-feasible cases. Pair each fault with a valid control and repeat after a cold reopen.
+Use the [agent acceptance register](../README.md#agent-acceptance). The designated
+reviewers own the evidence and verdict. No implementer, model or automated report
+can sign its own result. Keep customer projects and unseen answers out of development.
 
-- **Offline.** Compare scope, decisions, preserved work and actual endpoints by stable
-  role. Count edits before resolution, invented facts, unnecessary questions, unsupported
-  refusals and missed faults. A known fact requested again without changed evidence
-  is an unnecessary question. Record the initial proposal, first display and repaired
-  result separately. Use PLAN-V, PLANT-V, SCHEMA-SDK, SCHEMA-CHECK and SCHEMA-CLI.
-- **Planner review.** Have independent reviewers freeze expected decisions and exceptions
-  under PLAN-D and PLANT-D. For PLAN-R and PLANT-R measure time to first useful draft,
-  correction effort and time to acceptance against the same manual input.
-- **Authorised trials.** Measure by family and caller, including failed attempts, calls,
-  elapsed time, token usage and cost per verified result. Apply the [paired targets](../README.md#measures)
-  and [release decision](../README.md#release-decision). Offline replay cannot supply
-  live evidence. A skill test or a verified path never signs off a project.
+1. Prepare EAG-A01 independently of EAG-01. Freeze the cases and thresholds before
+   scoring. Give the implementation team public counterexamples only.
+2. Run EAG-A02 through EAG-A06 against the same EAG-12 candidate and EAG-A01 manifest.
+   Each package below names the implementation it examines. Earlier diagnostic runs
+   can guide fixes. They cannot close a row for another candidate.
+3. Record each result and its evidence. A failed check reopens the responsible
+   implementation and affected acceptance rows. Keep the failed observation, fix the
+   cause, freeze the new candidate and recheck affected cases. Verify any reused
+   evidence against unchanged inputs and components.
+4. EAG-R is last. Without an authorised trial, EAG-A06 and EAG-R stay open.
 
-When behaviour changes, update this guide and the skill examples together. Keep actual
-capabilities in the [CLI guide](engineering-sdk.md), check results in the existing reports
-and status in the [work plan](../README.md). Controller code, simulation and web HMI follow
-the separate [Studio roadmap](../README.md#after-schema).
+### EAG-A01
+
+**Freeze independent cases.** Independent test lead and discipline reviewers. Start before scoring any
+candidate.
+
+Prepare separate public development and unseen acceptance sets. Cover five families, both callers, new
+and existing plants, complete, partial, conflicting and unfamiliar feasible briefs. Include protected
+edits and changes after review. Record case IDs, sources, expected decisions, allowed alternatives and
+forbidden changes. A second reviewer signs the manifest. Check that retrieval cannot reach hidden
+material.
+
+### EAG-A02
+
+**Verify decisions offline.** Independent QA engineer. Covers [EAG-01](#eag-01), [EAG-02](#eag-02),
+[EAG-03](#eag-03), [EAG-04](#eag-04), [EAG-05](#eag-05).
+
+Run the [first comparison cases](#first-comparison-cases) and source conflicts in both orders. Check
+partial permissions, pagination, source revisions, deferral, correction and reopen. Compare decision
+identities and consequences, allowing natural wording. Reject leaked facts, a repeated question about
+unchanged evidence, an unnecessary refusal or a changed live revision.
+
+### EAG-A03
+
+**Review engineering correctness.** Building automation and electrical reviewers. Covers
+[EAG-06](#eag-06), [EAG-07](#eag-07), [EAG-08](#eag-08), [EAG-09](#eag-09).
+
+Compare product evidence and intended paths before placement. Independently trace actual media, pins,
+nets, terminal pairs, PLC assignments, lists and printed pages afterwards. Include all five family
+counterexamples, missing pump duty, a wrong signal range and a misleadingly similar graphic. A missing
+mandatory check blocks the claim. Record expected and actual values with object IDs.
+
+### EAG-A04
+
+**Verify change control.** Independent integration tester. Covers [EAG-02](#eag-02), [EAG-08](#eag-08),
+[EAG-09](#eag-09), [EAG-10](#eag-10), [EAG-11](#eag-11).
+
+Attempt premature writes via low-level commands, copy, script and delegation. Revoke access, cancel,
+interrupt and edit a protected terminal during preview. Verify rejection of stale work and compare a
+fresh proposal. Test decline, one authorised apply, undo, redo, repeat and cold reopen. Compare source
+identities, saved differences and access logs.
+
+### EAG-A05
+
+**Accept both workflows.** Independent planning engineer. Covers [EAG-05](#eag-05), [EAG-10](#eag-10),
+[EAG-11](#eag-11), [EAG-12](#eag-12).
+
+Run the integrated assistant and a coding agent on fresh copies of the same tasks. Compare roles,
+evidence, questions, unresolved scope, findings, actual endpoints and preserved edits. A planner must
+be able to defer, correct, resume and edit the handed-over project without the original script. Record
+manual corrections and time to the first useful draft and to acceptance. Explain every permitted layout
+difference.
+
+### EAG-A06
+
+**Measure unseen attempts.** Authorised evaluation lead. Covers [EAG-01](#eag-01), [EAG-10](#eag-10),
+[EAG-11](#eag-11), [EAG-12](#eag-12).
+
+Use the [trial protocol](#trial-protocol) on withheld tasks after explicit authorisation. Record model,
+inputs, allowed answers, tool calls, latency, cost where available and outcome by attempt. Separate the
+initial result, first display, repaired draft and human verdict. Reject a contaminated run or missing
+attempt. Offline replay cannot replace live evidence.
+
+### EAG-R
+
+**Decide agent acceptance.** Designated independent release reviewer. Requires EAG-01 through EAG-12
+and EAG-A01 through EAG-A06.
+
+Verify the [decision record](#decision-record) against every underlying report. Check scope, reviewer
+independence, version identity, open defects and retests. Return failures to their owning package with
+a regression. Sign only the agent scope. Equipment approval, workshop issue and the Schema release
+remain separate decisions.
+
+### Trial protocol
+
+Use the following agent targets for the initial scope, based on the
+[paired measurement method](schema-verification.md#measures). Freeze them in EAG-A01.
+Use the agent project's own tasks, baseline, measurements and verdict.
+
+- Balance at least 20 repeat and 20 unfamiliar feasible jobs across the five families.
+  Run each twice per caller and build. Include separate incomplete, conflicting and
+  seeded fault cases. Use matched inputs, rights, answers and hardware.
+- For each caller require at least 95% first-pass success on repeats and 90% on
+  unfamiliar feasible attempts, a verified completion in every family and median
+  time to independent acceptance of at most 30 minutes on repeat attempts.
+  Count timeouts, unjustified refusals and incomplete feasible attempts as misses.
+  A first pass needs no substantive correction to the first displayed proposal.
+  Assign infinite time to uncompleted repeats. Allow zero accepted critical faults.
+- Report necessary and unnecessary questions, correction effort, calls, latency
+  and cost per verified result. Keep correct deferrals separate from false refusals.
+  Compare the two paths by outcome, without pooling their scores.
+
+### Decision record
+
+Record one entry per acceptance package in the agent evidence report. Link that report
+from the [agent acceptance row](../README.md#agent-acceptance) when a result exists.
+Keep sensitive artefacts in the authorised review location.
+
+| Record | Required contents |
+|---|---|
+| Identity | Package, candidate commit and build, host, model, skill and tool versions, fixture and profile revisions |
+| Observation | Case ID, caller, expected and observed result, attempts, timing, evidence location and discrepancies |
+| Review | Independent reviewer, date, decision, reason, unresolved defects and retest references |
+| Final scope | Accepted families, operations and callers, limitations, supporting reports and EAG-R signatory |
+
+A positive EAG-R requires all twelve implementation rows and six evidence rows complete,
+valid evidence for the same candidate, all required cases covered, all thresholds met
+and no unresolved critical defect. Missing, skipped, duplicated or stale evidence blocks
+acceptance. Record a refusal and leave the row open until a new review passes.
+
+Update this guide and the [skill examples](../guides/kloxy-schematic-planning/SKILL.md)
+together when behaviour changes. Keep actual capabilities in the [CLI guide](engineering-sdk.md).
