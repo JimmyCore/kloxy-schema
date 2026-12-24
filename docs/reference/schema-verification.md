@@ -21,6 +21,29 @@ For SCHEMA-R also supply a separate trade_reviewer. Keep the signed originals wi
 reviewers. The importer checks identity labels and content consistency. Authentication of
 reviewers and verification of their signatures remain external.
 
+Set KLOXY_CASES_FILE before recording the baseline. Supply a JSON object keyed
+by evidence ID. Each value is an array of expected cases with nonempty case,
+path, revision, profile and expected strings. Pin applicable render digests,
+product_role, clause and integer budgets by metric. An absent case list earns
+no credit. Each observations entry supplies case, file and sha256 for a separate
+runner JSON in the same directory. Include reviewed for a clause. Each runner
+records the case, candidate, path, revision, profile, actual outcome, executed,
+waived, acceptedCritical, metrics and the applicable pinned fields.
+KLOXY_REPLAY_FILES accepts a platform path list of local CLI transcripts,
+replay.json and delivery.json for diagnostics on the matching package candidate.
+
+Live rows require mode live and a runs array. Freeze study on the expected case
+without runs. The scorer joins these two inputs to form the
+[paired comparison input](../../kloxy/crates/kxagents/src/trials.rs).
+Freeze the two builds, caller path, model, profile, hardware and task references.
+Keep the task map outside the agent process. Join the caller observations to
+the reference map only after the run. Use opaque revision IDs and digests for
+scripts and retrieval. Exclude the held-out fixtures and their near copies from
+all retrieval. Route each miss to its owner through a separate public regression.
+A missing completion contributes infinite time. A null median or tail indicates
+an unavailable or infinite measurement. The interval counts a task once and
+requires every repetition to pass on first display.
+
 Each artifact is a distinct JSON file in that directory. Copy id, baseline, runner and the
 four outcome booleans into the artifact alongside a nonempty observations array. Use the
 lowercase SHA-256 of its exact bytes in the index. A changed requirement, input or build
@@ -139,14 +162,15 @@ from the reopened project. The [two-sheet replay](../../kloxy/crates/kxcore/src/
 checks repeated local tags and reciprocal references. The H01 binding also checks the
 station and slot while holding module and channel text constant. The H01 comparison emits a single
 KLOXY_H01 JSON record with --nocapture and reads the build identifier from
-KLOXY_CANDIDATE. Version 8 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
+KLOXY_CANDIDATE. Version 10 binds the SVG and PDF evidence to each review and includes [four list previews for each training copy](../../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs),
 checks revisions, row counts and CSV contents, keeps the four development runs and adds separate
 [checks on both reopened training drawings](../../kloxy/crates/kxcore/tests/it/listen/feedback/views.rs).
 The [school replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/school.rs) records
 24 scoped room-schedule observations under `development`. It runs desktop planning and
 agent tool calls on native, standalone and linked copies. IFC matching on a standalone
 copy requires an explicit project handoff after verifying the saved schedule.
-The cases cover quantities, duplicate GUID rejection, cooling exceptions and renumbering.
+R07 keeps its IFC GUID and cooling exclusion through renumbering to R77. The comparison
+checks the binding, quantities and duplicate GUID refusal after cold reopen.
 They leave equipment wiring and zone approval outside their scope.
 The [pump replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/rating.rs)
 checks 12 more identities covering missing ratings, changed protection, a retained
@@ -155,9 +179,75 @@ checks six more identities. H02 occupies E2 while H01 is assigned to E3. Both re
 reject the binding and check the corrected H01 assignment again after reopening.
 The [comparison](../../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs)
 binds the observations to their case and build.
-The remaining identities stay in `not_run`. Observation does not grant release.
 The feedback path uses AS1, slot 1 and E0. The checks retain a manual terminal move and inject a
 command bridge and missing pin. The list records are previews. No workshop issue is implied.
+
+A further 48 [branch observations](../../kloxy/crates/kxcore/tests/it/listen/feedback/branches.rs)
+exercise ventilation and cooling decisions, missing inputs, contradictions and extensions.
+The six normal heating runs observe station 1, E2. The 24
+[transfer runs](../../kloxy/crates/kxcore/tests/it/listen/feedback/transfer.rs)
+install two PLC stations and read three project cables through A1.X1.1 and A2.X1.1
+to station 2, E1. The standalone run reopens its drawing before adding a project.
+The partial case omits the destination and withholds issue. The conflict case starts on
+station 1. The public unseen case builds the cabinets in reverse order. For resolved
+destinations a synthetic commissioning return allows an initial archive. A changed
+point invalidates it until retest. Compare the corrected issue with the cold protocol.
+This checks project cable ends and the PLC assignment separately. Physical continuity
+through every drawn pin still needs direct evidence.
+
+Resolved transfers export `Feldanschlüsse.json` from the saved project alongside
+the drawn lists. Compare W101 through W103 and both cabinets, E1 assignments,
+the two module references, the corrected point and the two rendered sheets
+before and after reopening. An empty register table cannot prove a register.
+
+For the public control fixtures, key the plant function as the plant code,
+a hyphen and the obligation name. Require a current passed test and sourced
+clauses bound to the same point. For operating modes the expected state must
+match the declared value. For stage order the value names the three command
+points in order, separated by spaces. The last command depends on the other
+two. Compare the recorded order literally. For demand source the value names
+the separate dependency. These conventions only identify evidence in the test
+profile. They do not establish an approved sequence for an installation.
+
+Only a complete, independently reviewed `NORM-1a` result can supplement the
+native observations. Freeze the exact clause and rule metadata, including
+jurisdiction, edition, amendment, method, scope, severity, object and distinct
+positive and negative controls. Use the preset as profile, the native revision
+and the check field as scope. Match every applicable entry to a verified
+observation. A missing, duplicated or stale match leaves the clause open.
+The native script result cannot supply this review or authorise issue.
+
+Each development row retains the expected roles, source request, caller and four stages.
+The [assessment](../../kloxy/crates/kxcore/tests/it/listen/feedback/score.rs)
+lists observations, missing checks and failures. `developmentCounts` partitions all 120 IDs
+into passed, partial, failed and unrun. The runner rejects failed or unrun cases,
+duplicates, substituted observations, stale bindings and changed expectations.
+A partial result can pass its scoped checks without completing the case. Synthetic fault
+controls and public unseen cases have no independent review weight.
+
+The ten Swiss examples remain separate. Each has a required inventory of rule, field and
+object identities. The runner checks observations, status, severity, source and revision
+and compares the report with the original in-memory capture. Print warnings and missing
+clauses still block issue. On the 500-sheet copy the runner cancels a native batch after
+rename, compares the source files and revision, then checks one loaded sheet, one write
+and cold reopen.
+Set `KLOXY_COMPARISON_REPORT` to a new JSON path for a machine-readable copy. A passing
+comparison can report failed checks. Only the separate release process can grant approval.
+
+### External Windows workflow
+
+Use a dedicated Windows session with no Kloxy process running. Run
+[desktop-access.ps1](../../kloxy/tools/desktop-access.ps1) with `-Exe` and `-Cli` pointing to
+the packaged application and the CLI. Use `-Preset h01-ch` and repeat with
+`-Preset h01-compact -BrowserLanguage en-US -DisplayScale 1.25`. These are WebView
+requests. Record the host culture separately. Each run creates a disposable profile,
+changes a training copy and writes `access.json` in the output directory.
+The probe uses UI Automation and keyboard events, rejects a wrong window and stale focus,
+checks sheet activation, catalog search, cancellation, deferral, zoom and selection,
+then closes and reopens the application to inspect the saved decision.
+Use F6 and Shift+F6 to move between visible work areas. The selection inspector
+lists up to 16 objects and 16 connections, with at most four sheet references per connection.
+The inspection-only option omits edits. A failed run retains a bounded redacted control tree.
 
 Repair can insert an explicitly requested, unambiguous symbol at its approved position
 or reposition an unwired group. An article correction requires the reviewed type and
@@ -166,6 +256,19 @@ can move only the local endpoint of a proposed wire to an unoccupied pin. The [r
 compares the restored article with a clean generation and rejects a manual change. The two-sheet
 case saves the corrected conductor and verifies the remote sheet on reopen. The combined
 desktop workflow remains a separate acceptance step.
+### Workshop output and visual comparisons
+
+`Workspace::preview_workshop` projects the open revision without publishing it.
+The preview includes sheet references, list row sources and print warnings. Format 5
+adds `Aenderungen.json` and a BACnet point inventory. The verifier reconciles assigned
+and unresolved EDE rows separately against object IDs, keys, device and object instances,
+types and descriptions. An overridden release retains its exception status.
+
+`reviewed_overview` and `reviewed_image` take the host-selected objects on a saved task
+revision. Only selected geometry contributes to scoped print warnings. Compare the same
+page, area and objects across distinct revisions with `Image::compare`. The pair binds
+the SVG and PDF digests. Check connectivity against the drawing graph independently.
+
 The [registry replay](../../kloxy/crates/kxadapter/tests/it/adapter/registry.rs) round-trips a sheet
 renumbering through both adapters and checks the original bytes. Imports stage a complete native
 folder before publication. The workshop manifest records the plant scope from format 3. Older

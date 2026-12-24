@@ -118,7 +118,8 @@ export function sections(tree: SymTree, view: ExplorerView = "trades"): { roots:
       if (sec.groups.length === 1) return { key: sk, label: sec.name, depth: d + 1, children: [], syms: entries(sec.groups[0].name === sec.groups[0].code ? "" : sec.groups[0].name, sec.groups[0].syms) };
       return { key: sk, label: sec.name, depth: d + 1, children: sec.groups.map((g) => ({ key: `${sk}/${g.code}`, label: g.name, depth: d + 2, children: [], syms: entries(g.name, g.syms) })), syms: [] };
     });
-    return { key: lk, label: source, hint: lib.path, depth: d, lib: true, children: secs, syms: [] };
+    const hint = lib.origin ? [lib.path, lib.origin.source, lib.origin.version, lib.origin.licence].join(" · ") : lib.path + " · Herkunft, Version oder Lizenz nicht belegt";
+    return { key: lk, label: source, hint, depth: d, lib: true, children: secs, syms: [] };
   };
   const store = tree.libs.map((l) => libSection(l, view === "sources" ? 0 : 1));
   if (view === "sources") return { roots: store, byId };

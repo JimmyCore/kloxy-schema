@@ -1,3 +1,4 @@
+import { cycleWorkspace } from "./access";
 // Sheet shortcuts in main and detached windows.
 
 import { nudge } from "../commands/edit";
@@ -93,6 +94,10 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
   }
   // open dialogs and panels keep their keys (Enter, Delete, Ctrl+Z ... must not reach the document behind them)
   if (t?.closest?.('[role="dialog"], [role="menu"]') || store.get().dialog || store.get().panel) return;
+  if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.defaultPrevented && cycleWorkspace(e.shiftKey)) {
+    e.preventDefault();
+    return;
+  }
   const name = keyName(e);
   if (name === "Ctrl+K") {
     e.preventDefault();

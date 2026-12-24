@@ -2,6 +2,7 @@
 use crate::Workspace;
 use kxproject::{IoKind, ObjectId};
 use serde::Serialize;
+use serde_json::json;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -122,4 +123,89 @@ pub fn review(w: &mut Workspace, preset: &str) -> Result<DrawingReview, String> 
     }
     let records = kxdocs::revisions::issue::list_evidence(&revision, "datenpunkte", &table)?;
     Ok(DrawingReview { revision, paths, records, issued: false })
+}
+
+/// Compare the current editable drawing with its bound planning evidence.
+/// Missing project decisions are reported separately from contradictory signals.
+pub fn interfaces(w: &Workspace) -> Result<Value, String> {
+    use kxproject::planning::{Kind, Property, Value as Fact};
+    let link = w.doc.project.as_ref().ok_or("Projekt fehlt.")?;
+    let p = &link.project;
+    let mut placements = BTreeMap::new();
+    for (sheet, page, model) in w.doc.sheet_models() {
+        for device in &model.devices {
+            if let Some(id) = device.placement {
+                placements.insert((sheet, id), (device.tag().to_owned(), device.master, w.doc.is_principle_sheet(page)));
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    let mut conflicts = 0;
+    for (source, item) in p.planning().items() {
+        if item.kind == Kind::RoomType {
+            let prefix = format!("{source}.");
+            let signals = p
+                .objects()
+                .data_points
+                .iter()
+                .filter_map(|(id, d)| {
+                    let plant = p.objects().plants.get(d.plant)?;
+                    let key = d.key(&plant.code);
+                    key.starts_with(&prefix).then(|| (key, json!({"id":id,"signal":d.signal})))
+                })
+                .collect::<BTreeMap<_, _>>();
+            rows.push(json!({"role":source,"source":item.origin,"quantity":item.quantity,"signals":signals,"range":"notRequired","bindings":[]}));
+            continue;
+        }
+        let Some(ObjectId::Aggregate(id)) = item.binding else { continue };
+        let a = p.objects().aggregates.get(id).ok_or("Gebundenes Gerät fehlt.")?;
+        let plant = p.objects().plants.get(a.plant).ok_or("Anlage fehlt.")?;
+        let tag = a.tag();
+        let key = format!("{}.{}", plant.code, tag);
+        let signals = p
+            .objects()
+            .data_points
+            .iter()
+            .filter(|(_, d)| d.plant == a.plant && d.aggregate == tag)
+            .map(|(id, d)| (d.key(&plant.code), json!({"id":id,"signal":d.signal})))
+            .collect::<BTreeMap<_, _>>();
+        let mut state = "notRequired";
+        let mut requested = None;
+        if matches!(item.kind, Kind::Valve | Kind::Damper) {
+            state = "missing";
+            if let Some(choice) = item.fields.get(&Property::Actuation) {
+                if !choice.alternatives.is_empty() {
+                    state = "conflict";
+                } else if !choice.deferred && matches!(choice.status, kxproject::planning::Status::Proposed | kxproject::planning::Status::Confirmed) {
+                    if let Some(Fact::Text(code)) = &choice.selected.value {
+                        requested = Some(code.as_str());
+                        state = if !matches!(code.as_str(), "0-10V" | "2-10V") {
+                            "unsupported"
+                        } else if signals.is_empty() || signals.values().any(|v| v["signal"].as_str() != Some(code.as_str())) {
+                            "conflict"
+                        } else {
+                            "matched"
+                        };
+                    }
+                }
+            }
+        }
+        if matches!(state, "conflict" | "unsupported") {
+            conflicts += 1;
+        }
+        let drawings = p.objects().schematics.iter().filter(|(d, _)| Some(*d) == plant.schematic);
+        let mut bindings = Vec::new();
+        for (_, drawing) in drawings {
+            for m in &drawing.article_mappings {
+                if placements.get(&(m.sheet, m.placement)).is_some_and(|(name, _, process)| name == &tag && !process)
+                    && m.principle.as_ref().is_some_and(|v| placements.get(&(v.sheet, v.placement)).is_some_and(|(_, master, process)| *process && *master == Some(m.placement)))
+                {
+                    bindings.push(json!({"article":m.article,"version":m.version,"variant":m.variant,"pack":drawing.product_pack}));
+                }
+            }
+        }
+        rows.push(json!({"role":source,"source":item.origin,"device":key,"signals":signals,"requested":requested,"range":state,"bindings":bindings}));
+    }
+    let uncovered = rows.iter().filter(|r| r["bindings"].as_array().is_some_and(Vec::is_empty)).map(|r| r["role"].clone()).collect::<Vec<_>>();
+    Ok(json!({"revision":w.doc.project_revision(),"profile":p.head().standard_profile,"version":p.head().standard_version,"uncovered":uncovered,"roles":rows,"conflicts":conflicts,"issued":false}))
 }

@@ -14,13 +14,43 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
     Info {},
-    Draw { drawing: u32, family: super::super::starter::examples::Family, title: String },
+    PumpCandidates {
+        request: Box<kxproject::planning::selection::PumpSearch>,
+    },
+    Compare {
+        request: Box<kxproject::planning::selection::Lookup>,
+    },
+    Assess {
+        family: super::super::starter::examples::Family,
+        #[serde(default)]
+        intent: Vec<super::super::starter::examples::Intent>,
+    },
+    Draw {
+        drawing: u32,
+        family: super::super::starter::examples::Family,
+        #[serde(default)]
+        intent: Vec<super::super::starter::examples::Intent>,
+        title: String,
+        #[serde(default)]
+        labels: Vec<super::generation::PortLabel>,
+    },
     History {},
-    Attach { name: String },
-    Query { request: Query },
-    Plan { actions: Vec<Action> },
-    Rename { drawing: u32, name: String },
-    Detach { drawing: u32 },
+    Attach {
+        name: String,
+    },
+    Query {
+        request: Query,
+    },
+    Plan {
+        actions: Vec<Action>,
+    },
+    Rename {
+        drawing: u32,
+        name: String,
+    },
+    Detach {
+        drawing: u32,
+    },
     Undo {},
     Redo {},
 }
@@ -47,7 +77,7 @@ impl Operation {
     fn access(&self) -> NativeAccess {
         match self {
             Self::Info {} => NativeAccess::Inspect,
-            Self::Query { .. } => NativeAccess::Context,
+            Self::Query { .. } | Self::PumpCandidates { .. } | Self::Compare { .. } | Self::Assess { .. } => NativeAccess::Context,
             Self::History {} => NativeAccess::History,
             Self::Attach { .. } => NativeAccess::Attach,
             Self::Rename { .. } => NativeAccess::Rename,
@@ -86,6 +116,22 @@ impl ProjectDraft {
         }
         format!("{:016x}", hash.finish())
     }
+    /// Only compare the saved drawing. A caller cannot supply its own observations.
+    pub fn verify_engineering(&self, base: &str, preset: &str) -> Result<Value, String> {
+        if self.revision() != base || self.original != self.draft || self.inputs.len() != 1 {
+            return Err("Projekt oder Umfang geändert.".into());
+        }
+        self.check()?;
+        let input = self.inputs.values().next().ok_or("Zeichnung fehlt.")?;
+        let mut workspace = super::super::Workspace::open(&input.source);
+        if workspace.doc.project.as_ref().is_none_or(|p| p.project != self.original) {
+            return Err("Quellprojekt geändert.".into());
+        }
+        let report = crate::ai::evidence::functions::inspect(&mut workspace, preset, base)?;
+        self.check()?;
+        Ok(report)
+    }
+
     pub fn session(self, base: &str) -> Result<NativeJob, String> {
         if self.original != self.draft || self.revision() != base {
             return Err("Projektstand geändert.".into());
@@ -111,7 +157,7 @@ impl NativeJob {
     }
     pub fn info(&self) -> Value {
         let p = self.draft.project();
-        let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len()})).collect::<Vec<_>>();
+        let drawings = p.objects().schematics.iter().map(|(id, d)| json!({"id":id.as_u32(),"name":d.name,"bindings":d.article_mappings.len(),"productPack":d.product_pack})).collect::<Vec<_>>();
         let mut info = json!({"revision":self.base,"number":p.head().number,"name":p.head().name,"profile":p.head().standard_profile,"drawings":drawings,"undo":self.past.len(),"redo":self.future.len(),"changed":p!=&self.draft.original});
         if let Some(g) = &self.draft.generated {
             info["drawing"] = g.result.clone();
@@ -159,12 +205,34 @@ impl NativeJob {
         if self.complete {
             return Err("Zeichnung bereits abgeschlossen.".into());
         }
-        if let Operation::Draw { drawing, family, title } = op {
-            self.complete = true;
-            return self.draft.generate(drawing, family, &title);
+        if let Operation::Draw { drawing, family, title, labels, intent } = op {
+            family.check_intent(&intent)?;
+            if self.past.len() >= 32 {
+                return Err("Änderungslimit erreicht.".into());
+            }
+            let (result, delta) = self.draft.generate(drawing, family, &title, &labels)?;
+            self.complete = self.draft.generated.is_some();
+            if !delta.is_empty() {
+                self.past.push(Step { delta, attachment: None });
+                self.future.clear();
+            }
+            return Ok(result);
         }
         let p = &mut self.draft.draft;
         match op {
+            Operation::PumpCandidates { request } => {
+                if request.variants.is_empty() || request.variants.len() > 128 {
+                    return Err("Pumpenvarianten prüfen.".into());
+                }
+                return p.planning().pump_candidates(&request);
+            }
+            Operation::Compare { request } => {
+                if request.rows.is_empty() || request.rows.len() > 128 {
+                    return Err("Auswahltabelle prüfen.".into());
+                }
+                return p.planning().lookup_equipment(&request);
+            }
+            Operation::Assess { family, intent } => return Ok(super::super::starter::examples::assess(p, family, &intent)),
             Operation::History {} => return Ok(json!(self.draft.history()?)),
             Operation::Info {} => return Ok(self.info()),
             Operation::Query { request } => return self.query(request),

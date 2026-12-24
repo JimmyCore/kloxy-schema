@@ -1,10 +1,16 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+mod decisions;
 mod generation;
 mod history;
+mod inspect;
+mod pack;
+pub use pack::product_pack;
 mod products;
+mod profile;
 mod session;
+mod studio;
 use super::{drawing_digest, Project};
 use kxproject::{Edit, Id, Object, ObjectId, Schematic, SchematicFormat};
 pub use session::{NativeAccess, NativeJob};
@@ -13,6 +19,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+pub use studio::{ModulePreview, StudioModule};
 
 #[derive(Clone)]
 struct Input {
@@ -131,7 +138,7 @@ impl ProjectDraft {
             if path.canonicalize().map_err(io)? != path {
                 return Err("Zeichnung ausserhalb des Projekts.".into());
             }
-            let owner = kxproject::find_project(&path).map_err(|e| e.to_string())?.ok_or("Projektzuordnung fehlt.")?;
+            let owner = kxproject::unique_project(&path).map_err(|e| e.to_string())?.ok_or("Projektzuordnung fehlt.")?;
             if owner.file.canonicalize().map_err(io)? != file || owner.schematic != id {
                 return Err("Mehrdeutige Projektzuordnung.".into());
             }
@@ -157,7 +164,7 @@ impl ProjectDraft {
         if self.inputs.keys().any(|p| p.to_string_lossy().eq_ignore_ascii_case(file)) {
             return Err("Zeichnung bereits vorhanden.".into());
         }
-        if kxproject::find_project(source).map_err(|e| e.to_string())?.is_some() {
+        if kxproject::unique_project(source).map_err(|e| e.to_string())?.is_some() {
             return Err("Zeichnung ist bereits einem Projekt zugeordnet.".into());
         }
         let input = Input::read(source, true)?;
@@ -205,7 +212,7 @@ impl ProjectDraft {
         }
         for input in self.inputs.values() {
             input.check()?;
-            if input.standalone && kxproject::find_project(&input.source).map_err(|e| e.to_string())?.is_some() {
+            if input.standalone && kxproject::unique_project(&input.source).map_err(|e| e.to_string())?.is_some() {
                 return Err("Zeichnung inzwischen einem Projekt zugeordnet.".into());
             }
         }
@@ -283,7 +290,7 @@ impl ProjectDraft {
                     let dir = stage.join(relative);
                     kxadapter::native::open_kxs(&dir, None)?;
                     let expected = self.draft.schematic_at(&project, &dir);
-                    let found = kxproject::find_project(&dir).map_err(|e| e.to_string())?;
+                    let found = kxproject::unique_project(&dir).map_err(|e| e.to_string())?;
                     if found.as_ref().map(|x| x.schematic) != expected || found.is_some_and(|x| x.file.canonicalize().as_ref().ok() != Some(&staged_file)) {
                         return Err("Zuordnung in der Kopie stimmt nicht.".into());
                     }

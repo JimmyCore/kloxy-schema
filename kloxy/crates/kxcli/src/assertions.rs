@@ -41,3 +41,12 @@ pub(super) fn run(path: &str, revision: &str, input: impl Read) -> Response {
     Ok(json!({"version":1,"operation":"test","revision":revision,"scope":"userAssertions",
         "status":status,"verdict":"incomplete","engineeringRelease":false,"results":results}))
 }
+
+pub(super) fn engineering(file: &str, base: &str, preset: &str) -> Response {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let draft = kxcore::jobs::ProjectDraft::open(std::path::Path::new(file)).map_err(|_| (2, "invalidProject"))?;
+    if draft.revision() != base {
+        return Err((4, "draftChanged"));
+    }
+    draft.verify_engineering(base, preset).map_err(|_| (5, "verificationUnavailable"))
+}

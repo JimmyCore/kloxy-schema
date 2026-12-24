@@ -156,3 +156,21 @@ export function personalTree(root: Folder, byId: Map<string, SymEntry>, fit: ((e
   const roots = project(root, 0, "");
   return { roots, keys, count, missing };
 }
+
+// Only label alternatives already checked by the core. Folder membership cannot grant compatibility.
+export function graphicFolders(layout: LibraryLayout): (arg: string) => string[] {
+  const paths = new Map<string, string[]>();
+  const key = (r: Member) => JSON.stringify([r.lib, r.id.toUpperCase()]);
+  function visit(item: Folder, prefix: string) {
+    const path = prefix ? prefix + " › " + item.name : item.name;
+    for (const ref of item.symbols) {
+      const id = key(ref);
+      const names = paths.get(id) ?? [];
+      names.push(path);
+      paths.set(id, names);
+    }
+    for (const child of item.children) visit(child, path);
+  }
+  for (const root of layout.roots) visit(root, "");
+  return (arg) => paths.get(key(JSON.parse(arg))) ?? [];
+}

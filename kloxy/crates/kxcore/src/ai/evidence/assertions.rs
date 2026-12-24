@@ -20,12 +20,15 @@ pub enum Stop {
 }
 
 pub struct RepairReport {
+    pub initial: Assessment,
     pub stop: Stop,
     pub attempted: Vec<String>,
     pub assessment: Assessment,
 }
 
+#[derive(Clone, serde::Serialize)]
 pub struct Assessment {
+    pub source_revision: String,
     pub revision: String,
     pub findings: Vec<Finding>,
 }
@@ -60,7 +63,7 @@ impl Suite {
         if findings.len() != self.approved.clauses.len() || findings.iter().zip(&self.approved.clauses).any(|(f, c)| f.reference != c.reference || f.expected != c.requirement) {
             return Err("Prüfergebnisse unvollständig.".into());
         }
-        Ok(Assessment { revision: w.repair_revision(task), findings })
+        Ok(Assessment { source_revision: self.approved.revision.clone(), revision: w.repair_revision(task), findings })
     }
 
     /// Work only on the owned proposal. Approval and publication remain separate.
@@ -69,6 +72,7 @@ impl Suite {
         if assessment.revision != base || intent(w, self.task)? != &self.approved {
             return Err("Auftrag oder Projekt geändert.".into());
         }
+        let initial = assessment.clone();
         let mut attempted = Vec::new();
         let stop = loop {
             if assessment.passed() {
@@ -98,7 +102,7 @@ impl Suite {
                 break Stop::RepeatedFault;
             }
         };
-        Ok(RepairReport { stop, attempted, assessment })
+        Ok(RepairReport { initial, stop, attempted, assessment })
     }
 
     /// Reuse normal tool permissions, proposal ownership and per-reference retry limits.

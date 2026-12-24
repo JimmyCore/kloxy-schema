@@ -16,6 +16,7 @@ import {
   fillModeOn,
   fmt,
   headSub,
+  selectionSummary,
   headTitle,
   isCustomDash,
   isMonoField,
@@ -183,4 +184,14 @@ test("inspector rows stay bounded and reachable after shrinking a large selectio
   assert.equal(end.end, 501);
   assert.ok(end.end - end.start <= first.end);
   assert.deepEqual(inspectorPage(5, first.last), { index: 0, last: 0, start: 0, end: 5 });
+});
+
+test("selection summary bounds objects, connections and page references", () => {
+  const at = Array.from({length: 5}, (_, page) => ({ label: "", page, sym: 1, here: false }));
+  const conns = Array.from({length: 17}, (_, i) => ({name: "X" + i, at, role: "", option: "", drawn_only: false, estimated: true}));
+  const lines = selectionSummary({sel: Array.from({length: 20}, (_, i) => i), wire: null}, conns);
+  assert.equal(lines[1], "Weitere Objekte: 4");
+  assert.equal(lines[2], "X0 (geschätzt) · Blatt 0, 1, 2, 3 …");
+  assert.equal(lines.at(-1), "Weitere Anschlüsse: 1");
+  assert.equal(lines.length, 19);
 });

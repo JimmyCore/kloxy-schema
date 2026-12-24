@@ -77,6 +77,7 @@ export interface TreeSector {
 }
 
 export interface TreeLib {
+  origin?: { source: string; licence: string; version: string } | null;
   name: string;
   label: string;
   path: string;

@@ -369,7 +369,7 @@ fn spawn_stream_delivers_deltas_before_the_result() {
 #[test]
 fn malformed_or_partial_batches_never_become_empty_argument_edits() {
     for kind in ProviderKind::ALL {
-        for case in ["valid", "partial", "invalid", "duplicate", "unavailable"] {
+        for case in ["valid", "partial", "invalid", "duplicate", "unavailable", "replayed"] {
             let bad = case == "invalid";
             let partial = case == "partial";
             let id = if case == "duplicate" { "a" } else { "b" };
@@ -387,7 +387,11 @@ fn malformed_or_partial_batches_never_become_empty_argument_edits() {
                     {"id":id,"type":"function","function":{"name":name,"arguments":args}}]}}]}),
             };
             let (base, rx) = serve_once(200, raw);
-            let result = connect(&provider(kind, &base), Some("test".into())).complete(&req());
+            let mut request = req();
+            if case == "replayed" {
+                request.messages.push(Message::tool_results(vec![kxai::Part::ToolResult { id: "a".into(), content: "already applied".into(), is_error: false }]));
+            }
+            let result = connect(&provider(kind, &base), Some("test".into())).complete(&request);
             rx.recv().unwrap();
             if case == "valid" {
                 assert_eq!(result.unwrap().message.tool_calls().len(), 2);
@@ -395,5 +399,34 @@ fn malformed_or_partial_batches_never_become_empty_argument_edits() {
                 assert_eq!(result.unwrap_err().kind, ErrorKind::Parse, "{kind:?} {case}");
             }
         }
+    }
+}
+
+#[test]
+fn unavailable_model_features_never_send_a_request_or_switch_provider() {
+    use kxai::{
+        chat::{Attachment, Part},
+        config::ModelCapabilities,
+    };
+    for kind in [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::OpenAiCompatible] {
+        let mut cfg = provider(kind, "http://127.0.0.1:0");
+        cfg.capabilities.insert("m1".into(), ModelCapabilities { structured_calls: false, images: false, streaming: false });
+        let client = connect(&cfg, Some("test".into()));
+        let mut request = req();
+        assert_eq!(client.complete(&request).unwrap_err().kind, ErrorKind::BadRequest);
+        request.tools.clear();
+        assert_eq!(client.stream(&request, &mut |_| panic!("unexpected delta")).unwrap_err().kind, ErrorKind::BadRequest);
+        request.messages[0].parts.push(Part::Attachment(Attachment { name: "sheet".into(), media_type: "image/png".into(), data: String::new(), bytes: 0 }));
+        assert_eq!(client.complete(&request).unwrap_err().kind, ErrorKind::BadRequest);
+    }
+}
+
+#[test]
+fn a_timeout_cannot_commit_a_tool_or_retry_on_another_endpoint() {
+    for kind in [ProviderKind::Anthropic, ProviderKind::OpenAi, ProviderKind::OpenAiCompatible] {
+        let (base, received) = serve_once(408, json!({"error":{"message":"timeout"}}));
+        let error = connect(&provider(kind, &base), Some("test".into())).complete(&req()).unwrap_err();
+        assert_eq!(error.status, 408);
+        assert!(received.recv().unwrap().1.contains("m1"));
     }
 }

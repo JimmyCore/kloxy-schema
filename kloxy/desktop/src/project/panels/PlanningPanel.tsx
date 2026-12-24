@@ -2,11 +2,31 @@ import { useEffect, useState } from "react";
 import type { PlantTypeOut } from "../engineering";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Win } from "../projectUi";
-import { decisionOrder, fields, kinds, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader, scheduleLimit, statuses, targets, type Action, type View } from "../planning";
+import { describeDecision, decisionOrder, fields, kinds, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader, scheduleLimit, statuses, targets, type Action, type View } from "../planning";
 import "./planning.css";
 
 const example = "K;Raumtyp;Klassenzimmer;24\nK;Kühlung;Ja;Bestätigt\nK;Sensor;CO₂;Bestätigt\nH;Anlage;Heizgruppe\nP;Pumpe;Umwälzpumpe;H\nP;Leistung;1,5;Vorgeschlagen";
 const label = (key: string) => fields[key as keyof typeof fields] || key;
+
+/** Show only the changes whose bound equipment actually occurs on this sheet. */
+function SheetChanges({ view }: { view: View }) {
+  return Object.entries(view.sheets).map(([page, objects]) => {
+    const rows = view.impact.changes.flatMap(({ id, before, after }) => {
+      const binding = after.binding ?? before?.binding;
+      if (!binding || !objects.includes(binding)) return [];
+      const keys = new Set([...Object.keys(before?.fields ?? {}), ...Object.keys(after.fields)]);
+      return [...keys].flatMap(key => {
+        const old = before?.fields[key], next = after.fields[key];
+        if (JSON.stringify(old) === JSON.stringify(next)) return [];
+        return [<li key={JSON.stringify([id,key])}>{id} · {label(key)} · {describeDecision(old)} → {describeDecision(next)}</li>];
+      });
+    });
+    return rows.length ? <section key={page} id={`planning-sheet-${page}`} aria-label={`Blatt ${page}`}>
+      <strong>Blatt {page}</strong>
+      <ul>{rows}</ul>
+    </section> : null;
+  });
+}
 
 function Catalogue({ insert }: { insert: (text:string)=>void }) {
   const [types, setTypes] = useState<PlantTypeOut[]>([]);
@@ -144,16 +164,16 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
   return <Win title={"Anlagenplanung" + (frozen ? " · Vorschau" : "")} width={1120} height={760} error={error} onClose={back} footer={<>
     <Btn disabled={busy} onClick={back}>Zurück</Btn>
     <Btn disabled={busy} onClick={()=>void run([])}>{frozen?"Verwerfen":"Aktualisieren"}</Btn>
-    {frozen ? <Btn primary disabled={busy} onClick={()=>void run(pending,true)}>Änderungen übernehmen</Btn>
-      : <Btn primary disabled={busy||!text.trim()||!snapshot} onClick={parse}>Vorschau</Btn>}
+    {frozen ? <Btn id="planning-apply" primary disabled={busy} onClick={()=>void run(pending,true)}>Änderungen übernehmen</Btn>
+      : <Btn id="planning-preview" primary disabled={busy||!text.trim()||!snapshot} onClick={parse}>Vorschau</Btn>}
   </>}>
     <div className="sg-planning">
-      <div className="sg-plan-tools">
+      <div id="planning-decisions" role="group" aria-label="Planungsentscheidungen" aria-busy={busy} className="sg-plan-tools">
         <select aria-label="Ergebnis" value={target} disabled={busy||frozen} onChange={e=>void run([],false,e.target.value)}>{Object.entries(targets).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-        <input placeholder="Kennung oder Quelle" value={query} onChange={e=>search(e.target.value)}/>
+        <input id="planning-search" aria-label="Kennung oder Quelle" placeholder="Kennung oder Quelle" value={query} onChange={e=>search(e.target.value)}/>
         <select aria-label="Status" value={status} onChange={e=>filter(e.target.value)}><option value="">Alle Status</option>{Object.entries(statuses).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
         <label><input type="checkbox" checked={blocking} onChange={e=>blockers(e.target.checked)}/> Nur Blocker</label>
-        <strong>{questions.filter(q=>q.blocker).length} Blocker · {questions.length} Prüfungen</strong>
+        <strong role="status">{questions.filter(q=>q.blocker).length} Blocker · {questions.length} Prüfungen</strong>
       </div>
       {frozen && view ? <section>
         {pending.some(a => a.op === "match") && <p>Raumzuordnungen zur Prüfung · {pending.filter(a => a.op === "match").length}</p>}
@@ -163,6 +183,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
         {Object.entries(view.traces).map(([id, trace]) => <p key={id}>
           {trace.tag} ({id}) · Blätter {trace.pages.join(", ") || "–"} · {trace.gaps.length} offene Nachweise
         </p>)}
+        <SheetChanges view={view} />
         <p>{view.impact.checks.join(" · ")}</p>
         <details><summary>Vorher und nachher · Geräte, Datenpunkte, I/O und Blätter</summary>
           <pre>{JSON.stringify({...view.impact,io:view.io,sheets:view.sheets,traces:view.traces},null,2)}</pre>
@@ -194,7 +215,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
       </>}
       {!!view?.functions.length && <details><summary>Funktionsnachweise · Steuerungsverhalten ungeprüft</summary><pre>{JSON.stringify(view.functions,null,2)}</pre></details>}
       {Object.entries(snapshot?.counts ?? {}).map(([id,c])=><p key={id}><b>{id}</b> · {c.assigned} von {c.planned} zugeordnet · {c.remaining} verbleibend · {c.excess} über Soll</p>)}
-      <details open={blocking || !!selected}><summary>Offene Entscheidungen ({open.length})</summary>
+      <details open={blocking || !!selected}><summary id="planning-questions">Offene Entscheidungen ({open.length})</summary>
         {open.slice(0,limit).map((q,i)=><section key={[q.id,q.key,i].join("-")} tabIndex={0}
           aria-label={q.id+" "+q.action}
           onKeyDown={event=>{
@@ -214,7 +235,7 @@ export function PlanningPanel({ back, selected, choose }: { back: () => void; se
           })}</div>
           {q.choices.map(c=><div key={c.value}>{c.value} · {c.consequence} · Ausschlussgrund · {c.reject_if}
             {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && editLine(q.id,label(q.key),c.value,"","Vorgeschlagen")}>Vergleichen</Btn>}</div>)}
-          {q.key && !frozen && <Btn disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : editLine(q.id,label(q.key),null,"","Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
+          {q.key && !frozen && <Btn id={`decision-${encodeURIComponent(q.id)}-${q.key}-${q.deferred ? "resume" : "review"}`} disabled={busy} onClick={()=>q.key && (snapshot?.items[q.id]?.fields[q.key] ? review(q.id,q.key,q.deferred?"reopen":"defer") : editLine(q.id,label(q.key),null,"","Offen"))}> {q.deferred?"Wieder öffnen":snapshot?.items[q.id]?.fields[q.key]?"Zurückstellen":"Erfassen"}</Btn>}
         </section>)}
         {open.length>limit && <Btn onClick={()=>expand(limit+50)}>Weitere Entscheidungen</Btn>}
       </details>

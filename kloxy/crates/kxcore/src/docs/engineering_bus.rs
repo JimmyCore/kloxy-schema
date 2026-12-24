@@ -113,6 +113,14 @@ impl Document {
                 ],
             );
         }
+        // The drawn cable list does not include project-only field connections.
+        if t.field_cables.iter().next().is_some() || t.cabinets.iter().next().is_some() {
+            let cabinets = t.cabinets.iter().map(|(id, c)| serde_json::json!({"id":kxproject::ObjectId::Cabinet(id),"name":c.name,"location":c.location,"sections":c.sections})).collect::<Vec<_>>();
+            let mut cables = t.field_cables.iter().map(|(_, c)| c).collect::<Vec<_>>();
+            cables.sort_by_key(|c| &c.number);
+            let schedule = serde_json::json!({"version":1,"cabinets":cabinets,"cables":cables});
+            fs::write(dir.join("Feldanschlüsse.json"), serde_json::to_vec_pretty(&schedule).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        }
         let (ede, gaps) = ede_tables(&project, None)?;
         for (name, text) in [("IP", ip), ("Adressen", addresses), ("Buswerte", bus), ("EDE", ede), ("EDE-offen", gaps)] {
             fs::write(dir.join(format!("{name}.csv")), text).map_err(|e| e.to_string())?;

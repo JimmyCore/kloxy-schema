@@ -25,4 +25,5 @@ pub mod rights;
 pub mod runtime;
 pub mod scorecard;
 pub mod tasks;
+pub mod trials;
 pub mod voice;

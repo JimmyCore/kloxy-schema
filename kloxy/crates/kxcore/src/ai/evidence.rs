@@ -1,7 +1,9 @@
 //! Evidence is derived from the same checks as the acceptance gate.
 pub mod assertions;
 pub mod control;
+pub mod functions;
 pub mod heating;
+mod obligations;
 mod path;
 pub mod training;
 use crate::docs::trace::Evidence;
@@ -12,7 +14,7 @@ pub(crate) use path::inspect as inspect_path;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-#[derive(Serialize, PartialEq, Debug)]
+#[derive(Clone, Serialize, PartialEq, Debug)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Verified,
@@ -20,8 +22,10 @@ pub enum Status {
     Unverified,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Finding {
+    pub source: kxagents::intent::Origin,
+    pub field: &'static str,
     pub reference: String,
     pub objects: Vec<String>,
     pub expected: Requirement,
@@ -33,7 +37,26 @@ pub struct Finding {
 
 impl Finding {
     fn new(clause: &Clause) -> Self {
-        Self { reference: clause.reference.clone(), objects: vec![], expected: clause.requirement.clone(), observed: Value::Null, status: Status::Unverified, reasons: vec![], action: "review" }
+        let field = match &clause.requirement {
+            Requirement::Binding { .. } => "io.assignment",
+            Requirement::Path { .. } => "physical.path",
+            Requirement::Medium { .. } => "process.medium",
+            Requirement::Placement(_) => "layout.placement",
+            Requirement::Circuit(_) => "circuit.links",
+            Requirement::Switching { .. } => "control.switching",
+            Requirement::Unresolved(_) => "requirements.evidence",
+        };
+        Self {
+            source: clause.origin.clone(),
+            field,
+            reference: clause.reference.clone(),
+            objects: vec![],
+            expected: clause.requirement.clone(),
+            observed: Value::Null,
+            status: Status::Unverified,
+            reasons: vec![],
+            action: "review",
+        }
     }
 
     fn measured(&mut self, observed: Value, errors: Vec<String>) {

@@ -8,6 +8,15 @@ export const targets = { brief: "Briefing und Mengen", principle: "Prinzip", har
 type Source = { document: string; version: string; location: string; author: string };
 type Evidence = { value: string | boolean | number | null; unit: string; source: Source };
 type Decision = { status: keyof typeof statuses; selected: Evidence; alternatives: Evidence[]; corroborations?: Evidence[]; reviewed_by: string; deferred: boolean; rejected: Evidence[]; reason: string };
+export function describeDecision(d?: Pick<Decision, "selected" | "status" | "alternatives" | "deferred">) {
+  if (!d) return "–";
+  const value = (e: Evidence) => [e.value ?? "–", e.unit].filter(v => v !== "").join(" ");
+  const parts = [value(d.selected) + " " + statuses[d.status]];
+  if (d.deferred) parts.push("Zurückgestellt");
+  for (const alternative of d.alternatives) parts.push("Alternative " + value(alternative));
+  return parts.join(" · ");
+}
+
 type Item = { kind: keyof typeof kinds; parent: string | null; name: string; origin: Source; binding: string | null; fields: Record<string, Decision>; served_by: string[]; zones: string[] };
 type Question = { id: string; key: keyof typeof fields | null; affected: string[]; action: string; blocker: boolean; deferred: boolean; source: Source; choices: { value: string; consequence: string; reject_if: string }[] };
 type Count = { planned: number; assigned: number; remaining: number; excess: number };

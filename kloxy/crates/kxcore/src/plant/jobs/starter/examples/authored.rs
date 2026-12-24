@@ -6,15 +6,64 @@ use std::collections::BTreeSet;
 #[derive(serde::Deserialize, serde::Serialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Family {
+    Heating,
     Ventilation,
     Cooling,
     Rooms,
     Combined,
 }
 
+/// A caller can constrain an assembly, but cannot replace its supported signal roles.
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum Intent {
+    Measurement { sensor: String, after: String },
+    Running { command: String, feedback: String },
+    Demand { output: String, source: String },
+}
+
 impl Family {
+    pub(crate) fn check_intent(self, requested: &[Intent]) -> Result<(), String> {
+        if requested.len() > 64 {
+            return Err("Zu viele Funktionsanforderungen.".into());
+        }
+        for link in requested {
+            let compatible = match link {
+                Intent::Measurement { sensor, after } => matches!(
+                    (self, sensor.as_str(), after.as_str()),
+                    (Self::Heating, "H01.T01", "H01.V01" | "H01.PU001")
+                        | (Self::Ventilation, "L01.T01", "L01.F01")
+                        | (Self::Ventilation, "L01.T02", "L01.F02")
+                        | (Self::Cooling, "K01.T01", "K01.V01")
+                        | (Self::Combined, "H02.T01", "H02.V01")
+                        | (Self::Combined, "L02.T01", "L02.F01")
+                ),
+                Intent::Running { command, feedback } => matches!(
+                    (self, command.as_str(), feedback.as_str()),
+                    (Self::Heating, "H01.PU001.S01", "H01.PU001.R01")
+                        | (Self::Ventilation, "L01.VE001.S01", "L01.VE001.R01")
+                        | (Self::Ventilation, "L01.VE002.S01", "L01.VE002.R01")
+                        | (Self::Combined, "H02.PU001.S01", "H02.PU001.R01")
+                        | (Self::Combined, "L02.VE001.S01", "L02.VE001.R01")
+                ),
+                Intent::Demand { output, source } => matches!(
+                    (self, output.as_str(), source.as_str()),
+                    (Self::Heating, "H01.MV001.Y01", "H01.TF001.X01")
+                        | (Self::Ventilation, "L01.KL003.Y01", "L01.TF001.X01")
+                        | (Self::Cooling, "K01.RV001.Y01", "K01.TF001.X01")
+                        | (Self::Combined, "H02.RV001.Y01", "H02.TF001.X01")
+                ),
+            };
+            if !compatible {
+                return Err("Prozesspfad oder Signalabhängigkeit nicht unterstützt.".into());
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn groups(self) -> &'static [Assembly] {
         match self {
+            Self::Heating => &[],
             Self::Ventilation => &[AIR],
             Self::Cooling => &[COLD],
             Self::Rooms => &[ROOMS],
@@ -48,6 +97,20 @@ pub(super) fn resolve(project: &kxproject::Project, family: Family) -> Result<In
         inputs.names.insert(id.into(), item.name.clone());
         Ok(item)
     };
+    if matches!(family, Family::Heating) {
+        for (id, kind, key, value) in [
+            ("H01", Kind::Plant, Property::Medium, "Wasser"),
+            ("H01.PU001", Kind::Pump, Property::Communication, "wired"),
+            ("H01.V01", Kind::Valve, Property::Actuation, "2-10V"),
+            ("H01.T01", Kind::Sensor, Property::Communication, "wired"),
+            ("H01.T02", Kind::Sensor, Property::Communication, "wired"),
+        ] {
+            let item = row(id, kind, (kind != Kind::Plant).then_some("H01"))?;
+            if !matches!(item.fields.get(&key).and_then(|d| d.selected.value.as_ref()),Some(Fact::Text(s)) if s==value) {
+                return Err(format!("Anforderung für {id} prüfen."));
+            }
+        }
+    }
     for g in family.groups() {
         if g.code == "R01" {
             let rooms = row(g.code, Kind::RoomType, None)?;

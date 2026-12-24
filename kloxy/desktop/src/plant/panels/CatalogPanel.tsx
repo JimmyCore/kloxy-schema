@@ -1,3 +1,4 @@
+import { activateRow } from "../../shell/access";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { execKernel } from "../../commands/registry";
 import { plant, type CatalogOverview } from "../ipc_plant";
@@ -37,7 +38,7 @@ export function CatalogPanel() {
       }
     >
       <div style={{ display: "flex", gap: 12, alignItems: "center", padding: "8px var(--form-pad)", position: "sticky", top: 0, background: "var(--surface-raised)", zIndex: 1, borderBottom: "1px solid var(--line)" }}>
-        <input className="sg-input" style={{ flex: 1 }} autoFocus value={q} placeholder="Suchen: Wörter in beliebiger Reihenfolge" aria-label="Suche im Katalog" onChange={(e) => setQ(e.target.value)} />
+        <input className="sg-input" style={{ flex: 1 }} autoFocus value={q} placeholder="Suchen: Wörter in beliebiger Reihenfolge" id="catalog-search" aria-label="Suche im Katalog" onChange={(e) => setQ(e.target.value)} />
         <div className="sg-seg" role="tablist">
           <button type="button" role="tab" aria-selected={tab === "typen"} className={`sg-btn ${tab === "typen" ? "sg-btn--primary" : "sg-btn--secondary"}`} onClick={() => setTab("typen")}>Aggregattypen {types.length}</button>
           <button type="button" role="tab" aria-selected={tab === "produkte"} className={`sg-btn ${tab === "produkte" ? "sg-btn--primary" : "sg-btn--secondary"}`} onClick={() => setTab("produkte")}>Produkte {products.length}</button>
@@ -59,7 +60,7 @@ export function CatalogPanel() {
           <tbody>
             {types.flatMap((t) => {
               const rows = [
-                <tr key={t.id} style={{ cursor: "pointer" }} onClick={() => setOpen(open === t.id ? "" : t.id)}>
+                <tr key={t.id} tabIndex={0} onKeyDown={activateRow} aria-expanded={open === t.id} style={{ cursor: "pointer" }} onClick={() => setOpen(open === t.id ? "" : t.id)}>
                   <td className="mono">{t.code}</td><td>{t.name}</td><td className="sg-muted">{t.trades.join(", ")}</td><td className="sg-muted">{STATUS[t.status]}</td><td className="mono sg-muted">{t.version}</td>
                 </tr>,
               ];

@@ -155,7 +155,7 @@ pub fn connect(cfg: &ProviderConfig, key: Option<String>) -> Box<dyn Backend> {
         ProviderKind::OpenAi => Box::new(openai::OpenAi { base, key }),
         ProviderKind::OpenAiCompatible => Box::new(compat::Compat { base, key }),
     };
-    Box::new(checked::Checked(backend))
+    Box::new(checked::Checked(backend, cfg.capabilities.clone()))
 }
 
 /// Startet eine Anfrage in einem Arbeits-Thread. `notify` wird nach dem Ergebnis

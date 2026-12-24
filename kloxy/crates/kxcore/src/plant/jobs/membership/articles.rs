@@ -72,6 +72,9 @@ impl ProjectDraft {
             }
             return Err("Bestehende Zuordnung zuerst prüfen.".into());
         }
+        if drawing.product_pack.is_some() {
+            return Err("Gebundenes Produktpaket zuerst aktualisieren.".into());
+        }
         drawing.article_mappings.push(mapping);
         self.draft.apply(&Edit::Set(id.into(), Object::Schematic(drawing))).map_err(|e| e.to_string())?;
         Ok(())

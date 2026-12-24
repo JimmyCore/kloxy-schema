@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanningInput {
-    /// Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, selection, capacity) und data.
+    /// Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context) und data. Für context: {revision,query} mit op overview, search, resolve, trace, explain, evidence oder readiness.
     #[serde(default)]
     study: Option<String>,
     /// Projektstand aus der letzten Abfrage. Leer nur zum Lesen.
@@ -38,11 +38,11 @@ impl Workspace {
         let actions = readings::actions(input.rows)?;
         let target = serde_json::from_value(json!(input.target.as_deref().unwrap_or("brief"))).map_err(|e| e.to_string())?;
         if let Some(study) = input.study {
-            if !actions.is_empty() {
+            if !actions.is_empty() || input.token.is_some() {
                 return Err("Vergleich einzeln abrufen".into());
             }
             let result = self.study(serde_json::from_str(&study).map_err(|e| e.to_string())?)?;
-            return Ok((result, "Varianten geprüft. Keine Freigabe.".into()));
+            return Ok((result, "Abfrage abgeschlossen. Keine Freigabe.".into()));
         }
         let request = Request { actions, revision: input.revision, target };
         let mut view = self.planning_preview(&request, Authority::Proposal)?;

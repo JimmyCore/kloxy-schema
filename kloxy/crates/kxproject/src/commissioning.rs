@@ -107,12 +107,15 @@ impl Project {
     pub fn protocol_with_connections(&self, id: Id<Plant>, connections: &BTreeMap<String, Vec<Connection>>) -> Result<Protocol, String> {
         let plant = self.objects().plants.get(id).ok_or("Anlage fehlt.")?;
         let station = plant.station.and_then(|s| self.objects().stations.get(s)).map(|s| s.bacnet_device);
+        let equipment: BTreeMap<_, _> = self.objects().aggregates.iter().filter(|(_, a)| a.plant == id).map(|(_, a)| (a.tag(), a)).collect();
+        let contract = |point: &crate::DataPoint| equipment.get(point.aggregate.trim()).map(|a| (&a.article, &a.article_key, &a.interface, &a.connection, &a.aggregate_type, a.type_seen, &a.params));
         let definition = |point: &crate::DataPoint, original: String| -> Result<String, String> {
             let path = connections.get(&point.key(&plant.code));
-            if path.is_none() && station.is_none() {
+            let device = contract(point);
+            if path.is_none() && station.is_none() && device.is_none() {
                 return Ok(original);
             }
-            serde_json::to_string(&(original, path, station)).map_err(|e| e.to_string())
+            serde_json::to_string(&(original, path, station, device)).map_err(|e| e.to_string())
         };
         let mut tests = Vec::new();
         let mut add = |key: String, subject: String, action: String, expected: String, definition: String| {
@@ -160,15 +163,13 @@ impl Project {
                 action.into(),
                 self.control_expectation(plant, f, format!("{} {} {} {}", f.text, f.value, f.priority, [f.min, f.max].into_iter().flatten().map(|n| n.to_string()).collect::<Vec<_>>().join(" … ")))?,
                 {
-                    let mut raw = serde_json::to_string(&(&plant.code, f, point)).map_err(|e| e.to_string())?;
-                    for id in f.clauses.iter().flat_map(crate::feedback::Clause::points).chain(f.feedback.iter().flat_map(|v| v.roles().map(|(_, p, _)| p))) {
-                        let signal = self.objects().data_points.get(id).ok_or("Funktionssignal fehlt")?;
-                        raw = definition(signal, format!("{raw}\n{}", serde_json::to_string(signal).map_err(|e| e.to_string())?))?;
+                    // Serialize the signal set once. Nested JSON strings grow exponentially with the number of channels.
+                    let mut signals = BTreeMap::new();
+                    for pid in f.point.into_iter().chain(f.clauses.iter().flat_map(crate::feedback::Clause::points)).chain(f.feedback.iter().flat_map(|v| v.roles().map(|(_, p, _)| p))) {
+                        let signal = self.objects().data_points.get(pid).filter(|p| p.plant == id).ok_or("Funktionssignal fehlt oder gehört zu einer anderen Anlage.")?;
+                        signals.insert(pid.as_u32(), (signal, contract(signal), connections.get(&signal.key(&plant.code))));
                     }
-                    match point {
-                        Some(p) => definition(p, raw)?,
-                        None => raw,
-                    }
+                    serde_json::to_string(&(&plant.code, f, station, signals)).map_err(|e| e.to_string())?
                 },
             );
         }

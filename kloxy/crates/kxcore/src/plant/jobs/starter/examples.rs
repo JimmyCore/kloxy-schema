@@ -3,8 +3,8 @@
 mod authored;
 use super::super::{new_workspace, readings, Brief, Standard, DRAWING, STRUCTURE};
 use super::*;
-pub(in crate::plant::jobs) use authored::Family;
 use authored::Inputs;
+pub(in crate::plant::jobs) use authored::{Family, Intent};
 use kxproject::{Connection, IoKind};
 use std::collections::BTreeMap;
 
@@ -135,12 +135,34 @@ fn reopen(root: &std::path::Path) -> Result<Workspace, String> {
 
 type Points = BTreeMap<&'static str, Vec<String>>;
 
+pub(in crate::plant::jobs) fn assess(p: &kxproject::Project, family: Family, intent: &[Intent]) -> Value {
+    let reason = family.check_intent(intent).and_then(|_| authored::resolve(p, family)).err();
+    let readiness = p.scoped_readiness(Target::Electrical, |_| true);
+    let blockers = readiness.questions.iter().filter(|q| q.blocker).count();
+    json!({"family":family,"eligible":reason.is_none() && p.objects().plants.iter().next().is_none(),
+        "reason":reason,"electricalBlockers":blockers,"partial":["planning"],"unsupported":["workshop","commissioning"],"verified":false})
+}
+
 pub(in crate::plant::jobs) fn generate(w: &mut Workspace, family: Family, title: &str) -> Result<Value, String> {
     let project = &w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project;
     if project.objects().plants.iter().next().is_some() {
         return Err("Anlagen bereits gezeichnet.".into());
     }
     let inputs = authored::resolve(project, family)?;
+    if matches!(family, Family::Heating) {
+        let mut result = super::draw_mixed(w, title, None)?;
+        let devices = result["devices"].as_array_mut().ok_or("Geräte fehlen.")?;
+        if devices.len() != MIXED.len() {
+            return Err("Geräte fehlen.".into());
+        }
+        for (device, role) in devices.iter_mut().zip(MIXED.iter()) {
+            device["tag"] = json!(format!("{}{}", role.code, role.number));
+            device.as_object_mut().ok_or("Gerät fehlt.")?.remove("field");
+        }
+        return Ok(
+            json!({"title":title,"verified":false,"groups":[{"plant":"H01","principle":result["sheets"]["principle"],"field":result["sheets"]["field"],"points":result["points"],"devices":result["devices"]}]}),
+        );
+    }
     let groups = family.groups();
     let points = register_assemblies(w, groups, &inputs)?;
     draw_assemblies(w, groups, &points, &inputs, title)
@@ -191,6 +213,10 @@ fn register_assemblies(w: &mut Workspace, groups: &[Assembly], inputs: &Inputs) 
                 }
             }
         }
+        let plants = p.objects().plants.iter().map(|(id, _)| id).collect::<Vec<_>>();
+        for plant in plants {
+            changes.push(descriptions::propose(p, plant)?);
+        }
         Ok((changes, "Anlage erstellt.".into()))
     })?;
     if !links.is_empty() {
@@ -210,15 +236,14 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inpu
     let plan = plan_sheets(&w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project, &[], &layout, &[], &default_width)?;
     let k = w.doc.kloxy.as_mut().ok_or("KXS fehlt.")?;
     let original = k.open_sheet(1).ok_or("Startblatt fehlt.")?;
-    label(k, 1, [80., 670.], title, 26.)?;
-    label(k, 1, [80., 330.], "Version 1   /   Schnittstellen sind Beispiele. Antriebe, Schutz, Kanäle und Adressen prüfen.", 14.)?;
+    let mut contents = Vec::new();
     for (i, g) in groups.iter().enumerate() {
         let page = |role| plan.sheets.iter().find(|s| s.role == role && s.plant == g.code).map(|s| s.number).ok_or("Blattrolle fehlt.");
         let principle = page(SheetRole::Principle)?;
         let field = page(SheetRole::Field)?;
         let mut devices = vec![];
         let group_name = inputs.name(g.code, g.title);
-        label(k, 1, [80., 570. - 80. * i as f64], &format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, group_name), 17.)?;
+        contents.push(([80., 570. - 80. * i as f64], format!("{}    {}    /    Prinzip {principle}    /    Feld {field}", g.code, group_name)));
         for (n, role, kind) in [(principle, "Prinzip", SheetKind::Principle), (field, "Feldanschlüsse", SheetKind::Electrical)] {
             let title = format!("{}   /   {} · {role}", g.code, group_name);
             add_page(k, original, n, &title, g.code, kind)?;
@@ -280,6 +305,11 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inpu
                 label(k, n, [120., 105.], &format!("Heizung, Lüftung und CO₂ · Kühlung für {} Räume vorgesehen · keine Mengenermittlung", count - 1), 12.)?;
             }
         }
+    }
+    label(k, 1, [80., 670.], title, 26.)?;
+    label(k, 1, [80., 330.], "Version 1   /   Schnittstellen sind Beispiele. Antriebe, Schutz, Kanäle und Adressen prüfen.", 14.)?;
+    for (at, line) in contents {
+        label(k, 1, at, &line, 17.)?;
     }
     Ok(json!({"groups":output,"title":title,"verified":false}))
 }

@@ -17,6 +17,7 @@ fn text(field: Field, area: [f64; 4]) -> TextField {
 pub fn field(id: &str, family: &str, names: &[&str], down: bool) -> SymbolDefinition {
     let width = if names.len() == 2 { 180. } else { 100. };
     let bottom = if down { -60. } else { 0. };
+    let caption = bottom + if down { 12. } else { 21. };
     let mut def = SymbolDefinition {
         id: id.into(),
         name: id.into(),
@@ -25,12 +26,12 @@ pub fn field(id: &str, family: &str, names: &[&str], down: bool) -> SymbolDefini
         device: true,
         frame: [-width / 2., bottom, width, 60.],
         drawing: vec![graphic(Form::Rect { area: [-width / 2., bottom, width, 60.] })],
-        fields: vec![text(Field::Tag, [-width / 2. + 8., bottom + 26., width - 16., 13.]), text(Field::Text(3), [-width / 2. + 8., bottom + 12., width - 16., 11.])],
+        fields: vec![text(Field::Tag, [-width / 2. + 8., caption + 14., width - 16., 13.]), text(Field::Text(3), [-width / 2. + 8., caption, width - 16., 11.])],
         ..Default::default()
     };
     for (i, name) in names.iter().enumerate() {
         let x = (i as f64 - (names.len() - 1) as f64 / 2.) * 120.;
-        def.pins.push(SymbolPin { name: name.to_string(), at: [x, 0.], lettering: Lettering { area: [5., if down { -17. } else { 5. }, 35., 11.], look: Default::default() } });
+        def.pins.push(SymbolPin { name: name.to_string(), at: [x, 0.], lettering: Lettering { area: [x + 5., if down { -17. } else { 5. }, 35., 11.], look: Default::default() } });
     }
     def
 }
@@ -40,8 +41,10 @@ pub fn terminal() -> SymbolDefinition {
     def.frame = [-10., -10., 20., 20.];
     def.drawing = vec![graphic(Form::Rect { area: def.frame }), line([0., -10.], [0., 10.])];
     def.fields = vec![text(Field::Tag, [17., -6., 60., 14.])];
-    def.pins[0].at = [0., -10.];
-    def.pins[1].at = [0., 10.];
+    for (pin, y) in def.pins.iter_mut().zip([-10., 10.]) {
+        pin.at = [0., y];
+        pin.lettering.area = [-27., y - 5., 22., 11.];
+    }
     def
 }
 

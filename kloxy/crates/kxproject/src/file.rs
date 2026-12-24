@@ -139,6 +139,16 @@ pub struct Found {
 /// file on the way that cannot be read is reported with its error, so the schematic does not open as if it had no
 /// project.
 pub fn find_project(schematic: &Path) -> Result<Option<Found>, FileError> {
+    search_owners(schematic, false)
+}
+
+/// Explicit project jobs cannot choose an owner by filename or directory order.
+pub fn unique_project(schematic: &Path) -> Result<Option<Found>, FileError> {
+    search_owners(schematic, true)
+}
+
+fn search_owners(schematic: &Path, strict: bool) -> Result<Option<Found>, FileError> {
+    let mut owner = None;
     let start = plain(schematic.canonicalize().unwrap_or_else(|_| schematic.to_path_buf()));
     for dir in start.ancestors().skip(1) {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
@@ -147,11 +157,21 @@ pub fn find_project(schematic: &Path) -> Result<Option<Found>, FileError> {
         for file in files {
             let project = Project::read(&file)?;
             if let Some(id) = project.schematic_at(&file, schematic) {
-                return Ok(Some(Found { file, project, schematic: id }));
+                if strict {
+                    let key = same_file_key(schematic);
+                    let ambiguous = project.objects().schematics.iter().any(|(other, s)| other != id && !s.file().is_empty() && same_file_key(&dir.join(s.file())) == key);
+                    if ambiguous || owner.is_some() {
+                        return Err(FileError::Text("Mehrdeutige Projektzuordnung.".into()));
+                    }
+                }
+                owner = Some(Found { file, project, schematic: id });
+                if !strict {
+                    return Ok(owner);
+                }
             }
         }
     }
-    Ok(None)
+    Ok(owner)
 }
 
 /// A path without the `\\?\` prefix Windows gives a canonical path, as the user knows it.

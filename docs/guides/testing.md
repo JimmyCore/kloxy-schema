@@ -322,6 +322,15 @@ The replay checks a failed edit, preview isolation, repeat execution, a renamed 
 copy, revision comparison and a reviewed drawing proposal. Keep `replay.json` with the
 disposable projects. Its output hashes identify observations from that run.
 
+To exercise installation without keyboard automation, use a fresh output directory
+and run `node tools/package-lifecycle.mjs "<previous>" <previous-id> "<candidate>" <id> "<output>"`.
+The host prepares an isolated profile, saves the prior H01 job, checks migration
+preview and interrupted staging, then runs the installed SDK replay. Studio opens
+a disposable copy through its benchmark entry point. The host checks rollback,
+activation and a fresh offline install against the saved job. Keep delivery.json,
+the SDK replay and the cold reopen report together. An isolated profile still
+requires independent clean-account verification.
+
 In a dedicated Windows desktop session with Studio closed, run
 `tools/desktop-cycle.ps1 -Package <folder> -Id <digest> -PreviousPackage <prior-folder> -PreviousId <prior-digest>`.
 Supply trusted package identities independently. The test uses a fresh directory,

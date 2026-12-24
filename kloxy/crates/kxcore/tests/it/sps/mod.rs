@@ -40,6 +40,12 @@ pub(crate) fn wired_coils(w: &mut kxcore::Workspace) {
 
 /// Use the desktop commands to install the input module before the planner assigns feedback.
 pub(crate) fn feedback_station(linked: bool) -> (kxcore::Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere) {
+    input_stations(linked, false)
+}
+pub(crate) fn transfer_station(linked: bool) -> (kxcore::Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere) {
+    input_stations(linked, true)
+}
+fn input_stations(linked: bool, pair: bool) -> (kxcore::Workspace, kxtest::Projekt, kxcore::projdata::CompanyDirHere) {
     let (mut w, p, firm, page, form) = station::open_sample("pump-feedback");
     if !linked {
         drop(w);
@@ -51,5 +57,11 @@ pub(crate) fn feedback_station(linked: bool) -> (kxcore::Workspace, kxtest::Proj
     station::put_cpu(&mut w, page);
     let placed = kxcore::exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=1;steckplatz=0;typ=PCD2.E110;blatt=990;formular={form}")));
     assert!(placed.ok, "{}", placed.message);
+    if pair {
+        let id = kxsdk::api::library::plc::native_id(&kxcore::projdata::company_dir(), "PCD2.M4560").unwrap();
+        station::put_on(&mut w, page, &id, 1300., 600.);
+        let second = kxcore::exec_arg(&mut w, "plc.module", Some(&format!("aktion=stecken;station=2;steckplatz=0;typ=PCD2.E110;blatt=991;formular={form}")));
+        assert!(second.ok, "{}", second.message);
+    }
     (w, p, firm)
 }

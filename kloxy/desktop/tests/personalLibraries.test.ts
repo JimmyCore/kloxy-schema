@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFolder, MAX_FOLDER_DEPTH, copyStandard, folder, member, moveFolder, outline, personalTree, readLayout, resolveMember, setMember, updateFolder, validateLayout } from "../src/symbols/personalLibraries.ts";
+import { graphicFolders, copyFolder, MAX_FOLDER_DEPTH, copyStandard, folder, member, moveFolder, outline, personalTree, readLayout, resolveMember, setMember, updateFolder, validateLayout } from "../src/symbols/personalLibraries.ts";
 import { buildRows, type SymEntry } from "../src/symbols/explorerRows.ts";
 import type { SymFound } from "../src/symbols/ipc.ts";
 
@@ -106,4 +106,18 @@ test("a move checks the full height of the source subtree", () => {
   }
   assert.equal(moveFolder(root, branch.key, dest.key), root);
   assert.equal(validateLayout({ roots: [root], active: root.key }), "");
+});
+
+test("graphic choices follow personal shortcuts and never inherit an equal ID from another library", () => {
+  const ref = member(motor("FEM999"));
+  const root = folder("Antriebe");
+  const first = setMember(folder("Lüftung"), ref, true);
+  const second = setMember(folder("Heizung"), ref, true);
+  root.children = [first, second];
+  const paths = () => graphicFolders(readLayout(JSON.stringify({ roots: [root], active: root.key })));
+  const arg = JSON.stringify({ ...ref, revision: "2" });
+  assert.deepEqual(paths()(arg), ["Antriebe › Lüftung", "Antriebe › Heizung"]);
+  assert.deepEqual(paths()(JSON.stringify({ ...ref, lib: "B.ewl" })), []);
+  root.children[0] = setMember(first, ref, false);
+  assert.deepEqual(paths()(arg), ["Antriebe › Heizung"]);
 });

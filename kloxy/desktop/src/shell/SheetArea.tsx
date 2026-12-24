@@ -197,7 +197,7 @@ export function SheetPane({ tab, active, boot, wire }: { tab: SheetTab; active: 
     };
   }, [active]);
   return (
-    <div ref={host} className="sheet-host" tabIndex={-1} role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>
+    <div ref={host} className="sheet-host" data-workspace-zone="" tabIndex={-1} role="tabpanel" aria-label={tab.page === null ? "Alle Blätter" : `Blatt ${tab.page}`} style={active ? undefined : { display: "none" }}>
       <canvas ref={base} />
       <canvas ref={over} className="over" />
     </div>

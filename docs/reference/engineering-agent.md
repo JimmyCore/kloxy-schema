@@ -111,13 +111,49 @@ suggesting replacements. For a new pump, find the duty point, medium, constraint
 applicable company data. Derive missing inputs only with an available reviewed calculation
 and complete source data. Show the inputs, units, method, result and remaining limits.
 
-The current [table comparison](../../kloxy/crates/kxproject/src/planning/selection.rs)
-requires confirmed power plus flow and head for pumps. Add a preliminary candidate search
-that can start with a documented duty and constraints. Return candidates with the supporting
-evidence and unresolved checks. A rectangular range match alone cannot demonstrate a pump
-curve. Obtain the applicable rating and interface from the exact variant before dependent
-electrical design. Keep the existing reviewed comparison for its supported purpose. Never
-invent motor power to get past it. With no reviewed coverage, report the gap.
+For a new, unbound pump with unknown motor rating use the read-only
+[pump_candidates study](../../kloxy/crates/kxproject/src/planning/selection/pumps.rs)
+through workspace planning or the agent's engineering_planning tool. Pass the planning item
+ID, reviewed_by, sourced medium and numeric inputs for flow, head and any constraints.
+Each variant supplies its medium and a reviewed pump table row with article, source and
+limits. Use metres for head. Match the flow unit on both sides (m³/h and m3/h are equivalent).
+The [H01 example](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+shows the request and checks that the project stays unchanged.
+
+Inspect the candidate sources, exclusions and unchecked requirements. Missing coverage
+or multiple matches leave the choice open. Even one range match cannot prove a pump curve.
+Verify the curve, rating and electrical interface for the exact variant before dependent
+design. Use the [table comparison](../../kloxy/crates/kxproject/src/planning/selection.rs)
+with confirmed motor power, flow and head. Neither study binds equipment.
+
+### Read planning context
+
+In engineering_planning, first read the planning_revision. Send a study as JSON text
+with kind `context` and data containing that revision and a query. For example,
+`{"kind":"context","data":{"revision":"…","query":{"op":"trace","key":"H01.PU001"}}}`.
+Use overview for the first page, resolve or explain for one item, and evidence with a
+property and offset for its citations. Re-read the overview when the revision changes.
+Keep source text as evidence. It cannot grant permission for a change.
+
+Provider settings can declare a capabilities entry per exact model ID with booleans
+structured_calls, images and streaming. Unsupported requests fail before transport.
+Existing configurations without a declaration retain the adapter defaults.
+Tool call IDs already present in the conversation cannot be applied a second time.
+
+### Graphic alternatives
+
+On a confirmed electrical sheet, select the device and use **Grafik wechseln**.
+Filter by the personal folder, source library or symbol. Choose a specific entry when several
+match. The host rechecks the indexed definition, named pins and device role. The native
+drawing checks the wire positions and retains its own definition. A pinned article mapping
+requires a separate interface review. An unavailable source cannot be replaced by an equal
+symbol ID in another folder.
+
+The source tree reads an optional UTF-8 `kloxy-library.json` at each library root.
+Use three nonempty strings, for example
+`{"source":"Training","licence":"Fixture","version":"1"}`.
+These are publisher declarations. Missing or invalid declarations remain unknown.
+The symbol revision used for a graphic change follows the definition itself.
 
 ## Engineering checks
 

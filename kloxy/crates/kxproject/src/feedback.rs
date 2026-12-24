@@ -207,6 +207,18 @@ fn feedback_survives_copy_undo_and_file_round_trip() {
     });
     let delta = p.apply(&Edit::Set(plant.into(), Object::Plant(changed))).unwrap().delta;
     let old = p.protocol(plant).unwrap();
+    let (aggregate, original) = p.objects().aggregates.iter().next().map(|(id, a)| (id, a.clone())).unwrap();
+    let mut replacement = original.clone();
+    replacement.article = "Replacement".into();
+    let mut bus = original.clone();
+    bus.connection = crate::Connection::Bus;
+    for device in [replacement, bus] {
+        let edit = p.apply(&Edit::Set(aggregate.into(), Object::Aggregate(device))).unwrap().delta;
+        let changed = Project::from_text(&p.to_text()).unwrap().protocol(plant).unwrap();
+        assert_ne!(old.tests.iter().find(|t| t.id == "fn-pump").unwrap().definition, changed.tests.iter().find(|t| t.id == "fn-pump").unwrap().definition);
+        p.revert(&edit).unwrap();
+        assert_eq!(old.tests, p.protocol(plant).unwrap().tests);
+    }
     let expected = &old.tests.iter().find(|t| t.id == "fn-pump").unwrap().expected;
     for field in ["30 s", "Befehl EIN", "Brief", "Abhängig von"] {
         assert!(expected.contains(field), "{expected}");

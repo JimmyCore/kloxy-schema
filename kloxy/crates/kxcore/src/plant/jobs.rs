@@ -1,4 +1,6 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
+mod exchange;
+pub use exchange::{exchange, exchange_file};
 mod membership;
 mod starter;
 use super::pages::{create_workspace, ProjectFormat};
@@ -15,7 +17,7 @@ use kxsdk::api::{
     standard::{drawing::Standard, sheet_structure::SheetStructure},
     tools::engineering::{EditScope, EnsurePlant, EnsurePump, JobError, Operation, PlantRef, Power, PumpRef},
 };
-pub use membership::{NativeAccess, NativeJob, ProjectDraft};
+pub use membership::{product_pack, ModulePreview, NativeAccess, NativeJob, ProjectDraft, StudioModule};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

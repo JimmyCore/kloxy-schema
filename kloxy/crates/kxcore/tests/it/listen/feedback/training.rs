@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 const LISTS: [&str; 4] = ["datenpunkte", "klemmen", "kabel", "stueck"];
 
-pub(super) fn collect() -> Value {
+pub(super) fn collect(coverage: &Value) -> Value {
     let _settings = kxcore::settings::SettingsHere::enter();
     let temp = kxtest::Temp::new("native-training");
     let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
@@ -23,6 +23,31 @@ pub(super) fn collect() -> Value {
         assert_eq!(&w.doc.project.as_ref().unwrap().project, native.project());
         let drawing = if preset.starts_with("h01-") { json!(kxcore::ai::evidence::heating::review(&mut w, preset).unwrap()) } else { json!(training::review(&mut w, preset).unwrap()) };
         let revision = drawing["revision"].as_str().unwrap();
+        let mut independent = kxcore::ai::evidence::functions::inspect(&mut w, preset, revision).unwrap();
+        if let Some(clauses) = super::super::release::clauses(coverage, &independent) {
+            let checks = independent["checks"].as_array_mut().unwrap();
+            let scope = checks.iter_mut().find(|row| row["field"] == "normative.clause").unwrap();
+            assert_eq!(scope["status"], "unverified");
+            scope["observed"] = json!("reviewed");
+            scope["review"] = clauses;
+            scope["severity"] = json!("info");
+            scope["status"] = json!("verified");
+            if checks.iter().all(|c| c["status"] == "verified") {
+                independent["status"] = json!("completed");
+                independent["verdict"] = json!("verified");
+            }
+        }
+        // The combined air path crosses two different ports of the same register.
+        if preset.starts_with("combined-") {
+            let row = independent["checks"].as_array().unwrap().iter().find(|r| r["object"] == "L02.T01" && r["field"] == "principle.branch").unwrap();
+            let v = &row["observed"];
+            let sheet = w.doc.model(v["page"].as_i64().unwrap()).unwrap();
+            let ports = kxsdk::api::principle::ports::points_of(&sheet);
+            let owner = |name: &str| ports.iter().find(|(pin, _, _)| v[name] == pin.as_u32()).and_then(|(_, _, placement)| *placement).unwrap();
+            let register = owner("peer");
+            assert_eq!(register, owner("back"));
+            assert!(sheet.placement(register).unwrap().master.is_none());
+        }
         let mut lists = json!({});
         for kind in LISTS {
             let data = w.doc.table_data(kind).unwrap();
@@ -33,7 +58,7 @@ pub(super) fn collect() -> Value {
         }
         drop(w);
         assert!(crate::projekt::twin::changed(&before, &crate::projekt::twin::snapshot(&target)).is_empty());
-        results[preset] = json!({"drawing":drawing,"lists":lists});
+        results[preset] = json!({"drawing":drawing,"lists":lists,"independent":independent});
     }
     results
 }
@@ -49,13 +74,22 @@ pub(super) fn consistent(samples: &Value) -> bool {
             "k01" => "K01.RV001.Y01 K01.TF001.X01 K01.TF002.X01",
             "r01" => "R01.CO001.X01",
             "combined" => "H02.PU001.R01 H02.PU001.S01 H02.RV001.Y01 H02.TF001.X01 L02.TF001.X01 L02.VE001.R01 L02.VE001.S01",
-            "h01" => "",
+            "h01" => "H01.PU001.S01 H01.PU001.R01 H01.MV001.Y01 H01.MV001.X01 H01.TF001.X01 H01.TF002.X01",
             _ => return false,
         };
         for (layout, base) in [("ch", 100), ("compact", 500)] {
             let sample = &samples[format!("{family}-{layout}")];
             let view = &sample["drawing"];
             let Some(revision) = view["revision"].as_str().filter(|s| !s.is_empty()) else { return false };
+            let independent = &sample["independent"];
+            if independent["revision"] != revision
+                || independent["records"] != *view
+                || independent["issued"] != false
+                || independent["engineeringRelease"] != false
+                || !super::checks::complete(independent, family, layout, signals, revision)
+            {
+                return false;
+            }
             let lists = &sample["lists"];
             if view["issued"] != false || view["records"]["rows"] != n || lists["datenpunkte"]["table"] != view["records"] || lists.as_object().is_none_or(|m| m.len() != LISTS.len()) {
                 return false;
@@ -110,4 +144,25 @@ pub(super) fn consistent(samples: &Value) -> bool {
         }
     }
     true
+}
+
+pub(super) fn mutations(samples: &Value) {
+    for fault in ["remove", "duplicate", "status", "value", "source", "object", "expected"] {
+        let mut altered = samples.clone();
+        let rows = altered["h01-ch"]["independent"]["checks"].as_array_mut().unwrap();
+        let i = rows.iter().position(|r| r["field"] == "print.warnings" && r["object"] == "102").unwrap();
+        let clean = rows[i]["observed"] == json!([]);
+        match fault {
+            "remove" => {
+                rows.remove(i);
+            }
+            "duplicate" => rows.push(rows[i].clone()),
+            "status" => rows[i]["status"] = if clean { json!("failed") } else { json!("verified") },
+            "value" => rows[i]["observed"] = if clean { json!(["false warning"]) } else { json!([]) },
+            "object" => rows[i]["object"] = json!("101"),
+            "source" => rows[i]["source"] = json!("manufacturer"),
+            _ => rows[i]["expected"] = json!(["ignored"]),
+        }
+        assert!(!consistent(&altered), "{fault}");
+    }
 }

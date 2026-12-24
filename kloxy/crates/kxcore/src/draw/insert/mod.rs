@@ -9,6 +9,7 @@
 mod date;
 mod generate;
 mod generate_all;
+mod graphics;
 mod kits;
 mod macros;
 mod overview;
@@ -19,11 +20,12 @@ pub use date::{date_text, insert_date};
 pub(crate) use generate::{equipment_key, GenerationBatch};
 pub use generate::{Drawn, Generated};
 pub use generate_all::{GenerationIssue, PlantRow, PlantRun, PlantState, ProjectRun};
+pub use graphics::{graphic_candidates, redraw, GraphicCandidate};
 pub use kits::{apply_kit_at, insert_kit, kit_index, kit_plan, kits, snap_kit_x, KitPlan};
 pub(crate) use macros::load_drawing;
 pub use macros::{apply_macro_at, insert_macro, save_objects, save_objects_with};
 pub use rails::{ewd_files, insert_net, macro_dir, macro_file, net_dir, rail_sets};
-pub use swap::{graphic_candidates, redraw, swap, swap_candidates, SwapCandidate};
+pub use swap::{swap, swap_candidates, SwapCandidate};
 
 use crate::workspace::Document;
 use kxmodel::symbol::SymbolDefinition;

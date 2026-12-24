@@ -20,7 +20,8 @@ fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
     let temp = kxtest::Temp::new("module-job");
     let root = temp.join("Schule Zürich");
     fs::create_dir(&root).unwrap();
-    let exe = root.join("kloxy-cli.exe");
+    // Keep the installed binary outside the disposable authoring tree.
+    let exe = temp.join("kloxy-cli.exe");
     fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
     let log = super::transcript::Transcript::default();
     let run = |args: &[&str], exit: i32| {

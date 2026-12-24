@@ -12,7 +12,7 @@ import { selectionMatches } from "../selection";
 import { useUi } from "../state";
 import { ArrangeSection } from "./inspector/ArrangeSection";
 import { DeviceSections } from "./inspector/DeviceSections";
-import { headSub, headTitle } from "./inspector/inspectorLogic";
+import { headSub, headTitle, selectionSummary } from "./inspector/inspectorLogic";
 import { LineSection } from "./inspector/LineSection";
 import { PositionSection } from "./inspector/PositionSection";
 import { SheetBar } from "./inspector/SheetBar";
@@ -70,22 +70,26 @@ export function Inspector() {
   const d = selectionMatches(detail, selPage, selectionKey) ? detail : null;
   const dev = d?.device;
   return (
-    <div className="sg-insp" role="region" aria-label="Eigenschaften der Auswahl" data-testid="selection-inspector" aria-busy={!current}>
+    <div id="selection-inspector" data-workspace-zone="" tabIndex={0} className="sg-insp" role="region" aria-label="Eigenschaften der Auswahl" data-testid="selection-inspector" aria-busy={!current}>
       <div className="sg-ins-head is-two is-sticky">
         <div className="t" role="status" aria-atomic="true">
           <b className={dev ? "sg-mono" : ""} title={d?.title}>{headTitle(d?.title, units)}</b>
           <span className="what" title={d?.sub || undefined}>{headSub(d?.sub, selPage)}</span>
         </div>
-        {d && <span className="acts">
-          <button type="button" className="sg-btn sg-btn--icon" title="Duplizieren (Strg+D)" aria-label="Duplizieren" onClick={() => runCommand("mod.copy")}>
+        {current && d && <span key={JSON.stringify([selPage, selectionKey, generation])} className="acts">
+          <button type="button" className="sg-btn sg-btn--icon" id="selection-duplicate" aria-keyshortcuts="Control+D" title="Duplizieren (Strg+D)" aria-label="Duplizieren" onClick={() => runCommand("mod.copy")}>
             <Copy size={16} />
           </button>
-          <button type="button" className="sg-btn sg-btn--icon" title="Löschen (Entf)" aria-label="Löschen" onClick={() => runCommand("mod.delete")}>
+          <button type="button" className="sg-btn sg-btn--icon" id="selection-delete" aria-keyshortcuts="Delete" title="Löschen (Entf)" aria-label="Löschen" onClick={() => runCommand("mod.delete")}>
             <Trash size={16} />
           </button>
         </span>}
       </div>
       {current && !d && <div role="alert">Auswahl geändert oder nicht verfügbar. Bitte erneut auswählen.</div>}
+      {current && d && <details id="selection-summary">
+        <summary>Objekte und Anschlüsse · Blatt {selPage} · Stand {generation}</summary>
+        <ul>{selectionSummary(d, dev?.views?.conns ?? []).map((line, i) => <li key={i}>{line}</li>)}</ul>
+      </details>}
       {d && <Sections key={selPage + "/" + selectionKey} d={d} />}
     </div>
   );

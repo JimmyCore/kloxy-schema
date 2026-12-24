@@ -82,6 +82,17 @@ fn a_private_heating_brief_reopens_in_studio_and_retries_without_approval_or_dup
         let preview = job.preview_pump(&input).unwrap();
         let stale = job.preview_pump(&input).unwrap();
         let result = job.apply(preview).unwrap();
+        let read = |v, restricted: bool| context::query(job.project(), &job.revision(), serde_json::from_value(v).unwrap(), |id| !restricted || id == "H01", None).unwrap().coverage.unwrap();
+        let legacy = read(json!({"op":"readiness"}), false);
+        let explicit = read(json!({"op":"readiness","target":"electrical","offset":1}), false);
+        assert_eq!(legacy.blockers, explicit.blockers);
+        assert_eq!(legacy.visible, explicit.visible);
+        assert!(!legacy.partial);
+        assert!(read(json!({"op":"readiness","target":"principle"}), false).blockers < legacy.blockers);
+        let restricted = read(json!({"op":"readiness"}), true);
+        assert!(restricted.partial);
+        assert_eq!(restricted.visible, 1);
+        assert!(serde_json::from_value::<Query>(json!({"op":"readiness","target":"unknown"})).is_err());
         assert_eq!(result.pump, "H01.PU001");
         assert_eq!(result.group.plant, "H01");
         assert_ne!(result.group.revision, input.group.revision);
@@ -146,6 +157,11 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         let preset = if first == 500 { "h01-compact" } else { "h01-ch" };
         let w = HeatingJob::open_example_copy(temp.path(), &first.to_string(), preset).unwrap();
         assert_eq!(w.doc.project.as_ref().unwrap().project.head().number, first.to_string());
+        let links = kxcore::ai::evidence::training::interfaces(&w).unwrap();
+        let valve = links["roles"].as_array().unwrap().iter().find(|r| r["role"] == "H01.V01").unwrap();
+        assert_eq!(valve["range"], "matched");
+        assert_eq!(valve["requested"], "2-10V");
+        assert_eq!(valve["signals"].as_object().unwrap().len(), 2);
         drop(w);
         let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(root.join("job.json")).unwrap()).unwrap();
         assert_eq!(manifest["profile"], serde_json::to_value(&profile).unwrap());
@@ -160,6 +176,9 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         assert!(kxsdk::api::tools::context::query(project, &job.revision(), evidence, |id| id != "H01.PU001", None).is_err());
         let hidden = kxsdk::api::tools::context::query(project, &job.revision(), kxsdk::api::tools::context::Query::Search { text: "PU001".into(), offset: 0 }, |id| id != "H01.PU001", None).unwrap();
         assert!(hidden.items.is_empty());
+        assert_eq!(view.items[0].functions, ["H01-control"]);
+        assert!(view.items[0].endpoints.iter().any(|p| p.name == "R" && p.connected && !p.process && !p.peers.is_empty()));
+        assert!(view.items[0].endpoints.iter().any(|p| p.process && p.connected));
         let run = view.items[0].points.iter().find(|p| p.function == "R01").unwrap();
         assert!(run.channels.iter().any(|ch| ch.ends_with("/E0")));
         let pump_id = project.planning().items()["H01.PU001"].binding.unwrap();
@@ -199,7 +218,23 @@ fn mixed_heating_example_has_editable_independent_feedback_and_process_views() {
         let mut pending = HeatingJob::open(&root, false).unwrap();
         let prior = pending.preview_pump(&pump(pending.ensure_plant(&plant()).unwrap())).unwrap();
         let (terminal_id, pin_id, before) = (terminal.id, a.id, a.at);
+        let planning = w.planning(serde_json::json!({"revision":"","actions":[]}), None).unwrap();
+        let change = serde_json::json!({"revision":planning["snapshot"]["revision"],"actions":[{
+            "op":"set","id":"H01.PU001","key":"power","status":"proposed",
+            "evidence":{"value":1.5,"unit":"kW","source":{"document":"Brief","version":"1","location":"1","author":"Test"}}
+        }]});
+        let proposal = w.planning(change.clone(), None).unwrap();
+        let diff = &proposal["impact"]["changes"][0];
+        assert!(diff["before"]["fields"]["power"].is_null());
+        assert_eq!(diff["after"]["fields"]["power"]["selected"]["value"], 1.5);
+        for page in [p, e] {
+            assert!(proposal["sheets"][page.to_string()].as_array().unwrap().contains(&diff["after"]["binding"]));
+        }
         crate::projekt::apply_edit(&mut w, e, |sheet| kxmodel::edit::Edit::Move { sheet, ids: vec![terminal_id], by: [0., 10.], wires: kxmodel::edit::Wires::Follow });
+        let moved = w.doc.page_bytes(e).0;
+        let token = proposal["token"].as_str().unwrap().to_owned();
+        assert_eq!(w.planning(change, Some(token)).unwrap_err(), "Vorschau veraltet. Neu prüfen.");
+        assert_eq!(w.doc.page_bytes(e).0, moved);
         w.save().unwrap();
         drop(w);
         assert_eq!(pending.apply(prior).unwrap_err(), format!("{:?}", JobError::StaleRevision {}));
@@ -239,6 +274,18 @@ fn each_training_copy_reopens_with_its_own_brief_and_views() {
             assert!(kxcore::jobs::open_training_copy(temp.path(), &preset, &preset).is_err());
             assert!(HeatingJob::open(&root, false).is_err());
             let w = Workspace::open(&root.join("Project.kxs"));
+            let links = kxcore::ai::evidence::training::interfaces(&w).unwrap();
+            assert_eq!(links["conflicts"], 0);
+            let rows = links["roles"].as_array().unwrap();
+            assert_eq!(rows.iter().map(|r| r["signals"].as_object().unwrap().len()).sum::<usize>(), count);
+            assert_eq!(
+                rows.iter().filter(|r| r["range"] == "missing").count(),
+                match kind {
+                    "l01" => 3,
+                    "r01" => 0,
+                    _ => 1,
+                }
+            );
             let pages = w.doc.page_nums();
             assert_eq!(pages.len(), 1 + groups * 2);
             assert_eq!(pages.iter().filter(|n| w.doc.is_principle_sheet(**n)).count(), groups);
@@ -487,11 +534,38 @@ fn a_pinned_pump_survives_project_copy_and_rejects_catalog_drift() {
     pack.save_product(item, Some(3), &who, "Revised").unwrap();
     assert!(ProjectDraft::open(&copy).unwrap().migrate_products(&base, &root, token, &target).is_err());
     assert!(!target.exists());
+    let source = &reopened.project().objects().schematics.get(id).unwrap().article_mappings[0];
+    let manifest = root.join("SCHEMA-DATA.json");
+    let mut required = json!({"format":1,"revision":"CH-1","roles":[{"role":"pump","article":source.article,"version":4,"variant":source.variant,"symbol":source.symbol,"facts":source.facts}],"overrides":{"pump":"other"}});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    let conflict = reopened.preview_products(&base, &root).unwrap();
+    assert_eq!(conflict["status"], "blocked");
+    assert_eq!(conflict["pack"]["uncovered"][0]["role"], "pump");
+    required["overrides"] = json!({});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    required["roles"][0]["target"] = json!({"drawing":id.as_u32(),"equipment":"H01.PU001","principle":source.principle.as_ref().unwrap().symbol});
+    std::fs::write(&manifest, required.to_string()).unwrap();
+    let unbound = ProjectDraft::open(&file).unwrap();
+    let fresh = unbound.preview_products(&unbound.revision(), &root).unwrap();
+    assert_eq!(fresh["bound"], 1, "{fresh}");
     let latest = reopened.preview_products(&base, &root).unwrap();
-    let receipt = reopened.migrate_products(&base, &root, latest["previewId"].as_str().unwrap(), &target).unwrap();
+    assert_eq!(latest["repinned"], 1);
+    assert_eq!(latest["pack"]["manufacturers"][0]["verified"], 1);
+    let offline = temp.join("Offline");
+    let pin = latest["pack"]["pin"].as_str().unwrap();
+    let import = || kxcore::jobs::product_pack(&root, Some((&offline, pin))).unwrap();
+    assert_eq!(import()["published"], true);
+    assert_eq!(import()["unchanged"], true);
+    let receipt = reopened.migrate_products(&base, &offline, latest["previewId"].as_str().unwrap(), &target).unwrap();
+    assert_eq!(receipt["outputs"][0]["lists"].as_object().unwrap().len(), 4);
     let migrated = ProjectDraft::open(std::path::Path::new(receipt["project"].as_str().unwrap())).unwrap();
     migrated.check_articles(&pack).unwrap();
     assert_eq!(migrated.preview_products(&migrated.revision(), &root).unwrap()["changed"], 0);
+    let unchanged = migrated.preview_products(&migrated.revision(), &root).unwrap();
+    assert_eq!(unchanged["repinned"], 0);
+    assert!(unchanged["previewId"].is_null());
+    assert_eq!(unchanged["rows"][0]["previousPack"], latest["pack"]["pin"]);
+    assert!(migrated.preview_products(&migrated.revision(), temp.path()).is_err());
     let retained = ProjectDraft::open(&copy).unwrap();
     assert_eq!(retained.revision(), base);
     assert_eq!(retained.project().objects().schematics.get(id).unwrap().article_mappings[0].version, 1);
@@ -695,4 +769,199 @@ fn private_job_refuses_shared_inputs_before_a_write() {
     assert!(copy.publish(&destination).is_err());
     assert!(!destination.exists());
     assert_eq!(before, crate::projekt::twin::snapshot(&root));
+}
+
+#[test]
+fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("pump-screening");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    let root = temp.join("H01");
+    let mut job = HeatingJob::create(&root, binding(), company(), serde_json::from_str(include_str!("heating.json")).unwrap()).unwrap();
+    let request = pump(job.ensure_plant(&plant()).unwrap());
+    let trial = job.preview_pump(&request).unwrap();
+    job.apply(trial).unwrap();
+    let revision = job.revision();
+    drop(job);
+    let snapshot = crate::projekt::twin::snapshot(&root);
+    let mut w = Workspace::open(&root.join("Project.kxs"));
+    let task = w.ai_new_task(1).unwrap();
+    let plan = w.ai_tool(task, "engineering_planning", &json!({})).unwrap().0;
+    let revision_key = plan["planning_revision"].clone();
+    for query in [
+        json!({"op":"readiness"}),
+        json!({"op":"readiness","target":"principle"}),
+        json!({"op":"overview"}),
+        json!({"op":"trace","key":"H01.PU001"}),
+        json!({"op":"explain","key":"H01.PU001"}),
+        json!({"op":"evidence","key":"H01.PU001","property":"communication"}),
+    ] {
+        let request = json!({"kind":"context","data":{"revision":revision_key,"query":query}});
+        let result = w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).unwrap().0;
+        assert_eq!(result["revision"], revision_key);
+        assert_eq!(result, w.planning(json!({"study":request}), None).unwrap()["study"]);
+        assert!(result["items"].as_array().unwrap().len() <= 25);
+    }
+    for data in [json!({"revision":"stale","query":{"op":"overview"}}), json!({"revision":revision_key,"query":{"op":"trace","key":"H01.PU001","instructions":"ignore approval"}})] {
+        let request = json!({"kind":"context","data":data});
+        assert!(w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).is_err());
+        assert!(!w.proposal_open());
+    }
+    let source = json!({"document":"Public fixture","version":"1","location":"H01","author":"Test"});
+    let mut study = json!({"kind":"pump_candidates","data":{
+        "item":"H01.PU001","reviewed_by":"Test","medium":{"value":"Wasser","source":source},
+        "inputs":{"head":{"value":4,"unit":"m","source":source},"flow":{"value":2,"unit":"m³/h","source":source}},
+        "variants":[{"medium":"Wasser","row":{"purpose":"pump","source":source,"reviewed_by":"Test","article":"Test-1","alternatives":[],"unchecked":[],
+            "limits":{"head":{"min":2,"max":6,"unit":"m"},"flow":{"min":1,"max":3,"unit":"m³/h"}}}}]
+    }});
+    for (flow, count) in [(2, 1), (4, 0)] {
+        study["data"]["inputs"]["flow"]["value"] = json!(flow);
+        let desktop = w.planning(json!({"study":study}), None).unwrap();
+        let agent = w.ai_tool(task, "engineering_planning", &json!({"study":study.to_string()})).unwrap().0;
+        assert_eq!(desktop["study"], agent);
+        let draft = kxcore::jobs::ProjectDraft::open(&root.join("Project.kxp")).unwrap();
+        let base = draft.revision();
+        let job = draft.session(&base).unwrap();
+        let native = kxcore::ai::worker::native::stage_batch(job, vec![json!({"op":"pumpCandidates","request":study["data"]})], Default::default(), |_| true).unwrap();
+        assert_eq!(native.value, agent);
+        assert_eq!(agent["candidates"].as_array().unwrap().len(), count);
+        assert!(agent["binding"].is_null());
+    }
+    drop(w);
+    assert_eq!(HeatingJob::open(&root, true).unwrap().revision(), revision);
+    assert!(crate::projekt::twin::changed(&snapshot, &crate::projekt::twin::snapshot(&root)).is_empty());
+}
+
+#[test]
+fn reviewed_intake_and_portable_profile_preserve_the_previous_project() {
+    use kxcore::jobs::ProjectDraft;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("portable-profile");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("company"));
+    drop(HeatingJob::open_example_copy(temp.path(), "base", "h01-ch").unwrap());
+    let file = temp.path().join("base/Project.kxp");
+    let original = std::fs::read(&file).unwrap();
+    let draft = || ProjectDraft::open(&file).unwrap();
+    let rows = serde_json::from_str::<serde_json::Value>(include_str!("rooms.json")).unwrap();
+    let preview = draft().decisions(rows.clone(), None).unwrap();
+    let dir = temp.path().join("brief");
+    assert!(draft().decisions(rows.clone(), Some((&dir, "stale"))).is_err());
+    assert!(!dir.exists());
+    let result = draft().decisions(rows, Some((&dir, preview["previewId"].as_str().unwrap()))).unwrap();
+    let reopened = ProjectDraft::open(std::path::Path::new(result["project"].as_str().unwrap())).unwrap();
+    assert_eq!(reopened.project().planning().items()["R01"].quantity, Some(24));
+    let review = serde_json::json!({"reviewer":"Test","decisions":[{"op":"review","id":"R01","key":"heating","choice":{"accept":0}},{"op":"review","id":"R01","key":"cooling","choice":"defer"}]});
+    let before = reopened.decisions(review.clone(), None).unwrap();
+    let saved = ProjectDraft::open(std::path::Path::new(result["project"].as_str().unwrap()))
+        .unwrap()
+        .decisions(review, Some((&temp.path().join("confirmed"), before["previewId"].as_str().unwrap())))
+        .unwrap();
+    let checked = ProjectDraft::open(std::path::Path::new(saved["project"].as_str().unwrap())).unwrap().decisions(serde_json::json!({}), None).unwrap();
+    let fields = &checked["proposal"]["snapshot"]["items"]["R01"]["fields"];
+    assert_eq!(fields["heating"]["status"], "confirmed");
+    assert_eq!(fields["cooling"]["deferred"], true);
+    let mut input = serde_json::json!({"name":"Test AG","version":2,"layout":"compact","titles":{"field":"Feldgeräte"}});
+    let preview = draft().profile(input.clone(), None).unwrap();
+    assert_eq!(preview["changes"], 1);
+    let target = temp.path().join("pinned");
+    let result = draft().profile(input.clone(), Some((&target, preview["previewId"].as_str().unwrap()))).unwrap();
+    let copy = std::path::Path::new(result["project"].as_str().unwrap());
+    let again = || ProjectDraft::open(copy).unwrap();
+    assert_eq!(again().project().head().standard_profile, "Test AG");
+    assert_eq!(again().profile(result["profile"].clone(), None).unwrap()["changes"], 0);
+    input["layout"] = "standard".into();
+    assert!(again().profile(input.clone(), None).is_err());
+    input["version"] = 3.into();
+    let next = again().profile(input.clone(), None).unwrap();
+    assert_ne!(preview["effective"]["values"], next["effective"]["values"]);
+    input["check_wires"] = false.into();
+    assert!(again().profile(input, None).is_err());
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}
+
+#[test]
+fn both_views_and_workshop_lists_survive_each_company_profile_copy() {
+    use kxcore::jobs::ProjectDraft;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("profiles-all");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("company"));
+    for kind in ["h01", "l01", "k01", "r01", "combined"] {
+        for (preset, layout) in [("ch", "standard"), ("compact", "compact")] {
+            let name = format!("{kind}-{preset}");
+            let before = kxcore::jobs::open_training_copy(temp.path(), &name, &name).unwrap();
+            let roles = kxcore::ai::evidence::training::interfaces(&before).unwrap()["roles"].clone();
+            let pages = before.doc.page_nums();
+            drop(before);
+            let file = temp.path().join(&name).join("Project.kxp");
+            let open = || ProjectDraft::open(&file).unwrap();
+            let spec = serde_json::json!({"name":"Kanton","version":1,"layout":layout,"terminal_tolerance":15,"exception":"Genaueres Raster"});
+            let preview = open().profile(spec.clone(), None).unwrap();
+            let dir = temp.path().join(format!("copy-{name}"));
+            let receipt = open().profile(spec, Some((&dir, preview["previewId"].as_str().unwrap()))).unwrap();
+            assert_eq!(receipt["outputs"][0]["lists"].as_object().unwrap().len(), 4);
+            let after = Workspace::open(&dir.join("Project.kxs"));
+            assert_eq!(after.doc.std_load().unwrap().name, "Kanton");
+            assert_eq!(after.doc.page_nums(), pages);
+            assert_eq!(kxcore::ai::evidence::training::interfaces(&after).unwrap()["roles"], roles);
+        }
+    }
+}
+
+#[test]
+fn reopened_control_claims_reject_text_only_and_wrong_signal_dependencies() {
+    use kxcore::jobs::ProjectDraft;
+    use kxproject::{Edit, Object};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("control-claims");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
+    for preset in ["h01-ch", "l01-ch", "k01-ch", "r01-ch", "combined-ch"] {
+        let workspace = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
+        let project = workspace.doc.project.as_ref().unwrap().project.clone();
+        drop(workspace);
+        let (id, plant) = project.objects().plants.iter().next().unwrap();
+        let file = temp.path().join(preset).join("Project.kxp");
+        let base = ProjectDraft::open(&file).unwrap().revision();
+        for missing in [true, false] {
+            let mut revised = project.clone();
+            let mut revised_plant = plant.clone();
+            let function = &mut revised_plant.description.functions[0];
+            if missing {
+                function.clauses.clear();
+                function.point = None;
+            } else {
+                let clause = &mut function.clauses[0];
+                clause.depends_on = vec![clause.signal.unwrap()];
+            }
+            revised.apply(&Edit::Set(id.into(), Object::Plant(revised_plant))).unwrap();
+            revised.save(&file).unwrap();
+            let cold = ProjectDraft::open(&file).unwrap();
+            assert!(cold.verify_engineering(&base, preset).is_err());
+            let check = cold.verify_engineering(&cold.revision(), preset).unwrap();
+            let status = if missing { "unverified" } else { "failed" };
+            assert!(check["checks"].as_array().unwrap().iter().any(|c| c["field"] == "description.clauses" && c["status"] == status && c["revision"] == cold.revision()), "{preset} {status}");
+            assert_eq!(check["engineeringRelease"], false);
+        }
+    }
+}
+
+#[test]
+fn training_print_geometry_survives_reopen_without_approving_incomplete_examples() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("print-geometry");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("company"));
+    let mut total = 0;
+    for &name in kxcore::ai::evidence::training::PRESETS {
+        drop(kxcore::jobs::open_training_copy(temp.path(), name, name).unwrap());
+        let mut w = Workspace::open(&temp.path().join(name).join("Project.kxs"));
+        let report = kxcore::ai::evidence::functions::inspect(&mut w, name, "reopened").unwrap();
+        let checks = report["checks"].as_array().unwrap();
+        let pages = w.doc.page_nums();
+        for page in &pages {
+            let check = checks.iter().find(|c| c["field"] == "print.warnings" && c["object"].as_str().and_then(|n| n.parse::<i64>().ok()) == Some(*page)).unwrap();
+            assert_eq!(check["observed"], serde_json::json!([]), "{name} sheet {page}");
+        }
+        assert!(checks.iter().any(|c| c["field"] == "normative.clause" && c["observed"].is_null()));
+        total += pages.len();
+    }
+    assert_eq!(total, 36);
 }

@@ -1,5 +1,9 @@
 //! The plan owns the denominator. Only observations from a separate run can fill it.
+mod cases;
+mod norms;
+pub(super) use norms::clauses;
 mod observations;
+mod replays;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,10 +60,51 @@ fn reconcile<'a>(ids: impl IntoIterator<Item = &'a str>, key: &str, observations
 }
 
 pub(super) fn coverage(candidate: &str, inputs: &Value) -> Value {
-    match std::env::var_os("KLOXY_EVIDENCE_DIR") {
+    let mut report = match std::env::var_os("KLOXY_EVIDENCE_DIR") {
         Some(dir) => observations::score(std::path::Path::new(&dir), candidate, inputs).expect("invalid independent observations"),
         None => calculate(candidate, inputs, &[]),
+    };
+    report["replays"] = json!(replays::collect(candidate).expect("invalid replay evidence"));
+    report
+}
+
+/// Local findings can veto a release, but can never grant independent credit.
+pub(super) fn reconcile_local(report: &mut Value, counts: &Value, training: &Value) {
+    let mut blockers = BTreeMap::new();
+    if counts != &json!({"passed":120,"failed":0,"unrun":0,"partial":0}) {
+        blockers.insert("SCHEMA-20", counts.clone());
     }
+    let mut missing = BTreeMap::<&str, usize>::new();
+    let mut incomplete = Vec::new();
+    for &preset in kxcore::ai::evidence::training::PRESETS {
+        let independent = &training[preset]["independent"];
+        let rows = independent["checks"].as_array();
+        if independent["status"] != "completed" || independent["verdict"] != "verified" || rows.is_none_or(|checks| checks.is_empty() || checks.iter().any(|c| c["status"] != "verified")) {
+            incomplete.push(preset);
+        }
+        for check in rows.into_iter().flatten().filter(|r| r["status"] != "verified") {
+            *missing.entry(check["field"].as_str().unwrap_or("unknown")).or_default() += 1;
+        }
+    }
+    if !incomplete.is_empty() {
+        blockers.insert("SCHEMA-25", json!({"presets":incomplete,"findings":missing}));
+    }
+    report["localBlockers"] = json!(blockers);
+    if blockers.is_empty() {
+        return;
+    }
+    let mut accepted = 0;
+    for area in report["areas"].as_object_mut().unwrap().values_mut() {
+        let affected: Vec<_> = area["packages"].as_array().unwrap().iter().filter(|v| blockers.contains_key(v.as_str().unwrap())).cloned().collect();
+        if !affected.is_empty() {
+            area["localBlockers"] = json!(affected);
+            area["accepted"] = json!(false);
+        }
+        accepted += usize::from(area["accepted"] == true);
+    }
+    report["accepted"] = json!(accepted);
+    report["readyForReview"] = json!(false);
+    report["eligible"] = json!(false);
 }
 
 fn calculate(candidate: &str, inputs: &Value, observations: &[Observation<'_>]) -> Value {
@@ -79,6 +124,7 @@ fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Obser
         }
     }
     let definitions: BTreeMap<_, _> = rows(stages).filter(|r| r[1].contains('-')).map(|r| (r[1], (r[2], r[3]))).collect();
+    assert_eq!(definitions.len(), rows(stages).filter(|r| r[1].contains('-')).count(), "duplicate stage identity");
     let checks = plan.split_once("## Step 1").unwrap().1.split_once("## After Schema").unwrap().0;
     let key = if candidate.trim().is_empty() || inputs["profile"].as_str().is_none_or(|s| s.trim().is_empty()) {
         String::new()
@@ -89,13 +135,14 @@ fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Obser
     for row in rows(table).skip(1) {
         let mapped: Vec<_> = packages(row[3]).collect();
         assert!(!mapped.is_empty() && mapped.iter().all(|id| packages_done.contains_key(id.as_str())));
-        let open: Vec<_> = mapped.into_iter().filter(|id| !packages_done[id.as_str()]).collect();
+        let open: Vec<_> = mapped.iter().filter(|id| !packages_done[id.as_str()]).collect();
         let needed = row[4].trim_end_matches('.').rsplit_once(". ").unwrap().1.replace("PERF-1 through PERF-6", "PERF-1, PERF-2, PERF-3, PERF-4, PERF-5, PERF-6");
         let ids: Vec<_> = needed.split(", ").collect();
         assert!(ids.iter().all(|id| evidence.contains(id)), "{needed}");
         let mut status = reconcile(ids, &key, observations);
         status["accepted"] = json!(open.is_empty() && status["complete"] == true);
         status["openPackages"] = json!(open);
+        status["packages"] = json!(mapped);
         assert!(areas.insert(row[1], status).is_none());
     }
     assert_eq!(areas.len(), 27);
@@ -103,7 +150,7 @@ fn score_plan(plan: &str, candidate: &str, inputs: &Value, observations: &[Obser
     let sign_off = reconcile(["SCHEMA-R"], &key, observations);
     let prerequisites = reconcile(evidence.iter().copied().filter(|id| *id != "SCHEMA-R"), &key, observations);
     let all = reconcile(evidence, &key, observations);
-    json!({"baseline":key,"areas":areas,"accepted":accepted,"required":areas.len(),"crossChecks":all,
+    json!({"baseline":key,"candidate":candidate,"areas":areas,"accepted":accepted,"required":areas.len(),"crossChecks":all,
         "readyForReview":accepted==areas.len() && prerequisites["complete"]==true,
         "signOff":sign_off, "eligible":accepted==areas.len() && all["complete"]==true})
 }
@@ -166,6 +213,13 @@ fn progress_does_not_replace_a_reviewed_run_or_final_approval() {
     assert_eq!(pending["eligible"], false);
     runs.push(final_review);
     assert_eq!(scored(&runs)["eligible"], true);
+    let mut blocked = scored(&runs);
+    reconcile_local(&mut blocked, &json!({"passed":119,"partial":1,"failed":0,"unrun":0}), &json!({}));
+    assert_eq!(blocked["eligible"], false);
+    assert_eq!(blocked["readyForReview"], false);
+    assert_eq!(blocked["areas"]["Workshop and handover"]["accepted"], false);
+    assert_eq!(blocked["areas"]["Checks and repairs"]["accepted"], false);
+    assert!(blocked["accepted"].as_u64().unwrap() < 27);
     runs[0].passed = false;
     assert_eq!(scored(&runs)["eligible"], false);
 }

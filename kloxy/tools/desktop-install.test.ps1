@@ -31,6 +31,16 @@ if (Test-Path -LiteralPath $target) { throw 'Preview created the destination.' }
 [void](& $install @first -Root $target -Action Install)
 $original = (Get-FileHash -LiteralPath $state).Hash
 [void](New-Item -ItemType Directory -Path (Join-Path $target '.staging-interrupted'))
+$manifestPath = Join-Path $second.Package 'manifest.json'
+$manifest = [IO.File]::ReadAllText($manifestPath)
+foreach ($field in 'worker','contract') {
+    $bad = $manifest | ConvertFrom-Json
+    $bad.$field = 'unsupported'
+    [IO.File]::WriteAllText($manifestPath,($bad | ConvertTo-Json -Depth 5))
+    $badId = (Get-FileHash -LiteralPath $manifestPath).Hash
+    Assert-Refused { & $install -Root $target -Action Install -Package $second.Package -Id $badId }
+}
+[IO.File]::WriteAllText($manifestPath,$manifest)
 $cli = Join-Path $second.Package 'kloxy-cli.exe'
 $bytes = [IO.File]::ReadAllBytes($cli)
 [IO.File]::Copy((Join-Path $first.Package 'kloxy-cli.exe'),$cli,$true)

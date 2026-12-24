@@ -1,5 +1,6 @@
 //! Sheet construction for fresh private drafts and original training examples.
 mod connections;
+mod descriptions;
 pub(super) mod examples;
 mod symbols;
 use super::{HeatingInput, Starter, GENERATION_SHEET_STRUCTURE};
@@ -95,6 +96,7 @@ fn register(w: &mut Workspace, plant_name: &str, names: &[String; 4]) -> Result<
             points.push(point.key("H01"));
             add(Object::DataPoint(point))?;
         }
+        changes.push(descriptions::propose(p, plant)?);
         Ok((changes, "Heizgruppe erstellt.".into()))
     })?;
     bind(w, links)?;

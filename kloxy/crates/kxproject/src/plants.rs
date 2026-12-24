@@ -314,6 +314,11 @@ pub struct AssemblyOrigin {
     pub project: String,
     pub drawing: String,
     pub groups: Vec<AssemblyGroup>,
+    /// Last generated values, keyed by the scoped data point, independent of later manual edits.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub labels: std::collections::BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub interfaces: String,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -339,6 +344,8 @@ pub struct AssemblyDevice {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Schematic {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product_pack: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assembly: Option<AssemblyOrigin>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

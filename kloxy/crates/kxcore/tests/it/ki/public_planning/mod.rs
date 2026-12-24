@@ -143,3 +143,5 @@ fn sheet_profiles_reserve_existing_numbers_and_keep_unbound_equipment_visible() 
 }
 
 mod heating_worker;
+
+mod catalogue;

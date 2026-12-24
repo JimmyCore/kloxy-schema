@@ -139,3 +139,18 @@ export function inspectorPage(count: number, page: number) {
   const index = clamp(page, 0, last);
   return { index, last, start: index * size, end: Math.min(count, (index + 1) * size) };
 }
+
+/** Only the current inspector payload is visible. Keep assistive navigation short on large selections. */
+export function selectionSummary(d: Pick<InspectDetail, "sel" | "wire">, connections: ViewsDetail["conns"]) {
+  const limit = 16;
+  const lines = ["Objekte: " + d.sel.slice(0, limit).join(", ")];
+  if (d.sel.length > limit) lines.push("Weitere Objekte: " + (d.sel.length - limit));
+  if (d.wire) lines.push("Leitungen: " + d.wire.runs + ", Segmente: " + d.wire.segments);
+  for (const c of connections.slice(0, limit)) {
+    const pages = c.at.slice(0, 4).map(a => a.page).join(", ");
+    const location = pages ? "Blatt " + pages + (c.at.length > 4 ? " …" : "") : "nicht gezeichnet";
+    lines.push(c.name.slice(0, 80) + (c.estimated ? " (geschätzt)" : "") + " · " + location);
+  }
+  if (connections.length > limit) lines.push("Weitere Anschlüsse: " + (connections.length - limit));
+  return lines;
+}

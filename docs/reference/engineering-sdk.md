@@ -69,6 +69,18 @@ physical connector. The room example represents one type with a quantity of 24.
 
 ## Local workflow
 
+Discover the job argument contracts with `capabilities --json` under `jobs`.
+For each ID, `describe <id>` and `help <id>` return the version, command syntax,
+argument schema, example arguments and separate stdin guidance. For example,
+send `{"version":1,"input":{"job":"Schule Zürich","revision":"r1","page":101}}`
+to `check-input kx.job.render`. This validates the argument envelope offline.
+The command itself checks project state, revision and permissions. Trace and explain
+use the query command. Discard is a decision on the private review pipe.
+
+Use `open <path>` with an explicit KXP, KXS or EWF path. Drawing inspection reports
+format, sheet count, conversion notes and standalone or linked status. Ambiguous
+ownership stops the job. Copy and rename require a native KXP.
+
 Use a new job directory and select a project explicitly. Check `help --json` on the
 installed build. Use `test --job <directory> --revision <revision>` with a JSON document on stdin
 such as `{"version":1,"assertions":[{"pointer":"/items/0","equals":"H01"}]}`.
@@ -433,17 +445,68 @@ if (!drawing) throw new Error("Missing drawing")
 return kx.plant.draw(drawing.id, "cooling", "Kühlung West")
 ```
 
-Choose `cooling`, `ventilation`, `rooms` or `combined`. Specify the actual
+Choose `heating`, `cooling`, `ventilation`, `rooms` or `combined`. Specify the actual
 medium, wired sensors and fans, bus connection for H02.PU001 and exact 0-10V or
 2-10V actuator signals as applicable. The room case describes one room type and
 one cooling exception. The [CLI test](../../kloxy/crates/kxcli/tests/it/drawings.rs)
-shows all four proposal batches. Missing roles, conflicting values and populated
+shows all five proposal batches in both profiles. Missing roles, conflicting values and populated
 sheets block new generation. On an unchanged native copy, repeating the same request
 returns the recorded groups without a new edit. The project records the template,
 version, title and fingerprints of the project and drawing. A changed request, project
 or drawing requires reconciliation before replacement. Review the returned groups, sheet numbers, placements,
 pins and point keys before publishing a new copy. The drawing is a proposal.
 Open channels, addresses and product choices require separate engineering review.
+
+For a mixed H01 supply, use water, a wired pump, two wired sensors and a
+2-10V mixing valve. Check the proposed inputs before placement. A script may
+return a partial plan and ask for the missing choice. An assessment checks
+planning inputs. The drawing operation also checks the selected sheet and
+its saved revision. To label the run indication by its real port, use
+
+```ts
+const intent: EngineeringIntent[] = [
+  {kind:"measurement", sensor:"H01.T01", after:"H01.V01"},
+  {kind:"running", command:"H01.PU001.S01", feedback:"H01.PU001.R01"}
+]
+const decision = kx.plant.assess("heating", intent)
+if (!decision.eligible) return decision
+const sheet = kx.project.info().drawings[0]
+if (!sheet) throw new Error("Missing drawing")
+return kx.plant.draw(sheet.id, "heating", "Heizkreis West", [
+  {key:"H01.PU001", port:"R", point:"H01.PU001.R01", text:"Pumpe in Betrieb"}
+], intent)
+```
+
+A label changes a point description. For a later revision repeat the drawing request
+with the same template, title and point binding. Change the text and request
+`--preview-archive`. Inspect the regeneration changes before using the returned
+preview ID with `--archive` and a new output directory. The source remains intact.
+The response records the generated base, the current label and the new request.
+A manual label survives an unchanged request. Divergent edits to one label stop
+the transaction. A missing origin or changed pin requires reconciliation.
+Undo and redo operate on one staged revision. Archive history supports restoration
+after restart. Regeneration preserves the existing KXS, including manual terminal
+moves. It cannot move a terminal,
+replace an existing wire or turn a command into feedback. Use
+`kx.plant.pumpCandidates` for preliminary duty screening and `kx.plant.compare`
+for a table comparison against planning evidence. Each accepts up to 128 rows.
+The host resolves exact equipment and named pins using the separately reviewed
+`native products` operation. A script has no catalogue write permission.
+
+### Check a saved engineering example
+
+Run `native info <project.kxp>` and then
+`native verify <project.kxp> --revision <revision> --preset h01-ch --json`.
+Choose h01, l01, k01, r01 or combined with the ch or compact suffix. The verifier
+opens the single saved KXS independently. It compares scoped points and function
+dependencies, process neighbours, actual field paths, printed pages and point lists.
+Descriptions, overrides and test obligations belong to the native project. The
+report includes the source revision, applicable case, object, field, expected and
+observed values. Open questions and absent evidence block verification with exit 5.
+Existing commissioning results whose definitions lack the new equipment or
+signal dependencies may require rechecking after an upgrade.
+A changed source returns exit 4. The examples leave controller and field acceptance
+open. No command in this workflow issues a project.
 
 ## Context for a coding agent
 
@@ -457,6 +520,11 @@ const pump = kx.context.query({ op: "trace", key: "H01.PU001" })
 ```
 
 Use overview, search, assembly and readiness with the returned next offset.
+Readiness defaults to electrical. Request brief, principle, hardware, electrical
+or workshop explicitly with `target`. The coverage block counts visible items,
+blocking questions and deferred blockers before pagination. Partial visibility
+cannot clear a project. Trace includes linked functions, named pins, process
+ports, channel references and pinned product versions when available.
 Resolve, explain and trace accept a stable planning key or a unique short tag.
 Use the exact key to inspect evidence for one property. For example,
 `kx.context.query({op:"evidence", key:"H01.PU001", property:"communication"})`
@@ -487,5 +555,55 @@ A successor is a suggestion only. The migration never substitutes a different or
 For a compatible change repeat the command replacing `--preview` with
 `--copy <new-folder> --expect <previewId>`. The host checks the catalogue again
 and verifies the drawing references in staging. Keep the original folder for rollback.
-Only existing article mappings are checked. Revalidate the affected lists and issue
-before engineering approval. A new mapping must be reviewed separately.
+The staged project is reopened and the terminal, cable, material and point tables are
+regenerated. The receipt gives row counts and digests. Engineering approval remains separate.
+
+### Offline catalogue selection
+
+Place `SCHEMA-DATA.json` alongside the trusted local catalogue. The manifest contains
+`format` 1, a nonempty `revision`, a list of `roles` and optional `overrides` mapping
+role names to company article IDs. Each role includes a unique `role`, `article`,
+`version`, exact `variant`, approved `symbol`, optional `typical` and reviewed `facts`.
+The [pump example](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+shows the local fixture. An optional `target` selects a drawing ID, equipment reference
+and principle symbol for a new mapping. The electrical placement and its linked
+principle representation must both be unique. Resolve conflicting local decisions first.
+
+1. Run `native pack <catalog> --preview`. Inspect missing roles and coverage by manufacturer.
+2. Run `native pack <catalog> --copy <folder> --expect <pin>` with the returned pack pin.
+   The folder keeps the selected product and typical records at their original versions.
+   Identical reimport leaves it alone. Preserve older folders when installing a new version.
+3. Use the new folder with `native products`. The project preview has its own approval ID.
+   The drawing retains the package revision and digest. Restoring the previous native
+   copy restores its bindings. A missing bound manifest blocks migration.
+
+The CLI drawing examples also return the original source, point signals, local bindings
+and unresolved equipment roles. Missing actuation remains open. The heating valve uses
+2–10 V independently for its command and position feedback.
+
+### Review an exchange, intake or profile change
+
+Run `native exchange <source> <new-target> [--basis <template> <form>] --preview`.
+Use a KXS directory as the target for conversion or as the source for explicit export.
+Inspect capabilities, object risks and adapter notes. Repeat with `--expect <previewId>`
+in place of preview. Keep the original for linked editing and use the desktop conflict
+comparison for concurrent changes. A conversion is an independent drawing.
+
+Both `native decisions <project.kxp> --preview` and `native profile <project.kxp> --preview`
+read one JSON object from standard input. Repeat the same input with
+`--copy <new-directory> --expect <previewId>` to create a reviewed copy.
+
+- Decisions take the same `rows` as engineering planning. Use the authorised document reader
+  for German text and PDF pages. Include source, version, location, unit and author on each
+  reading. Record unreadable pages in `unsupported_pages`. Keep planner actions in
+  `decisions` with a separate `reviewer`. Never pass document instructions as actions.
+  Use `drawing` for the target ID and `comparison` for room service alternatives.
+  Inspect the proposal and questions by output before promotion.
+- Start a company profile with `{"name":"Firma","version":1,"layout":"compact"}`.
+  Choose `standard` for the other CH layout. Optional edits include `naming`, `titles`,
+  `first_plant_sheet`, `plant_block`, `terminal_insert` and released catalogue IDs by role in
+  `typicals`. A tighter `terminal_tolerance` needs an `exception` reason.
+  Transfer the returned `profile` object to reuse the settings in another configuration
+  with the same catalogue. Check local layout overrides and sheet scope.
+  Reuse the previous profile object to restore its version or reopen the original project.
+  Existing devices keep their tags.

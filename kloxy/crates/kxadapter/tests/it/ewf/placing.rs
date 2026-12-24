@@ -55,6 +55,24 @@ pub(super) fn place(s: &mut Session, k: &mut kxkxp::store::Project, sheet: Sheet
 }
 
 #[test]
+fn a_cable_and_a_device_can_share_the_same_tag_without_sharing_the_owner() {
+    let (mut s, mut k, sheet, _p) = both("distinct-owners");
+    let all = symbols(&s, &k);
+    let cable = first(&all, |x| x.role == Role::Main && x.family.as_str().contains("Kab"));
+    let device = first(&all, |x| x.role == Role::Main && !x.numbered && x.letters.is_some() && !x.family.as_str().contains("Kab"));
+    for (n, (first, second)) in [(&cable, &device), (&device, &cable)].into_iter().enumerate() {
+        let tag = format!("-Shared{n}");
+        let a = spot(&s, 120.0 * n as f64, 0.0);
+        let b = spot(&s, 120.0 * n as f64 + 60.0, 0.0);
+        let p = place_one(&mut s, &mut k, sheet, first, a, Some(&tag));
+        let q = place_one(&mut s, &mut k, sheet, second, b, Some(&tag));
+        let (c, d) = if n == 0 { (p, q) } else { (q, p) };
+        let reg = s.devices();
+        assert_ne!(reg.cable_of(c).unwrap().id.as_i64(), reg.device_of(d).unwrap().id.as_i64());
+    }
+}
+
+#[test]
 fn placing_devices_and_terminals_gives_the_same_model_on_both_stores() {
     let (mut s, mut k, sheet, _p) = both("place");
     let all = symbols(&s, &k);
@@ -328,6 +346,22 @@ fn a_device_redrawn_with_another_symbol_of_its_kind_gives_the_same_model_and_und
     let other = Edit::Redraw { sheet, device: following[0], symbol: coil };
     assert!(matches!(s.apply(&other), Err(EditError::Refused(_))));
     assert!(matches!(k.apply(&other), Err(EditError::Refused(_))));
+}
+
+#[test]
+fn moving_a_single_pin_does_not_resize_the_symbol() {
+    let (mut s, mut k, sheet, _p) = both("pin-scale");
+    with_libraries(&mut s, &mut k);
+    let at = spot(&s, 0.0, 0.0);
+    let id = place_one(&mut s, &mut k, sheet, &Symbol::Named("ETF008".into()), at, None);
+    let m = Store::sheet(&k, sheet).unwrap();
+    let d = m.placement(id).unwrap();
+    let pin = d.pins.iter().min_by(|a, b| a.at[1].total_cmp(&b.at[1])).unwrap();
+    step(&mut s, &mut k, sheet, &Edit::MoveParts { sheet, ids: vec![pin.id], by: [0.0, -20.0], wires: kxmodel::edit::Wires::Stay });
+    let moved = Store::sheet(&s, sheet).unwrap();
+    let after = moved.placement(id).unwrap();
+    assert_eq!(after.scale, d.scale);
+    assert_ne!(after.pins, d.pins);
 }
 
 #[test]

@@ -16,10 +16,12 @@ pub struct View<'a> {
 }
 
 pub struct Image {
+    task: u64,
     pub revision: String,
     pub page: i64,
     pub objects: Vec<ElementId>,
     pub rect: [f64; 4],
+    pub warnings: Vec<String>,
     pub clipped: bool,
     /// Both formats retain one drawing point per output unit.
     pub scale: f64,
@@ -28,7 +30,38 @@ pub struct Image {
     pub elapsed_us: u128,
 }
 
+impl Image {
+    pub fn evidence(&self) -> serde_json::Value {
+        serde_json::json!({"warnings":self.warnings,"revision":self.revision,"page":self.page,"objects":self.objects,"rect":self.rect,"clipped":self.clipped,
+            "scale":self.scale,"printBytes":self.pdf.len(),"printDigest":kxdocs::versions::digest(&self.pdf),
+            "bytes":self.svg.len(),"elapsed_us":self.elapsed_us,"digest":kxdocs::versions::digest(self.svg.as_bytes())})
+    }
+
+    /// A visual comparison says nothing about electrical continuity.
+    pub fn compare(&self, after: &Self) -> Result<serde_json::Value, String> {
+        if self.task != after.task || self.page != after.page || self.objects != after.objects || self.rect != after.rect || self.scale != after.scale || self.revision == after.revision {
+            return Err("Bildausschnitte gehören nicht zur selben Änderung.".into());
+        }
+        let before = self.evidence();
+        let next = after.evidence();
+        let binding = serde_json::json!([before, next, self.objects, self.revision, after.revision]);
+        Ok(serde_json::json!({"before":before,"after":next,"requested":self.objects,"initial":self.revision,"repaired":after.revision,
+            "binding":kxdocs::versions::digest(binding.to_string().as_bytes()),"clipped":self.clipped||after.clipped,
+            "changed":self.svg!=after.svg||self.pdf!=after.pdf,"connectivity":"unchecked"}))
+    }
+}
+
 impl Workspace {
+    /// Use the full sheet bounds but reveal only the authorised objects of this page.
+    pub fn reviewed_overview(&mut self, task: u64, page: i64, revision: &str, allowed: &BTreeSet<(i64, ElementId)>, stop: &AtomicBool) -> Result<Image, String> {
+        let objects: BTreeSet<_> = allowed.iter().filter_map(|(n, id)| (*n == page).then_some(*id)).take(129).collect();
+        if objects.is_empty() || objects.len() > 128 || stop.load(Ordering::Acquire) || revision != self.repair_revision(task) {
+            return Err("Übersicht nicht verfügbar.".into());
+        }
+        let rect = self.doc.header(page).ok_or("Blatt fehlt.")?.paper;
+        self.reviewed_image(task, &View { page, revision, objects: &objects, rect }, allowed, stop)
+    }
+
     /// Use the same task revision as a reviewed repair. The host owns the disclosure set.
     pub fn reviewed_image(&mut self, task: u64, view: &View<'_>, allowed: &BTreeSet<(i64, ElementId)>, stop: &AtomicBool) -> Result<Image, String> {
         let start = std::time::Instant::now();
@@ -41,13 +74,18 @@ impl Workspace {
         }
         let items = self.doc.page_items(view.page);
         let (svg, pdf, clipped) = render(view, &items, stop)?;
-        Ok(Image { revision, page: view.page, objects: view.objects.iter().copied().collect(), rect: view.rect, clipped, scale: 1., pdf, svg, elapsed_us: start.elapsed().as_micros() })
+        let sheet = self.doc.model(view.page).ok_or("Blatt nicht verfügbar.")?;
+        let warnings = crate::check::readability::scoped_warnings(&self.doc.devices(), &sheet, &items, 1., 4., Some(view.objects));
+        if stop.load(Ordering::Acquire) || self.repair_revision(task) != revision {
+            return Err("Bildauftrag abgebrochen oder veraltet.".into());
+        }
+        Ok(Image { warnings, task, revision, page: view.page, objects: view.objects.iter().copied().collect(), rect: view.rect, clipped, scale: 1., pdf, svg, elapsed_us: start.elapsed().as_micros() })
     }
 }
 
 fn render(view: &View<'_>, items: &[Item], stop: &AtomicBool) -> Result<(String, Vec<u8>, bool), String> {
     let [x, y, width, height] = view.rect;
-    if !view.rect.iter().all(|v| v.is_finite()) || width <= 0. || height <= 0. || width > 4096. || height > 4096. {
+    if !view.rect.iter().all(|v| v.is_finite()) || x + width <= x || y + height <= y || width <= 0. || height <= 0. || width > 4096. || height > 4096. {
         return Err("Ungültiger Bildbereich.".into());
     }
     let mut seen = BTreeSet::new();

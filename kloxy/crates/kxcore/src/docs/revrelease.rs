@@ -37,6 +37,25 @@ impl Workspace {
         self.release_revision(reason, false)
     }
 
+    /// Inspect current pages and output sources without freezing or writing a release.
+    pub fn preview_workshop(&mut self) -> Result<serde_json::Value, String> {
+        let folder = self.doc.rev_guard()?;
+        let mut store = folder.store()?;
+        let i = open_index(&store).ok_or("Keine offene Revision.")?;
+        self.doc.rev_refresh_in(&mut store)?;
+        let revision = &store.revisions[i];
+        let bytes = self.workshop_files(revision)?;
+        let archive = kxcatalog::zip::Archive::open(&bytes, "Werkstattvorschau")?;
+        let raw = archive.text("Freigabe.json")?.ok_or("Nachweis fehlt.")?;
+        let mut result: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+        result["issued"] = false.into();
+        result["draft"] = true.into();
+        result["issued_by"] = serde_json::Value::Null;
+        result["projectRevision"] = self.doc.project_revision().into();
+        result["generation"] = self.doc.gen.into();
+        Ok(result)
+    }
+
     /// A workshop issue needs a configured release check. Ordinary revision tracking remains available without it.
     pub fn release_revision(&mut self, reason: Option<&str>, workshop: bool) -> Result<RevOut, String> {
         let f = self.doc.rev_guard()?;
@@ -148,6 +167,7 @@ impl Workspace {
         if self.doc.project.as_ref().is_some_and(|l| kxproject::Project::read(&l.file).as_ref().ok() != Some(&l.project)) {
             return Err("Projektdatei geändert. Vor der Werkstattausgabe neu öffnen.".into());
         }
+        files.push(("Aenderungen.json".into(), serde_json::to_vec(&rev::issue::change_record(revision)).map_err(|e| e.to_string())?));
         let mut tables = Vec::new();
         for kind in ["klemmen", "kabel", "stueck", "datenpunkte"] {
             let data = self.doc.table_data(kind)?;
@@ -158,9 +178,11 @@ impl Workspace {
         let numbers = self.doc.page_nums();
         files.push(("Schema.pdf".into(), self.doc.pdf_bytes(&numbers)?));
         files.push(("Schaltschrank.json".into(), serde_json::to_vec(&self.doc.cabinet_overview()).map_err(|e| e.to_string())?));
+        let mut ede_sources = None;
         let mut scope = None;
         if let Some(project) = self.doc.objects_project() {
             let mut plants = Vec::new();
+            ede_sources = Some(rev::issue::ede::source(&project)?);
             let (ede, gaps) = super::engineering_bus::ede_tables(&project, None)?;
             files.push(("EDE.csv".into(), ede.into_bytes()));
             files.push(("EDE-Offen.csv".into(), gaps.into_bytes()));
@@ -177,9 +199,10 @@ impl Workspace {
             let id = self.doc.sheet_id(number).ok_or("Blatt-ID fehlt.")?;
             let paper = self.doc.header(number).ok_or("Blattrahmen fehlt.")?.paper;
             let name = format!("Blaetter/{number}.svg");
-            let svg = kxprint::svg::items_svg(paper[2], paper[3], self.doc.page_items(number).iter().cloned());
+            let items = self.doc.page_items(number);
+            let svg = kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned());
             let sheet = self.doc.model(number).ok_or("Blatt fehlt")?;
-            let warnings = crate::check::readability::print_warnings(&sheet, &self.doc.page_items(number), 1., 4.);
+            let warnings = crate::check::readability::print_warnings(&self.doc.devices(), &sheet, &items, 1., 4.);
             pages.push(serde_json::json!({"print_warnings":warnings,"id":id.as_u32(),"number":number,"file":name}));
             files.push((name, svg.into_bytes()));
         }
@@ -193,7 +216,7 @@ impl Workspace {
         };
         let profiles = self.doc.kloxy.as_ref().map(|k| k.settings().iter().filter(|(key, _)| key.starts_with("profiles.")).collect::<std::collections::BTreeMap<_, _>>());
         let outputs: Vec<_> = files.iter().map(|(name, data)| serde_json::json!({"file":name,"digest":kxdocs::versions::digest(data),"revision":revision.id})).collect();
-        let manifest = serde_json::json!({"format":4,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"drawing_standard":standard,"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
+        let manifest = serde_json::json!({"format":5,"ede":ede_sources,"plants":scope,"outputs":outputs,"exception":revision.check.as_ref().is_some_and(|r|r.red||r.overridden.is_some()),"drawing_standard":standard,"project_profiles":profiles,"revision":revision,"issued_by":crate::users::author(),
             "sheets":pages,"lists":tables,"channels":self.doc.point_bindings()});
         files.push(("Freigabe.json".into(), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?));
         Ok(kxcatalog::zip::write(&files))

@@ -221,7 +221,7 @@ impl Workspace {
             return Err("Nur neue, ungeschützte Elemente des Vorschlags dürfen korrigiert werden.".into());
         }
         let original = sheet;
-        let previous = crate::check::readability::print_warnings(&original, &self.doc.page_items(page), 1., 4.);
+        let previous = crate::check::readability::print_warnings(&self.doc.devices(), &original, &self.doc.page_items(page), 1., 4.);
         let attempts = &mut self.ai.sessions[si].repair_attempts;
         if attempts.len() >= 3 || !attempts.insert(a.reference.clone()) {
             return Err("Wiederholte Korrektur oder Aufgabenlimit erreicht.".into());
@@ -248,7 +248,7 @@ impl Workspace {
             if !same_neighbours(&original, &now, &change) {
                 return Err("Nachbarobjekte würden verändert.".into());
             }
-            if let Some(reason) = crate::check::readability::print_warnings(&now, &w.doc.page_items(page), 1., 4.).iter().find(|warning| previous.binary_search(warning).is_err()) {
+            if let Some(reason) = crate::check::readability::print_warnings(&w.doc.devices(), &now, &w.doc.page_items(page), 1., 4.).iter().find(|warning| previous.binary_search(warning).is_err()) {
                 return Err(format!("Neue Layoutwarnung nach Korrektur. {reason}"));
             }
             let after = w.check_clauses(&intent.clauses);

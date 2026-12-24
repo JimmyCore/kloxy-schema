@@ -1,10 +1,16 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
+mod branches;
+mod checks;
+mod large;
 mod matrix;
 mod neighbour;
 mod rating;
 mod school;
+mod score;
 mod training;
+mod transfer;
 mod views;
+mod workshop;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::{
     edit::{Edit, Wires},
@@ -45,6 +51,7 @@ fn approve(w: &mut Workspace, brief: &Value) -> u64 {
 }
 
 fn run(linked: bool, school: bool, automatic: bool) -> Value {
+    let started = std::time::Instant::now();
     let metrics = std::cell::RefCell::new(Vec::new());
     let call = |w: &mut Workspace, task: u64, name: &str, input: Value| measured_call(&metrics, w, task, name, input);
     let _settings = kxcore::settings::SettingsHere::enter();
@@ -155,6 +162,8 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
     assert!(w.reviewed_image(task, &view, &Default::default(), &stop).is_err());
     let cancelled = std::sync::atomic::AtomicBool::new(true);
     assert!(w.reviewed_image(task, &view, &scope, &cancelled).is_err());
+    let overview = w.reviewed_overview(task, view.page, view.revision, &scope, &stop).unwrap();
+    assert!(!overview.svg.contains(&moved.tag()));
     let before = w.reviewed_image(task, &view, &scope, &stop).unwrap();
     assert!(!before.svg.contains(&moved.tag()));
     if automatic {
@@ -165,6 +174,10 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
         assert!(exhausted.attempted.is_empty());
         let fixed = suite.repair_until_checked(&mut w, &failed.revision, 1).unwrap();
         assert_eq!(fixed.stop, Stop::Verified);
+        assert!(!fixed.initial.passed());
+        assert_eq!(fixed.initial.revision, failed.revision);
+        assert!(!fixed.initial.source_revision.is_empty());
+        assert!(fixed.initial.findings.iter().all(|f| !f.field.is_empty()));
         assert_eq!(fixed.attempted, ["feedback"]);
         let repeat = suite.repair_until_checked(&mut w, &fixed.assessment.revision, 1).unwrap();
         assert_eq!(repeat.stop, Stop::Verified);
@@ -176,13 +189,9 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
     let latest = call(&mut w, task, "engineering_review", json!({}));
     let current = kxcore::ai::visual::View { revision: latest["revision"].as_str().unwrap(), ..view };
     let after = w.reviewed_image(task, &current, &scope, &stop).unwrap();
-    let evidence = |i: &kxcore::ai::visual::Image| {
-        json!({"revision":i.revision,"page":i.page,"objects":i.objects,"rect":i.rect,"clipped":i.clipped,
-        "scale":i.scale,"printBytes":i.pdf.len(),"printDigest":kxdocs::versions::digest(&i.pdf),
-        "bytes":i.svg.len(),"elapsed_us":i.elapsed_us,"digest":kxdocs::versions::digest(i.svg.as_bytes())})
-    };
-    let mut visuals = json!({"before":evidence(&before),"after":evidence(&after),"requested":ids,"initial":review["revision"],"repaired":latest["revision"]});
-    visuals["binding"] = json!(visual_binding(&visuals));
+    assert!(before.compare(&before).is_err());
+    let visuals = before.compare(&after).unwrap();
+    assert_eq!(visuals["connectivity"], "unchecked");
     let verified = |rows: &Value| assert!(rows.as_array().unwrap().iter().all(|r| r["status"] == "verified"), "{rows}");
     let repaired = inspect(&mut w, task);
     verified(&repaired);
@@ -262,13 +271,22 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
         assert!(kxcore::exec(&mut w, "file.save").ok);
         assert_eq!(before, snapshot(sample.path()), "external changes must not be overwritten");
     }
-    json!({"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
+    let attempt = json!({"mode":"offlineReplay","build":std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_|"local".into()),
+        "path":"builtin","model":null,"tools":env!("CARGO_PKG_VERSION"),"profile":inputs()["profile"],"attempt":1,
+        "initial":visuals["initial"],"displayed":kxdocs::versions::digest(review["findings"].to_string().as_bytes()),
+        "final_revision":checked["revision"],"elapsedMs":started.elapsed().as_millis(),"calls":metrics.borrow().len(),
+        "repairs":effort.repairs_before_display,"reviewed":false});
+    json!({"attempt":attempt,"format":if linked {"linked"} else {"native"}, "case":if school {"school"}else{"retrofit"},
         "control":{"missing":missing,"echo":echo,"unrelated":unrelated},"expected":brief,"visuals":visuals,"protected_at":moved.at,"first_displayed":review["findings"],"repaired":repaired,"saved":saved,"reopened":checked["findings"],
         "first_shown_ok":effort.first_shown_ok,"repairs_before_display":effort.repairs_before_display,"model_cost":null,"operations":metrics.into_inner()})
 }
 
 fn inputs() -> Value {
-    json!({"profile":kxdocs::versions::digest(include_bytes!("../../../../../../docs/reference/schema-norms.md")),
+    let cases: Value = std::env::var_os("KLOXY_CASES_FILE")
+        .map(|p| serde_json::from_slice(&kxkxp::io::read_limited(std::path::Path::new(&p)).expect("frozen cases")).expect("invalid case definitions"))
+        .unwrap_or_else(|| json!({}));
+    assert!(cases.is_object());
+    json!({"cases":cases,"profile":kxdocs::versions::digest(include_bytes!("../../../../../../docs/reference/schema-norms.md")),
         "presets":kxcore::ai::evidence::training::PRESETS,
         "reference_jobs":kxdocs::versions::digest(include_bytes!("reference_jobs.json")),
         "brief":kxdocs::versions::digest(include_bytes!("../ki/checked-draft.json"))})
@@ -330,17 +348,26 @@ fn observations_match(run: &Value) -> bool {
         })
 }
 
-fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
+// Keep the original observations outside the mutable JSON under test.
+struct Capture {
+    development: Value,
+    training: Value,
+}
+
+fn consistent(report: &Value, candidate: &str, coverage: &Value, capture: &Capture) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 8
+        || report["version"] != 10
+        || !large::consistent(&report["bounded"])
         || !training::consistent(&report["training"])
+        || report["training"] != capture.training
         || !views::consistent(&report["views"])
         || report["coverage"] != *coverage
         || report["scope"] != "H01"
         || report["candidate"] != candidate
         || report["release"] != "open"
         || report["inputs"] != inputs()
-        || !matrix::consistent(&report["development"], &report["not_run"], candidate)
+        || !matrix::consistent(&report["development"], &report["not_run"], candidate, &report["developmentCounts"])
+        || report["development"] != capture.development
     {
         return false;
     }
@@ -380,16 +407,42 @@ fn automatic_repair_rechecks_neighbours_after_reopen() {
 #[test]
 fn feedback_release_comparison() {
     let candidate = std::env::var("KLOXY_CANDIDATE").unwrap_or_else(|_| "local".into());
+    let bounded = large::collect();
+    assert!(large::consistent(&bounded), "{bounded}");
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
-    let coverage = super::release::coverage(&candidate, &inputs());
+    let mut coverage = super::release::coverage(&candidate, &inputs());
     let development = matrix::collect(&candidate);
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
-    assert!(matrix::consistent(&development, &json!(pending), &candidate));
-    let report = json!({"version":8,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    assert!(pending.is_empty());
+    assert_eq!(development.as_object().unwrap().len(), 120);
+    let summary = matrix::counts(&development, &candidate);
+    for (id, row) in development.as_object().unwrap() {
+        assert_ne!(row["assessment"]["status"], "failed", "{id} {}", row["assessment"]);
+    }
+    assert!(matrix::consistent(&development, &json!(pending), &candidate, &summary), "{summary}");
+    matrix::mutations(&development, &candidate);
+    let capture = Capture { development, training: training::collect(&coverage) };
+    super::release::reconcile_local(&mut coverage, &summary, &capture.training);
+    let report = json!({"version":10,"developmentCounts":summary,"bounded":bounded,"development":capture.development,"training":capture.training,"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
-    assert!(consistent(&report, &candidate, &coverage));
-    assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
+    training::mutations(&report["training"]);
+    assert!(consistent(&report, &candidate, &coverage, &capture));
+    assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage, &capture));
+    let mut changed = report.clone();
+    let checks = changed["training"]["h01-ch"]["independent"]["checks"].as_array_mut().unwrap();
+    let warning = checks.iter_mut().find(|r| r["field"] == "print.warnings" && r["object"] == "102").unwrap();
+    warning["observed"] = json!([]);
+    warning["status"] = json!("verified");
+    warning["severity"] = json!("info");
+    if changed != report {
+        assert!(!consistent(&changed, &candidate, &coverage, &capture));
+    }
     for pointer in [
+        "/developmentCounts/partial",
+        "/development/heating~1normal~1native~1agent/expected/roles",
+        "/bounded/unchanged",
+        "/training/combined-ch/independent/checks/0/revision",
+        "/training/h01-ch/independent/engineeringRelease",
         "/training/combined-ch/drawing/paths/0/pin",
         "/training/l01-compact/drawing/paths/4/endpoint",
         "/training/combined-compact/drawing/paths/5/field",
@@ -408,7 +461,12 @@ fn feedback_release_comparison() {
         "/coverage/eligible",
         "/coverage/accepted",
         "/release",
-        "/not_run/0",
+        "/bounded/loaded",
+        "/not_run",
+        "/development/combined~1normal~1linked~1desktop/expected/required",
+        "/development/ventilation~1normal~1standalone~1desktop/observation/saved",
+        "/development/cooling~1partial~1linked~1agent/observation/first",
+        "/development/combined~1conflict~1native~1agent/observation/stale",
         "/development/heating~1conflict~1native~1agent/observation/first/status",
         "/development/heating~1unseen~1native~1agent/observation/first/article",
         "/development/heating~1partial~1linked~1desktop/observation/reopened/unrated",
@@ -431,14 +489,19 @@ fn feedback_release_comparison() {
     ] {
         let mut bad = report.clone();
         *bad.pointer_mut(pointer).unwrap() = json!("verified");
-        assert!(!consistent(&bad, &candidate, &coverage), "{pointer}");
+        assert!(!consistent(&bad, &candidate, &coverage, &capture), "{pointer}");
     }
     for path in ["/0/observed/links", "/1/observed/0/connected", "/2/observed/channels/0/channel", "/3/observed/at"] {
         let mut bad = report.clone();
         for stage in ["repaired", "saved", "reopened"] {
             *bad["runs"][0][stage].pointer_mut(path).unwrap() = Value::Null;
         }
-        assert!(!consistent(&bad, &candidate, &coverage), "{path}");
+        assert!(!consistent(&bad, &candidate, &coverage, &capture), "{path}");
+    }
+    if let Some(path) = std::env::var_os("KLOXY_COMPARISON_REPORT") {
+        let file = std::fs::File::create_new(path).unwrap();
+        serde_json::to_writer(&file, &report).unwrap();
+        file.sync_all().unwrap();
     }
     println!("KLOXY_H01 {report}");
 }

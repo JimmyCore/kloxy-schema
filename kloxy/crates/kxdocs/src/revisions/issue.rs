@@ -1,4 +1,5 @@
 //! Reconcile the released files with the separately stored revision, never the live drawing.
+pub mod ede;
 use super::Revision;
 use kxmodel::pipeline::{Report, StepStatus, Trigger};
 use serde::Deserialize;
@@ -47,6 +48,10 @@ pub fn verify_rows(revision: &str, kind: &str, table: &Value, csv: &str) -> Resu
     Ok(())
 }
 
+pub fn change_record(revision: &Revision) -> Value {
+    serde_json::json!({"revision":revision.id,"index":revision.index,"changes":revision.changes})
+}
+
 pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if revision.workshop_digest.as_ref().is_some_and(|digest| *digest != crate::versions::digest(bytes)) {
         return Err("Werkstattpaket stimmt nicht mit der Revision überein".into());
@@ -62,7 +67,8 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if manifest["format"] == 1 {
         return Ok(Evidence::Legacy);
     }
-    let traced = manifest["format"] == 4;
+    let current = manifest["format"] == 5;
+    let traced = current || manifest["format"] == 4;
     if !traced && manifest["format"] != 2 && manifest["format"] != 3 {
         return Err("Unbekanntes Werkstattformat".into());
     }
@@ -141,6 +147,16 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
     if traced || manifest["format"] == 3 {
         verify_scope(&manifest, &names, pages.len())?;
     }
+    if current {
+        if !manifest["plants"].is_null() {
+            let rows: Vec<ede::Point> = serde_json::from_value(manifest["ede"].clone()).map_err(|_| "EDE-Quellen fehlen.")?;
+            ede::reconcile(&rows, &archive.text("EDE.csv")?.ok_or("EDE fehlt.")?, &archive.text("EDE-Offen.csv")?.ok_or("Offene EDE-Punkte fehlen.")?)?;
+        }
+        let raw = archive.text("Aenderungen.json")?.ok_or("Änderungsnachweis fehlt.")?;
+        if serde_json::from_str::<Value>(&raw).ok().as_ref() != Some(&change_record(revision)) {
+            return Err("Änderungsnachweis stimmt nicht mit der Revision überein.".into());
+        }
+    }
     Ok(if exception {
         Evidence::Exception
     } else if !traced {
@@ -152,7 +168,7 @@ pub fn verify(bytes: &[u8], revision: &Revision) -> Result<Evidence, String> {
 
 fn verify_scope(manifest: &Value, names: &BTreeSet<&str>, pages: usize) -> Result<(), String> {
     // Six mandatory files, the manifest itself and one drawing per recorded sheet.
-    let mut count = 7 + pages;
+    let mut count = 7 + pages + usize::from(manifest["format"] == 5);
     let scope = manifest.get("plants").ok_or("Anlagenumfang fehlt")?;
     if !scope.is_null() {
         for name in ["EDE.csv", "EDE-Offen.csv", "Register.json"] {
