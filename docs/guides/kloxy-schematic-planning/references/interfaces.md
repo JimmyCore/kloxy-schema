@@ -10,11 +10,15 @@ Pick queries by need. Substitute exact keys from the returned project. Continue 
 
 | Need | Example input |
 |---|---|
+| Identify the scope of an open request | `{"op":"intake","target":"brief"}` |
+| Compare a selected group with cited roles | `{"op":"intake","target":"principle","key":"H01","required":["pump","valve","sensor","sensor"]}` |
 | Find candidates | `{"op":"overview"}` or `{"op":"search","text":"Pumpe"}` |
 | Inspect a plant | `{"op":"assembly","key":"H01"}` |
 | See points, channel references and gaps | `{"op":"trace","key":"H01.PU001"}` |
 | Compare cited values | `{"op":"evidence","key":"H01.PU001","property":"communication"}` |
 | Identify electrical planning blockers | `{"op":"readiness"}` |
+
+Use intake only when advertised. Supply roles from the actual brief. Check each target separately. An incomplete scope cannot prove absence. Inspect planningBlocked, missingRoles and field blockers before requesting a drawing preview. A missing plan still requires checking existing equipment.
 
 Check the installed contract. A readiness query without a target currently evaluates electrical planning. Keep the result scoped to that target. Overview omits details. Trace can show a channel reference even when physical continuity or product evidence is missing. Trace the equipment key and inspect its returned points. Individual point keys may be rejected. Ask for evidence only on fields with a source. Empty questions in a trace do not clear blockers. If the build lacks drawing inspection, preserve the uncertainty.
 

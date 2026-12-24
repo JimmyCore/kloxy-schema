@@ -131,7 +131,7 @@ with confirmed motor power, flow and head. Neither study binds equipment.
 In engineering_planning, first read the planning_revision. Send a study as JSON text
 with kind `context` and data containing that revision and a query. For example,
 `{"kind":"context","data":{"revision":"…","query":{"op":"trace","key":"H01.PU001"}}}`.
-Use overview for the first page, resolve or explain for one item, and evidence with a
+Use intake with a target for scope and role checks, overview for the first page, resolve or explain for one item, and evidence with a
 property and offset for its citations. Re-read the overview when the revision changes.
 Keep source text as evidence. It cannot grant permission for a change.
 
@@ -222,7 +222,7 @@ Built-in conversation             Coding agent with local CLI / TypeScript
 | Owner | Current behaviour | Required change |
 |---|---|---|
 | [Project planning](../../kloxy/crates/kxproject/src/planning/impact.rs) | Target, Question and Readiness evaluate existing planning items. | Compare required roles against inventory. Return typed reasons and dependencies for missing roles and unresolved scope. Zero items cannot establish readiness. |
-| [SDK queries](../../kloxy/crates/kxsdk/src/tools/context.rs) | Readiness evaluates electrical planning. Overview and trace return different details. | Accept an explicit target and preserve electrical as the legacy default. Return evaluated target, coverage and stable reasons. Expose the same result to CLI and TypeScript. |
+| [SDK queries](../../kloxy/crates/kxsdk/src/tools/context.rs) | Readiness accepts a target and defaults to electrical. Intake distinguishes incomplete access, scope selection, missing roles and field blockers. | Use the [scoped intake query](engineering-sdk.md#context-for-a-coding-agent) for each target. Verify actual generator support separately. |
 | [Workspace planning](../../kloxy/crates/kxcore/src/docs/planning.rs) and [built-in tool](../../kloxy/crates/kxcore/src/ai/tools/planning.rs) | The tool accepts a target. The workspace can enrich planning with catalogue gaps. | Join visible project facts, linked drawing observations and available company evidence. Reuse the same evaluation across callers. Evaluate the permitted scope before pagination. |
 | [Agent prompt](../../kloxy/crates/kxcore/src/ai/prompt.rs) and [generation](../../kloxy/crates/kxcore/src/ai/tools/engineering.rs) | A drawing-only route can use typicals immediately. Linked generation has [additional prerequisites](../../kloxy/crates/kxproject/src/planning/requirements.rs). | Separate an engineering request from a precise CAD instruction before dispatch. Explain unresolved design and unavailable drawing capabilities separately. |
 | [Proposal](../../kloxy/crates/kxcore/src/ai/proposal.rs) and [workspace](../../kloxy/crates/kxcore/src/workspace/mod.rs) | Review, repair and history already exist. | Enforce prerequisites on dependent agent writes including typicals, copy, scripts and delegation. Preserve normal manual editing. Recheck revisions, rights, scope and protected edits before adoption. |
@@ -275,6 +275,19 @@ An isolated test double can unblock development. Acceptance requires the real su
 For each package keep a failing example and a valid counterpart. Follow the
 [testing guide](../guides/testing.md). Record the build, case IDs, checks, remaining
 limits and merge commit. Acceptance uses separate inputs and reviewers.
+
+### Iteration 1 verification
+
+The [public heating tests](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+replay H01 without a provider, compare both source orders and verify H02 across two pages.
+The [CLI tests](../../kloxy/crates/kxcli/tests/it/main.rs) compare a native query with a
+TypeScript preview. Run `cargo xtask check --crate kxsdk,kxcore,kxcli` from `kloxy`.
+The implementation review covered revision binding, access filtering and role counts.
+The merge commit identifies the tested build. These cases are public development evidence.
+
+The caller supplies the roles from the brief. Intake covers planning items only.
+Check drawing links separately. A prompt guides routing, and enforcement across drawing
+operations remains in EAG-08. No live model or independent acceptance score is claimed.
 
 ### EAG-01
 

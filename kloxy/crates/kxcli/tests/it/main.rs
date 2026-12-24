@@ -79,6 +79,9 @@ fn offline_contract_discovery_in_an_independent_process() {
     let query = ["query", "--job", name, "--scope", "project", "--revision", blank["revision"].as_str().unwrap()];
     let context = run(&query, json!({"op":"overview"}), 0);
     assert_eq!(context["items"], json!([]));
+    let empty = run(&query, json!({"op":"intake","target":"principle"}), 0);
+    assert_eq!(empty["intake"]["scope"], "noPlan");
+    assert_eq!(empty["intake"]["planningBlocked"], true);
     assert_eq!(context["staged"], false);
     assert_eq!(run(&query, json!({"op":"overview","scope":"all"}), 2)["code"], "invalidInput");
     let source = folder.join(name).join("Project.kxp");
@@ -200,6 +203,10 @@ return equipment;"#;
 
             let query = ["native", "query", &file, "--scope", "project", "--revision", base];
             let request = json!({"op":"trace","key":"H01.PU001"});
+            let intake = json!({"op":"intake","target":"principle","key":"H01","required":["pump","valve"]});
+            let result = run(&query, intake.clone(), 0);
+            assert_eq!(result["intake"]["missingRoles"], json!([]));
+            assert_eq!(result, run(&preview, json!(format!("return kx.context.query({intake});")), 0)["value"]);
             let direct = run(&query, request.clone(), 0);
             assert_eq!(direct["items"][0]["id"], "H01.PU001");
             let evidence = run(&query, json!({"op":"evidence","key":"H01.PU001","property":"communication"}), 0);

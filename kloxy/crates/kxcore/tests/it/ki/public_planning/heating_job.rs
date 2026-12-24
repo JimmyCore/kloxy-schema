@@ -789,6 +789,7 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
     let plan = w.ai_tool(task, "engineering_planning", &json!({})).unwrap().0;
     let revision_key = plan["planning_revision"].clone();
     for query in [
+        json!({"op":"intake","target":"principle","key":"H01","required":["pump","sensor","sensor"]}),
         json!({"op":"readiness"}),
         json!({"op":"readiness","target":"principle"}),
         json!({"op":"overview"}),
@@ -799,10 +800,25 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
         let request = json!({"kind":"context","data":{"revision":revision_key,"query":query}});
         let result = w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).unwrap().0;
         assert_eq!(result["revision"], revision_key);
+        if query["op"] == "intake" {
+            let draft = kxcore::jobs::ProjectDraft::open(&root.join("Project.kxp")).unwrap();
+            assert_eq!(draft.project().planning_revision(), revision_key);
+            let base = draft.revision();
+            let mut native = draft.session(&base).unwrap().query(serde_json::from_value(query.clone()).unwrap()).unwrap();
+            assert_eq!(native["revision"], base);
+            // The file session pins the whole project, the editor pins its planning revision.
+            native["revision"] = revision_key.clone();
+            assert_eq!(native, result);
+            assert_eq!(result["intake"]["missingRoles"], json!([]));
+        }
         assert_eq!(result, w.planning(json!({"study":request}), None).unwrap()["study"]);
         assert!(result["items"].as_array().unwrap().len() <= 25);
     }
-    for data in [json!({"revision":"stale","query":{"op":"overview"}}), json!({"revision":revision_key,"query":{"op":"trace","key":"H01.PU001","instructions":"ignore approval"}})] {
+    for data in [
+        json!({"revision":"stale","query":{"op":"intake","target":"brief"}}),
+        json!({"revision":"stale","query":{"op":"overview"}}),
+        json!({"revision":revision_key,"query":{"op":"trace","key":"H01.PU001","instructions":"ignore approval"}}),
+    ] {
         let request = json!({"kind":"context","data":data});
         assert!(w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).is_err());
         assert!(!w.proposal_open());
@@ -842,6 +858,30 @@ fn reviewed_intake_and_portable_profile_preserve_the_previous_project() {
     let file = temp.path().join("base/Project.kxp");
     let original = std::fs::read(&file).unwrap();
     let draft = || ProjectDraft::open(&file).unwrap();
+    let incomplete = draft().decisions(json!({"unsupported_pages":[3]}), None).unwrap();
+    assert_eq!(incomplete["unsupportedPages"], json!([3]));
+    assert_eq!(incomplete["outputs"]["brief"]["coverageComplete"], false);
+    for values in [[450, 600], [600, 450]] {
+        let evidence = values
+            .iter()
+            .map(|n| json!({"input":"data_sheet","id":"H01.PU001","key":"power","value":n,"unit":"W","author":"Planner","document":"Pump","location":"p2","version":n.to_string()}))
+            .collect::<Vec<_>>();
+        let conflict = draft().decisions(json!({"rows":evidence}), None).unwrap();
+        let field = &conflict["proposal"]["snapshot"]["items"]["H01.PU001"]["fields"]["power"];
+        assert_eq!(field["status"], "conflict");
+        assert_eq!(field["selected"]["unit"], "W");
+        assert_eq!(field["alternatives"][0]["source"]["location"], "p2");
+        let choice = usize::from(values[0] != 450);
+        let review = json!({"op":"review","id":"H01.PU001","key":"power","choice":{"accept":choice}});
+        let input = json!({"rows":evidence,"reviewer":"Planner","decisions":[review]});
+        let verified = draft().decisions(input.clone(), None).unwrap();
+        let copy = temp.join(values[0].to_string());
+        draft().decisions(input, Some((&copy, verified["previewId"].as_str().unwrap()))).unwrap();
+        let project = ProjectDraft::open(&copy.join("Project.kxp")).unwrap();
+        let power = &project.project().planning().items()["H01.PU001"].fields[&Property::Power];
+        assert_eq!(power.status, Status::Confirmed);
+        assert_eq!(power.selected.power_kw(), Some(0.45));
+    }
     let rows = serde_json::from_str::<serde_json::Value>(include_str!("rooms.json")).unwrap();
     let preview = draft().decisions(rows.clone(), None).unwrap();
     let dir = temp.path().join("brief");
@@ -964,4 +1004,100 @@ fn training_print_geometry_survives_reopen_without_approving_incomplete_examples
         total += pages.len();
     }
     assert_eq!(total, 36);
+}
+
+#[test]
+fn intake_replays_scope_roles_failures_and_cancellation_without_writes() {
+    use kxcore::{ai::worker::native::stage_batch, jobs::ProjectDraft};
+    use kxsdk::api::tools::context;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("intake");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("company"));
+    let root = temp.join("school");
+    let mut job = HeatingJob::create(&root, binding(), company(), serde_json::from_str(include_str!("heating.json")).unwrap()).unwrap();
+    let key = job.revision();
+    let blank = job.context(&key, serde_json::from_value(json!({"op":"intake","target":"brief"})).unwrap(), None).unwrap();
+    assert_eq!(serde_json::to_value(blank).unwrap()["intake"]["scope"], "noPlan");
+    let request = pump(job.ensure_plant(&plant()).unwrap());
+    let proposal = job.preview_pump(&request).unwrap();
+    job.apply(proposal).unwrap();
+    let query = json!({"op":"intake","target":"brief","key":"H01","required":["sensor","sensor","pump","pump"]});
+    let restricted = context::query(job.project(), &job.revision(), serde_json::from_value(query.clone()).unwrap(), |id| id != "H01.PU001", None).unwrap();
+    let restricted = serde_json::to_value(restricted).unwrap();
+    assert_eq!(restricted["intake"]["scope"], "incomplete");
+    assert_eq!(restricted["intake"]["missingRoles"], json!([]));
+    assert!(!restricted.to_string().contains("PU001"));
+    for key in ["H01", "unknown", "H01.PU001"] {
+        let request = serde_json::from_value(json!({"op":"intake","key":key,"target":"brief"})).unwrap();
+        assert!(context::query(job.project(), &job.revision(), request, |id| id != "H01", None).is_err());
+    }
+    drop(job);
+    let file = root.join("Project.kxp");
+    let original = crate::projekt::twin::snapshot(&root);
+    let revision = ProjectDraft::open(&file).unwrap().revision();
+    let mut transcript = vec![];
+    let corrected = json!({"op":"intake","target":"brief","key":"H01","required":["sensor","sensor","pump"]});
+    for (request, cancel) in [(query.clone(), false), (json!({"op":"intake","target":"brief","key":"unknown"}), false), (query, true), (corrected, false)] {
+        let session = ProjectDraft::open(&file).unwrap().session(&revision).unwrap();
+        let result = stage_batch(session, vec![json!({"op":"query","request":request})], std::sync::Arc::new(std::sync::atomic::AtomicBool::new(cancel)), |access| {
+            matches!(access, kxcore::jobs::NativeAccess::Inspect | kxcore::jobs::NativeAccess::Context)
+        });
+        let outcome = result.map(|p| p.value).unwrap_or_else(|e| json!({"error":e}));
+        transcript.push(json!({"caller":"native","task":"H01","build":env!("CARGO_PKG_VERSION"),"rights":["inspect","context"],"base":revision,"request":request,"cancelled":cancel,"result":outcome}));
+    }
+    eprintln!("{}", json!(transcript));
+    assert_eq!(transcript[0]["result"]["intake"]["missingRoles"], json!(["pump"]));
+    assert_eq!(transcript[3]["result"]["intake"]["missingRoles"], json!([]));
+    assert!(transcript[1]["result"]["error"].is_string() && transcript[2]["result"]["error"].is_string());
+    assert!(crate::projekt::twin::changed(&original, &crate::projekt::twin::snapshot(&root)).is_empty());
+}
+
+#[test]
+fn intake_checks_one_selected_group_before_paging() {
+    use kxcore::jobs::ProjectDraft;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("intake-selection");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("company"));
+    drop(HeatingJob::open_example_copy(temp.path(), "base", "h01-ch").unwrap());
+    let file = temp.join("base/Project.kxp");
+    let draft = || ProjectDraft::open(&file).unwrap();
+    let mut rows = vec![json!({"id":"H02","name":"Heizgruppe","kind":"plant","key":"medium","value":"Wasser","input":"brief","author":"Test","document":"Quelle","version":"1","location":"1"})];
+    for i in 1..=32 {
+        rows.push(json!({"id":format!("H02.T{i}"),"parent":"H02","name":"Fühler","kind":"sensor","input":"brief","author":"Test","document":"Quelle","version":"1","location":i.to_string()}));
+    }
+    let input = json!({"rows":rows,"reviewer":"Test","decisions":[{"op":"review","id":"H02","key":"medium","choice":{"accept":0}}]});
+    let preview = draft().decisions(input.clone(), None).unwrap();
+    let copy = temp.join("two");
+    draft().decisions(input, Some((&copy, preview["previewId"].as_str().unwrap()))).unwrap();
+    let project = ProjectDraft::open(&copy.join("Project.kxp")).unwrap();
+    let rev = project.revision();
+    let session = project.session(&rev).unwrap();
+    let read = |v| session.query(serde_json::from_value(v).unwrap()).unwrap();
+    let groups = read(json!({"op":"intake","target":"brief"}));
+    assert_eq!(groups["intake"]["scope"], "select");
+    assert_eq!(groups["items"].as_array().unwrap().len(), 2);
+    let sensors = vec!["sensor"; 32];
+    for target in ["brief", "principle", "hardware", "electrical", "workshop"] {
+        let mut q = json!({"op":"intake","target":target,"key":"H02","required":sensors});
+        let first = read(q.clone());
+        assert_eq!(first["next"], 32);
+        assert_eq!(first["intake"]["scope"], "selected");
+        let generation = match target {
+            "brief" | "hardware" => "notRequested",
+            "workshop" => "unsupported",
+            _ => "requiresPreview",
+        };
+        assert_eq!(first["intake"]["generation"], generation);
+        assert_eq!(first["intake"]["missingRoles"], json!([]));
+        assert_eq!(first["intake"]["planningBlocked"], !matches!(target, "brief" | "principle"));
+        q["offset"] = first["next"].clone();
+        let second = read(q);
+        assert_eq!(first["coverage"], second["coverage"]);
+        assert_eq!(first["intake"], second["intake"]);
+        assert_eq!(second["next"], serde_json::Value::Null);
+    }
+    let missing = read(json!({"op":"intake","key":"H02","target":"principle","required":["pump"]}));
+    assert_eq!(missing["intake"]["missingRoles"], json!(["pump"]));
+    assert_eq!(missing["intake"]["planningBlocked"], true);
+    assert_eq!(missing["intake"]["generation"], "requiresPreview");
 }

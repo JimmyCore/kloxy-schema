@@ -519,7 +519,35 @@ Supply a query object on stdin. Use the same object in TypeScript.
 const pump = kx.context.query({ op: "trace", key: "H01.PU001" })
 ```
 
-Use overview, search, assembly and readiness with the returned next offset.
+Use overview, search, assembly, intake and readiness with the returned next offset.
+
+For an open engineering request, read planning scope first. Use the same JSON on
+stdin for a revision-bound CLI query or in the built-in planning context study.
+
+```ts
+const groups = kx.context.query({op: "intake", target: "brief"})
+// Use an exact planning key and only the roles established by this brief.
+const group = kx.context.query({
+  op: "intake", key: "H01", target: "principle",
+  required: ["pump", "valve", "sensor", "sensor"]
+})
+```
+
+Without a key, `intake.scope` reports `noPlan`, `select` or `incomplete`. Check existing
+drawings and equipment separately. A blank planning list cannot establish a new build.
+A key selects one plant or room type and its immediate children. Unknown, inaccessible
+and non-root keys fail. On partial access, missing roles cannot be established.
+For a complete selection, `missingRoles` compares up to 100 requested occurrences
+against distinct planning items before pagination. A missing role differs from an
+existing item with an open field. Read item fields and `coverage.blockers` alongside
+`intake.planningBlocked`, which also covers missing roles and unresolved scope.
+
+Repeat for each requested target. `generation` is `notRequested` for brief or hardware,
+`requiresPreview` for principle or electrical and `unsupported` for workshop issue.
+The query never places equipment, checks a specific generator or grants approval.
+For native decisions, `coverageComplete` on each output indicates whether the import
+reported unsupported pages. Inspect those pages separately from field blockers.
+
 Readiness defaults to electrical. Request brief, principle, hardware, electrical
 or workshop explicitly with `target`. The coverage block counts visible items,
 blocking questions and deferred blockers before pagination. Partial visibility

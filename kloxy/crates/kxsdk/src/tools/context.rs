@@ -2,7 +2,7 @@
 //! No catalogue access, file paths or write authority are accepted from a caller.
 use super::engineering::JobError;
 use kxproject::{
-    planning::{Property, Status, Target},
+    planning::{Kind, Property, Status, Target},
     Project,
 };
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,14 @@ pub enum Query {
     Trace {
         key: String,
     },
+    Intake {
+        target: Target,
+        key: Option<String>,
+        #[serde(default)]
+        required: Vec<Kind>,
+        #[serde(default)]
+        offset: usize,
+    },
     Readiness {
         #[serde(default = "electrical")]
         target: Target,
@@ -68,7 +76,35 @@ pub struct Coverage {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    NoPlan,
+    Select,
+    Selected,
+    Incomplete,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Intake {
+    pub scope: Scope,
+    pub missing_roles: Vec<Kind>,
+    pub planning_blocked: bool,
+    pub generation: Generation,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Generation {
+    NotRequested,
+    RequiresPreview,
+    Unsupported,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Context {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intake: Option<Intake>,
     pub revision: String,
     pub staged: bool,
     pub items: Vec<Entry>,
@@ -192,6 +228,8 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
     let mut evidence_next = None;
     let mut details = false;
     let mut readiness = None;
+    let mut intake = None;
+    let mut partial = entries.len() != plan.items().len();
     let mut changes = None;
     let offset = match request {
         Query::Overview { offset } => offset,
@@ -206,6 +244,59 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
         Query::Search { text: q, offset } => {
             let q = text(&q)?;
             entries.retain(|(id, item)| id.to_lowercase().contains(&q) || item.name.to_lowercase().contains(&q));
+            offset
+        }
+        Query::Intake { target, key, required, offset } => {
+            if required.len() > 100 || required.iter().any(|kind| matches!(kind, Kind::Plant | Kind::RoomType)) {
+                return Err(invalid());
+            }
+            let mut missing_roles = Vec::new();
+            let scope = if let Some(key) = key {
+                text(&key)?;
+                let root = plan.items().get(&key).filter(|item| visible(&key) && matches!(item.kind, Kind::Plant | Kind::RoomType)).ok_or_else(invalid)?;
+                let includes = |id: &str| id == key || plan.items().get(id).is_some_and(|item| item.parent.as_ref() == Some(&key));
+                entries.retain(|(id, _)| includes(id));
+                partial = plan.items().keys().any(|id| includes(id) && !visible(id));
+                if partial {
+                    Scope::Incomplete
+                } else {
+                    // Each occurrence consumes one distinct child. A role says nothing about its article.
+                    let mut available: Vec<_> = entries.iter().filter(|(_, item)| item.parent.is_some()).map(|(_, item)| item.kind).collect();
+                    for kind in required {
+                        if (kind == Kind::Room) != (root.kind == Kind::RoomType) {
+                            return Err(invalid());
+                        }
+                        if let Some(i) = available.iter().position(|k| *k == kind) {
+                            available.swap_remove(i);
+                        } else {
+                            missing_roles.push(kind);
+                        }
+                    }
+                    Scope::Selected
+                }
+            } else {
+                entries.retain(|(_, item)| matches!(item.kind, Kind::Plant | Kind::RoomType));
+                if partial {
+                    Scope::Incomplete
+                } else if entries.is_empty() {
+                    Scope::NoPlan
+                } else {
+                    Scope::Select
+                }
+            };
+            let selected = matches!(scope, Scope::Selected);
+            let ids: std::collections::BTreeSet<_> = entries.iter().map(|(id, _)| id.as_str()).collect();
+            let report = project.scoped_readiness(target, |id| selected && ids.contains(id));
+            let planning_blocked = !selected || !missing_roles.is_empty() || report.questions.iter().any(|q| q.blocker);
+            // Planning evidence cannot establish support for a specific drawing assembly.
+            let generation = match target {
+                Target::Brief | Target::Hardware => Generation::NotRequested,
+                Target::Principle | Target::Electrical => Generation::RequiresPreview,
+                Target::Workshop => Generation::Unsupported,
+            };
+            intake = Some(Intake { scope, missing_roles, planning_blocked, generation });
+            readiness = Some(report);
+            details = selected;
             offset
         }
         Query::Readiness { offset, target } => {
@@ -271,7 +362,7 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
     let coverage = readiness.as_ref().map(|r| Coverage {
         target: r.target,
         visible: entries.len(),
-        partial: entries.len() != plan.items().len(),
+        partial,
         blockers: r.questions.iter().filter(|q| q.blocker).count(),
         deferred: r.questions.iter().filter(|q| q.blocker && q.deferred).count(),
     });
@@ -339,5 +430,5 @@ pub fn query(project: &Project, revision: &str, request: Query, visible: impl Fn
         }
         None => (None, next),
     };
-    Ok(Context { coverage, staged, revision: revision.into(), items, next: evidence_next.or(next), affected, evidence })
+    Ok(Context { intake, coverage, staged, revision: revision.into(), items, next: evidence_next.or(next), affected, evidence })
 }

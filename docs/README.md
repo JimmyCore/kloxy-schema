@@ -1395,15 +1395,16 @@ from its status. Reuse tested host operations and verify them on the agent candi
 
 ### Agent implementation
 
-Start with EAG-01. Follow the prerequisites in each linked package. Mark a code row
+Finish each iteration with code review, tests and a single gated merge before starting the next.
+Follow the prerequisites in each linked package. Mark a code row
 `done` after review, passing tests and merge. This leaves independent acceptance open.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| EAG-01 | [Build an isolated replay](reference/engineering-agent.md#eag-01) | Run a synthetic brief from a clean checkout and record the first result, failures and unchanged source revision. | open (code) |
-| EAG-02 | [Resolve scope and access](reference/engineering-agent.md#eag-02) | Identify new work, selected equipment and ambiguous scope without a write or disclosure. | open (code) |
-| EAG-03 | [Reconcile cited inputs](reference/engineering-agent.md#eag-03) | A brief, data sheet, room list and correction produce traceable decisions that survive reopen. | open (code) |
-| EAG-04 | [Evaluate requested outputs](reference/engineering-agent.md#eag-04) | Distinguish missing roles, missing facts, incomplete reads and unavailable generation for each output. | open (code) |
+| EAG-01 | [Build an isolated replay](reference/engineering-agent.md#eag-01) | Run a synthetic brief from a clean checkout and record the first result, failures and unchanged source revision. | done |
+| EAG-02 | [Resolve scope and access](reference/engineering-agent.md#eag-02) | Identify new work, selected equipment and ambiguous scope without a write or disclosure. | done |
+| EAG-03 | [Reconcile cited inputs](reference/engineering-agent.md#eag-03) | A brief, data sheet, room list and correction produce traceable decisions that survive reopen. | done |
+| EAG-04 | [Evaluate requested outputs](reference/engineering-agent.md#eag-04) | Distinguish missing roles, missing facts, incomplete reads and unavailable generation for each output. | done |
 | EAG-05 | [Guide the next decision](reference/engineering-agent.md#eag-05) | Ask only a consequential question, remember delegated and deferred choices and continue independent work. | open (code) |
 | EAG-06 | [Recommend equipment](reference/engineering-agent.md#eag-06) | Reuse installed variants or propose compatible candidates with evidence, alternatives and remaining limits. | open (code) |
 | EAG-07 | [Check the design before placement](reference/engineering-agent.md#eag-07) | Catch a missing function or invalid path before placing anything in the affected branch. | open (code) |
