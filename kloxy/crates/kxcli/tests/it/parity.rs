@@ -47,6 +47,7 @@ fn author(source: &Path, target: &Path, method: &str) {
 }
 
 fn observe(w: &mut Workspace) -> Value {
+    use sha2::{Digest, Sha256};
     let mut pages = BTreeMap::new();
     for page in w.doc.page_nums() {
         let m = w.doc.model(page).unwrap();
@@ -71,9 +72,12 @@ fn observe(w: &mut Workspace) -> Value {
         }
         roles.sort_by_key(Value::to_string);
         let paper = m.header.paper;
-        let svg = kxprint::svg::items_svg(paper[2], paper[3], w.doc.page_items(page).iter().cloned());
+        let items = w.doc.page_items(page);
+        let svg = kxprint::svg::items_svg(paper[2], paper[3], items.iter().cloned());
+        let pdf = kxprint::pdf::to_pdf(&[kxprint::pdf::PdfPage { width: paper[2], height: paper[3], items: items.as_ref().clone() }]);
+        let print = format!("{:x}", Sha256::digest(pdf));
         let wires = m.wires.iter().map(|s| (s.a, s.b)).collect::<Vec<_>>();
-        pages.insert(page, json!({"roles":roles,"wires":wires,"svg":svg}));
+        pages.insert(page, json!({"roles":roles,"wires":wires,"svg":svg,"pdfSha256":print}));
     }
     let lists = ["geraete", "klemmen", "kabel", "eingabe"].map(|kind| w.doc.list_data(kind).unwrap().rows);
     assert!(!lists[0].is_empty());

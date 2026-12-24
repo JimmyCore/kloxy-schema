@@ -9,6 +9,7 @@ param(
     [string]$OutputDirectory = (Join-Path $env:TEMP ("kloxy-profile-" + [guid]::NewGuid()))
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'desktop-processes.ps1')
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 $item = Get-Item -LiteralPath $Fixture
 if ($item.Extension -notin '.kxs','.ewf') { throw 'Select a KXS or EWF fixture.' }
@@ -72,14 +73,8 @@ try {
         while (!$app.HasExited) {
             if (!$IdleSeconds -and $clock.Elapsed.TotalMinutes -gt 15) { throw "Replay timed out. Inspect $dir and process $($app.Id)." }
             $all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate,KernelModeTime,UserModeTime,PrivatePageCount,ReadTransferCount,WriteTransferCount
-            $tree = @{}
-            $tree[[int]$app.Id] = $true
-            do {
-                $count = $tree.Count
-                foreach ($proc in $all) {
-                    if ($tree.ContainsKey([int]$proc.ParentProcessId)) { $tree[[int]$proc.ProcessId] = $true }
-                }
-            } while ($count -ne $tree.Count)
+            if ($app.HasExited) { break }
+            $tree = Get-StudioProcessTree $app.Id $all
             $privateBytes = 0L
             foreach ($proc in $all) {
                 if (!$tree.ContainsKey([int]$proc.ProcessId)) { continue }

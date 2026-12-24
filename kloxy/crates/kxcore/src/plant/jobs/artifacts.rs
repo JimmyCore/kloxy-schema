@@ -90,3 +90,21 @@ impl HeatingJob {
         Ok(result)
     }
 }
+
+#[test]
+fn renaming_one_native_pin_only_changes_its_register_row() {
+    let _settings = crate::settings::SettingsHere::enter();
+    let copy = kxtest::Projekt::mehrzweckhalle("review-register");
+    let w = crate::Workspace::open(copy.path());
+    let mut sheet = (*w.doc.model(102).unwrap()).clone();
+    let mut expected = rows(&sheet);
+    let mut pins = sheet.devices.iter_mut().flat_map(|d| &mut d.pins);
+    let changed = pins.next().unwrap();
+    let key = format!("pin/{}", changed.id.as_u32());
+    let neighbour = format!("pin/{}", pins.next().unwrap().id.as_u32());
+    assert_ne!(key, neighbour);
+    assert!(expected.contains_key(&neighbour));
+    changed.name.push_str("-renamed");
+    expected.get_mut(&key).unwrap()["name"] = json!(changed.name);
+    assert_eq!(rows(&sheet), expected);
+}
