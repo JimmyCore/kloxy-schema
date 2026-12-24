@@ -176,7 +176,7 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
             if let Some(choice) = item.fields.get(&Property::Actuation) {
                 if !choice.alternatives.is_empty() {
                     state = "conflict";
-                } else if !choice.deferred && choice.status == kxproject::planning::Status::Confirmed {
+                } else if !choice.deferred && matches!(choice.status, kxproject::planning::Status::Proposed | kxproject::planning::Status::Confirmed) {
                     if let Some(Fact::Text(code)) = &choice.selected.value {
                         requested = Some(code.as_str());
                         state = if !matches!(code.as_str(), "0-10V" | "2-10V") {
