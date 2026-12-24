@@ -242,10 +242,17 @@ function Test-SelectionControls {
     $report.steps += 'inspectSelection'
     $zoom = (Wait-AccessibleControl -Id 'drawing-zoom').Current.Name
     $previous = $summary.Current.Name
-    Invoke-KeyboardAction $row '^-'
+    if ($zoom -notmatch '^([0-9]+) %') { throw 'Missing zoom percentage.' }
+    $initial = [int]$Matches[1]
+    Invoke-KeyboardAction (Wait-AccessibleControl -Id 'drawing-zoom')
+    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Verkleinern Strg+-' -Role Button)
     $changed = [Diagnostics.Stopwatch]::StartNew()
-    while ((Wait-AccessibleControl -Id 'drawing-zoom').Current.Name -eq $zoom -and $changed.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
-    if (!$zoom -or (Wait-AccessibleControl -Id 'drawing-zoom').Current.Name -eq $zoom) { throw 'Zoom did not change.' }
+    do {
+        $level = (Wait-AccessibleControl -Id 'drawing-zoom').Current.Name
+        if ($level -match '^([0-9]+) %' -and [int]$Matches[1] -lt $initial) { break }
+        if ($changed.Elapsed.TotalSeconds -ge 5) { throw 'Zoom did not decrease.' }
+        Start-Sleep -Milliseconds 100
+    } while ($true)
     $current = Wait-AccessibleControl -Id 'selection-summary'
     if ($current.Current.Name -ne $previous) { throw 'Zoom changed selection.' }
     $report.steps += 'zoomSelection'
@@ -281,9 +288,13 @@ function Test-ReopenSelection {
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Projektansicht' -Role Button)
     $pages = Wait-AccessibleControl -Label ("Projekt "+[char]183+" Bl"+[char]228+"tter")
     Invoke-KeyboardAction $pages
-    $focus = Wait-AccessibleControl -Label 'Projektnavigation' -Role Group
-    Invoke-KeyboardAction $focus '^s'
-    Start-Sleep -Milliseconds 1500
+    $save = Wait-AccessibleControl -Label 'Speichern' -Role Button
+    Invoke-KeyboardAction $save
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    while ($save.Current.IsEnabled) {
+        if ($deadline.Elapsed.TotalSeconds -ge $TimeoutSeconds) { throw 'Project still has unsaved changes.' }
+        Start-Sleep -Milliseconds 100
+    }
     if (!$app.CloseMainWindow() -or !$app.WaitForExit(8000)) { throw 'Application did not close cleanly after save.' }
     $report.steps += 'saveCopy'
     $script:app = Start-Process -FilePath $Exe -ArgumentList ('"{0}"' -f $drawing) -WorkingDirectory $root -WindowStyle Hidden -PassThru

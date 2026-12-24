@@ -228,7 +228,6 @@ to the kxcore integration suite.
 | SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. The portable bundle remains under SCHEMA-42. |
 | SCHEMA-18 | Workshop revision verification | Snapshot, omitted output and damaged second issue controls | Omitted outputs fail and fallback requires an explicit revision. The combined issue still needs a matrix case. |
 | SCHEMA-25 | Independent control and function checks | Wrong signal dependencies and ten reopened CH sets | Missing evidence blocks issue. Reopened after cross-review identified missing resolvers. |
-| SCHEMA-27 | [Exercise the real Windows application from outside](#schema-27) | [Installed Windows runs](benchmarks/2026-12-24_schema-recovery.md) compare both sheets, reject stale actions and blocked approval, and reopen the saved choice. | done |
 | SCHEMA-41 | Assertion freeze, assessment and repair | `automatic_repair_rechecks_neighbours_after_reopen` | Repairs recheck neighbours and preserve first findings. |
 | SCHEMA-38 | CLI contracts and project commands | `offline_contract_discovery_in_an_independent_process` | Discovery, refusal controls and 97 packaged CLI steps pass. Installation evidence remains separate. |
 | SCHEMA-24 | AI context and provider adapters | Requested sheet at end of project, truncated streams and malformed calls | Offline controls reject malformed batches. The 500-sheet probe loads and rewrites one sheet. |
@@ -589,6 +588,7 @@ before closing that row.
 | SCHEMA-44 | [Isolate external scripts and their effects](#schema-44) | Restricted Windows worker, bounded transfers and input checks exercised on private copies. | done |
 | SCHEMA-26 | [3A · Give agents revisioned visual evidence](#schema-26) | Crops match the revision and exclude private neighbours. | done |
 | SCHEMA-18 | [3A · Generate and reconcile every workshop output](#schema-18) | Generate the issue from one revision and reconcile each page, list and correction. | done |
+| SCHEMA-27 | [Exercise the real Windows application from outside](#schema-27) | [Installed Windows runs](benchmarks/2026-12-24_schema-recovery.md) compare both sheets, reject stale actions and blocked approval, and reopen the saved choice. | done |
 | SCHEMA-41 | [4A · Provide engineering assertions and a repair loop](#schema-41) | Freeze task obligations, retain first findings, stop on ambiguity or budget and recheck repaired neighbours after reopening. | done |
 | SCHEMA-38 | [Ship a local command line for project jobs](#schema-38) | Installed CLI exercised offline with 16 job contracts, interrupted review, resume and native drawing inspection. | done |
 | SCHEMA-24 | [Bound agent context and verify provider compatibility](#schema-24) | Revisioned evidence, bounded context on 500 sheets and offline provider failures checked. | done |

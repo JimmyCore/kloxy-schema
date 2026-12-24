@@ -29,19 +29,6 @@ pub(super) fn manual_edit(w: &mut Workspace) -> usize {
     added
 }
 
-// A just-exited Windows executable can still be locked. Only retry sharing violations.
-fn remove_authoring_tree(path: &Path) -> std::io::Result<()> {
-    let start = std::time::Instant::now();
-    loop {
-        match fs::remove_dir_all(path) {
-            Err(e) if cfg!(windows) && e.raw_os_error() == Some(32) && start.elapsed() < std::time::Duration::from_secs(3) => {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            result => return result,
-        }
-    }
-}
-
 pub(super) fn handoff(target: &Path, root: &Path) {
     let _settings = kxcore::settings::SettingsHere::enter();
     let original = ProjectDraft::open(&target.join("Project.kxp")).unwrap().project().clone();
@@ -53,7 +40,7 @@ pub(super) fn handoff(target: &Path, root: &Path) {
     let authoring = target.parent().unwrap();
     assert_eq!(authoring.parent(), root.parent());
     assert_ne!(authoring, root);
-    remove_authoring_tree(authoring).unwrap();
+    fs::remove_dir_all(authoring).unwrap();
     assert!(!authoring.exists());
     assert_eq!(fs::read_dir(root).unwrap().count(), 2);
     let drawing = root.join("Project.kxs");

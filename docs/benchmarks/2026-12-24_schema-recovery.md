@@ -93,9 +93,12 @@ The scripted delivery passed 97 CLI steps before opening Studio. Replay SHA-256
 All three runs exercised the blocked release and invalidated delete action and reopened
 the saved decision. The 46 desktop tests and 11 inspector and PLC tests passed.
 
-The native handoff test now retries only Windows sharing violation 32 during removal of
-its temporary authoring tree for up to three seconds. Remaining errors still fail the test.
-Both manifest tests passed together. The original lock holder remains unknown.
+The native handoff test keeps its executable outside the authoring tree to avoid
+a Windows image lock during teardown. It still requires immediate successful removal of
+the entire authoring tree before opening the native document. The original lock holder
+remains unknown. The installed zoom check invokes the visible zoom command and requires
+a lower percentage with the same selection. Simulated Ctrl-minus input was intermittent
+at 125% display scaling. The command passed twice at 125% and once at 100%.
 
 The test installation is local. This evidence does not establish a customer installation,
 an upgrade, independent engineering approval or a successful integrated verification.
@@ -129,3 +132,15 @@ distributions on a development machine provide local diagnostics, with no hardwa
 
 - Baseline package `504d3706a5abe0ad3c9950375244e20a836ff67f549af17443478e2a704ab46f`
 - Corrected package `28cde5a2bb985e0d023b39dcf4e6397ae2f817215e703b49f9a59f6a484ca70f`
+
+The corrected package also passed the three installed 28-step replays, including 97 CLI steps
+for scripted delivery. Save now waits for the save control to become disabled before closing.
+One standard launch did not observe Tab moving to the second sheet. The unchanged rerun passed.
+The trace recorded a focused button but could not establish the cause. Keep the original
+failure as an intermittent Windows input observation.
+
+| Input | Corrected package access report SHA-256 |
+|---|---|
+| Standard | `9FD259B88B28585E8BF2AA8474CA6A6F39F45C4BE1572D23ADC27CB98ECF037B` |
+| Compact | `61690B1D8875AEA53458AF0DAF894492A68CF15AA45D919F2B9E98A18437FC66` |
+| Scripted delivery | `85FF3350278FC5A8BB5D0CCA9470EBFF2E28B0D4392DA73618BE72E9C48312BE` |
