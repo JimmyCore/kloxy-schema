@@ -99,3 +99,33 @@ Both manifest tests passed together. The original lock holder remains unknown.
 
 The test installation is local. This evidence does not establish a customer installation,
 an upgrade, independent engineering approval or a successful integrated verification.
+
+## Undo and redo · local office replay
+
+The packaged desktop rebuilt 5,454 sheet models during 100 edits and 100 undo steps on
+a single sheet in the generated 53-sheet project. The [regression](../../kloxy/crates/kxcore/tests/it/zeichnen/texts.rs)
+failed at the first undo. [History](../../kloxy/crates/kxkxp/src/history.rs) now invalidates only
+the changed sheet files for a local step. Shared data changes still invalidate the whole model
+cache. The test checks both drawing bytes and the unchanged neighbour on undo and redo.
+All 37 focused tests passed. The 500-sheet cache replay retained 16 drawings per format and
+reproduced the original drawing after eviction, before and after the change.
+
+The [desktop sampler](../../kloxy/tools/desktop-profile.ps1) ran once per format and agent mode
+using isolated copies. The first package is the frozen baseline and the second contains
+the history change. Values are baseline → corrected. Warm open averages ten reopen cycles.
+Peak private memory includes WebView processes.
+
+| Format | Offline reads | Cold open ms | Warm open ms | Save ms | Peak MiB | Sheet models built |
+|---|---:|---:|---:|---:|---:|---:|
+| KXS | 0 | 504 → 198 | 339 → 208 | 217 → 160 | 368 → 365 | 5454 → 202 |
+| KXS | 10 | 574 → 258 | 322 → 214 | 312 → 204 | 368 → 363 | 5454 → 202 |
+| EWF | 0 | 2557 → 2107 | 304 → 218 | 651 → 511 | 360 → 371 | 5454 → 202 |
+| EWF | 10 | 2357 → 2106 | 303 → 262 | 663 → 571 | 377 → 364 | 5454 → 202 |
+
+All burst samples ended with zero pending work. Each close released worker and cache entries.
+The separate 15-second idle samples measured 0.129% → 0.155% machine CPU. Concurrent development
+load varied. Only the model rebuild counts and state checks are deterministic. These debug
+distributions on a development machine provide local diagnostics, with no hardware sign-off.
+
+- Baseline package `504d3706a5abe0ad3c9950375244e20a836ff67f549af17443478e2a704ab46f`
+- Corrected package `28cde5a2bb985e0d023b39dcf4e6397ae2f817215e703b49f9a59f6a484ca70f`

@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**12 implementation packages** remain · [A](#agent-1) 9 · [B](#agent-2) 3
+**11 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 3
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -68,7 +68,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
 | [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41). Reopened [25](#schema-25) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | Completed [34](#schema-34). Recheck [20](#schema-20) + [27](#schema-27) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34) and [27](#schema-27). Recheck [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
 | [6 · Installed product](#step-6) | Completed [43](#schema-43). Blocked [52](#schema-52), [45](#schema-45), [54](#schema-54), [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
@@ -228,6 +228,7 @@ to the kxcore integration suite.
 | SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. The portable bundle remains under SCHEMA-42. |
 | SCHEMA-18 | Workshop revision verification | Snapshot, omitted output and damaged second issue controls | Omitted outputs fail and fallback requires an explicit revision. The combined issue still needs a matrix case. |
 | SCHEMA-25 | Independent control and function checks | Wrong signal dependencies and ten reopened CH sets | Missing evidence blocks issue. Reopened after cross-review identified missing resolvers. |
+| SCHEMA-27 | [Exercise the real Windows application from outside](#schema-27) | [Installed Windows runs](benchmarks/2026-12-24_schema-recovery.md) compare both sheets, reject stale actions and blocked approval, and reopen the saved choice. | done |
 | SCHEMA-41 | Assertion freeze, assessment and repair | `automatic_repair_rechecks_neighbours_after_reopen` | Repairs recheck neighbours and preserve first findings. |
 | SCHEMA-38 | CLI contracts and project commands | `offline_contract_discovery_in_an_independent_process` | Discovery, refusal controls and 97 packaged CLI steps pass. Installation evidence remains separate. |
 | SCHEMA-24 | AI context and provider adapters | Requested sheet at end of project, truncated streams and malformed calls | Offline controls reject malformed batches. The 500-sheet probe loads and rewrites one sheet. |
@@ -437,6 +438,16 @@ against the frozen baseline. Keep machine-specific results separate from hardwar
 
 </details>
 
+### Drawing and editor review · 2026-12-24
+
+B reproduced the 22 print failures and traced them to symbol lettering, populated cover copies,
+a floating supply rail and the treatment of seated channel rows. All 36 sheets in the ten
+reopened examples passed the local print checks. Foreign labels and duplicated text still fail.
+The [recovery and desktop report](benchmarks/2026-12-24_schema-recovery.md) records the H01
+terminal move, rejected stale proposal and all three installed runs. These checks close the
+Windows replay. The 120 partial cases and missing engineering evidence keep [20](#schema-20)
+and [25](#schema-25) open.
+
 ### Consolidation decision
 
 Reconcile task rows and [refresh the summary](#updating-the-plan) before the final merge.
@@ -554,7 +565,6 @@ before closing that row.
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
 | SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | active (code) |
 | SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
-| SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
