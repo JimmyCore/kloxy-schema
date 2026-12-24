@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PlantTypeOut } from "../engineering";
 import { proj } from "../ipc";
 import { afterChange, Btn, Note, Win } from "../projectUi";
-import { decisionOrder, fields, kinds, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader, scheduleLimit, statuses, targets, type Action, type View } from "../planning";
+import { describeDecision, decisionOrder, fields, kinds, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader, scheduleLimit, statuses, targets, type Action, type View } from "../planning";
 import "./planning.css";
 
 const example = "K;Raumtyp;Klassenzimmer;24\nK;Kühlung;Ja;Bestätigt\nK;Sensor;CO₂;Bestätigt\nH;Anlage;Heizgruppe\nP;Pumpe;Umwälzpumpe;H\nP;Leistung;1,5;Vorgeschlagen";
@@ -18,9 +18,7 @@ function SheetChanges({ view }: { view: View }) {
       return [...keys].flatMap(key => {
         const old = before?.fields[key], next = after.fields[key];
         if (JSON.stringify(old) === JSON.stringify(next)) return [];
-        const describe = (d: typeof next | undefined) =>
-          d ? [d.selected.value ?? "–", d.selected.unit, statuses[d.status]].filter(v => v !== "").join(" ") : "–";
-        return [<li key={JSON.stringify([id,key])}>{id} · {label(key)} · {describe(old)} → {describe(next)}</li>];
+        return [<li key={JSON.stringify([id,key])}>{id} · {label(key)} · {describeDecision(old)} → {describeDecision(next)}</li>];
       });
     });
     return rows.length ? <section key={page} id={`planning-sheet-${page}`} aria-label={`Blatt ${page}`}>

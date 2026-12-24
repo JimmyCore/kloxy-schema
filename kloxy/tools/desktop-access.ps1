@@ -142,45 +142,69 @@ function Test-BlockedApproval {
     $report.steps += 'blockedApprovalUnchanged'
 }
 
+function Set-AccessibleValue($Control, [string]$Text) {
+    $inputValue = $Control.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $inputValue.SetValue($Text)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (($inputValue.Current.Value -replace '\r','') -cne $Text -and $timer.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 100 }
+    if (($inputValue.Current.Value -replace '\r','') -cne $Text) { throw 'Field did not accept the value.' }
+}
+
 function Test-SheetChanges($Entry) {
     $report.phase = 'sheetComparison'
     $saved = Get-SavedProject
-    Invoke-KeyboardAction $Entry 'H01.PU001;Leistung;1,5;Vorgeschlagen'
+    Set-AccessibleValue $Entry 'H01.PU001;Leistung;1,5;Vorgeschlagen'
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-preview')
     $content = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem)
+    $expected = if ($ReplayId) {
+        "450 W Vorgeschlagen $([char]8594) 450 W Widerspruch $([char]183) Alternative 1.5 kW"
+    } else {
+        "$([char]8211) $([char]8594) 1.5 kW Vorgeschlagen"
+    }
     foreach ($page in ($base+1),($base+3)) {
         $section = Wait-AccessibleControl -Id "planning-sheet-$page"
-        $lines = ($section.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name }) -join ''
-        if ($section.Current.Name -ne "Blatt $page" -or $lines -notmatch "H01\.PU001\s+\S+\s+Leistung\s+\S+\s+$([char]8211)\s+$([char]8594)\s+1\.5 kW Vorgeschlagen") {
+        $lines = @($section.FindAll([Windows.Automation.TreeScope]::Descendants,$content) | ForEach-Object { $_.Current.Name })
+        if ($section.Current.Name -ne "Blatt $page" -or $lines -notcontains "H01.PU001 $([char]183) Leistung $([char]183) $expected") {
             throw "Missing pump power comparison on sheet $page."
         }
         $report.steps += "compare-$page"
     }
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Verwerfen' -Role Button)
-    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit) '^a{BACKSPACE}'
+    Set-AccessibleValue (Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit) ''
     if ((Get-SavedProject) -cne $saved) { throw 'Cancelled change modified project.' }
+}
+
+function Open-PlanningQuestions {
+    [void](Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit)
+    $summary = Wait-AccessibleControl -Id 'planning-questions'
+    $expand = $null
+    if ($summary.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$expand)) {
+        if ($expand.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) { $expand.Expand() }
+    } else {
+        Invoke-KeyboardAction $summary ' '
+    }
 }
 
 function Test-PlanningControls {
     $report.phase = 'catalogue'
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-products')
     $search = Wait-AccessibleControl -Label 'Suche im Katalog' -Role Edit
-    Invoke-KeyboardAction $search 'Pumpe'
-    if ($search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -ne 'Pumpe') { throw 'Search text missing.' }
+    Set-AccessibleValue $search 'Pumpe'
     $report.steps += 'productQuery'
     Invoke-KeyboardAction $search '{ESC}'
     $report.phase = 'decisions'
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-decisions')
-    if (!$ReplayId) { Test-BlockedApproval }
+    Test-BlockedApproval
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Anlagenplanung' -Role Button)
     $disabled = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty,'planning-preview'))
     if (!$disabled -or $disabled.Current.IsEnabled) { throw 'Empty proposal was available.' }
     $report.steps += 'emptyProposalBlocked'
     $entry = Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit
-    Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Autor' -Role Edit) 'Test'
-    if (!$ReplayId) { Test-SheetChanges $entry; $entry = Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit }
-    Invoke-KeyboardAction $entry 'H77;Anlage;Heizgruppe{ENTER}H77;Medium;Wasser;Vorgeschlagen'
+    Set-AccessibleValue (Wait-AccessibleControl -Label 'Autor' -Role Edit) 'Test'
+    Test-SheetChanges $entry
+    $entry = Wait-AccessibleControl -Label 'Planungszeilen' -Role Edit
+    Set-AccessibleValue $entry "H77;Anlage;Heizgruppe`nH77;Medium;Wasser;Vorgeschlagen"
     $draft = $entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
     if ($draft -notmatch '^H77;Anlage;Heizgruppe\s+H77;Medium;Wasser;Vorgeschlagen$') { throw 'Planning entry mismatch.' }
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-preview')
@@ -193,7 +217,7 @@ function Test-PlanningControls {
     if ($entry.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -ne $draft) {throw 'Lost draft.'}
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-preview')
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-apply')
-    Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-questions') ' '
+    Open-PlanningQuestions
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'decision-H77-medium-review')
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-apply')
     [void](Wait-AccessibleControl -Id 'decision-H77-medium-resume')
@@ -291,7 +315,7 @@ function Test-ReopenSelection {
     Start-Sleep -Milliseconds 400
     Invoke-KeyboardAction (Wait-AccessibleControl -Id 'navigate-decisions')
     Invoke-KeyboardAction (Wait-AccessibleControl -Label 'Anlagenplanung' -Role Button)
-    Invoke-KeyboardAction (Wait-AccessibleControl -Id 'planning-questions') ' '
+    Open-PlanningQuestions
     [void](Wait-AccessibleControl -Id 'decision-H77-medium-resume')
     $report.steps += 'reopenedDeferredChoice'
     Invoke-KeyboardAction (Wait-AccessibleControl -Label ("Zur"+[char]252+"ck") -Role Button)

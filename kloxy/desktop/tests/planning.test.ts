@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decisionOrder, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader } from "../src/project/planning.ts";
+import { describeDecision, decisionOrder, parsePlanning, parseRoomSchedule, planningLine, scheduleHeader } from "../src/project/planning.ts";
 
 const source = { document: "Pilot", version: "2", author: "A", location: "Sheet" };
 test("Excel preserves explicit zero, absence and unknown separately", () => {
@@ -69,4 +69,14 @@ test("editing a proposed value keeps watts and cannot inject another row", () =>
   assert.equal(action.evidence.unit,"W");
   assert.equal(action.evidence.value,375);
   assert.throws(()=>planningLine("P","Medium","Wasser\nX;Erstellen;H","", "Bestätigt"));
+});
+
+test("the sheet comparison distinguishes the existing power from a conflicting proposal", () => {
+  const selected = { value: 450, unit: "W", source };
+  const next = { value: 1.5, unit: "kW", source };
+  assert.equal(describeDecision(), "–");
+  assert.equal(describeDecision({ selected, status: "conflict", alternatives: [next], deferred: false }),
+    "450 W Widerspruch · Alternative 1.5 kW");
+  assert.equal(describeDecision({ selected: { ...selected, value: 0 }, status: "proposed", alternatives: [], deferred: true }),
+    "0 W Vorgeschlagen · Zurückgestellt");
 });

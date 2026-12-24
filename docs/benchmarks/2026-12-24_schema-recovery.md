@@ -67,3 +67,35 @@ Installation and translation coverage are outside this result.
 The fast checks passed for formatting, Clippy, documentation, dependency direction, SDK
 types and TypeScript. Keep the integrated comparison and release decision pending until the
 two workstreams have reviewed and tested the same revision.
+
+## Review follow-up · isolated test installation
+
+The packaged training runs above did not cover the scripted delivery. Review found
+that this path skipped approval and both sheet comparisons. It also exposed a UI defect.
+On conflicting power inputs the preview showed the old value and a conflict status
+without showing the proposed alternative. The [decision display](../../kloxy/desktop/src/project/planning.ts)
+now includes each alternative with its unit and distinguishes deferred decisions.
+The driver reads back text inputs and expands the decision list based on its current state.
+
+Built with `cargo xtask package`, then previewed, installed and verified using
+[desktop-install.ps1](../../kloxy/tools/desktop-install.ps1) in a fresh local test root.
+All three runs used package
+`e4c41c768e9ab9e52b2d9f7a787476b8459141bb78184957e8cf384a5aadfb3b`.
+
+| Input | Effective WebView | Sheet assertions | Steps | Access report SHA-256 |
+|---|---|---|---|---|
+| h01-ch | de, 100% | 101 and 103, empty to 1.5 kW | 28 passed | `81B64761FFFBDFE42DCA73961DC8C38E480199CE09C4FFBFB336EFB6BE6B7BEF` |
+| h01-compact | en-US, 125% | 501 and 503, empty to 1.5 kW | 28 passed | `ACE3B845E7C07F773C087ECA6851A2E3A066AF5490F976F559A0E27E80FE299C` |
+| Scripted native delivery | de, 100% | 101 and 103, 450 W retained, 1.5 kW alternative | 28 passed | `34757226AF439696F2830B2D28028922A32D6F6E3875E622D2A834BB0971039C` |
+
+The scripted delivery passed 97 CLI steps before opening Studio. Replay SHA-256
+`42834D0C5522A343246CC69B9555E39ADDBDAAD1B6F9140936B60BFCC74D7588`.
+All three runs exercised the blocked release and invalidated delete action and reopened
+the saved decision. The 46 desktop tests and 11 inspector and PLC tests passed.
+
+The native handoff test now retries only Windows sharing violation 32 during removal of
+its temporary authoring tree for up to three seconds. Remaining errors still fail the test.
+Both manifest tests passed together. The original lock holder remains unknown.
+
+The test installation is local. This evidence does not establish a customer installation,
+an upgrade, independent engineering approval or a successful integrated verification.
