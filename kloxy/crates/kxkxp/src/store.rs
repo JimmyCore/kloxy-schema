@@ -614,7 +614,7 @@ impl Project {
         }
     }
 
-    fn forget(&self, sheet: u32) {
+    pub(crate) fn forget(&self, sheet: u32) {
         self.models.lock().unwrap_or_else(|e| e.into_inner()).remove(&sheet);
     }
 

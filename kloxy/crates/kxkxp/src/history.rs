@@ -466,8 +466,14 @@ impl Project {
                 conflicts += 1;
             }
         }
-        // the register feeds the models of every sheet
-        self.forget_all();
+        // A sheet model reads its own file and the shared project data.
+        if step.only_sheet_files() {
+            for sheet in &step.sheets {
+                self.forget(sheet.sheet);
+            }
+        } else {
+            self.forget_all();
+        }
         conflicts
     }
 }
@@ -722,7 +728,15 @@ impl Undo<Project> for Step {
     }
 
     fn is_empty(&self) -> bool {
+        self.sheets.is_empty() && self.only_sheet_files()
+    }
+}
+
+impl Step {
+    fn only_sheet_files(&self) -> bool {
         self.book.is_empty()
+            && self.came.is_empty()
+            && self.gone.is_empty()
             && self.texts.is_none()
             && self.rule.is_none()
             && self.levels.is_none()
@@ -737,7 +751,6 @@ impl Undo<Project> for Step {
             && self.form_areas.is_none()
             && self.tables.is_none()
             && self.cabinets.is_none()
-            && self.sheets.is_empty()
             && self.placements.is_empty()
             && self.devices.is_empty()
             && self.cables.is_empty()

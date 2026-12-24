@@ -50,3 +50,21 @@ fn double_click_on_free_text_asks_and_changes_it_with_one_undo_step() {
     let out = w.input(ev("double", 1.0, 1.0));
     assert!(out.edit_text.is_none());
 }
+
+#[test]
+fn undo_and_redo_of_local_text_reuse_unchanged_sheet_models() {
+    let (mut w, _p) = open("local-history");
+    let neighbour = w.doc.page_nums().into_iter().find(|&n| n != PAGE).unwrap();
+    let original = bytes(&mut w);
+    assert!(exec(&mut w, "tool.text").ok);
+    w.input(ev("down", 305., 405.));
+    assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nLocal")).ok);
+    let edited = bytes(&mut w);
+    assert_ne!(edited, original);
+    let other = w.doc.model(neighbour).unwrap();
+    for (command, expected) in [("edit.undo", original), ("edit.redo", edited)] {
+        assert!(exec(&mut w, command).ok);
+        assert_eq!(bytes(&mut w), expected);
+        assert!(std::sync::Arc::ptr_eq(&other, &w.doc.model(neighbour).unwrap()), "{command}");
+    }
+}
