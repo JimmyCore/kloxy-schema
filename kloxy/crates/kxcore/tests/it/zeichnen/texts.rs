@@ -70,6 +70,26 @@ fn undo_and_redo_of_local_text_reuse_unchanged_sheet_models() {
 }
 
 #[test]
+fn only_a_column_title_requires_fresh_reports_after_a_plain_text_edit() {
+    let (mut w, _p) = open("local-text-follow");
+    let frame = w.doc.model(PAGE).unwrap().header.frame;
+    for (at, title) in [(FAR, false), ([frame[0] + 50., frame[1] + frame[3] - 50.], true)] {
+        let id = add_text(&mut w, PAGE, at, "Initial", 12.);
+        w.select_ids(PAGE, [id]);
+        w.follow_after();
+        w.commit_text_edit(&format!("{id}\nRevised")).unwrap();
+        assert_eq!(w.follow_ahead_job().is_some(), title);
+        w.follow_after();
+        assert!(w.undo());
+        assert_eq!(w.follow_ahead_job().is_some(), title);
+        w.follow_after();
+        assert!(w.redo());
+        assert_eq!(w.follow_ahead_job().is_some(), title);
+        w.follow_after();
+    }
+}
+
+#[test]
 fn editing_free_text_keeps_the_neighbour_drawing_through_undo_and_redo() {
     let (mut w, _p) = open("local-text-picture");
     let other = w.doc.page_nums().into_iter().find(|n| *n != PAGE).unwrap();

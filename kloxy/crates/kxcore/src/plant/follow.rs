@@ -54,6 +54,12 @@ pub struct FollowState {
     pub(crate) tag_renames: Vec<(String, String)>,
 }
 
+impl FollowState {
+    fn reports_current(&self, gen: u64, navs: u64) -> bool {
+        self.chan.is_some() && (self.gen, self.navs) == (gen, navs)
+    }
+}
+
 /// What the follow-up reads besides the project: label templates, catalog (only with principle labels or
 /// data point circles), articles for the placeholders.
 pub(crate) struct FollowInputs {
@@ -227,7 +233,7 @@ impl Workspace {
     /// for this state yet.
     pub fn follow_ahead_job(&mut self) -> Option<AheadJob> {
         let now = (self.doc.gen, self.doc.navs);
-        if !self.follow_due() || self.doc.follow.ahead_sent == Some(now) {
+        if !self.follow_due() || self.doc.follow.reports_current(self.doc.gen, self.doc.navs) || self.doc.follow.ahead_sent == Some(now) {
             return None;
         }
         let view = Box::new(self.doc.kloxy_view()?);
@@ -467,7 +473,7 @@ impl Workspace {
             return res;
         }
         let have = self.doc.follow.chan.is_some();
-        if have && self.doc.follow.gen == self.doc.gen && self.doc.follow.navs == self.doc.navs {
+        if self.doc.follow.reports_current(self.doc.gen, self.doc.navs) {
             return res;
         }
         let edit = have && self.doc.follow.navs == self.doc.navs && self.doc.can_undo();

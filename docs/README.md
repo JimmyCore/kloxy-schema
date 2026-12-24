@@ -248,7 +248,7 @@ to the kxcore integration suite.
 | SCHEMA-22 | SDK registry and AI catalogue | Schema derivation and pinned script inventory | Typed operation definitions match the reviewed inventory. |
 | SCHEMA-23 | Worker and native transaction dispatch | Shared calls, per-operation permissions and heating history | Reviewed changes survive reopen. Revoked authority blocks publication. |
 | SCHEMA-44 | Restricted script host, channel and compiler | Transfer limits, strict checks and staged job permissions | Offline negative controls pass. Restricted-account acceptance stays separate. |
-| SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. The portable bundle remains under SCHEMA-42. |
+| SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. SCHEMA-42 binds the portable bundle to one disclosed page. |
 | SCHEMA-18 | Workshop revision verification | Snapshot, omitted output and damaged second issue controls | Omitted outputs fail and fallback requires an explicit revision. The combined issue still needs a matrix case. |
 | SCHEMA-25 | Independent control and function checks | Wrong signal dependencies and ten reopened CH sets | Missing evidence blocks issue. Reopened after cross-review identified missing resolvers. |
 | SCHEMA-41 | Assertion freeze, assessment and repair | `automatic_repair_rechecks_neighbours_after_reopen` | Repairs recheck neighbours and preserve first findings. |
@@ -411,8 +411,8 @@ Phase 3 test coverage is reviewed. Keep the combined merge and release checks in
   clause reviews. Complete the remaining positive and fault controls against
   approved inputs before closing.
 - **SCHEMA-45** · Check SDK correction and upgrade step order, package identity
-  and rollback. A packaged replay remains offline evidence. Supply the SCHEMA-42
-  review bundle and SCHEMA-52 predecessor, retained ID and standard account.
+  and rollback. A packaged replay remains offline evidence. Repeat the pinned upgrade
+  and SCHEMA-42 bundle checks on a clean standard account.
 - **SCHEMA-54** · Compare separate fixtures, refusals and stopped attempts.
   The built-in path still requires SCHEMA-50 and independently frozen trials.
 - **SCHEMA-28** · Incomplete development or Swiss results veto the affected
@@ -603,8 +603,8 @@ when another package depends on them. Record the test and scope in the merge com
 **A · SDK, isolation, checks and delivery**
 
 The [installed replay](guides/testing.md#installed-scripted-replay) covers H01, cold Studio
-reopen, rollback and offline reinstall. SCHEMA-45 still needs the SCHEMA-42 review bundle
-and the SCHEMA-52 version upgrade. SCHEMA-54 can score independent paired records offline.
+reopen, rollback, offline reinstall and SCHEMA-42 page evidence. The SCHEMA-52
+upgrade succeeded in an isolated profile. Clean-account evidence remains open. SCHEMA-54 can score independent paired records offline.
 Connect the SCHEMA-50 conversation and verify retrieval and corrections on that path when
 available. SCHEMA-28 ingests frozen cases and reports local replays without review credit.
 Reconcile the remaining implementation results, including SCHEMA-53 resource measurements,
@@ -651,10 +651,10 @@ before closing that row.
 
 **B · Projects, catalogue, drawings and editor**
 
-SCHEMA-52 has passed activation between two different 0.1.0 builds in an isolated profile,
-including rollback and reinstall. Supply a supported earlier version and its independently
-retained package ID for the [upgrade test](guides/testing.md#installed-scripted-replay)
-on a clean standard Windows account. Keep that result separate from same-version activation.
+SCHEMA-52 has passed the [upgrade test](guides/testing.md#installed-scripted-replay)
+from the [retained 0.1.0 distribution](benchmarks/2026-12-24_schema-recovery.md)
+to 0.1.1 in an isolated profile, including rollback and reinstall. Repeat on a clean
+standard Windows account before closing. Preserve both package IDs with each run.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
