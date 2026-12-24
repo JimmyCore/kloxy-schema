@@ -48,6 +48,7 @@ pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Valu
     let mut artifacts = BTreeSet::new();
     let mut observations = Vec::new();
     let mut links = Vec::new();
+    let mut runner_files = BTreeSet::new();
     if inputs["cases"].as_object().is_some_and(|m| m.keys().any(|id| !required.iter().any(|r| r == id))) {
         return Err("unknown frozen evidence identity".into());
     }
@@ -75,6 +76,15 @@ pub(super) fn score(root: &Path, candidate: &str, inputs: &Value) -> Result<Valu
             return Err("artifact does not match submitted outcome".into());
         }
         let cases = super::cases::reconcile(&root, candidate, &r.id, &inputs["cases"][&r.id], &result["observations"])?;
+        for case in cases["observed"].as_array().unwrap() {
+            let file = case["file"].as_str().unwrap().to_ascii_lowercase();
+            if file == "observations.json" || artifacts.contains(&file) || !runner_files.insert(file) {
+                return Err("reused runner evidence".into());
+            }
+        }
+        if runner_files.contains(&r.artifact.to_ascii_lowercase()) {
+            return Err("runner used as index".into());
+        }
         let reviewed = !candidate.trim().eq_ignore_ascii_case("local")
             && !r.runner.trim().is_empty()
             && independent(&r.reviewer, &r.runner)

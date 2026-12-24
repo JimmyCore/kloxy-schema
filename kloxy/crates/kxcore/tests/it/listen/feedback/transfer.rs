@@ -44,7 +44,7 @@ fn wires(w: &Workspace) -> Value {
         format!("{owner}.{}", end.terminal)
     };
     let mut edges = std::collections::BTreeMap::new();
-    for (_, c) in p.field_cables.iter().filter(|(_, c)| matches!(c.number.as_str(), "W101" | "W102" | "W103")) {
+    for (_, c) in p.field_cables.iter() {
         assert!(edges.insert(&c.number, [pin(&c.from), pin(&c.to)]).is_none());
     }
     json!(edges.into_values().collect::<Vec<_>>())
@@ -104,7 +104,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         let finding = super::neighbour::finding(w, task, client);
         let p = w.doc.project.as_ref().unwrap().project.objects();
         let order = p.cabinets.iter().filter(|(_, c)| matches!(c.name.as_str(), "A1" | "A2")).map(|(_, c)| &c.name).collect::<Vec<_>>();
-        json!({"finding":finding,"links":wires(w),"cabinetOrder":order})
+        json!({"channels":super::workshop::channels(w),"finding":finding,"links":wires(w),"cabinetOrder":order})
     };
     let first = inspect(&mut w, task);
     if variant == "conflict" {
@@ -128,14 +128,16 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let repaired = inspect(&mut w, task);
     w.save().unwrap();
     let saved = inspect(&mut w, task);
+    let bundle = if partial { Value::Null } else { super::workshop::export(&mut w, sample.dir()) };
     drop(w);
     let mut w = Workspace::open(&path);
     assert_eq!(w.doc.twin.is_some(), format == "linked");
     let task = approve(&mut w, &brief);
     let reopened = inspect(&mut w, task);
+    let cold = if partial { Value::Null } else { super::workshop::export(&mut w, sample.dir()) };
     let protocol = w.ga_board(plant).unwrap().protocol;
     let digest = kxdocs::versions::digest(&serde_json::to_vec_pretty(&protocol).unwrap());
-    json!({"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened,"prior":prior,"issue":corrected,"coldProtocol":digest,"stale":stale})
+    json!({"bundle":bundle,"coldBundle":cold,"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened,"prior":prior,"issue":corrected,"coldProtocol":digest,"stale":stale})
 }
 pub(super) fn failure(key: &str, v: &Value, goal: &Value) -> Option<String> {
     let partial = key.contains("/partial/");
@@ -158,9 +160,22 @@ pub(super) fn failure(key: &str, v: &Value, goal: &Value) -> Option<String> {
         }
         let finding = &v[stage]["finding"];
         let station = if stage == "first" && conflict { 1 } else { 2 };
+        for n in [1, 2] {
+            if !super::workshop::assigned(&v[stage]["channels"][format!("A{n}.station.DI1")], n, !partial && station == n) {
+                return Some(format!("{stage}: A{n}.station.DI1"));
+            }
+        }
         if !super::neighbour::point(finding, station, if partial { None } else { Some("E1") }, !partial && station == 2) {
             return Some(format!("{stage}: A2.station.DI1"));
         }
+    }
+    if v["bundle"] != v["coldBundle"]
+        || (partial && !v["bundle"].is_null())
+        || (!partial
+            && (v["bundle"]["terminals"] != super::workshop::expected_ends()
+                || ["schedule", "io", "pdf", "materials"].iter().any(|name| v["bundle"][*name].as_str().is_none_or(|d| d.len() != 32 || !d.bytes().all(|v| v.is_ascii_hexdigit())))))
+    {
+        return Some("workshop output".into());
     }
     if v["repaired"] != v["saved"] || v["saved"] != v["reopened"] {
         return Some("persistence".into());

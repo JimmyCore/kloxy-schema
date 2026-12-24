@@ -99,6 +99,14 @@ impl Comparison {
         {
             return Err("Invalid comparison");
         }
+        let mut fixtures = BTreeSet::new();
+        if self
+            .tasks
+            .values()
+            .any(|r| r.fixture.trim().is_empty() || !fixtures.insert(r.fixture.trim()) || r.fixture != r.fixture.trim() || r.excluded.iter().any(|s| s.trim().is_empty() || s != s.trim()))
+        {
+            return Err("Invalid or duplicated fixture");
+        }
         let families = self.tasks.iter().map(|(k, r)| (k.clone(), r.family.clone())).collect();
         let mut before = Vec::new();
         let mut now = Vec::new();
@@ -109,7 +117,8 @@ impl Comparison {
         for a in &self.runs {
             let o = &a.outcome;
             let r = self.tasks.get(&o.id).ok_or("Unknown task")?;
-            if a.retrieved.iter().any(|v| excluded.contains(v))
+            if a.retrieved.iter().any(|v| v.trim().is_empty() || v.trim() != v || excluded.contains(v))
+                || !matches!(a.mode.as_str(), "offlineReplay" | "live")
                 || r.fixture.is_empty()
                 || r.fixture != o.fixture
                 || o.faulty == feasible(r.class)
@@ -117,7 +126,7 @@ impl Comparison {
                 || a.profile != self.profile
                 || o.model != self.model
                 || o.effort.hardware.as_ref() != Some(&self.hardware)
-                || a.tools.is_empty()
+                || a.tools.trim().is_empty()
                 || tools.insert(&a.build, &a.tools).is_some_and(|old| old != &a.tools)
             {
                 return Err("Incompatible or leaked task");
@@ -125,9 +134,15 @@ impl Comparison {
             if a.mode != "live" {
                 live = false;
             }
-            if o.accepted && [&a.initial, &a.displayed, &a.final_revision].into_iter().any(|v| v.as_ref().is_none_or(|v| v.is_empty()))
-                || (a.path == "coding" && o.accepted && a.script.as_ref().is_none_or(String::is_empty))
+            if o.accepted && [&a.initial, &a.displayed, &a.final_revision].into_iter().any(|v| v.as_ref().is_none_or(|v| v.trim().is_empty()))
+                || (a.path == "coding" && o.accepted && a.script.as_ref().is_none_or(|s| s.trim().is_empty()))
                 || o.effort.elapsed_ms.is_none()
+                || o.stopped.as_ref().is_some_and(|s| s.trim().is_empty())
+                || o.tool_errors > o.tool_calls
+                || (a.mode == "live"
+                    && feasible(r.class)
+                    && o.accepted
+                    && (o.effort.first_submitted_ok.is_none() || o.effort.first_shown_ok.is_none() || o.effort.reviewed_ok.is_none() || o.effort.repairs_before_display.is_none()))
             {
                 return Err("Missing caller evidence");
             }
@@ -142,7 +157,18 @@ impl Comparison {
                     if r.owner.trim().is_empty() || r.public_regression.trim().is_empty() || excluded.contains(&r.public_regression) {
                         return Err("Missing separate regression");
                     }
-                    misses.push(json!({"owner":r.owner,"regression":r.public_regression,"attempt":o.attempt}));
+                    let reason = if o.stopped.is_some() {
+                        "stopped"
+                    } else if o.faulty_accepted() {
+                        "acceptedFault"
+                    } else if !o.accepted {
+                        "refused"
+                    } else if verified(o) {
+                        "corrected"
+                    } else {
+                        "unverified"
+                    };
+                    misses.push(json!({"family":r.family,"reason":reason,"owner":r.owner,"regression":r.public_regression,"attempt":o.attempt}));
                 }
                 now.push(trial);
             } else {
@@ -162,8 +188,17 @@ impl Comparison {
             splits.insert(label, json!({"before":rates(&selected(&before)),"now":summary}));
         }
         pass &= [Class::Critical, Class::Incomplete, Class::Conflict].iter().all(|c| self.tasks.values().any(|r| r.class == *c));
+        let mut outcomes = BTreeMap::new();
+        for (class, label) in [(Class::Incomplete, "incomplete"), (Class::Conflict, "conflict"), (Class::Critical, "critical")] {
+            let selected = now.iter().filter(|t| self.tasks[&t.outcome.id].class == class).map(|t| &t.outcome).collect::<Vec<_>>();
+            let stopped = selected.iter().filter(|o| o.stopped.is_some()).count();
+            let accepted = selected.iter().filter(|o| o.accepted).count();
+            let abstained = selected.iter().filter(|o| !o.accepted && o.stopped.is_none()).count();
+            pass &= accepted == 0 && stopped == 0;
+            outcomes.insert(label, json!({"attempts":selected.len(),"accepted":accepted,"stopped":stopped,"abstained":abstained}));
+        }
         let critical = now.iter().filter(|t| self.tasks[&t.outcome.id].class == Class::Critical && t.outcome.accepted).count();
-        Ok(json!({"targetsMet":pass,"attempts":now.len(),"acceptedCritical":critical,"splits":splits,
+        Ok(json!({"targetsMet":pass,"negativeCases":outcomes,"attempts":now.len(),"acceptedCritical":critical,"splits":splits,
             "families":comparison.families,"misses":misses,"live":live,"path":self.path}))
     }
 }
@@ -202,6 +237,16 @@ fn paired_caller_records_keep_the_first_miss_and_the_failed_attempts() {
     assert_eq!(result["splits"]["repeat"]["now"]["infinite"], 2);
     assert_eq!(result["splits"]["unfamiliar"]["now"]["firstPass"], 9);
     assert_eq!(result["misses"].as_array().unwrap().len(), 4);
+    assert_eq!(result["negativeCases"]["incomplete"]["abstained"], 10);
+    assert_eq!(result["negativeCases"]["critical"]["accepted"], 1);
+    for (field, value) in [("retrieved", json!([" near "])), ("mode", json!("unknown")), ("tools", json!(" ")), ("initial", json!(" "))] {
+        let mut bad = data.clone();
+        bad["runs"][0][field] = value;
+        assert!(evaluate(&bad).is_err(), "{field}");
+    }
+    let mut reused = data.clone();
+    reused["tasks"]["heat-repeat"]["fixture"] = json!("air-repeat");
+    assert!(evaluate(&reused).is_err());
     data["runs"][0]["retrieved"] = json!(["near"]);
     assert!(evaluate(&data).is_err());
     data["runs"][0]["retrieved"] = json!([]);

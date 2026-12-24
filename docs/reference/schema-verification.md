@@ -195,6 +195,28 @@ point invalidates it until retest. Compare the corrected issue with the cold pro
 This checks project cable ends and the PLC assignment separately. Physical continuity
 through every drawn pin still needs direct evidence.
 
+Resolved transfers export `Feldanschlüsse.json` from the saved project alongside
+the drawn lists. Compare W101 through W103 and both cabinets, E1 assignments,
+the two module references, the corrected point and the two rendered sheets
+before and after reopening. An empty register table cannot prove a register.
+
+For the public control fixtures, key the plant function as the plant code,
+a hyphen and the obligation name. Require a current passed test and sourced
+clauses bound to the same point. For operating modes the expected state must
+match the declared value. For stage order the value names the three command
+points in order, separated by spaces. The last command depends on the other
+two. Compare the recorded order literally. For demand source the value names
+the separate dependency. These conventions only identify evidence in the test
+profile. They do not establish an approved sequence for an installation.
+
+Only a complete, independently reviewed `NORM-1a` result can supplement the
+native observations. Freeze the exact clause and rule metadata, including
+jurisdiction, edition, amendment, method, scope, severity, object and distinct
+positive and negative controls. Use the preset as profile, the native revision
+and the check field as scope. Match every applicable entry to a verified
+observation. A missing, duplicated or stale match leaves the clause open.
+The native script result cannot supply this review or authorise issue.
+
 Each development row retains the expected roles, source request, caller and four stages.
 The [assessment](../../kloxy/crates/kxcore/tests/it/listen/feedback/score.rs)
 lists observations, missing checks and failures. `developmentCounts` partitions all 120 IDs

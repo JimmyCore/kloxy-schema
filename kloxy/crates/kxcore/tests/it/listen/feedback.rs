@@ -10,6 +10,7 @@ mod score;
 mod training;
 mod transfer;
 mod views;
+mod workshop;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::{
     edit::{Edit, Wires},
@@ -409,7 +410,7 @@ fn feedback_release_comparison() {
     let bounded = large::collect();
     assert!(large::consistent(&bounded), "{bounded}");
     let runs: Vec<_> = [(false, true), (false, false), (true, true), (true, false)].into_iter().map(|(linked, school)| run(linked, school, false)).collect();
-    let coverage = super::release::coverage(&candidate, &inputs());
+    let mut coverage = super::release::coverage(&candidate, &inputs());
     let development = matrix::collect(&candidate);
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
     assert!(pending.is_empty());
@@ -420,7 +421,8 @@ fn feedback_release_comparison() {
     }
     assert!(matrix::consistent(&development, &json!(pending), &candidate, &summary), "{summary}");
     matrix::mutations(&development, &candidate);
-    let capture = Capture { development, training: training::collect() };
+    let capture = Capture { development, training: training::collect(&coverage) };
+    super::release::reconcile_local(&mut coverage, &summary, &capture.training);
     let report = json!({"version":10,"developmentCounts":summary,"bounded":bounded,"development":capture.development,"training":capture.training,"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
     training::mutations(&report["training"]);

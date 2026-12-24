@@ -82,14 +82,14 @@ pub(super) fn assess(key: &str, domain: &str, v: &Value, goal: &Value) -> Value 
             if let Some(reason) = super::transfer::failure(key, v, goal) {
                 return json!({"status":"failed","failures":[reason]});
             }
-            facts.roles = vec!["H01.pump", "A1.X1", "A2.X1"];
+            facts.roles = vec!["H01.pump", "A1.X1", "A2.X1", "A1.station", "A2.station"];
             for edge in v["reopened"]["links"].as_array().unwrap() {
                 facts.links.push([edge[0].as_str().unwrap(), edge[1].as_str().unwrap()]);
             }
             if !key.contains("/partial/") {
-                facts.roles.push("A2.station");
+                facts.complete_net = true;
                 facts.protected.push("field correction");
-                facts.outputs = vec!["io", "ede", "functions", "tests", "revisions"];
+                facts.outputs = vec!["io", "ede", "functions", "tests", "revisions", "pdf", "materials", "cabinet", "cables", "terminals"];
             }
         }
         "roomSchedule" => {

@@ -15,7 +15,7 @@ fn valid(row: &Value) -> bool {
         "article.variant" => ("CH-ID", "manufacturer", value == expected),
         "point.key" => ("CH-ID", "company", value == expected),
         "signal.range" | "point.io" => ("CH-SIGNAL", "company", value == expected),
-        "normative.clause" => ("CH-SCOPE", "reviewedClause", value == expected),
+        "normative.clause" => ("CH-SCOPE", "reviewedClause", value == expected && row["review"].as_array().is_some_and(|v| !v.is_empty())),
         "requirements.cooling" => ("CH-SCOPE", "company", value == expected),
         "handover.points" => ("CH-ISSUE", "company", value == expected),
         "principle.branch" => (
@@ -97,5 +97,15 @@ pub(super) fn complete(report: &Value, family: &str, layout: &str, signals: &str
         failed |= row["status"] == "failed";
         blocked |= row["status"] != "verified";
     }
-    required.is_empty() && blocked && report["preset"] == preset && report["verdict"] == if failed { "failed" } else { "incomplete" }
+    required.is_empty()
+        && report["preset"] == preset
+        && report["status"] == (if blocked { "blocked" } else { "completed" })
+        && report["verdict"]
+            == if failed {
+                "failed"
+            } else if blocked {
+                "incomplete"
+            } else {
+                "verified"
+            }
 }

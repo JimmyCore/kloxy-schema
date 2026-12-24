@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 const LISTS: [&str; 4] = ["datenpunkte", "klemmen", "kabel", "stueck"];
 
-pub(super) fn collect() -> Value {
+pub(super) fn collect(coverage: &Value) -> Value {
     let _settings = kxcore::settings::SettingsHere::enter();
     let temp = kxtest::Temp::new("native-training");
     let _company = kxcore::projdata::CompanyDirHere::enter(temp.path().join("Company"));
@@ -23,7 +23,20 @@ pub(super) fn collect() -> Value {
         assert_eq!(&w.doc.project.as_ref().unwrap().project, native.project());
         let drawing = if preset.starts_with("h01-") { json!(kxcore::ai::evidence::heating::review(&mut w, preset).unwrap()) } else { json!(training::review(&mut w, preset).unwrap()) };
         let revision = drawing["revision"].as_str().unwrap();
-        let independent = kxcore::ai::evidence::functions::inspect(&mut w, preset, revision).unwrap();
+        let mut independent = kxcore::ai::evidence::functions::inspect(&mut w, preset, revision).unwrap();
+        if let Some(clauses) = super::super::release::clauses(coverage, &independent) {
+            let checks = independent["checks"].as_array_mut().unwrap();
+            let scope = checks.iter_mut().find(|row| row["field"] == "normative.clause").unwrap();
+            assert_eq!(scope["status"], "unverified");
+            scope["observed"] = json!("reviewed");
+            scope["review"] = clauses;
+            scope["severity"] = json!("info");
+            scope["status"] = json!("verified");
+            if checks.iter().all(|c| c["status"] == "verified") {
+                independent["status"] = json!("completed");
+                independent["verdict"] = json!("verified");
+            }
+        }
         // The combined air path crosses two different ports of the same register.
         if preset.starts_with("combined-") {
             let row = independent["checks"].as_array().unwrap().iter().find(|r| r["object"] == "L02.T01" && r["field"] == "principle.branch").unwrap();
@@ -73,7 +86,6 @@ pub(super) fn consistent(samples: &Value) -> bool {
                 || independent["records"] != *view
                 || independent["issued"] != false
                 || independent["engineeringRelease"] != false
-                || independent["status"] != "blocked"
                 || !super::checks::complete(independent, family, layout, signals, revision)
             {
                 return false;

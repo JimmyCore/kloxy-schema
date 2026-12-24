@@ -195,9 +195,16 @@ pub(super) fn mutations(rows: &Value, candidate: &str) {
     let goal = &rows[key]["expected"];
     let mut substitute = rows[heat]["observation"].clone();
     substitute["entry"] = rows[key]["observation"]["entry"].clone();
-    for fault in ["input", "single", "middle", "station", "issue", "duplicate", "caller"] {
+    for fault in ["input", "single", "middle", "station", "issue", "duplicate", "caller", "channel", "bundle", "ends"] {
         let mut altered = rows[key]["observation"].clone();
         match fault {
+            "channel" => altered["saved"]["channels"]["A1.station.DI1"]["points"] = json!(["H01.PU001.R01"]),
+            "ends" => {
+                for name in ["bundle", "coldBundle"] {
+                    altered[name]["terminals"][0][2] = json!("X1.2");
+                }
+            }
+            "bundle" => altered["coldBundle"]["io"] = json!("stale"),
             "input" => altered["request"]["station"] = json!(1),
             "single" => altered = substitute.clone(),
             "issue" => altered["issue"] = altered["prior"].clone(),

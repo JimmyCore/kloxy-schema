@@ -24,9 +24,55 @@ struct Case {
     #[serde(default)]
     clause: Option<String>,
     #[serde(default)]
+    rule: Option<Rule>,
+    #[serde(default)]
     render: Option<String>,
     #[serde(default)]
     budgets: BTreeMap<String, u64>,
+}
+
+/// Reviewed rule metadata is frozen separately from runner evidence.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Rule {
+    jurisdiction: String,
+    edition: String,
+    amendment: String,
+    method: String,
+    scope: String,
+    severity: String,
+    object: String,
+    positive: String,
+    negative: String,
+}
+
+impl Rule {
+    fn matches(&self, actual: &Value) -> bool {
+        [&self.jurisdiction, &self.edition, &self.amendment, &self.method, &self.scope, &self.severity, &self.object, &self.positive, &self.negative].into_iter().all(|s| present(s))
+            && self.positive.trim() != self.negative.trim()
+            && actual["rule"] == json!(self)
+            && actual["controls"]["positive"] == self.positive
+            && actual["controls"]["negative"] == self.negative
+            && actual["controls"]["positivePassed"] == true
+            && actual["controls"]["negativeRejected"] == true
+    }
+}
+
+#[test]
+fn rule_controls_cannot_share_a_case_or_skip_the_negative() {
+    let definition = json!({"jurisdiction":"CH","edition":"example","amendment":"none","method":"trace","scope":"example","severity":"blocker","object":"X1","positive":"valid","negative":"changed"});
+    let mut rule: Rule = serde_json::from_value(definition.clone()).unwrap();
+    let mut observation = json!({"rule":definition,"controls":{"positive":"valid","negative":"changed","positivePassed":true,"negativeRejected":true}});
+    assert!(rule.matches(&observation));
+    observation["controls"]["negativeRejected"] = json!(false);
+    assert!(!rule.matches(&observation));
+    observation["controls"]["negativeRejected"] = json!(true);
+    observation["rule"]["edition"] = json!("old");
+    assert!(!rule.matches(&observation));
+    rule.negative = rule.positive.clone();
+    observation["rule"] = json!(rule);
+    observation["controls"]["negative"] = json!("valid");
+    assert!(!rule.matches(&observation));
 }
 
 fn present(s: &str) -> bool {
@@ -92,6 +138,8 @@ pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, 
             "missingProduct"
         } else if case.clause.as_ref().is_some_and(|v| !present(v) || raw["clause"] != *v || run["reviewed"] != true) {
             "unreviewedClause"
+        } else if (id == "NORM-1a" || case.rule.is_some()) && (case.clause.is_none() || case.rule.as_ref().is_none_or(|rule| !rule.matches(&raw))) {
+            "missingRuleEvidence"
         } else if case.budgets.iter().any(|(k, max)| metrics[k].as_u64().is_none_or(|n| n > *max)) {
             "overBudget"
         } else if id.starts_with("PERF-") || id == "SCHEMA-CLI-P" {
@@ -120,7 +168,7 @@ pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, 
         } else {
             issues.insert(name, issue);
         }
-        results.push(json!({"case":case.case,"expected":case.expected,"actual":raw["actual"],"file":file,"sha256":run["sha256"],"revision":raw["revision"],"path":raw["path"],"metrics":metrics,"executed":raw["executed"]}));
+        results.push(json!({"case":case.case,"profile":case.profile,"clause":case.clause,"rule":case.rule,"expected":case.expected,"actual":raw["actual"],"file":file,"sha256":run["sha256"],"revision":raw["revision"],"path":raw["path"],"metrics":metrics,"executed":raw["executed"]}));
     }
     for name in expected.keys() {
         if !seen.contains(*name) {

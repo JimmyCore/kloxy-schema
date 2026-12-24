@@ -99,7 +99,8 @@ fn room_scope(w: &Workspace) -> Option<Value> {
     let ok = excluded.parent.as_deref() == Some("R01")
         && cooling("R01") == Some(&Fact::Flag(true))
         && cooling("R01.07") == Some(&Fact::Flag(false))
-        && plan.items().iter().filter(|(_, i)| i.parent.as_deref() == Some("R01")).count() == 1;
+        && (plan.items().iter().filter(|(_, i)| i.parent.as_deref() == Some("R01")).count() == 1
+            || super::obligations::resolve(w, &w.doc.project.as_ref()?.project, "R01", "roomIdentities").is_some());
     Some(json!({"planned":count,"coolingDemands":if ok{count.checked_sub(1)}else{None},"exception":"R01.07"}))
 }
 
@@ -249,23 +250,24 @@ pub fn inspect(w: &mut Workspace, preset: &str, revision: &str) -> Result<Value,
             "pumpRating" => p
                 .planning()
                 .effective("H01.PU001", Property::Power)
-                .filter(|(_, d)| d.status == kxproject::planning::Status::Confirmed && !d.deferred && d.selected.power_kw().is_some_and(|n| n > 0.))
+                .filter(|(_, d)| d.status == kxproject::planning::Status::Confirmed && d.alternatives.is_empty() && !d.deferred && d.selected.power_kw().is_some_and(|n| n > 0.))
                 .map(|(_, d)| json!(d.selected)),
             "busAddress" => {
                 let addresses = p
                     .objects()
                     .data_points
                     .iter()
-                    .filter(|(_, point)| point.io == kxproject::IoKind::Bus)
+                    .filter(|(_, point)| point.io == kxproject::IoKind::Bus && p.objects().plants.get(point.plant).is_some_and(|plant| plant.code == "H02") && point.aggregate == "PU001")
                     .map(|(_, point)| {
                         let device = point.device?;
-                        p.objects().bus_devices.get(device)?;
+                        let bus = p.objects().bus_devices.get(device)?;
+                        bus.segment?;
                         (!point.address.trim().is_empty()).then(|| json!({"device":device,"address":point.address}))
                     })
                     .collect::<Option<Vec<_>>>();
-                addresses.filter(|v| v.len() == 2 && v[0] != v[1]).map(|v| json!(v))
+                addresses.filter(|v| v.len() == 2 && v[0]["device"] == v[1]["device"] && v[0]["address"] != v[1]["address"]).map(|v| json!(v))
             }
-            _ => None,
+            _ => super::obligations::resolve(w, p, kind, key),
         };
         let mut obligation = Check::compare("CH-CONTROL", key, "function.evidence", json!("reviewed"), Value::Null);
         if let Some(evidence) = observed {

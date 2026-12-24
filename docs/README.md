@@ -371,6 +371,34 @@ Phase 3 test coverage is reviewed. Keep the combined merge and release checks in
 
 </details>
 
+<details>
+<summary>Workstream A follow-up on 47cf668d · 2026-12-24</summary>
+
+- **SCHEMA-20** · The two-station case checks the E1 channel on both modules at
+  all four stages. Resolved transfers compare the project field schedule, material
+  and I/O rows and rendered sheets after cold reopen. A changed A1 assignment or
+  stale output fails even with a new observation digest. The spare terminal and
+  register content still lack evidence. The other families still need full physical
+  paths, protection and output comparisons. Keep partial cases visible.
+- **SCHEMA-25** · The [control checks](../kloxy/crates/kxcore/src/ai/evidence/obligations.rs)
+  now read bound rooms and current commissioning records. The comparison joins
+  reviewed clauses by preset, revision, field and object. A test-only passing
+  protocol has no release weight. The public sets still need the 40 reviewed
+  product bindings, 28 function observations, ten ranges and ten applicable
+  clause reviews. Complete the remaining positive and fault controls against
+  approved inputs before closing.
+- **SCHEMA-45** · Check SDK correction and upgrade step order, package identity
+  and rollback. A packaged replay remains offline evidence. Supply the SCHEMA-42
+  review bundle and SCHEMA-52 predecessor, retained ID and standard account.
+- **SCHEMA-54** · Compare separate fixtures, refusals and stopped attempts.
+  The built-in path still requires SCHEMA-50 and independently frozen trials.
+- **SCHEMA-28** · Incomplete development or Swiss results veto the affected
+  areas even if all external observations claim success. Keep release blocked
+  pending implementation, office measurements under SCHEMA-53 and independent
+  acceptance. See the [comparison contract](reference/schema-verification.md#verification-handoff).
+
+</details>
+
 ### Consolidation order
 
 | Order | Owner | Required result |
