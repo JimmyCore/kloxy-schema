@@ -47,6 +47,15 @@ pub(super) fn export(w: &mut Workspace, parent: &Path) -> Value {
     let pdf = w.doc.pdf_bytes(&[990, 991]).unwrap();
     assert!(pdf.starts_with(b"%PDF-") && pdf.windows(5).any(|v| v == b"%%EOF"));
     let registers = lists("Buswerte.csv");
+    let rows = registers
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let cols = line.split(';').collect::<Vec<_>>();
+            assert_eq!(&cols[..3], ["A2 Modbus", "A2 PU002", "7"]);
+            [cols[3], cols[5]]
+        })
+        .collect::<Vec<_>>();
     let digest = kxdocs::versions::digest;
-    json!({"pdf":digest(&pdf),"materials":digest(parts.as_bytes()),"io":digest(io.as_bytes()),"schedule":digest(&get("Feldanschlüsse.json")),"terminals":ends,"registerRows":registers.lines().skip(1).count()})
+    json!({"pdf":digest(&pdf),"materials":digest(parts.as_bytes()),"io":digest(io.as_bytes()),"schedule":digest(&get("Feldanschlüsse.json")),"terminals":ends,"registers":rows})
 }

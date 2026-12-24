@@ -9,7 +9,7 @@ fn task(w: &mut Workspace) -> u64 {
     task
 }
 
-fn missing(mut w: Workspace, client: &str) -> Value {
+fn missing(mut w: Workspace, client: &str, input_graph: Value) -> Value {
     let owner = w.doc.engineering_plant_states().into_iter().find(|r| r.code == "H30").unwrap().plant;
     let source = json!({"document":"Schedule","author":"Test","version":"1","location":"1"});
     let actions = json!([
@@ -40,7 +40,10 @@ fn missing(mut w: Workspace, client: &str) -> Value {
         json!({"method":method,"blocked":reason,"revision":before["revision"],"unrated":before["items"]["P"]["fields"].get("power").is_none()})
     };
     let first = check(&mut w);
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     w.save().unwrap();
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     let saved = check(&mut w);
     let path = w.doc.project_path().unwrap().clone();
     drop(w);
@@ -48,7 +51,7 @@ fn missing(mut w: Workspace, client: &str) -> Value {
     let reopened = check(&mut w);
     assert_eq!(first, saved);
     assert_eq!(saved, reopened);
-    json!({"request":{"method":first["method"],"code":"H30","power":null},"first":first,"repaired":first,"saved":saved,"reopened":reopened})
+    json!({"handoff":super::handoff::check(w,"heating",input_graph),"request":{"method":first["method"],"code":"H30","power":null},"first":first,"repaired":first,"saved":saved,"reopened":reopened})
 }
 
 pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
@@ -58,8 +61,9 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         assert!(made.ok, "{}", made.message);
     }
     assert_eq!(w.doc.project.is_some(), format == "native");
+    let input_graph = super::handoff::prepare(&mut w, "heating");
     if variant == "partial" {
-        return missing(w, client);
+        return missing(w, client, input_graph);
     }
     w.doc.engineering_plant_make(&new_plant("H31", "bus")).unwrap();
     let first = w.engineering_generate("H30").unwrap();
@@ -74,6 +78,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     };
     crate::projekt::apply_edit(&mut w, kit.sheet, |sheet| kxmodel::edit::Edit::Move { sheet, ids, by: [0., 10.], wires: kxmodel::edit::Wires::Follow });
     let manual = observe(&w);
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     assert_ne!(manual["at"], json!(protection.at));
     w.doc.engineering_cells_set(vec![CellIn { object: kit.origin.aggregate, key: "params".into(), text: "power_kw=2".into() }]).unwrap();
     let mut method = "Workspace::engineering_regenerate";
@@ -96,7 +101,9 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         assert!(findings.iter().any(|f| f.contains(key)));
     }
     w.discard_proposal().unwrap();
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     w.save().unwrap();
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     let saved = observe(&w);
     let path = w.doc.project_path().unwrap().clone();
     drop(w);
@@ -106,7 +113,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     assert_eq!(saved, reopened);
     let repeat = w.engineering_regenerate("H30").unwrap();
     assert!(repeat.drawn.is_empty() && repeat.sheets.is_empty());
-    json!({"request":{"method":method,"code":"H30","power":2},"first":manual,"repaired":revised,"reviewed":revised,"saved":saved,"reopened":reopened,"bus":findings})
+    json!({"handoff":super::handoff::check(w,"heating",input_graph),"request":{"method":method,"code":"H30","power":2},"first":manual,"repaired":revised,"reviewed":revised,"saved":saved,"reopened":reopened,"bus":findings})
 }
 
 pub(super) fn consistent(key: &str, v: &Value) -> bool {

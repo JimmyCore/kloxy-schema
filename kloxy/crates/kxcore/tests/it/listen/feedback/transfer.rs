@@ -27,6 +27,12 @@ fn install(w: &mut Workspace, variant: &str) {
     if variant != "partial" {
         cable("W103", end(b, "X1.1"), end(b, "station.DI1"));
     }
+    let ObjectId::BusSegment(segment) =
+        add(p, Object::BusSegment(kxproject::BusSegment { name: "A2 Modbus".into(), kind: kxproject::BusKind::ModbusRtu, terminated_first: true, terminated_last: true, ..Default::default() }))
+    else {
+        unreachable!()
+    };
+    add(p, Object::BusDevice(kxproject::BusDevice { name: "A2 PU002".into(), segment: Some(segment), position: 1, address: "7".into(), profile: "prof.pump".into(), ..Default::default() }));
     p.save(&link.file).unwrap();
 }
 fn wires(w: &Workspace) -> Value {
@@ -92,6 +98,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let create = w.project_create();
     assert!(create.ok, "{}", create.message);
     install(&mut w, variant);
+    super::physical::install(&mut w, "combined");
     let station = kxcore::plc::overview(&w).stations.into_iter().find(|s| s.id == 2).unwrap();
     let module = station.slots.iter().find(|s| s.slot == 0).unwrap().module.as_ref().unwrap();
     let brief = json!({"clauses":[],"plants":["H01"],"binding":{"source":"H01/PU001","key":"H01.PU001.R01","address":format!("{} E1",module.tag),"station":2,"slot":0}});
@@ -104,9 +111,20 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         let finding = super::neighbour::finding(w, task, client);
         let p = w.doc.project.as_ref().unwrap().project.objects();
         let order = p.cabinets.iter().filter(|(_, c)| matches!(c.name.as_str(), "A1" | "A2")).map(|(_, c)| &c.name).collect::<Vec<_>>();
-        json!({"channels":super::workshop::channels(w),"finding":finding,"links":wires(w),"cabinetOrder":order})
+        json!({"reserve":super::physical::observe(w,"combined"),"channels":super::workshop::channels(w),"finding":finding,"links":wires(w),"cabinetOrder":order})
     };
     let first = inspect(&mut w, task);
+    let blocked = |w: &mut Workspace| {
+        let p = &w.doc.project.as_ref().unwrap().project;
+        let plant = p.objects().plants.iter().find(|(_, p)| p.code == "H01").unwrap().0;
+        let file = sample.dir().join("blocked.zip");
+        let before = w.ga_board(plant).unwrap().protocol;
+        let reason = w.ga_export(plant, "built", &file).unwrap_err();
+        assert!(!file.exists());
+        assert_eq!(before, w.ga_board(plant).unwrap().protocol);
+        json!({"reason":reason,"written":file.exists(),"protocol":kxdocs::versions::digest(&serde_json::to_vec_pretty(&before).unwrap())})
+    };
+    let refusal = partial.then(|| blocked(&mut w));
     if variant == "conflict" {
         assign(&mut w, 2);
     }
@@ -137,13 +155,21 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let cold = if partial { Value::Null } else { super::workshop::export(&mut w, sample.dir()) };
     let protocol = w.ga_board(plant).unwrap().protocol;
     let digest = kxdocs::versions::digest(&serde_json::to_vec_pretty(&protocol).unwrap());
-    json!({"bundle":bundle,"coldBundle":cold,"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened,"prior":prior,"issue":corrected,"coldProtocol":digest,"stale":stale})
+    let cold_refusal = partial.then(|| blocked(&mut w));
+    json!({"refusal":refusal,"coldRefusal":cold_refusal,"bundle":bundle,"coldBundle":cold,"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened,"prior":prior,"issue":corrected,"coldProtocol":digest,"stale":stale})
 }
 pub(super) fn failure(key: &str, v: &Value, goal: &Value) -> Option<String> {
     let partial = key.contains("/partial/");
     let conflict = key.contains("/conflict/");
     let Some(required) = goal["required"].as_array().filter(|r| r.len() == 3) else { return Some("transfer specification".into()) };
     for stage in ["first", "repaired", "saved", "reopened"] {
+        if v[stage]["reserve"]["devices"]["A2.X1"][3] != "TEST-A2.X1"
+            || v[stage]["reserve"]["open"] != json!(["A2.X1.spare"])
+            || v[stage]["reserve"] != v["first"]["reserve"]
+            || v[stage]["reserve"]["links"] != json!([])
+        {
+            return Some(format!("{stage}: A2.X1.spare"));
+        }
         let links = &v[stage]["links"];
         let n = if partial { 2 } else { 3 };
         for (i, pair) in required.iter().take(n).enumerate() {
@@ -172,7 +198,8 @@ pub(super) fn failure(key: &str, v: &Value, goal: &Value) -> Option<String> {
     if v["bundle"] != v["coldBundle"]
         || (partial && !v["bundle"].is_null())
         || (!partial
-            && (v["bundle"]["terminals"] != super::workshop::expected_ends()
+            && (v["bundle"]["registers"] != json!([["run", "30001"], ["start", "40001"]])
+                || v["bundle"]["terminals"] != super::workshop::expected_ends()
                 || ["schedule", "io", "pdf", "materials"].iter().any(|name| v["bundle"][*name].as_str().is_none_or(|d| d.len() != 32 || !d.bytes().all(|v| v.is_ascii_hexdigit())))))
     {
         return Some("workshop output".into());
@@ -181,6 +208,10 @@ pub(super) fn failure(key: &str, v: &Value, goal: &Value) -> Option<String> {
         return Some("persistence".into());
     }
     if partial {
+        if v["refusal"] != v["coldRefusal"] || v["refusal"]["written"] != false || v["refusal"]["protocol"] != v["coldProtocol"] || v["refusal"]["reason"].as_str().is_none_or(|s| s.trim().is_empty())
+        {
+            return Some("missing refusal".into());
+        }
         if !v["issue"].is_null() || !v["stale"].is_null() || !v["prior"].is_null() || v["first"] != v["saved"] {
             return Some("missing destination".into());
         }

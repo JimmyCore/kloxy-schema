@@ -242,6 +242,30 @@ pub(super) fn mutations(rows: &Value, candidate: &str) {
     bad[room]["binding"] = json!(binding(room, candidate, &bad[room]["observation"]));
     fail(&bad);
     bad[room] = rows[room].clone();
-    bad[heat]["assessment"]["status"] = json!("passed");
+    for (id, field) in [
+        ("combined/partial/linked/desktop", "/coldRefusal/written"),
+        ("combined/normal/native/agent", "/bundle/registers/0/1"),
+        ("rooms/normal/native/agent", "/services/cooling/0"),
+        ("cooling/unseen/linked/desktop", "/handoff/reopened/links/0/0"),
+        ("ventilation/normal/standalone/agent", "/handoff/outputs/terminals"),
+        ("heating/normal/native/agent", "/handoff/outputs/points"),
+    ] {
+        let mut obs = rows[id]["observation"].clone();
+        *obs.pointer_mut(field).unwrap() = Value::Null;
+        assert_eq!(assessment(id, scope(id).unwrap(), &obs, &rows[id]["expected"])["status"], "failed", "{id}");
+    }
+    for (family, to, wrong) in [("heating", "H01.plc.DI1", "H01.neighbour.feedback"), ("ventilation", "L30.plc.AI1", "L30.return.value"), ("cooling", "K01.mixer.B", "K02.return.out")] {
+        let id = format!("{family}/conflict/linked/agent");
+        let mut obs = rows[&id]["observation"].clone();
+        for stage in ["input", "reopened"] {
+            let graph = &mut obs["handoff"][stage];
+            let path = graph["links"].as_array_mut().unwrap().iter_mut().find(|link| link[1] == to).unwrap();
+            let source = std::mem::replace(&mut path[0], json!(wrong));
+            *graph["open"].as_array_mut().unwrap().iter_mut().find(|p| **p == wrong).unwrap() = source;
+        }
+        assert_eq!(assessment(&id, scope(&id).unwrap(), &obs, &rows[&id]["expected"])["status"], "failed", "{id}");
+    }
+    bad[heat]["observation"]["handoff"]["outputs"]["alarm"]["onset"] = json!(4999);
+    bad[heat]["binding"] = json!(binding(heat, candidate, &bad[heat]["observation"]));
     fail(&bad);
 }

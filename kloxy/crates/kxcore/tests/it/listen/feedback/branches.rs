@@ -42,6 +42,7 @@ pub(super) fn replay(family: &str, variant: &str, format: &str, client: &str) ->
     }
     let path = w.doc.project_path().unwrap().clone();
     let air = family == "ventilation";
+    let input_graph = super::handoff::prepare(&mut w, family);
     let terminal = if air {
         let sheet = w.doc.model(102).unwrap();
         let t = sheet.devices.iter().find(|t| t.class == kxmodel::Class::Terminal && !t.tag().is_empty()).unwrap();
@@ -55,7 +56,7 @@ pub(super) fn replay(family: &str, variant: &str, format: &str, client: &str) ->
             let sheet = w.doc.model(102).unwrap();
             let t = sheet.devices.iter().find(|t| t.id == id).unwrap();
             assert_ne!(t.at, before);
-            json!({"id":id.as_u32(),"at":t.at,"before":before})
+            json!({"id":id.as_u32(),"terminal":t.tag(),"at":t.at,"before":before})
         })
     };
     let moved = position(&w);
@@ -77,6 +78,7 @@ pub(super) fn replay(family: &str, variant: &str, format: &str, client: &str) ->
     }
     let request = propose(&mut w, client, rows);
     let first = read(&mut w);
+    assert_eq!(input_graph, super::physical::observe(&w, family));
     if variant == "conflict" {
         let (item, field) = if air { (id, "medium") } else { (part, key) };
         assert_eq!(first["items"][item]["fields"][field]["status"], "conflict");
@@ -86,7 +88,9 @@ pub(super) fn replay(family: &str, variant: &str, format: &str, client: &str) ->
         propose(&mut w, client, vec![extra]);
     }
     let repaired = read(&mut w);
+    assert_eq!(input_graph, super::physical::observe(&w, family));
     w.save().unwrap();
+    assert_eq!(input_graph, super::physical::observe(&w, family));
     let saved = read(&mut w);
     assert_eq!(position(&w), moved);
     drop(w);
@@ -95,7 +99,8 @@ pub(super) fn replay(family: &str, variant: &str, format: &str, client: &str) ->
     assert_eq!(w.doc.project.is_some(), format == "native");
     let reopened = read(&mut w);
     assert_eq!(saved, reopened);
-    json!({"request":request,"moved":moved,"cold":position(&w),"first":first,"repaired":repaired,"saved":saved,"reopened":reopened})
+    let cold = position(&w);
+    json!({"handoff":super::handoff::check(w,family,input_graph),"request":request,"moved":moved,"cold":cold,"first":first,"repaired":repaired,"saved":saved,"reopened":reopened})
 }
 pub(super) fn consistent(key: &str, v: &Value) -> bool {
     let air = key.starts_with("ventilation/");

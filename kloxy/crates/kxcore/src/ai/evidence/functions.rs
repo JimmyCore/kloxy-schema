@@ -90,6 +90,38 @@ impl Check {
     }
 }
 
+pub(super) fn pump_bus(w: &Workspace, p: &kxproject::Project) -> Option<Value> {
+    use kxproject::{bus::BusProblem, ObjectId};
+    let t = p.objects();
+    let code = "H02";
+    let (plant, _) = t.plants.iter().find(|(_, v)| v.code == code)?;
+    let mut points = t.data_points.iter().filter(|(_, point)| point.plant == plant && point.aggregate == "PU001");
+    let (_, first) = points.next()?;
+    let (_, second) = points.next()?;
+    let device = first.device?;
+    let bus = t.bus_devices.get(device)?;
+    let aggregate = t.aggregates.get(bus.aggregate?)?;
+    if aggregate.plant != plant
+        || aggregate.tag() != "PU001"
+        || points.next().is_some()
+        || bus.address.trim().is_empty()
+        || bus.segment.is_none()
+        || [first, second].into_iter().any(|point| point.io != kxproject::IoKind::Bus || point.device != Some(device) || point.address.trim().is_empty())
+        || !matches!((first.code().as_str(), second.code().as_str()), ("S01", "R01") | ("R01", "S01"))
+        || first.address.trim() == second.address.trim()
+    {
+        return None;
+    }
+    if w.doc
+        .engineering_bus_check()
+        .ok()?
+        .iter()
+        .any(|b| b.object == ObjectId::BusDevice(device) && matches!(b.problem, BusProblem::BadAddress | BusProblem::NoAddress | BusProblem::DuplicateAddress | BusProblem::WrongProfile))
+    {
+        return None;
+    }
+    Some(json!([first, second].map(|d| json!({"device":device,"station":bus.address,"point":d.key(code),"address":d.address}))))
+}
 fn room_scope(w: &Workspace) -> Option<Value> {
     let plan = w.doc.project.as_ref()?.project.planning();
     let rooms = plan.items().get("R01")?;
@@ -171,6 +203,7 @@ fn verify_functions(w: &Workspace, project: &kxproject::Project, checks: &mut Ve
                 .filter(|c| !c.source.trim().is_empty() && !c.expected.trim().is_empty())
                 .map(|c| json!({"kind":c.kind,"inputs":c.depends_on.iter().map(|p|point_key(*p)).collect::<Vec<_>>()}));
             let dependency = match p.code().as_str() {
+                "R01" if p.aggregate == "KL003" => Some(format!("{}.KL003.Y01", plant.code)),
                 "R01" => Some(format!("{}.{}.S01", plant.code, p.aggregate)),
                 "Y01" if !matches!(p.aggregate.as_str(), "KL001" | "KL002") => Some(measured.clone()),
                 _ => None,
@@ -252,21 +285,7 @@ pub fn inspect(w: &mut Workspace, preset: &str, revision: &str) -> Result<Value,
                 .effective("H01.PU001", Property::Power)
                 .filter(|(_, d)| d.status == kxproject::planning::Status::Confirmed && d.alternatives.is_empty() && !d.deferred && d.selected.power_kw().is_some_and(|n| n > 0.))
                 .map(|(_, d)| json!(d.selected)),
-            "busAddress" => {
-                let addresses = p
-                    .objects()
-                    .data_points
-                    .iter()
-                    .filter(|(_, point)| point.io == kxproject::IoKind::Bus && p.objects().plants.get(point.plant).is_some_and(|plant| plant.code == "H02") && point.aggregate == "PU001")
-                    .map(|(_, point)| {
-                        let device = point.device?;
-                        let bus = p.objects().bus_devices.get(device)?;
-                        bus.segment?;
-                        (!point.address.trim().is_empty()).then(|| json!({"device":device,"address":point.address}))
-                    })
-                    .collect::<Option<Vec<_>>>();
-                addresses.filter(|v| v.len() == 2 && v[0]["device"] == v[1]["device"] && v[0]["address"] != v[1]["address"]).map(|v| json!(v))
-            }
+            "busAddress" => pump_bus(w, p),
             _ => super::obligations::resolve(w, p, kind, key),
         };
         let mut obligation = Check::compare("CH-CONTROL", key, "function.evidence", json!("reviewed"), Value::Null);

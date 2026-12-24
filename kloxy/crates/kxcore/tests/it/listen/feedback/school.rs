@@ -2,11 +2,11 @@
 use kxcore::Workspace;
 use serde_json::{json, Value};
 
-fn snapshot(w: &mut Workspace) -> Value {
+pub(super) fn snapshot(w: &mut Workspace) -> Value {
     w.planning(json!({"revision":"","actions":[]}), None).unwrap()["snapshot"].take()
 }
 
-fn apply(w: &mut Workspace, actions: Vec<Value>) -> Result<Value, String> {
+pub(super) fn apply(w: &mut Workspace, actions: Vec<Value>) -> Result<Value, String> {
     let input = json!({"revision":snapshot(w)["revision"],"actions":actions});
     let view = w.planning(input.clone(), None)?;
     w.planning(input, Some(view["token"].as_str().unwrap().to_owned()))?;
@@ -53,7 +53,7 @@ fn schedule(w: &mut Workspace, client: &str, count: usize) -> (Value, Value) {
     (request, shown)
 }
 
-fn school_ifc(count: usize, renumber: bool) -> String {
+pub(super) fn school_ifc(count: usize, renumber: bool) -> String {
     let sample = include_str!("../../../../../kxproject/tests/it/project/mehrzweckhalle.ifc");
     let mut text = sample.split_once("#70=").expect("IFC fixture header").0.to_owned();
     for line in sample.lines().filter(|l| ["#10=", "#11=", "#12=", "#20=", "#50=", "#51="].iter().any(|prefix| l.starts_with(prefix))) {
@@ -68,6 +68,8 @@ fn school_ifc(count: usize, renumber: bool) -> String {
         text.push_str(&format!("{id}=IFCSPACE('0Room{n:017}',$,'R{number:02}',$,'Schule',$,$,'Klasse',.ELEMENT.,.INTERNAL.,$);\n"));
         ids.push(id);
     }
+    text.push_str("#40=IFCZONE('0Zone000000000000000Z1',$,'Z1',$,'Klassen','Schule');\n");
+    text.push_str(&format!("#60=IFCRELASSIGNSTOGROUP('0Rel0000000000000000008',$,$,$,({}),$,#40);\n", ids.join(",")));
     text.push_str(&format!("#53=IFCRELAGGREGATES('0Rel0000000000000000004',$,$,$,#20,({}));\nENDSEC;\nEND-ISO-10303-21;\n", ids.join(",")));
     text
 }
@@ -136,6 +138,14 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         assert!(w.project_structure().spaces.iter().any(|s| s.code == "R77"));
         assert_eq!(snapshot(&mut w)["items"], reviewed["items"]);
     }
+    let zone =
+        w.doc.project.as_ref().unwrap().project.objects().spaces.iter().find(|(_, s)| s.kind == kxproject::SpaceKind::Zone && s.code == "Z1").map(|(id, _)| kxproject::ObjectId::Space(id)).unwrap();
+    let mut actions = vec![json!({"op":"serve","id":"K","plants":[],"zones":[zone]})];
+    for (key, value) in [("heating", json!(true)), ("ventilation", json!(true)), ("sensor", json!("CO2"))] {
+        actions.push(json!({"op":"set","id":"K","key":key,"status":"proposed","evidence":{"value":value,"source":{"document":"Schule","version":"1","location":key,"author":"Test"}}}));
+        actions.push(json!({"op":"review","id":"K","key":key,"choice":{"accept":0}}));
+    }
+    apply(&mut w, actions).unwrap();
     let repaired = snapshot(&mut w);
     w.save().unwrap();
     let assigned = excluded(&w);
@@ -154,9 +164,24 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     assert_eq!(comparison["excluded"], json!(["R07"]));
     assert_eq!(comparison["individual"]["groups"], count - 1);
     assert_eq!(comparison["rooms"].as_array().unwrap().len(), count - 1);
-    assert!(comparison["shared"].is_null());
+    let mut services = json!({});
+    for key in ["cooling", "heating", "sensor", "ventilation"] {
+        let mut input = study.clone();
+        input["data"]["service"] = json!(key);
+        let output = reopened.planning(json!({"study":input}), None).unwrap();
+        let actual = &output["study"];
+        assert_eq!(actual["zones"].as_object().unwrap().len(), 1);
+        assert_eq!(actual["zones"][zone.code()], actual["rooms"]);
+        assert_eq!(actual["individual"]["groups"], actual["rooms"].as_array().unwrap().len());
+        services[key] = actual["zones"][zone.code()].clone();
+    }
+    let project = &reopened.doc.project.as_ref().unwrap().project;
+    let kxproject::ObjectId::Space(id) = zone else { unreachable!() };
+    let space = project.objects().spaces.get(id).unwrap();
+    services["zone"] = json!(space.ifc_guid);
+    services["sensorType"] = cold["items"]["K"]["fields"]["sensor"]["selected"]["value"].clone();
     let digest = |v: &Value| kxdocs::versions::digest(&serde_json::to_vec(v).unwrap());
-    json!({"request":request,"original":original,"assigned":assigned,"cold":excluded(&reopened),"first":digest(&first),"repaired":digest(&repaired),"reviewed":digest(&reviewed),"saved":digest(&saved),"reopened":digest(&cold),"counts":cold["counts"]["K"],"cooling":comparison["rooms"],"excluded":comparison["excluded"],"handoff":format=="standalone"})
+    json!({"services":services,"request":request,"original":original,"assigned":assigned,"cold":excluded(&reopened),"first":digest(&first),"repaired":digest(&repaired),"reviewed":digest(&reviewed),"saved":digest(&saved),"reopened":digest(&cold),"counts":cold["counts"]["K"],"cooling":comparison["rooms"],"excluded":comparison["excluded"],"handoff":format=="standalone"})
 }
 
 pub(super) fn consistent(key: &str, v: &Value) -> bool {
@@ -169,7 +194,9 @@ pub(super) fn consistent(key: &str, v: &Value) -> bool {
     if key.contains("/unseen/") {
         room["code"] = json!("R77");
     }
-    v["assigned"] == room
+    let all = (1..=n).map(|i| format!("R{i:02}")).collect::<Vec<_>>();
+    v["services"] == json!({"zone":"0Zone000000000000000Z1","cooling":cooled,"heating":all,"sensor":all,"ventilation":all,"sensorType":"CO2"})
+        && v["assigned"] == room
         && v["cold"] == room
         && v["counts"] == json!({"planned":24,"assigned":n,"remaining":24-n,"excess":0})
         && v["handoff"] == key.contains("/standalone/")

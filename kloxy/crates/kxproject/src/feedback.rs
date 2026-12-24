@@ -30,6 +30,27 @@ pub struct Feedback {
     pub unresolved: Vec<String>,
 }
 
+impl Delay {
+    pub fn milliseconds(&self) -> u64 {
+        match *self {
+            Self::Milliseconds(n) => u64::from(n),
+            Self::Seconds(n) => u64::from(n) * 1000,
+            Self::Minutes(n) => u64::from(n) * 60000,
+        }
+    }
+}
+impl Feedback {
+    /// Evaluate a validated control case for one continuous mismatch interval.
+    /// The caller restarts the interval on every command or feedback change.
+    pub fn alarm_due(&self, command: bool, observed: bool, elapsed_ms: u64) -> Option<bool> {
+        let delay = self.delay.as_ref()?.milliseconds();
+        if self.version != 1 || delay == 0 || !self.unresolved.is_empty() {
+            return None;
+        }
+        let active = command == matches!(self.condition, Condition::CommandOn);
+        Some(active && command != observed && elapsed_ms >= delay)
+    }
+}
 impl std::fmt::Display for Delay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

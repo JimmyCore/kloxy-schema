@@ -59,7 +59,7 @@ fn reviewed(w: &Workspace, p: &Project, code: &str, key: &str) -> Option<Value> 
     let name = format!("{code}-{key}");
     let mut candidates = plant.description.functions.iter().filter(|f| f.key == name);
     let f = candidates.next()?;
-    if candidates.next().is_some() || f.clauses.is_empty() {
+    if candidates.next().is_some() || f.clauses.len() != 1 {
         return None;
     }
     let protocol = p.protocol_with_connections(id, &w.ga_connections(id)).ok()?;
@@ -86,8 +86,9 @@ fn reviewed(w: &Workspace, p: &Project, code: &str, key: &str) -> Option<Value> 
     }
     let dependency = || f.clauses.iter().all(|c| c.kind == Requirement::Dependency && !c.depends_on.is_empty());
     let explicit = !f.value.trim().is_empty() && f.clauses.iter().all(|c| c.expected.trim() == f.value.trim());
+    let exact_value = explicit && test.result.actual.trim() == f.value.trim();
     let ok = match key {
-        "setpoint" => signal == measured && f.kind == Kind::Setpoint && bounded(f) && f.clauses.iter().all(|c| c.kind == Requirement::Setpoint),
+        "setpoint" => signal == measured && f.kind == Kind::Setpoint && exact_value && deps.is_empty() && bounded(f) && f.clauses.iter().all(|c| c.kind == Requirement::Setpoint),
         "operatingModes" => {
             f.kind == Kind::Mode && f.clauses.iter().all(|c| c.kind == Requirement::State) && explicit && test.result.actual.trim() == f.value.trim() && deps.is_empty() && signal == measured
         }
@@ -103,12 +104,22 @@ fn reviewed(w: &Workspace, p: &Project, code: &str, key: &str) -> Option<Value> 
                 && deps.iter().map(String::as_str).collect::<BTreeSet<_>>() == BTreeSet::from([stages[0], stages[1]])
                 && test.result.actual.trim() == f.value.trim()
         }
-        "bypassFeedback" => signal == "L01.KL003.R01" && dependency() && deps.len() == 1 && deps.contains("L01.KL003.Y01"),
-        "demandSource" => signal == "K01.RV001.Y01" && dependency() && deps.len() == 1 && deps.contains(f.value.trim()) && !matches!(f.value.trim(), "K01.TF001.X01" | "K01.TF002.X01"),
+        "bypassFeedback" => signal == "L01.KL003.R01" && f.kind == Kind::Interlock && exact_value && dependency() && deps.len() == 1 && deps.contains("L01.KL003.Y01"),
+        "demandSource" => {
+            signal == "K01.RV001.Y01"
+                && f.kind == Kind::Loop
+                && exact_value
+                && dependency()
+                && deps.len() == 1
+                && deps.contains(f.value.trim())
+                && !matches!(f.value.trim(), "K01.TF001.X01" | "K01.TF002.X01")
+        }
         "valveAuthority" => {
             signal == "K01.RV001.Y01"
                 && f.kind == Kind::Setpoint
                 && bounded(f)
+                && exact_value
+                && deps.is_empty()
                 && f.min? >= 0.
                 && f.max? <= 1.
                 && f.value.parse::<f64>().ok()? > 0.
@@ -203,3 +214,6 @@ fn control_claims_follow_saved_signal_and_current_commissioning_result() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

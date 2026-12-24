@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**11 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 3
+**9 implementation packages** remain · [A](#agent-1) 6 · [B](#agent-2) 3
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -49,8 +49,8 @@ to the assembly topology still need separate review.
 
 ## Next iteration
 
-**Consolidate the integrated build.** Review the [handover findings](#handover-findings),
-then close the two gaps in step 5 and investigate the Swiss print failures in parallel.
+**Review the remaining dependencies.** The [development checks](#handover-findings)
+cover 120 cases and both Swiss layouts. The Windows and print fixes are integrated.
 Use the [task rows](#stages) for status. Keep the five `open (code)` packages on hold.
 Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
 Do not start a new evidence campaign or a separate agent iteration. Use the
@@ -58,8 +58,7 @@ Do not start a new evidence campaign or a separate agent iteration. Use the
 
 ### Implementation packages
 
-Numbers link to the full SCHEMA checks. For consolidation, A owns [20](#schema-20) and B takes the Windows replay for [27](#schema-27).
-Review and merge the group together. A step is complete only when **all** its rows are done and its demonstration
+Numbers link to the full SCHEMA checks. The comparison under [20](#schema-20) and the Windows replay under [27](#schema-27) are integrated. A step is complete only when **all** its rows are done and its demonstration
 passes. Finishing the existing work in a step can leave the step itself open.
 
 | Step | Finish existing work in order | Keep on hold | Demonstration for the complete step |
@@ -67,8 +66,8 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [1 · Project integrity](#step-1) | Completed [23](#schema-23), [44](#schema-44), [37](#schema-37), [46](#schema-46) | — | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
-| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41). Reopened [25](#schema-25) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | Completed [34](#schema-34) and [27](#schema-27). Recheck [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41), [25](#schema-25) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
 | [6 · Installed product](#step-6) | Completed [43](#schema-43). Blocked [52](#schema-52), [45](#schema-45), [54](#schema-54), [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
@@ -174,6 +173,26 @@ Limit changes to defects in existing behaviour, tests and documentation. Indepen
 live trials and release measurements stay in [acceptance](#acceptance-packages).
 
 ### Handover findings
+
+**SCHEMA-20 and SCHEMA-25 · implementation review · 2026-12-24**
+
+The [development comparison](../kloxy/crates/kxcore/tests/it/listen/feedback.rs) requires
+120 of 120 outcomes across five families, four variants, three storage contexts and two
+callers. Six missing transfers must refuse issue before and after reopen. They report the
+withheld connection, revision and outputs. Only the other 18 transfer cases issue and
+retest a corrected archive. The public input drawings are controlled test fixtures.
+They test preservation and fault detection, without measuring autonomous design quality.
+
+The ten unchanged Swiss sets are scored separately. The 36 local print checks pass.
+Of 350 checks, 262 are verified and 88 remain unverified. The checks block the affected
+claims. Supply 40 exact product bindings, 28 functional observations, ten ranges and
+ten clause reviews under the existing engineering input and acceptance tasks.
+[Reopened control cases](../kloxy/crates/kxcore/tests/it/listen/feedback/controls.rs)
+and [commissioning tests](../kloxy/crates/kxcore/src/ai/evidence/obligations/tests.rs)
+exercise valid and invalid inputs separately. They grant no approval to the originals.
+The release remains open. Keep the five held packages on hold.
+
+#### Historical consolidation baseline
 
 Both implementation branches are integrated. The offline [comparison](reference/schema-verification.md#verification-handoff)
 for `f48a1d19` records 120 case IDs and matching saved and reopened observations.
@@ -590,8 +609,6 @@ before closing that row.
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
-| SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | active (code) |
-| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
@@ -603,6 +620,8 @@ before closing that row.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
+| SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | done |
+| SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | done |
 | DRAFT-8 | Join the drawing and persistence cases in one H01 replay | H01 edit, save, reopen and repeat. | done |
 | SCHEMA-1 | Define executable coverage for complete plants | Versioned cases and independent fault controls. | done |
 | SCHEMA-6 | Verify water and air paths through complete branches | Path and direction checks across sheets. | done |

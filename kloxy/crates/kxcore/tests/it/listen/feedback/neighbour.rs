@@ -24,6 +24,7 @@ pub(super) fn replay(format: &str, client: &str, scenario: &str) -> Value {
         let result = w.project_create();
         assert!(result.ok, "{}", result.message);
     }
+    let input_graph = super::handoff::prepare(&mut w, "heating");
     let path = w.doc.project_path().unwrap().clone();
     let station = kxcore::plc::overview(&w).stations.into_iter().find(|s| s.id == 1).unwrap();
     let module = station.slots.iter().find(|s| s.slot == 0).unwrap().module.as_ref().unwrap();
@@ -42,6 +43,7 @@ pub(super) fn replay(format: &str, client: &str, scenario: &str) -> Value {
     };
     let task = approve(&mut w, &brief);
     let first = inspect(&mut w, task);
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     if scenario == "neighbour" {
         assert_eq!(first["status"], "failed");
         assign(&mut w, "H02", "E4");
@@ -49,7 +51,9 @@ pub(super) fn replay(format: &str, client: &str, scenario: &str) -> Value {
     }
     let repaired = inspect(&mut w, task);
     assert_eq!(repaired["status"], "verified");
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     w.save().unwrap();
+    assert_eq!(input_graph, super::physical::observe(&w, "heating"));
     let saved = inspect(&mut w, task);
     drop(w);
     let mut w = Workspace::open(&path);
@@ -57,7 +61,7 @@ pub(super) fn replay(format: &str, client: &str, scenario: &str) -> Value {
     let reopened = inspect(&mut w, task);
     assert_eq!(repaired, saved);
     assert_eq!(saved, reopened);
-    json!({"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened})
+    json!({"handoff":super::handoff::check(w,"heating",input_graph),"request":brief["binding"],"first":first,"repaired":repaired,"saved":saved,"reopened":reopened})
 }
 
 pub(super) fn point(row: &Value, station: u32, channel: Option<&str>, verified: bool) -> bool {

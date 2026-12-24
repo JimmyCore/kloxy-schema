@@ -1,6 +1,16 @@
 //! Host-owned, copy-on-publish membership changes for native projects.
 //! A script may refer to drawing ids. Only the host supplies paths.
 mod articles;
+
+/// Reuse the installation checks for local reviews of the currently loaded drawing.
+pub(crate) fn verified_mappings(store: &dyn kxmodel::edit::Store, drawing: &kxproject::Schematic) -> std::collections::BTreeSet<kxmodel::PlacementId> {
+    if drawing.article_mappings.is_empty() {
+        return Default::default();
+    }
+    let catalog = kxcatalog::store::company(&crate::base::settings::catalog_dir());
+    let index = articles::ArticleIndex::new(&catalog);
+    drawing.article_mappings.iter().filter(|m| m.principle.is_some() && index.unique(&m.article).and_then(|p| articles::check_mapping(store, m, p)).is_ok()).map(|m| m.placement).collect()
+}
 mod decisions;
 mod generation;
 mod history;

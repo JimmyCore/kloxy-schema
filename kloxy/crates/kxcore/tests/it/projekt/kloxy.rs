@@ -2913,7 +2913,7 @@ fn an_own_net_is_set_on_a_kloxy_schematic() {
 
 /// A device symbol of `family` with the role `role`: a box with its tag, description and first text, and the pins `pins`
 /// (name, place from the insertion point).
-fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P)]) -> kxmodel::symbol::SymbolDefinition {
+pub(crate) fn symbol(id: &str, role: kxmodel::Role, family: &str, pins: &[(&str, kxmodel::P)]) -> kxmodel::symbol::SymbolDefinition {
     use kxmodel::symbol::{Lettering, SymbolPin, TextField};
     let field = |field: kxmodel::Field, n: f64| TextField { field, lettering: Lettering { area: [0.0, 20.0 * n, 136.0, 9.0], look: Default::default() }, sample: String::new() };
     kxmodel::symbol::SymbolDefinition {

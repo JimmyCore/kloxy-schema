@@ -495,6 +495,19 @@ fn a_pinned_pump_survives_project_copy_and_rejects_catalog_drift() {
     let reopened = ProjectDraft::open(&copy).unwrap();
     reopened.check_articles(&catalog).unwrap();
     assert_eq!(reopened.project().objects().schematics.get(id).unwrap().article_mappings.len(), 1);
+    let live = kxcore::projdata::company_dir().join("Katalog");
+    let mut installed = kxcatalog::Catalog::open(&live);
+    let author = kxcatalog::Author("Fixture".into());
+    let bindings = || {
+        let workspace = Workspace::open(&copy.parent().unwrap().join(reopened.project().objects().schematics.get(id).unwrap().file()));
+        let view = kxcore::ai::evidence::training::interfaces(&workspace).unwrap();
+        view["roles"].as_array().unwrap().iter().find(|r| r["role"] == "H01.PU001").unwrap()["bindings"].as_array().unwrap().len()
+    };
+    assert_eq!(bindings(), 0);
+    installed.save_product(catalog.products[0].clone(), None, &author, "Initial").unwrap();
+    assert_eq!(bindings(), 1);
+    installed.save_product(catalog.products[0].clone(), Some(1), &author, "Changed").unwrap();
+    assert_eq!(bindings(), 0);
     catalog.products[0].meta.version += 1;
     assert!(reopened.check_articles(&catalog).is_err());
     ProjectDraft::open(&file).unwrap().check_articles(&catalog).unwrap();

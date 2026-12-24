@@ -1,9 +1,12 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
 mod branches;
 mod checks;
+mod controls;
+mod handoff;
 mod large;
 mod matrix;
 mod neighbour;
+mod physical;
 mod rating;
 mod school;
 mod score;
@@ -420,6 +423,10 @@ fn feedback_release_comparison() {
         assert_ne!(row["assessment"]["status"], "failed", "{id} {}", row["assessment"]);
     }
     assert!(matrix::consistent(&development, &json!(pending), &candidate, &summary), "{summary}");
+    assert_eq!(summary, json!({"passed":120,"partial":0,"failed":0,"unrun":0}));
+    for (key, row) in development.as_object().unwrap() {
+        assert_eq!(row["assessment"]["outcome"] == "refused", key.starts_with("combined/partial/"), "{key}");
+    }
     matrix::mutations(&development, &candidate);
     let capture = Capture { development, training: training::collect(&coverage) };
     super::release::reconcile_local(&mut coverage, &summary, &capture.training);

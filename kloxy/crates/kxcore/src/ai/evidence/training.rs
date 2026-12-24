@@ -131,14 +131,18 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
     use kxproject::planning::{Kind, Property, Value as Fact};
     let link = w.doc.project.as_ref().ok_or("Projekt fehlt.")?;
     let p = &link.project;
-    let mut placements = BTreeMap::new();
-    for (sheet, page, model) in w.doc.sheet_models() {
-        for device in &model.devices {
-            if let Some(id) = device.placement {
-                placements.insert((sheet, id), (device.tag().to_owned(), device.master, w.doc.is_principle_sheet(page)));
-            }
-        }
-    }
+    let store = w.doc.kloxy.as_ref().ok_or("Zeichnung fehlt.")?;
+    let drawing = p.objects().schematics.get(link.schematic).ok_or("Projektzeichnung fehlt.")?;
+    let verified = crate::jobs::verified_mappings(store, drawing);
+    let bindings_for = |tag: &str| {
+        use kxmodel::edit::Store;
+        drawing
+            .article_mappings
+            .iter()
+            .filter(|m| verified.contains(&m.placement) && store.sheet(m.sheet).is_some_and(|s| s.placement(m.placement).is_some_and(|d| d.tag() == tag)))
+            .map(|m| json!({"article":m.article,"version":m.version,"variant":m.variant,"pack":drawing.product_pack,"placement":m.placement}))
+            .collect::<Vec<_>>()
+    };
     let mut rows = Vec::new();
     let mut conflicts = 0;
     for (source, item) in p.planning().items() {
@@ -154,7 +158,12 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
                     key.starts_with(&prefix).then(|| (key, json!({"id":id,"signal":d.signal})))
                 })
                 .collect::<BTreeMap<_, _>>();
-            rows.push(json!({"role":source,"source":item.origin,"quantity":item.quantity,"signals":signals,"range":"notRequired","bindings":[]}));
+            let bindings = if signals.contains_key(&format!("{source}.CO001.X01")) && p.objects().plants.iter().any(|(_, plant)| plant.code == *source && plant.schematic == Some(link.schematic)) {
+                bindings_for("CO001")
+            } else {
+                vec![]
+            };
+            rows.push(json!({"role":source,"source":item.origin,"quantity":item.quantity,"signals":signals,"range":"notRequired","bindings":bindings}));
             continue;
         }
         let Some(ObjectId::Aggregate(id)) = item.binding else { continue };
@@ -193,17 +202,7 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
         if matches!(state, "conflict" | "unsupported") {
             conflicts += 1;
         }
-        let drawings = p.objects().schematics.iter().filter(|(d, _)| Some(*d) == plant.schematic);
-        let mut bindings = Vec::new();
-        for (_, drawing) in drawings {
-            for m in &drawing.article_mappings {
-                if placements.get(&(m.sheet, m.placement)).is_some_and(|(name, _, process)| name == &tag && !process)
-                    && m.principle.as_ref().is_some_and(|v| placements.get(&(v.sheet, v.placement)).is_some_and(|(_, master, process)| *process && *master == Some(m.placement)))
-                {
-                    bindings.push(json!({"article":m.article,"version":m.version,"variant":m.variant,"pack":drawing.product_pack}));
-                }
-            }
-        }
+        let bindings = if plant.schematic == Some(link.schematic) { bindings_for(&tag) } else { vec![] };
         rows.push(json!({"role":source,"source":item.origin,"device":key,"signals":signals,"requested":requested,"range":state,"bindings":bindings}));
     }
     let uncovered = rows.iter().filter(|r| r["bindings"].as_array().is_some_and(Vec::is_empty)).map(|r| r["role"].clone()).collect::<Vec<_>>();

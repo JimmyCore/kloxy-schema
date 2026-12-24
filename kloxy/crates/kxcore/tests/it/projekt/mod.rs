@@ -22,6 +22,7 @@ mod kennzeichnung;
 mod kennzeichnung_hand;
 mod kennzeichnung_last;
 mod kloxy;
+pub(crate) use kloxy::symbol as test_symbol;
 mod kloxy_locks;
 mod kloxy_makro;
 mod kloxy_scale;

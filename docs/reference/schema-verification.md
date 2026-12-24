@@ -171,7 +171,9 @@ agent tool calls on native, standalone and linked copies. IFC matching on a stan
 copy requires an explicit project handoff after verifying the saved schedule.
 R07 keeps its IFC GUID and cooling exclusion through renumbering to R77. The comparison
 checks the binding, quantities and duplicate GUID refusal after cold reopen.
-They leave equipment wiring and zone approval outside their scope.
+The public IFC input supplies a service zone. Compare individual cooling, heating,
+sensor and ventilation membership after reopening, including the excluded room.
+Keep actual device quantities and independent zone approval outside this comparison.
 The [pump replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/rating.rs)
 checks 12 more identities covering missing ratings, changed protection, a retained
 manual position and a separate bus profile. The [neighbour replay](../../kloxy/crates/kxcore/tests/it/listen/feedback/neighbour.rs)
@@ -198,7 +200,19 @@ through every drawn pin still needs direct evidence.
 Resolved transfers export `Feldanschlüsse.json` from the saved project alongside
 the drawn lists. Compare W101 through W103 and both cabinets, E1 assignments,
 the two module references, the corrected point and the two rendered sheets
-before and after reopening. An empty register table cannot prove a register.
+before and after reopening. The separate A2 bus fixture uses the public pump profile. Verify the run and
+start registers 30001 and 40001 on address 7. A wired E1 input cannot replace this
+check. In the six negative cases, require two cable sections, an unconnected
+destination, free inputs on both cards, unchanged protocol and no issue file.
+The outcome is a verified refusal. The withheld outputs stay in the report.
+
+The [public drawing fixtures](../../kloxy/crates/kxcore/tests/it/listen/feedback/physical.rs)
+supply named native pins separately from the expected paths. Trace the actual
+nets, preserve device identities and manual edits, and compare material, terminal
+and point rows after a cold read. Compare the state before creating the KXP of a
+standalone drawing and again after handover. The heating control evaluates a
+five-second continuous feedback mismatch in the project model. It gives no
+commissioning or live controller credit.
 
 For the public control fixtures, key the plant function as the plant code,
 a hyphen and the obligation name. Require a current passed test and sourced
@@ -222,7 +236,7 @@ The [assessment](../../kloxy/crates/kxcore/tests/it/listen/feedback/score.rs)
 lists observations, missing checks and failures. `developmentCounts` partitions all 120 IDs
 into passed, partial, failed and unrun. The runner rejects failed or unrun cases,
 duplicates, substituted observations, stale bindings and changed expectations.
-A partial result can pass its scoped checks without completing the case. Synthetic fault
+A partial result fails the development gate. Synthetic fault
 controls and public unseen cases have no independent review weight.
 
 The ten Swiss examples remain separate. Each has a required inventory of rule, field and

@@ -2,6 +2,7 @@
 mod exchange;
 pub use exchange::{exchange, exchange_file};
 mod membership;
+pub(crate) use membership::verified_mappings;
 mod starter;
 use super::pages::{create_workspace, ProjectFormat};
 use crate::{
