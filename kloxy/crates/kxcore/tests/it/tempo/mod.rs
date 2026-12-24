@@ -47,3 +47,42 @@ fn drawing_cache_replay() {
         println!("drawing {:?} {} sheets, open {opened:?}, scan {scan:?}, retained {retained}, 1000 lookups {hot:?}", path.extension().unwrap(), pages.len());
     }
 }
+
+#[test]
+#[ignore = "tief: cold and warm page scans on a native book and its linked source"]
+fn tief_office_book_reuses_unchanged_models_and_reopens_identically() {
+    use project::{firm, generated, FULL};
+    use sha2::{Digest, Sha256};
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let _firm = firm();
+    let g = generated(FULL);
+    let p = g.working_copy("cold-warm-pages");
+    let page = g.middle_plant().sheet(102);
+    let scan = |w: &mut kxcore::Workspace| {
+        let mut output = Vec::new();
+        for (id, n, m) in w.doc.sheet_models() {
+            assert_eq!(id, m.id);
+            output.push((n, Sha256::digest(w.doc.page_bytes(n).0)));
+        }
+        assert!(output.len() >= FULL.sheets);
+        output
+    };
+    for path in [p.kxs(), p.ewf()] {
+        let mut w = kxcore::Workspace::open(&path);
+        let first = scan(&mut w);
+        let cold = w.doc.resource_counts();
+        assert!(cold.drawing_entries <= cold.drawing_limit && cold.model_entries <= 512);
+        assert_eq!(w.doc.sheet_models().len(), first.len());
+        assert_eq!(cold.models, w.doc.resource_counts().models);
+        let before = w.doc.page_bytes(page).0;
+        let warm = w.doc.resource_counts();
+        for _ in 0..100 {
+            assert_eq!(w.doc.page_bytes(page).0, before);
+        }
+        assert_eq!(warm.drawings, w.doc.resource_counts().drawings);
+        drop(w);
+        let mut restarted = kxcore::Workspace::open(&path);
+        assert_eq!(first, scan(&mut restarted));
+        eprintln!("format={:?} pages={} retained={} models={} drawing builds={}", path.extension(), first.len(), cold.drawing_entries, cold.model_entries, cold.drawings);
+    }
+}

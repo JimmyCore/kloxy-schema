@@ -33,9 +33,9 @@ $original = (Get-FileHash -LiteralPath $state).Hash
 [void](New-Item -ItemType Directory -Path (Join-Path $target '.staging-interrupted'))
 $manifestPath = Join-Path $second.Package 'manifest.json'
 $manifest = [IO.File]::ReadAllText($manifestPath)
-foreach ($field in 'worker','contract') {
+foreach ($field in 'worker','contract','version') {
     $bad = $manifest | ConvertFrom-Json
-    $bad.$field = 'unsupported'
+    $bad.$field = if ($field -eq 'version') { '9.9.9' } else { 'unsupported' }
     [IO.File]::WriteAllText($manifestPath,($bad | ConvertTo-Json -Depth 5))
     $badId = (Get-FileHash -LiteralPath $manifestPath).Hash
     Assert-Refused { & $install -Root $target -Action Install -Package $second.Package -Id $badId }
@@ -50,6 +50,8 @@ Assert-Refused { & $install -Root $target -Action Install -Package $first.Packag
 if ((Get-FileHash -LiteralPath $state).Hash -ne $original) { throw 'Rejected upgrade changed activation.' }
 [void](& $install @second -Root $target -Action Install)
 [void](& $install @second -Root $target -Action Install)
+Assert-Refused { & $install @first -Root $target -Action Install }
+Assert-Refused { & $install @first -Root $target -Action Preview }
 [void](& $install @second -Root $target -Action Verify)
 [void](& $install @first -Root $target -Action Rollback)
 [void](& $install @first -Root $target -Action Verify)

@@ -24,7 +24,7 @@ function Assert-Distribution([string]$Folder, [string]$Identity) {
     Assert-LocalItem $file $false
     if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $Identity) { throw 'Package identity changed.' }
     $manifest = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($manifest.format -ne 1 -or $manifest.contract -ne 1 -or $manifest.channel -ne 'test' -or $manifest.worker -ne 'embedded' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {
+    if ($manifest.format -ne 1 -or $manifest.contract -ne 1 -or $manifest.channel -ne 'test' -or $manifest.worker -ne 'embedded' -or $manifest.version -notin @('0.1.0','0.1.1')) {
         throw 'Unsupported distribution.'
     }
     if (@($manifest.files.PSObject.Properties).Count -ne $files.Count) { throw 'Unexpected component list.' }
@@ -39,6 +39,9 @@ function Assert-Distribution([string]$Folder, [string]$Identity) {
         }
     }
     return $manifest.version
+}
+function Assert-Upgrade([string]$From, [string]$To) {
+    if ($From -and [version]$To -lt [version]$From) { throw 'Use rollback to restore the previous version.' }
 }
 function Read-Activation {
     if (!(Test-Path -LiteralPath $state)) { return }
@@ -60,6 +63,7 @@ if ($Action -in 'Preview','Install') {
 if ($Action -eq 'Preview') {
     $current = Read-Activation
     $from = if ($current) { Assert-Distribution (Join-Path $Root $current.active) $current.active }
+    Assert-Upgrade $from $version
     [ordered]@{fromVersion=$from;migration='none';active=$current.active;proposed=$Id;version=$version;userDataChanges=@();destination=$destination} | ConvertTo-Json
     return
 }
@@ -80,7 +84,7 @@ try {
     $current = Read-Activation
     if ($Action -eq 'Rollback' -and $current.previous -ne $Id) { throw 'Not the retained previous package.' }
     if ($Action -eq 'Install' -and $current -and $current.active -ne $Id) {
-        [void](Assert-Distribution (Join-Path $Root $current.active) $current.active)
+        Assert-Upgrade (Assert-Distribution (Join-Path $Root $current.active) $current.active) $version
     }
     if ($Action -eq 'Install' -and !(Test-Path -LiteralPath $destination)) {
         $stage = Join-Path $Root ('.staging-' + [guid]::NewGuid())

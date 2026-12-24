@@ -1,0 +1,172 @@
+//! One planning decision through the editor, agent proposal and standalone worker.
+//! Only the ordinary linked project travels to the next planner.
+use kxcore::{
+    jobs::{HeatingJob, ProjectDraft},
+    Workspace,
+};
+use kxmodel::edit::{Edit, Wires};
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, path::Path};
+
+fn author(source: &Path, target: &Path, method: &str) {
+    let actions = json!([{"op":"set","id":"H01.PU001","key":"power","status":"proposed",
+        "evidence":{"value":1.5,"unit":"kW","source":{"document":"Gespräch · Brief","version":"1","location":"1","author":"Test"}}}]);
+    let file = source.join("Project.kxp");
+    if method == "sdk" {
+        let draft = ProjectDraft::open(&file).unwrap();
+        let base = draft.revision();
+        let script = format!("return kx.plant.propose({actions});");
+        let path = file.to_str().unwrap();
+        let cli = |args: &[&str]| super::drawings::cli(source, args, json!(script), 0);
+        let preview = cli(&["native", "run", path, "--revision", &base, "--preview"]);
+        assert_eq!(preview["project"]["changed"], true);
+        cli(&["native", "run", path, "--revision", &base, "--copy", target.to_str().unwrap(), "--expect", preview["previewId"].as_str().unwrap()]);
+        return;
+    }
+    let mut w = Workspace::open(&source.join("Project.kxs"));
+    let revision = w.doc.project.as_ref().unwrap().project.planning_revision();
+
+    if method == "agent" {
+        let task = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = w.doc.page_nums()[0];
+        let mut request = json!({"revision":revision,"target":"brief","rows":[{"id":"H01.PU001","key":"power","value":1.5,"unit":"kW","input":"brief","document":"Brief","version":"1","location":"1","author":"Test"}]});
+        let view = w.ai_tool(task, "engineering_planning", &request).unwrap().0;
+        request["token"] = view["token"].clone();
+        w.ai_tool(task, "engineering_planning", &request).unwrap();
+        assert!(w.proposal_open());
+        w.accept_proposal().unwrap();
+    } else {
+        let request = json!({"revision":revision,"actions":actions});
+        let preview = w.planning(request.clone(), None).unwrap();
+        assert_eq!(preview["impact"]["changes"][0]["after"]["fields"]["power"]["selected"]["value"], 1.5);
+        w.planning(request, Some(preview["token"].as_str().unwrap().to_owned())).unwrap();
+    }
+    w.save().unwrap();
+    drop(w);
+    ProjectDraft::open(&file).unwrap().publish(target).unwrap();
+}
+
+fn observe(w: &mut Workspace) -> Value {
+    let mut pages = BTreeMap::new();
+    for page in w.doc.page_nums() {
+        let m = w.doc.model(page).unwrap();
+        let mut roles = Vec::new();
+        for d in &m.devices {
+            let mut pins = Vec::new();
+            for pin in &d.pins {
+                let mut peers = Vec::new();
+                if let Some(net) = m.net_of(pin.id) {
+                    for other in &m.devices {
+                        for p in &other.pins {
+                            if m.net_of(p.id) == Some(net) {
+                                peers.push((other.tag(), p.name.clone()));
+                            }
+                        }
+                    }
+                }
+                peers.sort();
+                pins.push(json!([pin.name, pin.at, peers]));
+            }
+            roles.push(json!([d.tag(), d.symbol_name, format!("{:?}", d.role), d.at, pins]));
+        }
+        roles.sort_by_key(Value::to_string);
+        let paper = m.header.paper;
+        let svg = kxprint::svg::items_svg(paper[2], paper[3], w.doc.page_items(page).iter().cloned());
+        let wires = m.wires.iter().map(|s| (s.a, s.b)).collect::<Vec<_>>();
+        pages.insert(page, json!({"roles":roles,"wires":wires,"svg":svg}));
+    }
+    let lists = ["geraete", "klemmen", "kabel", "eingabe"].map(|kind| w.doc.list_data(kind).unwrap().rows);
+    assert!(!lists[0].is_empty());
+    let planning = w.planning(json!({"revision":"","actions":[]}), None).unwrap();
+    let decision = &planning["snapshot"]["items"];
+    assert_eq!(decision["H01.PU001"]["fields"]["power"]["selected"]["value"], 1.5);
+    json!({"pages":pages,"lists":lists,"decision":decision})
+}
+
+fn apply_edit(w: &mut Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> Edit) -> Vec<kxmodel::ElementId> {
+    w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, make)).unwrap().value.new
+}
+
+fn handoff(target: &Path) -> Value {
+    let drawing = target.join("Project.kxs");
+    assert_eq!(std::fs::read_dir(target).unwrap().count(), 2);
+    let mut w = Workspace::open(&drawing);
+    let matches = |d: &kxmodel::Placement| d.tag().trim_start_matches('-') == "PU001" && d.pin("R").is_some();
+    let mut candidates = w.doc.sheet_models().into_iter().filter(|(_, _, m)| m.devices.iter().any(matches));
+    let (_, page, model) = candidates.next().expect("pump feedback sheet");
+    assert!(candidates.next().is_none());
+    let pump = model.devices.iter().find(|d| matches(d)).unwrap();
+    let net = model.net_of(pump.pin("R").unwrap().id).unwrap();
+    let terminal = model.devices.iter().find(|d| d.id != pump.id && d.pins.iter().any(|p| model.net_of(p.id) == Some(net))).unwrap();
+    let before = w.doc.page_bytes(page).0;
+    apply_edit(&mut w, page, |sheet| Edit::Move { sheet, ids: vec![terminal.id], by: [0., 10.], wires: Wires::Follow });
+    let moved = w.doc.page_bytes(page).0;
+    assert_ne!(before, moved);
+    let new = apply_edit(&mut w, page, |sheet| Edit::AddWire { sheet, from: [100., 100.], to: [130., 100.], stroke: None });
+    assert!(!new.is_empty());
+    let after = w.doc.page_bytes(page).0;
+    assert!(w.undo());
+    assert_eq!(w.doc.page_bytes(page).0, moved);
+    assert!(w.undo());
+    assert_eq!(w.doc.page_bytes(page).0, before);
+    assert!(w.redo() && w.redo());
+    assert_eq!(w.doc.page_bytes(page).0, after);
+    w.save().unwrap();
+    let expected = observe(&mut w);
+    drop(w);
+    let mut w = Workspace::open(&drawing);
+    assert_eq!(w.doc.page_bytes(page).0, after);
+    let edited = w.doc.model(page).unwrap();
+    let saved = edited.devices.iter().find(|d| d.id == terminal.id).unwrap();
+    assert_eq!(saved.at, [terminal.at[0], terminal.at[1] + 10.]);
+    assert_eq!(saved.members, terminal.members);
+    assert!(edited.wires.iter().any(|s| new.contains(&s.id)));
+    let actual = observe(&mut w);
+    assert!(actual == expected, "reopening changed the edited project");
+    actual
+}
+
+fn compare(path: &str, a: &Value, b: &Value) {
+    if a == b {
+        return;
+    }
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            assert!(x.keys().eq(y.keys()), "{path}: different keys {:?} {:?}", x.keys(), y.keys());
+            for key in x.keys() {
+                compare(&format!("{path}/{key}"), &x[key], &y[key]);
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{path}");
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                compare(&format!("{path}/{i}"), u, v);
+            }
+        }
+        (Value::String(x), Value::String(y)) => {
+            let n = x.chars().zip(y.chars()).take_while(|(a, b)| a == b).count();
+            panic!("{path} at {n}: {:?} vs {:?}", x.chars().skip(n).take(70).collect::<String>(), y.chars().skip(n).take(70).collect::<String>());
+        }
+        _ => panic!("{path}: {a} vs {b}"),
+    }
+}
+
+#[test]
+fn script_free_handover_matches_manual_agent_and_sdk_changes() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("handover-parity");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    for preset in ["h01-ch", "h01-compact"] {
+        let mut expected = None;
+        for method in ["manual", "agent", "sdk"] {
+            let name = format!("{preset}-{method}");
+            let target = temp.join(&name);
+            let source = kxtest::Temp::new(&name);
+            drop(HeatingJob::open_example_copy(source.path(), "school", preset).unwrap());
+            author(&source.join("school"), &target, method);
+            drop(source);
+            let result = handoff(&target);
+            compare(&format!("{preset}/{method}"), expected.get_or_insert_with(|| result.clone()), &result);
+        }
+    }
+}

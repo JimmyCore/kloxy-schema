@@ -89,6 +89,11 @@ struct Keyed<K, T> {
 
 impl<K: Clone + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
     fn between(a: &[T], b: &[T], key: impl Fn(&T) -> K) -> Self {
+        // Most edits leave the whole register alone. An empty delta needs no
+        // index and must not retain two copies of every unchanged key.
+        if a == b {
+            return Self { seq: Default::default(), gone: Vec::new(), new: Vec::new(), changed: Vec::new() };
+        }
         let ia: HashMap<K, &T> = a.iter().map(|t| (key(t), t)).collect();
         let ib: HashMap<K, &T> = b.iter().map(|t| (key(t), t)).collect();
         let (ia, ib) = (&ia, &ib);
@@ -107,6 +112,9 @@ impl<K: Clone + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
     /// Takes `cur` from the state before to the state after (`back`: the other way), merged with what is there now.
     /// Gives the keys this change dropped and brought, and how many things both changed.
     fn run(&self, cur: &mut Vec<T>, key: impl Fn(&T) -> K, back: bool) -> (HashSet<K>, HashSet<K>, usize) {
+        if self.is_empty() {
+            return (HashSet::new(), HashSet::new(), 0);
+        }
         let (from, to) = if back { (&self.seq.1, &self.seq.0) } else { (&self.seq.0, &self.seq.1) };
         let (drop, bring) = if back { (&self.new, &self.gone) } else { (&self.gone, &self.new) };
         let keys: Vec<K> = cur.iter().map(&key).collect();
@@ -627,11 +635,14 @@ impl History for Project {
         let cables = Keyed::between(&mark.cables, &self.folder.data.cables, |c| c.id);
         let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
-        let mut before = self.folder.data.clone();
-        before.placements = mark.placements.clone();
-        before.devices = mark.devices.clone();
-        before.cables = mark.cables.clone();
-        before.symbols = mark.symbols.clone();
+        let mut before = std::borrow::Cow::Borrowed(&self.folder.data);
+        if !pairs.is_empty() && !(placements.is_empty() && devices.is_empty() && cables.is_empty() && symbols.is_empty()) {
+            let data = before.to_mut();
+            data.placements.clone_from(&mark.placements);
+            data.devices.clone_from(&mark.devices);
+            data.cables.clone_from(&mark.cables);
+            data.symbols.clone_from(&mark.symbols);
+        }
         // per sheet in book order: a new sheet, then what is on it (all of it is new) or what changed
         let mut by_page: Vec<(i64, u8, Change)> = Vec::new();
         for f in &came {
@@ -742,6 +753,21 @@ impl Undo<Project> for Step {
 }
 
 impl Step {
+    /// Only existing free text changed, with no register, order or page metadata changes.
+    pub fn local_text_page(&self) -> Option<i64> {
+        let [s] = self.sheets.as_slice() else { return None };
+        let items = &s.items;
+        (self.only_sheet_files()
+            && s.head.is_none()
+            && s.order.0 == s.order.1
+            && items.seq.0 == items.seq.1
+            && items.gone.is_empty()
+            && items.new.is_empty()
+            && !items.changed.is_empty()
+            && items.changed.iter().all(|(a, b)| matches!((a, b), (Item::Text { placement: None, .. }, Item::Text { placement: None, .. }))))
+        .then_some(s.page)
+    }
+
     fn only_sheet_files(&self) -> bool {
         self.book.is_empty()
             && self.came.is_empty()
@@ -772,6 +798,13 @@ impl Step {
 /// Several changes that undo and redo as one: the parts in the order they were made. Taking back goes newest first.
 #[derive(Default)]
 pub struct Chain(pub Vec<Step>);
+
+impl Chain {
+    pub fn local_text_page(&self) -> Option<i64> {
+        let [step] = self.0.as_slice() else { return None };
+        step.local_text_page()
+    }
+}
 
 impl Undo<Project> for Chain {
     fn revert(&self, p: &mut Project) -> usize {

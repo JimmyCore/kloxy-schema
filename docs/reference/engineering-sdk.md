@@ -90,6 +90,20 @@ revision exits with 4. Passing these checks grants no engineering release.
 
 Use `render --job <directory> --revision <revision> --page <number>` for one inline
 SVG up to 8 MiB with its UTF-8 length and SHA-256 digest.
+For a portable draft, pass the exact image digest from that render to
+`review --job <directory> --revision <revision> --page <number> --expect <sha256> --json`.
+Optionally include `--against <prior-directory> --base <prior-revision>` before `--json`
+to compare the same sheet of two private jobs. Save stdout locally as JSON. The command
+does not create a file, issue a revision or send the drawing anywhere. A stale image or
+revision returns exit 4. The combined report is limited to 8 MiB.
+
+Each selected page includes the SVG, its byte length and digest, the PDF digest and
+print warnings, paper size, object bounds and local register rows. Bounds use native
+left, bottom, right and top coordinates. A row key such as `pin/7` resolves through
+object 7 to its region. The form has its own region. The comparison contains changed
+rows and regions, including pin changes when the ink is unchanged. It excludes sheets
+outside this selection. A digest binds the draft evidence but grants no approval.
+
 Use `diff --job <directory> --revision <revision> --against <prior-directory> --base <prior-revision>`
 to compare two saved private jobs with the same project number. The report covers
 planning objects, effective properties, dependencies, item origins and rendered sheet

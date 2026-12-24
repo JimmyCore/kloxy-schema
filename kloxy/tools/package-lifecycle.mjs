@@ -10,8 +10,9 @@ import {verify} from "./package.mjs";
 const [before, previous, after, candidate, output] = process.argv.slice(2);
 assert(process.platform==="win32" && process.argv.length===7 && previous!==candidate,
   "Expected previous package, previous ID, candidate package, candidate ID, fresh output");
-await verify(resolve(before),previous);
-await verify(resolve(after),candidate);
+const from=await verify(resolve(before),previous);
+const to=await verify(resolve(after),candidate);
+assert.deepEqual([from.version,to.version],["0.1.0","0.1.1"],"A supported version upgrade is required");
 const root = resolve(output);
 mkdirSync(root);
 function directory(name) {
@@ -26,6 +27,7 @@ const env = {SystemRoot:process.env.SystemRoot, WINDIR:process.env.WINDIR,
 env.TMP = env.TEMP;
 const install = join(profile,"Kloxy Studio");
 const report = {format:1,kind:"scriptedReplay",previous,candidate,steps:[],status:"failed",
+  fromVersion:from.version,toVersion:to.version,
   omitted:["humanReview","liveAgent","cleanAccount"],release:"open"};
 const tool = name=>fileURLToPath(new URL(name,import.meta.url));
 function execute(file,args,cwd=root,environment=env) {
@@ -63,6 +65,9 @@ try {
   const saved=snapshot();
   const preview=activate("Preview",candidate,after);
   assert.equal(preview.active,previous);
+  assert.equal(preview.fromVersion,from.version);
+  assert.equal(preview.version,to.version);
+  assert.equal(preview.migration,"none");
   assert.deepEqual(preview.userDataChanges,[]);
   // Interrupted transfers and a not-yet-committed activation must never be selected.
   mkdirSync(join(install,".staging-interrupted"));
@@ -70,6 +75,7 @@ try {
   activate("Verify",previous);
   const upgrade=activate("Install",candidate,after);
   activate("Verify",candidate);
+  assert.deepEqual(cli(candidate,"distribution"),{version:to.version,worker:to.worker,contract:to.contract});
   assert.deepEqual(cli(candidate,"open",project),original);
   const replay=join(root,"SDK replay");
   execute(process.execPath,[tool("package-replay.mjs"),upgrade.directory,candidate,replay]);

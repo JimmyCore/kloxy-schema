@@ -29,7 +29,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     let help = run(&["help"], Value::Null, 0);
     assert_eq!(available["jobs"], help["jobs"]);
     let jobs = available["jobs"].as_array().unwrap();
-    assert_eq!(jobs.len(), 16);
+    assert_eq!(jobs.len(), 17);
     for job in jobs {
         let id = job.as_str().unwrap();
         let description = run(&["describe", id], Value::Null, 0);
@@ -194,6 +194,21 @@ return equipment;"#;
         assert!(svg.contains("<svg"));
         assert_eq!(asset["bytes"], svg.len());
         assert_eq!(asset["sha256"], format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(svg.as_bytes())));
+        let number = page.to_string();
+        let bundle = |rev: &str, hash: &str, exit| run(&["review", "--job", &name, "--revision", rev, "--page", &number, "--expect", hash], Value::Null, exit);
+        let hash = asset["sha256"].as_str().unwrap();
+        assert_eq!(bundle("stale", hash, 4)["code"], "draftChanged");
+        assert_eq!(bundle(revision, "stale", 4)["code"], "staleImage");
+        let evidence = bundle(revision, hash, 0);
+        assert_eq!(evidence["current"]["asset"], *asset);
+        assert_eq!(evidence["issued"], false);
+        assert_eq!(evidence["current"]["page"], page);
+        assert!(evidence.get("before").is_none());
+        let pair = run(&["review", "--job", &name, "--revision", revision, "--page", &number, "--expect", hash, "--against", &name, "--base", revision], Value::Null, 0);
+        assert_eq!(pair["current"], pair["before"]);
+        assert_eq!(pair["diff"]["objects"], json!({}));
+        assert_eq!(pair["diff"]["printChanged"], false);
+        assert_eq!(pair["current"]["print"]["pdfSha256"].as_str().unwrap().len(), 64);
         assert_eq!(render("999999", 2)["code"], "invalidPage");
         let original = run(&["open", &file], Value::Null, 0);
         if page == 101 {
@@ -362,4 +377,5 @@ mod approval;
 mod drawings;
 mod manifest;
 mod native;
+mod parity;
 mod transcript;

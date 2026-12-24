@@ -118,6 +118,18 @@ impl Document {
         self.edit_joined(page, false, f)
     }
 
+    pub(crate) fn edit_text(&mut self, page: i64, id: kxmodel::ElementId, text: &str) -> Result<(), EditError> {
+        let titles = self.kloxy.as_ref().map(|k| kxsdk::api::plant::sheets::page_functions(k, page));
+        let prior = self.gen;
+        self.edit_geometry(page, |s| kxsdk::api::ops::set_text(s, page, id, text))?;
+        if let Some(before) = titles {
+            if self.gen == prior + 1 && self.kloxy_steps.undo.last().and_then(|(_, chain)| chain.local_text_page()) == Some(page) {
+                self.retain_text_reports(page, &before, self.navs);
+            }
+        }
+        Ok(())
+    }
+
     /// [`Document::edit`]; with `join` the edit becomes part of the last undo step (a key held down).
     pub fn edit_joined<T>(&mut self, page: i64, join: bool, f: impl FnOnce(&mut dyn Schematic) -> Result<T, EditError>) -> Result<Edited<T>, EditError> {
         self.edit_kloxy(page, join, |k| f(k))
@@ -309,6 +321,7 @@ impl Document {
         let changed = if does_nothing { 0 } else { step.changes().len() };
         let stepped = !step.is_empty() && !does_nothing;
         if stepped {
+            let local = step.local_text_page();
             if let Some((_, chain)) = self.kloxy_steps.undo.last_mut().filter(|_| join == Join::Append) {
                 chain.0.push(step);
             } else {
@@ -324,8 +337,11 @@ impl Document {
             self.kloxy_steps.forget_redo();
             self.kloxy_steps.dirty = true;
             self.follow.tag_renames.extend(renamed);
-            // an edit may reach other sheets (a renamed device)
-            self.touch_all();
+            if let Some(page) = local {
+                self.touch(page);
+            } else {
+                self.touch_all();
+            }
         } else if let Some(prev) = joined {
             self.kloxy_steps.undo.push(prev);
         }
@@ -382,6 +398,7 @@ impl Workspace {
         let steps = &mut self.doc.kloxy_steps;
         let (from, to) = if back { (&mut steps.undo, &mut steps.redo) } else { (&mut steps.redo, &mut steps.undo) };
         let Some(step) = from.pop() else { return false };
+        let local = step.1.local_text_page().map(|page| (page, kxsdk::api::plant::sheets::page_functions(k, page)));
         if back {
             step.1.revert(k);
         } else {
@@ -390,6 +407,7 @@ impl Workspace {
         self.doc.step_note = kxmodel::op::summary(&step.1.changes());
         let project = steps.project.get(&step.0).cloned().unwrap_or_default();
         let made = steps.created.get(&step.0).cloned();
+        let local = local.filter(|_| project.is_empty() && made.is_none());
         to.push(step);
         steps.dirty = true;
         // the changes of the project file go and come with the step
@@ -400,7 +418,12 @@ impl Workspace {
         }
         self.doc.navs += 1;
         self.view.clear_selection();
-        self.doc.touch_all();
+        if let Some((page, titles)) = local {
+            self.doc.touch(page);
+            self.doc.retain_text_reports(page, &titles, self.doc.navs - 1);
+        } else {
+            self.doc.touch_all();
+        }
         true
     }
 }

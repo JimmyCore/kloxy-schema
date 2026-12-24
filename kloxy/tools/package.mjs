@@ -39,7 +39,7 @@ export async function verify(dir, expected) {
   const manifest = json(join(dir,"manifest.json"));
   assert.equal(manifest.format,1);
   assert.equal(manifest.contract,1);
-  assert.match(manifest.version,/^\d+\.\d+\.\d+$/);
+  assert(["0.1.0","0.1.1"].includes(manifest.version),"Unsupported distribution");
   assert.equal(manifest.worker,"embedded");
   assert.equal(manifest.channel,"test");
   assert.deepEqual(Object.keys(manifest.files).sort(),files);
@@ -60,6 +60,7 @@ async function build() {
   const cli = (...args) => JSON.parse(execFileSync(join(stage,"kloxy-cli.exe"),[...args,"--json"],{
     cwd:stage, env:{...process.env, PATH:"", KLOXY_KEYRING:"off"},encoding:"utf8",timeout:60000,maxBuffer:4*1024*1024,
   }));
+  assert.deepEqual(cli("distribution"),{version,contract:1,worker:"embedded"});
   const api = cli("types");
   assert.equal(api.version,1);
   const normalize = s=>s.replaceAll("\r\n","\n");

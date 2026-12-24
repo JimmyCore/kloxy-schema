@@ -131,13 +131,24 @@ pub(crate) fn print_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: &
 
 /// Restrict both primitives and model geometry to the same disclosure set.
 pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: &[Item], scale: f64, min_pt: f64, scope: Option<&std::collections::BTreeSet<ElementId>>) -> Vec<String> {
+    print_findings(devices, sheet, items, scale, min_pt, scope).into_keys().collect()
+}
+
+pub(crate) fn print_findings(
+    devices: &kxmodel::Devices,
+    sheet: &Sheet,
+    items: &[Item],
+    scale: f64,
+    min_pt: f64,
+    scope: Option<&std::collections::BTreeSet<ElementId>>,
+) -> std::collections::BTreeMap<String, Option<ElementId>> {
     let visible = |id: ElementId| scope.is_none_or(|set| set.contains(&id));
     let [left, bottom, width, height] = sheet.header.paper;
     let (right, top) = (left + width, bottom + height);
     if !scale.is_finite() || scale <= 0. || right <= left || top <= bottom {
-        return vec!["Papierformat oder Massstab fehlt.".into()];
+        return std::collections::BTreeMap::from([("Papierformat oder Massstab fehlt.".into(), None)]);
     }
-    let mut warnings = std::collections::BTreeSet::new();
+    let mut warnings = std::collections::BTreeMap::new();
     let mut labels = vec![];
     let mut shapes = vec![];
     for item in items {
@@ -148,25 +159,25 @@ pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: 
         match &item.prim {
             Prim::Text { font, size, text, .. } if !text.trim().is_empty() => {
                 if font.trim().is_empty() {
-                    warnings.insert(format!("{id}: Schrift nicht angegeben"));
+                    warnings.insert(format!("{id}: Schrift nicht angegeben"), item.obj);
                 }
                 if !size.is_finite() || size * scale < min_pt {
-                    warnings.insert(format!("{id}: Schrift im Ausdruck zu klein"));
+                    warnings.insert(format!("{id}: Schrift im Ausdruck zu klein"), item.obj);
                 }
                 let Some(rect) = kxprint::pdf::printed_text_box(&item.prim).and_then(|(p, size, angle)| Bounds::new(p, size, angle)) else {
-                    warnings.insert(format!("{id}: Textausdehnung fehlt"));
+                    warnings.insert(format!("{id}: Textausdehnung fehlt"), item.obj);
                     continue;
                 };
                 let dx = rect.radius([1., 0.]);
                 let dy = rect.radius([0., 1.]);
                 let [x, y] = rect.center;
                 if x - dx < left - 1e-6 || x + dx > right + 1e-6 || y - dy < bottom - 1e-6 || y + dy > top + 1e-6 {
-                    warnings.insert(format!("{id}: Text beschnitten"));
+                    warnings.insert(format!("{id}: Text beschnitten"), item.obj);
                 }
                 labels.push((x - dx, x + dx, id, rect, item.obj));
             }
             Prim::Placeholder { .. } => {
-                warnings.insert(format!("{id}: Ersatzdarstellung"));
+                warnings.insert(format!("{id}: Ersatzdarstellung"), item.obj);
             }
             _ => {}
         }
@@ -182,7 +193,7 @@ pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: 
     for (i, (_, end, id, b, obj)) in labels.iter().enumerate() {
         for (_, _, other, c, _) in labels[i + 1..].iter().take_while(|v| v.0 < *end) {
             if b.overlaps(c) {
-                warnings.insert(format!("{id}: Text überschneidet {other}"));
+                warnings.insert(format!("{id}: Text überschneidet {other}"), *obj);
             }
         }
         let card = obj.and_then(|id| sheet.group_of(id)).and_then(|row| row.placement).and_then(|id| devices.placement(id)).filter(|row| kxplant::plc::draw::is_row(row)).and_then(|row| row.card);
@@ -191,7 +202,7 @@ pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: 
                 continue;
             }
             if b.overlaps(rect) && !obj.is_some_and(|o| device.id == o || device.members.contains(&o) || device.texts.iter().any(|t| t.id == o)) {
-                warnings.insert(format!("{id}: Text über Symbol {}", device.tag()));
+                warnings.insert(format!("{id}: Text über Symbol {}", device.tag()), *obj);
             }
         }
     }
@@ -202,12 +213,12 @@ pub(crate) fn scoped_warnings(devices: &kxmodel::Devices, sheet: &Sheet, items: 
         for b in wires[i + 1..].iter().take_while(|b| b.a[0].min(b.b[0]) <= a.a[0].max(a.b[0])) {
             if let Some(p) = crossing(a.a, a.b, b.a, b.b) {
                 if !dots.contains(&kxmodel::graph::key(p)) {
-                    warnings.insert(format!("Kreuzung ohne Knoten {} / {}", a.id.as_u32(), b.id.as_u32()));
+                    warnings.insert(format!("Kreuzung ohne Knoten {} / {}", a.id.as_u32(), b.id.as_u32()), Some(a.id));
                 }
             }
         }
     }
-    warnings.into_iter().collect()
+    warnings
 }
 fn crossing(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> Option<[f64; 2]> {
     let sub = |p: [f64; 2], q: [f64; 2]| [p[0] - q[0], p[1] - q[1]];

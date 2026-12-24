@@ -10,7 +10,15 @@ pub(super) fn collect(candidate: &str) -> Result<Vec<Value>, String> {
             let input = std::str::from_utf8(&bytes).map_err(|_| "invalid replay encoding")?;
             let records: Vec<_> = input.lines().filter_map(|line| line.strip_prefix("KLOXY_CLI ")).collect();
             if records.is_empty() {
-                out.push(summary(input, candidate)?);
+                let result = summary(input, candidate)?;
+                let report: Value = serde_json::from_str(input).map_err(|_| "invalid replay")?;
+                if report["kind"] == "scriptedReplay" && report["attempt"].is_object() {
+                    let page = kxkxp::io::read_limited(&file.with_file_name("review.json")).map_err(|_| "missing draft review")?;
+                    if !matches_review(&report, &page) {
+                        return Err("mismatched draft review".into());
+                    }
+                }
+                out.push(result);
             } else {
                 for record in records {
                     out.push(summary(record, candidate)?);
@@ -25,13 +33,37 @@ pub(super) fn collect(candidate: &str) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+fn matches_review(report: &Value, bytes: &[u8]) -> bool {
+    if bytes.len() > 8 * 1024 * 1024 || report["review"]["file"] != format!("{:x}", Sha256::digest(bytes)) {
+        return false;
+    }
+    let Ok(bundle) = serde_json::from_slice::<Value>(bytes) else { return false };
+    let page = &bundle["current"];
+    let Some(svg) = page["asset"]["svg"].as_str() else { return false };
+    bundle["kind"] == "privateDraft"
+        && bundle["issued"] == false
+        && bundle["engineeringRelease"] == false
+        && bundle.get("before").is_none()
+        && bundle["revision"] == report["review"]["revision"]
+        && page["revision"] == bundle["revision"]
+        && page["page"] == 101
+        && bundle["page"] == page["page"]
+        && page["asset"]["sha256"] == report["review"]["image"]
+        && page["asset"]["sha256"] == format!("{:x}", Sha256::digest(svg.as_bytes()))
+        && digest(&page["print"]["pdfSha256"])
+        && page["print"]["findings"].is_array()
+        && page["regions"].as_object().is_some_and(|m| !m.is_empty())
+}
+
 fn digest(v: &Value) -> bool {
     v.as_str().is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 fn installed(v: &Value, steps: &[Value], candidate: &str) -> bool {
     let previous = &v["previous"];
-    if !digest(previous)
+    if v["fromVersion"] != "0.1.0"
+        || v["toVersion"] != "0.1.1"
+        || !digest(previous)
         || !digest(&v["candidate"])
         || v["candidate"] != candidate
         || previous == candidate
@@ -58,8 +90,8 @@ fn installed(v: &Value, steps: &[Value], candidate: &str) -> bool {
     steps.len() == expected.len() && steps.iter().zip(expected).all(|(row, (action, id))| row["action"] == action && row["id"] == *id)
 }
 
-// The v1 package exposes sixteen job contracts, each with a pair of input controls.
-const V1_JOBS: usize = 16;
+// The v1 package exposes seventeen job contracts, each with a pair of input controls.
+const V1_JOBS: usize = 17;
 const FLOW: &[(&str, i32)] = &[
     ("init", 0),
     ("restore", 0),
@@ -87,6 +119,8 @@ const FLOW: &[(&str, i32)] = &[
     ("run", 4),
     ("run", 0),
     ("render", 0),
+    ("review", 4),
+    ("review", 0),
     ("copy", 0),
     ("open", 0),
 ];
@@ -105,8 +139,14 @@ fn sdk_requires_a_bound_correction_and_ordered_execution() {
     let start = steps.len() - FLOW.len();
     steps[start + 2]["outcome"] = json!("typeError");
     steps[start + 4]["digest"] = json!(b);
-    let v = json!({"package":a,"version":"test","revision":"r","attempt":{"build":a,"path":"coding","mode":"offlineReplay","reviewed":false,"task":"public-h01","tools":"test","attempt":1,"corrections":1,"calls":steps.len(),"elapsedMs":3,"final_revision":"r","script":a,"correctedScript":b,"profile":a,"initial":a,"displayed":b}});
+    steps[start + 26]["outcome"] = json!("staleImage");
+    let v = json!({"review":{"image":b,"file":a,"digest":a,"revision":"drawing"},"drawing":{"revision":"drawing"},"package":a,"version":"test","revision":"r","attempt":{"build":a,"path":"coding","mode":"offlineReplay","reviewed":false,"task":"public-h01","tools":"test","attempt":1,"corrections":1,"calls":steps.len(),"elapsedMs":3,"final_revision":"r","script":a,"correctedScript":b,"profile":a,"initial":a,"displayed":b}});
     assert!(sdk(&v, &steps, &a));
+    for key in ["image", "file", "revision"] {
+        let mut stale = v.clone();
+        stale["review"][key] = Value::Null;
+        assert!(!sdk(&stale, &steps, &a));
+    }
     for i in 0..steps.len() {
         let mut bad = steps.clone();
         bad[i]["command"] = json!("wrong");
@@ -150,6 +190,12 @@ fn sdk(v: &Value, steps: &[Value], candidate: &str) -> bool {
     let flow = &steps[start..];
     flow.len() == FLOW.len()
         && flow.iter().zip(FLOW.iter().copied()).all(|(s, (cmd, exit))| s["command"] == cmd && (exit < 0 || s["exit"] == exit))
+        && flow[26]["outcome"] == "staleImage"
+        && flow[27]["digest"] == v["review"]["digest"]
+        && digest(&v["review"]["image"])
+        && v["review"]["file"] == v["review"]["digest"]
+        && v["review"]["revision"].as_str().is_some_and(|s| !s.is_empty())
+        && v["review"]["revision"] == v["drawing"]["revision"]
         && flow[2]["outcome"] == "typeError"
         && flow[2]["digest"] == a["initial"]
         && flow[4]["digest"] == a["displayed"]
@@ -165,13 +211,16 @@ fn sdk(v: &Value, steps: &[Value], candidate: &str) -> bool {
 fn installation_requires_the_full_ordered_history() {
     let a = "a".repeat(64);
     let b = "b".repeat(64);
-    let v = json!({"previous":a,"candidate":b,"reinstalled":true,"replay":a,"studio":{"pages":2,"digest":b}});
+    let v = json!({"fromVersion":"0.1.0","toVersion":"0.1.1","previous":a,"candidate":b,"reinstalled":true,"replay":a,"studio":{"pages":2,"digest":b}});
     let mut steps: Vec<_> = ["Install", "Verify", "Preview", "Verify", "Install", "Verify", "Rollback", "Verify", "Install", "Verify"]
         .iter()
         .enumerate()
         .map(|(i, action)| json!({"action":action,"id":if matches!(i,0|1|3|6|7){&a}else{&b}}))
         .collect();
     assert!(installed(&v, &steps, &b));
+    let mut same = v.clone();
+    same["fromVersion"] = same["toVersion"].clone();
+    assert!(!installed(&same, &steps, &b));
     for i in 0..steps.len() {
         let mut bad = steps.clone();
         bad.remove(i);

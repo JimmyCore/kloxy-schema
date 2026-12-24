@@ -17,5 +17,6 @@ sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
+kxprint = { path = "../kxprint" }
 kxmodel = { path = "../kxmodel" }
 kxtest = { path = "../kxtest" }

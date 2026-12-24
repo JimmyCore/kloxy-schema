@@ -5,6 +5,7 @@ mod contracts;
 mod control;
 mod manifest;
 mod project;
+mod review;
 mod sample;
 use kxcore::ai::evidence::training::PRESETS;
 use kxsdk::api::tools::engineering::{plant_contracts, EnsurePlant, EnsurePump, Operation};
@@ -47,6 +48,7 @@ fn check(id: &str, input: impl Read) -> Response {
 
 fn dispatch(args: &[&str], input: impl Read) -> Response {
     match args {
+        ["distribution"] => Ok(json!({"version":env!("CARGO_PKG_VERSION"),"contract":1,"worker":"embedded"})),
         ["init", path, "--profile", "Kloxy-CH"] => sample::init(path, input),
         ["isolation"] => {
             let mut report = kxcore::ai::worker::host::diagnostics().map_err(|_| (3, "workerIsolationUnavailable"))?;
@@ -69,6 +71,8 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["resume", "--job", path, "--revision", base] => sample::resume(path, base),
         ["inspect", "--job", path, "--scope", "project"] => sample::inspect(path, false),
         ["diff", "--job", path, "--revision", head, "--against", prior, "--base", base] => compare::compare(path, head, prior, base),
+        ["review", "--job", path, "--revision", rev, "--page", page, "--expect", digest] => review::review(path, rev, page, digest, None),
+        ["review", "--job", path, "--revision", rev, "--page", page, "--expect", digest, "--against", source, "--base", base] => review::review(path, rev, page, digest, Some((source, base))),
         ["render", "--job", path, "--revision", base, "--page", page] => sample::render(path, base, page),
         ["test", "--job", path, "--revision", base] => assertions::run(path, base, input),
         ["validate", "--job", path] => sample::inspect(path, true),
@@ -154,7 +158,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"jobs":contracts::ids(),"presets":PRESETS,"commands":["run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","diff --job <directory> --revision <revision> --against <directory> --base <revision>","render --job <directory> --revision <revision> --page <number>","test --job <directory> --revision <revision>","native types","native verify <project.kxp> --revision <revision> --preset <preset>","native profile|decisions <project> --preview|--copy <new-directory> --expect <token>","native exchange <source> <new-target> [--basis <template> <form>] --preview|--expect <token>","native pack <catalog> --preview|--copy <new-directory> --expect <pin>","native info <project.kxp>","native products <project.kxp> --revision <revision> --catalog <directory> --preview|--copy <directory> --expect <previewId>","native query <project.kxp> --scope project --revision <revision>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--preview-archive","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --copy|--archive <new-directory> --expect <previewId>","open <project.kxp|drawing.kxs|drawing.ewf>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON","contextExample":{"op":"intake","target":"principle","key":"H01","required":["pump"]}},"executionScope":"privateHeatingV1"}),
+            json!({"jobs":contracts::ids(),"presets":PRESETS,"commands":["distribution","review --job <directory> --revision <revision> --page <number> --expect <sha256> [--against <directory> --base <revision>]","run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","diff --job <directory> --revision <revision> --against <directory> --base <revision>","render --job <directory> --revision <revision> --page <number>","test --job <directory> --revision <revision>","native types","native verify <project.kxp> --revision <revision> --preset <preset>","native profile|decisions <project> --preview|--copy <new-directory> --expect <token>","native exchange <source> <new-target> [--basis <template> <form>] --preview|--expect <token>","native pack <catalog> --preview|--copy <new-directory> --expect <pin>","native info <project.kxp>","native products <project.kxp> --revision <revision> --catalog <directory> --preview|--copy <directory> --expect <previewId>","native query <project.kxp> --scope project --revision <revision>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--preview-archive","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --copy|--archive <new-directory> --expect <previewId>","open <project.kxp|drawing.kxs|drawing.ewf>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON","contextExample":{"op":"intake","target":"principle","key":"H01","required":["pump"]}},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

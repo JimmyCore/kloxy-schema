@@ -1,4 +1,5 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
+mod artifacts;
 mod exchange;
 pub use exchange::{exchange, exchange_file};
 mod membership;
@@ -416,7 +417,7 @@ impl HeatingJob {
             return Err(JobError::StaleRevision {});
         }
         self.current_source()?;
-        Ok(self.workspace.doc.book_pages().into_iter().map(|(page, _)| page).collect())
+        Ok(self.workspace.doc.page_nums().into_iter().collect())
     }
 
     /// Check the backing files once per batch and retain only one SVG at a time.
@@ -430,10 +431,9 @@ impl HeatingJob {
 
     /// Render one page of a pinned snapshot without opening an output path.
     pub fn render_sheet(&mut self, base: &str, page: i64) -> Result<String, JobError> {
-        if base != self.revision() {
-            return Err(JobError::StaleRevision {});
+        if !self.snapshot_pages(base)?.contains(&page) {
+            return Err(JobError::InvalidInput {});
         }
-        self.current_source()?;
         let svg = self.workspace.doc.sheet_svg(page).map_err(|_| JobError::InvalidInput {})?;
         self.current_source()?;
         Ok(svg)

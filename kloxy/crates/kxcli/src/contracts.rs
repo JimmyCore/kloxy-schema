@@ -26,6 +26,7 @@ fn jobs() -> Vec<Job> {
     job!("test","test --job <job> --revision <revision>",{"job":"Schule Zürich","revision":"r1"});
     job!("validate","validate --job <job>",{"job":"Schule Zürich"});
     job!("render","render --job <job> --revision <revision> --page <page>",{"job":"Schule Zürich","revision":"r1","page":101});
+    job!("review","review --job <job> --revision <revision> --page <page> --expect <sha256>",{"job":"Schule Zürich","revision":"r1","page":101,"sha256":"0".repeat(64)});
     job!("diff","diff --job <job> --revision <revision> --against <against> --base <base>",{"job":"Schule Zürich","revision":"r2","against":"Archiv","base":"r1"});
     job!("resume","resume --job <job> --revision <revision>",{"job":"Schule Zürich","revision":"r1"});
     job!("discard","run --manifest <manifest> --review",{"manifest":"job.json","action":"discard"});

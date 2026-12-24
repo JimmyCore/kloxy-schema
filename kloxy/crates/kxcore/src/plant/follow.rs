@@ -306,6 +306,24 @@ impl Document {
         self.follow.ahead_hits
     }
 
+    pub(crate) fn retain_text_reports(&mut self, page: i64, before: &[kxmodel::plants::PageFunction], previous_navs: u64) {
+        // Free text may supply a column title. Only reuse completed reports when
+        // neither the title inputs nor the plant labels can change.
+        let prior = (self.gen - 1, previous_navs);
+        let f = &self.follow;
+        if f.off || f.ran != Some(prior) || (f.gen, f.navs) != prior || f.chan.is_none() || f.labels.is_none() || !f.tag_renames.is_empty() {
+            return;
+        }
+        if self.plant_model().is_some_and(|plant| plant.princ_labels.iter().chain(&plant.elec_refs).any(|label| label.page == page) || plant.dp_marks.iter().any(|mark| mark.page == page)) {
+            return;
+        }
+        let Some(k) = self.kloxy.as_ref() else { return };
+        if kxsdk::api::plant::sheets::page_functions(k, page) == before {
+            self.follow.gen = self.gen;
+            self.follow.navs = self.navs;
+        }
+    }
+
     fn need_cat(&self) -> bool {
         self.plant_model().is_some_and(|p| !p.princ_labels.is_empty() || !p.dp_marks.is_empty())
     }

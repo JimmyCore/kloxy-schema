@@ -319,7 +319,7 @@ impl Workspace {
         if old == text.trim_end() {
             return Err("Der Text ist unverändert.".into());
         }
-        self.doc.edit(page, |s| kxsdk::api::ops::set_text(s, page, idx, text.trim_end()))?;
+        self.doc.edit_text(page, idx, text.trim_end())?;
         self.select_ids(page, vec![idx]);
         Ok(page)
     }

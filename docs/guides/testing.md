@@ -321,10 +321,14 @@ installed CLI with a blank search path. The synthetic inputs include a 450 W pum
 The replay checks a failed edit, preview isolation, repeat execution, a renamed native
 copy, revision comparison and a reviewed drawing proposal. Keep `replay.json` with the
 disposable projects. Its output hashes identify observations from that run.
+Keep the page-scoped `review.json` with it. The runner checks for a stale preview before
+saving the approved scope as a private draft. The distribution command reports the CLI
+version, embedded worker and contract before running the installed examples.
 
 To exercise installation without keyboard automation, use a fresh output directory
 and run `node tools/package-lifecycle.mjs "<previous>" <previous-id> "<candidate>" <id> "<output>"`.
-The host prepares an isolated profile, saves the prior H01 job, checks migration
+Use an independently retained 0.1.0 test distribution and the 0.1.1 candidate.
+The host rejects equal or reversed versions. It prepares an isolated profile, saves the prior H01 job, checks migration
 preview and interrupted staging, then runs the installed SDK replay. Studio opens
 a disposable copy through its benchmark entry point. The host checks rollback,
 activation and a fresh offline install against the saved job. Keep delivery.json,

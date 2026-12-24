@@ -68,3 +68,24 @@ fn undo_and_redo_of_local_text_reuse_unchanged_sheet_models() {
         assert!(std::sync::Arc::ptr_eq(&other, &w.doc.model(neighbour).unwrap()), "{command}");
     }
 }
+
+#[test]
+fn editing_free_text_keeps_the_neighbour_drawing_through_undo_and_redo() {
+    let (mut w, _p) = open("local-text-picture");
+    let other = w.doc.page_nums().into_iter().find(|n| *n != PAGE).unwrap();
+    let id = add_text(&mut w, PAGE, FAR, "Original", 12.);
+    w.select_ids(PAGE, [id]);
+    w.settle_follow();
+    let neighbour = w.doc.page_items(other);
+    let original = bytes(&mut w);
+    let out = exec_arg(&mut w, "text.set", Some(&format!("{id}\nRevised")));
+    assert!(out.ok, "{}", out.message);
+    let revised = bytes(&mut w);
+    assert_ne!(original, revised);
+    assert!(std::sync::Arc::ptr_eq(&neighbour, &w.doc.page_items(other)));
+    for (action, expected) in [("edit.undo", original), ("edit.redo", revised)] {
+        assert!(exec(&mut w, action).ok);
+        assert_eq!(bytes(&mut w), expected);
+        assert!(std::sync::Arc::ptr_eq(&neighbour, &w.doc.page_items(other)));
+    }
+}

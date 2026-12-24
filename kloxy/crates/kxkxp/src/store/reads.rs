@@ -18,6 +18,55 @@ pub enum SheetRead {
     Graph(SheetId),
 }
 
+/// Keep a full office project hot while bounding retained models on larger books.
+/// Worker snapshots get independent recency counters and share immutable sheets.
+#[derive(Default, Clone)]
+pub(super) struct Models {
+    clock: u64,
+    entries: HashMap<u32, (u64, Arc<Sheet>)>,
+}
+
+impl Models {
+    const LIMIT: usize = 512;
+
+    pub fn get(&mut self, id: u32) -> Option<Arc<Sheet>> {
+        let (last, sheet) = self.entries.get_mut(&id)?;
+        self.clock += 1;
+        *last = self.clock;
+        Some(sheet.clone())
+    }
+    pub fn insert(&mut self, id: u32, sheet: Arc<Sheet>) {
+        if self.entries.len() >= Self::LIMIT {
+            if let Some(oldest) = self.entries.iter().min_by_key(|(_, v)| v.0).map(|(key, _)| *key) {
+                self.entries.remove(&oldest);
+            }
+        }
+        self.clock += 1;
+        self.entries.insert(id, (self.clock, sheet));
+    }
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+    pub fn remove(&mut self, id: &u32) {
+        self.entries.remove(id);
+    }
+}
+
+#[test]
+fn a_scan_releases_the_oldest_model_and_keeps_the_active_sheet() {
+    let mut cache = Models::default();
+    let sheet = Arc::new(Sheet::default());
+    for id in 0..Models::LIMIT as u32 {
+        cache.insert(id, sheet.clone());
+    }
+    assert!(cache.get(0).is_some());
+    cache.insert(900, sheet);
+    assert_eq!(cache.entries.len(), Models::LIMIT);
+    assert!(cache.get(1).is_none());
+    assert!(cache.get(0).is_some());
+    assert!(cache.get(900).is_some());
+}
+
 type PlacementGraph = Mutex<Option<(kxmodel::graph::GraphInput, PageGraph)>>;
 
 #[derive(Default)]
@@ -112,7 +161,7 @@ impl Project {
             models: r.models.load(Ordering::Relaxed),
             registers: r.registers.load(Ordering::Relaxed),
             placement_batches: r.batches.load(Ordering::Relaxed),
-            resident_models: self.models.lock().unwrap_or_else(|e| e.into_inner()).len(),
+            resident_models: self.models.lock().unwrap_or_else(|e| e.into_inner()).entries.len(),
         }
     }
 }

@@ -57,7 +57,7 @@ to the assembly topology still need separate review.
 
 **Review the remaining dependencies.** The [development checks](#handover-findings)
 cover 120 cases and both Swiss layouts. The Windows and print fixes are integrated.
-Use the [task rows](#stages) for status. Keep the five `open (code)` packages on hold.
+Use the [task rows](#stages) for status. The SDK work covers [42](#schema-42), [45](#schema-45), [51](#schema-51), [52](#schema-52) and [53](#schema-53). Keep the remaining open packages on hold.
 Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
 Keep new Schema evidence campaigns on hold. The [independent agent project](#engineering-agent) follows its own queue.
 
@@ -613,9 +613,9 @@ before closing that row.
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
-| SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
+| SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | active (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
-| SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | open (code) |
+| SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | active (code) |
 | SCHEMA-54 | [6A · Capture and compare independent agent attempts](#schema-54) | Score the first proposal, later fixes, elapsed time and failures separately for each path. | active (code) |
 | SCHEMA-28 | [6A · Calculate release coverage and prevent false passes](#schema-28) | Ingest real observations, explain all 27 scores and withhold final release until sign-off. | active (code) |
 
@@ -659,7 +659,7 @@ on a clean standard Windows account. Keep that result separate from same-version
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
-| SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | open (code) |
+| SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | active (code) |
 | SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
 
 <details>

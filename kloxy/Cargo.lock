@@ -2491,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "kxadapter"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxewf",
@@ -2508,7 +2508,7 @@ dependencies = [
 
 [[package]]
 name = "kxagents"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxai",
  "kxcatalog",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "kxai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "keyring",
@@ -2536,7 +2536,7 @@ dependencies = [
 
 [[package]]
 name = "kxcatalog"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxtest",
  "miniz_oxide 0.8.9",
@@ -2547,10 +2547,11 @@ dependencies = [
 
 [[package]]
 name = "kxcli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcore",
  "kxmodel",
+ "kxprint",
  "kxsdk",
  "kxtest",
  "serde",
@@ -2560,7 +2561,7 @@ dependencies = [
 
 [[package]]
 name = "kxcore"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxadapter",
  "kxagents",
@@ -2587,7 +2588,7 @@ dependencies = [
 
 [[package]]
 name = "kxdesk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpal",
  "kxagents",
@@ -2614,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "kxdocs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxkxp",
@@ -2631,7 +2632,7 @@ dependencies = [
 
 [[package]]
 name = "kxewf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxmodel",
  "kxprint",
@@ -2647,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "kxkxp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxmodel",
  "kxtest",
@@ -2658,7 +2659,7 @@ dependencies = [
 
 [[package]]
 name = "kxmodel"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "schemars 0.8.22",
  "serde",
@@ -2666,7 +2667,7 @@ dependencies = [
 
 [[package]]
 name = "kxplant"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxmodel",
@@ -2679,7 +2680,7 @@ dependencies = [
 
 [[package]]
 name = "kxplc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxmodel",
@@ -2689,7 +2690,7 @@ dependencies = [
 
 [[package]]
 name = "kxprint"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxmodel",
  "miniz_oxide 0.8.9",
@@ -2700,7 +2701,7 @@ dependencies = [
 
 [[package]]
 name = "kxproject"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxmodel",
@@ -2711,14 +2712,14 @@ dependencies = [
 
 [[package]]
 name = "kxrender"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxmodel",
 ]
 
 [[package]]
 name = "kxscript"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
  "oxc_allocator",
@@ -2734,7 +2735,7 @@ dependencies = [
 
 [[package]]
 name = "kxsdk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kxcatalog",
  "kxkxp",
@@ -2749,7 +2750,7 @@ dependencies = [
 
 [[package]]
 name = "kxtest"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "libappindicator"

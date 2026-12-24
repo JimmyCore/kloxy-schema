@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-fn cli(root: &Path, args: &[&str], input: Value, status: i32) -> Value {
+pub(super) fn cli(root: &Path, args: &[&str], input: Value, status: i32) -> Value {
     let mut child = Command::new(env!("CARGO_BIN_EXE_kloxy-cli")).current_dir(root).args(args).arg("--json").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     if !input.is_null() {
         child.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();

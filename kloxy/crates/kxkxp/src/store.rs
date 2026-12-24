@@ -49,7 +49,7 @@ pub struct Project {
     pub folder: Folder,
     reads: reads::Reads,
     /// models of the sheets as they are now, by sheet id
-    models: Mutex<HashMap<u32, Arc<Sheet>>>,
+    models: Mutex<reads::Models>,
     /// finds the ways of the wires that follow a move; without one they take the plain L-shape
     router: Option<Arc<dyn Router>>,
     /// reads the symbols to place; without one placing is refused
@@ -509,7 +509,7 @@ impl Project {
     }
 
     pub fn new(folder: Folder) -> Project {
-        Project { folder, reads: Default::default(), models: Mutex::new(HashMap::new()), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
+        Project { folder, reads: Default::default(), models: Default::default(), router: None, symbols: None, forms: None, terminal_insert: TerminalInsert::default(), field_data: None }
     }
 
     /// A copy for a worker thread to read from: the sheets are shared (the copy and the original copy a sheet when one of
@@ -585,6 +585,11 @@ impl Project {
     /// The sheet numbered `number`.
     pub fn sheet_numbered(&self, number: i64) -> Option<SheetId> {
         self.folder.data.project.sheets.iter().find(|s| s.number == number).map(|s| SheetId::from_u32(s.id))
+    }
+
+    /// Stable keys in book order without opening files or resolving titles.
+    pub fn sheet_keys(&self) -> impl Iterator<Item = (SheetId, i64)> + '_ {
+        self.folder.data.project.sheets.iter().map(|entry| (SheetId::from_u32(entry.id), entry.number))
     }
 
     /// Reads every sheet, so [`Store::sheet`] answers for all of them.
@@ -1010,8 +1015,8 @@ impl Store for Project {
     fn sheet(&self, sheet: SheetId) -> Option<Arc<Sheet>> {
         let id = sheet.as_u32();
         let mut models = self.models.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(m) = models.get(&id) {
-            return Some(m.clone());
+        if let Some(m) = models.get(id) {
+            return Some(m);
         }
         let m = Arc::new(self.reads.model(sheet, self.folder.loaded(id)?, &self.folder.data));
         models.insert(id, m.clone());

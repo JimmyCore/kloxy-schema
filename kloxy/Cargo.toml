@@ -4,7 +4,7 @@ members = ["crates/kxmodel", "crates/kxscript", "crates/kxtest", "crates/kxewf",
 
 [workspace.package]
 edition = "2021"
-version = "0.1.0"
+version = "0.1.1"
 publish = false
 
 [profile.release]

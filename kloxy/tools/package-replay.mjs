@@ -62,7 +62,7 @@ async function stopReview(args, discard) {
   }
 }
 
-function run(args, expected = 0, input) {
+function run(args, expected = 0, input, capture) {
   const start = performance.now();
   const result = spawnSync(join(pkg,"kloxy-cli.exe"), [...args,"--json"], {
     cwd: root, windowsHide: true, encoding: "utf8", maxBuffer: 16*1024*1024,
@@ -77,6 +77,7 @@ function run(args, expected = 0, input) {
   step.digest = hash(result.stdout);
   if (result.status) attempt.failures.push({operation:step.command,code:response.code,exit:result.status});
   assert.equal(result.status, expected, JSON.stringify(step));
+  if (capture) capture(result.stdout);
   return response;
 }
 
@@ -173,7 +174,22 @@ try {
   assert.equal(published.drawing.input.point,"H01.PU001.R01");
   assert.equal(published.drawing.sheets.principle,101);
   const rendered=run(["render","--job","drawing.draft","--revision",published.revision,"--page","101"]);
-  assert(rendered.asset);
+  assert.equal(hash(rendered.asset.svg),rendered.asset.sha256);
+  const review=["review","--job","drawing.draft","--revision",published.revision,"--page","101","--expect"];
+  assert.equal(run([...review,"stale"],4).code,"staleImage");
+  const bundle=run([...review,rendered.asset.sha256],0,undefined,raw=>create("review.json",raw));
+  assert.equal(bundle.revision,published.revision);
+  assert.equal(bundle.current.page,101);
+  assert.deepEqual(bundle.current.asset,rendered.asset);
+  assert.equal(bundle.issued,false);
+  assert.equal(bundle.engineeringRelease,false);
+  assert.equal(bundle.before,undefined);
+  assert(Object.keys(bundle.current.regions).length>0);
+  assert(Array.isArray(bundle.current.print.findings));
+  assert.equal(bundle.current.print.pdfSha256.length,64);
+  report.review={revision:bundle.revision,image:rendered.asset.sha256,digest:report.steps.at(-1).digest,
+    file:hash(readFileSync(join(root,"review.json")))};
+  assert.equal(report.review.file,report.review.digest);
   const delivery = run(["copy",join("drawing.draft","Project.kxp"),"--job","Delivery"]);
   assert.equal(run(["open",delivery.project]).drawings.length,1);
   report.drawing = {revision:published.revision,previewId:proposed.previewId,review:"required"};

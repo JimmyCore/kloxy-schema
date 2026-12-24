@@ -153,7 +153,9 @@ impl Document {
 
     /// Id, number and model of every sheet in page order (what the project-wide checks read).
     pub fn sheet_models(&self) -> Vec<SheetModel> {
-        self.page_nums().into_iter().filter_map(|n| Some((self.sheet_id(n)?, n, self.model(n)?))).collect()
+        let Some(project) = &self.kloxy else { return Vec::new() };
+        // The book already carries both keys. Avoid two linear lookups per page.
+        project.sheet_keys().filter_map(|(id, number)| Some((id, number, kxmodel::edit::Store::sheet(project, id)?))).collect()
     }
 
     /// The devices and placements of the project.
