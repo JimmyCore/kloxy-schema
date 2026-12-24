@@ -21,6 +21,23 @@ pub(super) fn collect() -> Value {
     }
     folder.save().unwrap();
     drop(folder);
+    let file = dir.with_extension("kxp");
+    let original = crate::projekt::twin::snapshot(dir.parent().unwrap());
+    let draft = kxcore::jobs::ProjectDraft::open(&file).unwrap();
+    let base = draft.revision();
+    let job = draft.session(&base).unwrap();
+    let id = job.info()["drawings"][0]["id"].clone();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let operations = vec![json!({"op":"rename","drawing":id,"name":"Pending"}), json!({"op":"history"})];
+    let staged = kxcore::ai::worker::native::stage_batch(job, operations, stop.clone(), |op| {
+        if op == kxcore::jobs::NativeAccess::History {
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        }
+        true
+    });
+    let cancelled = staged.is_err() && stop.load(std::sync::atomic::Ordering::Acquire);
+    drop(staged);
+    let unchanged = crate::projekt::twin::changed(&original, &crate::projekt::twin::snapshot(dir.parent().unwrap())).is_empty() && kxcore::jobs::ProjectDraft::open(&file).unwrap().revision() == base;
     let mut reader = open();
     let count = reader.data.project.sheets.len();
     let before = reader.loaded_sheets().count();
@@ -36,8 +53,8 @@ pub(super) fn collect() -> Value {
     assert!(saved.removed.is_empty() && saved.renamed.is_empty());
     drop(reader);
     assert_eq!(open().read(last).unwrap().head.next_id, next + 1);
-    json!({"sheets":count,"initial":before,"loaded":loaded,"written":saved.written.len(),"cancelled":true})
+    json!({"sheets":count,"initial":before,"loaded":loaded,"written":saved.written.len(),"cancelled":cancelled,"unchanged":unchanged})
 }
 pub(super) fn consistent(result: &Value) -> bool {
-    result == &json!({"sheets":500,"initial":0,"loaded":1,"written":1,"cancelled":true})
+    result == &json!({"sheets":500,"initial":0,"loaded":1,"written":1,"cancelled":true,"unchanged":true})
 }

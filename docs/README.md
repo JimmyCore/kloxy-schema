@@ -15,7 +15,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 ## Work summary
 
 <!-- summary:start -->
-**11 implementation packages** remain · [A](#agent-1) 8 · [B](#agent-2) 3
+**12 implementation packages** remain · [A](#agent-1) 9 · [B](#agent-2) 3
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -67,7 +67,7 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [1 · Project integrity](#step-1) | Completed [23](#schema-23), [44](#schema-44), [37](#schema-37), [46](#schema-46) | — | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
-| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [25](#schema-25), [33](#schema-33), [39](#schema-39), [41](#schema-41) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
+| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41). Reopened [25](#schema-25) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
 | [5 · Editing and parity](#step-5) | Completed [34](#schema-34). Recheck [20](#schema-20) + [27](#schema-27) | [35](#schema-35) → [51](#schema-51) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
 | [6 · Installed product](#step-6) | Completed [43](#schema-43). Blocked [52](#schema-52), [45](#schema-45), [54](#schema-54), [28](#schema-28) | [42](#schema-42) → [53](#schema-53) | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
@@ -189,6 +189,187 @@ Keep the 88 unverified checks separate from print failures. Reconcile 40 variant
 the product manifest, 28 function checks with reviewed sequences, 10 ranges with source data
 and 10 clause checks with the applicable rule profile. These are repeated observations across
 profiles. Keep missing evidence visible. A deliberately incomplete example should still block issue.
+
+<details>
+<summary>Agent A consolidation review · candidate 1c6d8afa</summary>
+
+The public comparison uses the same implementation as the handover at f48a1d19.
+Only this plan changed between those commits. The package built for the review has
+SHA-256 `504d3706a5abe0ad3c9950375244e20a836ff67f549af17443478e2a704ab46f`. The earlier UI logs identify their
+binaries separately. Do not combine them with this build as one installation test.
+
+The offline run on 2026-12-23 used the public fixtures, both CH presets and no independent
+observations. Its comparison SHA-256 is
+`cba68d4c062e71ca853acf0b8bfc1ceb9cea57993095271fde6905ddd875bf46`.
+All 120 development observations match the handover and their cold reads. The 22 print
+failures and 88 missing checks differ only in revision IDs. The filtered run passed four
+tests in 1,243 seconds including queueing and compilation. The integration test binary
+took 343 seconds. Two targeted runs passed 28 and nine tests respectively, with some
+overlap with the comparison. These timings are local diagnostics.
+
+The focused review covers all 18 completed A rows. The table names the production
+boundary, a test or recorded observation and the limit of the result. Keep independent
+acceptance separate. In the test column, paths below `listen`, `ki` and `projekt` refer
+to the kxcore integration suite.
+
+| Row | Production boundary | Test or observation | Disposition |
+|---|---|---|---|
+| DRAFT-8 | Workspace engineering review and repair | `listen/feedback` school and retrofit, native and linked | Four repaired snapshots match after reopen. First findings stay visible. |
+| SCHEMA-1 | Planning inputs and reference case loader | `coverage_is_pinned_before_replay` | The 120 IDs are defined. Track execution coverage under SCHEMA-20. |
+| SCHEMA-6 | SDK principle graph | `branches_preserve_open_ports_and_report_the_changed_sheet` | Graph checks retain open ports. Check the actual fan and mixer routes in the matrix. |
+| SCHEMA-11 | Evidence path and control inspectors | `public_drawing_reviews_refuse_a_broken_signal` | Broken signals are rejected. A local input cannot demonstrate the combined transfer. |
+| SCHEMA-12 | SDK sheet plan and wiring router | Circuit wrapping and dense routing with manual rails | Deterministic layout controls pass. B must attribute the print findings before judging the templates. |
+| SCHEMA-13 | Readability checker and `print_warnings` | Rotated labels and process port controls | 22 of 36 sheet checks fail. B compares rendered output and separates layout defects from false positives. |
+| SCHEMA-15 | Proposal correction and neighbour checks | `engineering_feedback_repairs_only_the_new_wire_and_discard_restores_the_sheet` | Local repair and discard preserve the original sheet. |
+| SCHEMA-19 | Native publication and revision recovery | Process exit at publication and interrupted workshop swap | Original state survives interruption. |
+| SCHEMA-22 | SDK registry and AI catalogue | Schema derivation and pinned script inventory | Typed operation definitions match the reviewed inventory. |
+| SCHEMA-23 | Worker and native transaction dispatch | Shared calls, per-operation permissions and heating history | Reviewed changes survive reopen. Revoked authority blocks publication. |
+| SCHEMA-44 | Restricted script host, channel and compiler | Transfer limits, strict checks and staged job permissions | Offline negative controls pass. Restricted-account acceptance stays separate. |
+| SCHEMA-26 | Visual rendering and comparison | Neighbour masking, clipping and H01 visual binding | Reviewed images are scoped to their revision. The portable bundle remains under SCHEMA-42. |
+| SCHEMA-18 | Workshop revision verification | Snapshot, omitted output and damaged second issue controls | Omitted outputs fail and fallback requires an explicit revision. The combined issue still needs a matrix case. |
+| SCHEMA-25 | Independent control and function checks | Wrong signal dependencies and ten reopened CH sets | Missing evidence blocks issue. Reopened after cross-review identified missing resolvers. |
+| SCHEMA-41 | Assertion freeze, assessment and repair | `automatic_repair_rechecks_neighbours_after_reopen` | Repairs recheck neighbours and preserve first findings. |
+| SCHEMA-38 | CLI contracts and project commands | `offline_contract_discovery_in_an_independent_process` | Discovery, refusal controls and 97 packaged CLI steps pass. Installation evidence remains separate. |
+| SCHEMA-24 | AI context and provider adapters | Requested sheet at end of project, truncated streams and malformed calls | Offline controls reject malformed batches. The 500-sheet probe loads and rewrites one sheet. |
+| SCHEMA-36 | Generated engineering declarations | `installed_contracts_match_the_reviewed_v1_client` | Contract and declarations match the reviewed client. |
+
+**SCHEMA-20 remains open.** Run the [case checks](#case-checks) with the pinned candidate.
+Compare `combined/normal/native/agent` with `heating/normal/native/agent`.
+The required route crosses both cabinets to A2.station.DI1. The observed channel is
+station 1, E2. All six normal pairs have identical observations. The
+[expectation builder](../kloxy/crates/kxcore/tests/it/listen/reference_jobs.rs) validates
+roles on input but drops them from all 120 expectations. The
+[comparison](../kloxy/crates/kxcore/tests/it/listen/feedback/matrix.rs) checks identity
+and persistence without proving all expected paths or outputs.
+
+A treats these 120 observations as partial for the complete comparison. Heating lacks
+the full alarm and circuit trace. Ventilation and cooling record decisions without
+the required physical paths. The room result lists the excluded code without its
+stable GUID. Combined lacks both the intermediate links and the corrected issue.
+Preserve the valid narrow checks. A must add failing controls for role omission, a
+broken intermediate link, stale issue and the other family faults before changing
+the comparison. B owns the Windows proposal checks and print triage. See the Phase 2 cross-review below. The release score stays 0/27.
+
+</details>
+
+<details>
+<summary>Phase 2 cross-review · 2026-12-24 · candidate 1c6d8afa</summary>
+
+A checked B's integrated handover at `f48a1d19` against the frozen run. A second reviewer
+checked the 18 original A rows from B's perspective. The original B session has not
+confirmed this review. The 40 focused offline tests passed on `459fe17d` (same product
+code). These are 23 engineering and delivery tests, 12 project planning tests and five
+exchange, ordering and regeneration tests. No independent acceptance credit.
+
+**Findings on A**
+
+- **SCHEMA-20, report validation.** A local probe ran the unchanged
+  [consistency check](../kloxy/crates/kxcore/tests/it/listen/feedback/training.rs)
+  on separate copies of H01 CH. For the failed `print.warnings` row on sheet 102,
+  deletion, duplication, changing the status to verified and replacing the observation
+  with an empty array each passed. A wrong revision and a missing cable table failed
+  as expected. The original report stayed unchanged and issue stayed blocked.
+  A must reject all four mutations against independent expected identities and values,
+  retaining a clean control and the two existing refusals.
+- **SCHEMA-25, implementation reopened.** The
+  [function verifier](../kloxy/crates/kxcore/src/ai/evidence/functions.rs)
+  reads only `pumpRating` and `busAddress` for open function obligations.
+  The other 24 of 28 observations have no resolver. All ten clause observations
+  receive null. Supplying data alone cannot clear these 34 repeated observations.
+  A must distinguish reviewed applicable evidence from missing or conflicting input
+  and test each after reopen under both profiles. Never infer a reviewed clause.
+  Trace the other 54 separately against the catalogue (40), signal ranges (10)
+  and pump or bus inputs (4). Their cause is unconfirmed.
+- **SCHEMA-20, cancellation.** The [large case](../kloxy/crates/kxcore/tests/it/listen/feedback/large.rs)
+  discards an unsaved edit and reports a constant cancellation flag. A must cancel
+  an in-flight operation and compare persistent state after cold reopen. SCHEMA-24 has
+  separate [bounded context and cold paging tests](../kloxy/crates/kxcore/tests/it/tempo/equipment.rs).
+  Those ignored tests were inspected only. The large case cannot substitute for them.
+
+**Checks on B**
+
+Test names below are searchable fragments. Observations cover the stated paths only.
+For remaining gaps B owns product checks and A owns comparison coverage.
+
+| SCHEMA | Production path and check | Expected behaviour and observation |
+|---|---|---|
+| 2 | Catalogue editor · `engineering_catalog_editor_saves` | Checked versions drove the bus plant. |
+| 3 | Brief intake · `five_briefs_preserve` | Unknowns and local exceptions survived. |
+| 4 | Room planning · `school_schedule_keeps`, `ifc_renumbering` | 24 rooms, 23 cooled. A must compare the excluded R07 GUID in the report. |
+| 5, 33 | Native control verification · `reopened_control_claims`, ten training sets | Wrong dependencies and text alone were rejected. Signal bindings do not resolve the missing evidence in 25. |
+| 7 | Pump selection · `hydraulic_screening`, `reviewed_selection_tracks` | Missing rating stayed open and conflicting versions were detected. |
+| 8 | PLC capacity · `bus_capacity_preserves` | Installed channels survived and overload was reported. |
+| 9 | Company roles and sheet plan · `company_roles_generate`, `the_sheets_come_in_the_order` | Generated without an exact typical. Sheet order held across input orders. Compare full topology separately. |
+| 10 | Wiring and issue · `delivery_field_correction_requires` | Correction required retest and kept both issues. A must trace both cabinets and each terminal in 20. |
+| 14, 16 | Revision and correction replay · `engineering_rating_changes`, `reviewed_channel_replay` | Manual positions survived and reviewed reuse stayed local. |
+| 17 | Planning proposals · `proposals_conflicts_rejection` | Stale changes failed atomically. B must exercise the displayed revision via 27. |
+| 29, 30 | Product evidence and search · `product_evidence_requires`, `actuator_queries_agree`, `pump_candidates_match` | Saved source required. Alternatives and refusals agreed across callers without editing H01. |
+| 31, 48 | Variant binding and library selection · `only_a_reviewed_exact`, both `motor_graphic` tests | Exact binding, named pins and wiring survived native reopen without the optional library. |
+| 37 | Native publication · `membership_is_published`, `native_copy_survives` | Independent membership reopened and interrupted publication recovered. |
+| 32 | Pack pinning · `a_pinned_pump_survives` | Copy rejected drift. This run did not repeat a complete pack rollback. |
+| 21 | Swiss templates · `each_training_copy`, `both_views_and_workshop` | Both profiles reopened with views and lists. Print failures remain below. |
+| 46 | Exchange adapters · `registered_sheet_exchange`, `registered_ewf_exchange`, `planning_preview_cancellation` | Typed edits, refusal to overwrite, source preservation and standalone handoff passed. |
+| 47, 49 | Intake and profiles · `matching_reimport`, `reviewed_intake_and_portable_profile` | Citations survived reimport and profile transfer preserved the prior project. |
+| 40 | SDK context tools and CLI native reads | Scoped context exposed in source. Full caller equivalence remains with SCHEMA-SDK. |
+| 39 | Native assembly · `authored_families_reopen` | Authored families reopened in both profiles. |
+| 34 | Inspector selection guard · Windows handover | Changed focus rejected. Approval freshness still needs 27. |
+| 43 | Regeneration · `every_combination_of_generator`, `studio_participants_share` | Three-way decisions and atomic publication passed. The label case alone cannot prove arbitrary topology changes. |
+
+**B retests**
+
+- **SCHEMA-27.** Both saved Windows traces contain 23 actions. The
+  [driver](../kloxy/tools/desktop-access.ps1) rejects an empty proposal and checks
+  stale focus. Compare actual proposal content on both sheets, invalidate selection
+  before approval and verify blocked approval leaves the saved project unchanged.
+  Record effective application language and scale. OS culture and screen bounds
+  cannot establish either. No new Windows run in this review.
+- **SCHEMA-12, 13, 21.** All ten sets remain blocked. The same 22 print failures
+  recur across 36 sheets. Compare actual prints with the detector, starting with
+  H01 102/103 and 502/503, then combined 101/102/201/202 and 501/502/551/552,
+  K01 and L01 101/102 and 501/502, R01 102 and 502. Assign layout faults to
+  12 or 21 and detector faults to 13 only after that comparison. Repeat with
+  clean and faulty controls. Four lists per set do not establish a corrected issue.
+
+</details>
+
+<details>
+<summary>Phase 3 · comparison review · 2026-12-24</summary>
+
+A reviewed the [runner](../kloxy/crates/kxcore/tests/it/listen/feedback.rs) against
+the frozen product at `1c6d8afa`. Version 10 separates the validity of the report from
+the completeness of its evidence. The [development counts](reference/schema-verification.md#verification-handoff)
+are **0 passed, 120 partial, 0 failed, 0 unrun**. The 24 public unseen cases are included
+in development. No independent evidence was added. The release score remains 0/27.
+
+| Boundary | Reproduction and original result | Control and retest |
+|---|---|---|
+| SCHEMA-20 · identity | A single-station H01 observation satisfied the combined check. All 120 expectations omitted roles. | Compare caller, request, roles, inputs, first proposal, repair, save and cold reopen. Reject a relabelled H01 observation with a new digest, a swapped caller, missing or duplicated identity, stale candidate and a partial result labelled passed. |
+| SCHEMA-20 · transfer | The old destination check had no intermediate links or corrected issue. | Read the KXP cables through A1.X1.1 and A2.X1.1 and the second PLC input E1. Break the middle link with E1 unchanged, duplicate it or redirect to station 1. The finding names the broken path. The 18 resolved runs reject stale issue, retest the changed point and compare the corrected archive protocol after reopen. The six missing destinations remain open without issue. |
+| SCHEMA-20 · heating, ventilation, cooling | The first comparison could not distinguish missing physical observations from complete coverage. | Independent scoring controls reject echo, neighbour feedback, premature alarm, return air on supply and K02 on mixer B. The ventilation copies retain a moved terminal. The real planning reads still lack the full process and control traces. A synthetic control cannot fill those gaps. |
+| SCHEMA-20 · rooms | A room code alone satisfied the exclusion. | Read the bound IFC space on both sides of save. Reassigning cooling to the renumbered exclusion fails. The 20-room input retains four outstanding assignments. |
+| SCHEMA-20 · cancellation | Dropping a dirty reader reported cancellation. | Interrupt the native batch after rename on the 500-sheet copy. The original files and revision match after cold reopen. The separate edit reads and writes one sheet. |
+| SCHEMA-20 · Swiss drawings | Deleting, duplicating, clearing or falsely verifying the H01 sheet 102 warning passed on the frozen report. | All four changes fail. Check the complete inventory, source, severity, revision and status. Compare coordinated edits with captured observations. Check both L02 ports on one register. The ten sets contain 350 checks, including 22 print failures and 88 unverified observations. |
+
+**Remaining work.** Keep SCHEMA-20 active. A needs physical traces, reviewed delay and
+alarm onset, zone links, open ports and the outstanding workshop outputs for the affected
+cases. The combined fixture checks project cables and PLC assignments separately. An
+independently drawn installation still needs its own comparison. A owns the SCHEMA-25
+evidence resolvers. B owns print triage and Windows approval checks. No product code,
+acceptance results or performance limits changed.
+
+**Verification.** Retained the four original feedback tests and added the independent
+physical fault controls. The school and branch cases share the planning preview and
+approval helper. Both station fixtures share CPU and module setup. No test was removed.
+Both filtered runs passed five tests. The integration binary took 343 s before the changes,
+433 s on the first run and 486 s on the final run with concurrent work. These local timings
+include the new two-station setup and reissues. They do not isolate application performance.
+The six test ratchets, four focused fixture, issue and SDK graph tests and the fast check passed.
+A separate comparison with the frozen report confirmed all 350 Swiss observations after
+excluding revision IDs. Final report SHA-256
+`90b389f69c88200eda543a5baecb2cccba16f69798aeefdc8d16a62b061576c2`.
+Phase 3 test coverage is reviewed. Keep the combined merge and release checks in phase 5.
+
+</details>
 
 ### Consolidation order
 
@@ -371,6 +552,7 @@ before closing that row.
 | Id | Work | Done when | Status |
 |---|---|---|---|
 | SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
+| SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | active (code) |
 | SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | active (code) |
 | SCHEMA-27 | [5A · Exercise the real Windows application from outside](#schema-27) | Exercise the installed Windows app using visible controls. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | open (code) |
@@ -397,7 +579,6 @@ before closing that row.
 | SCHEMA-44 | [Isolate external scripts and their effects](#schema-44) | Restricted Windows worker, bounded transfers and input checks exercised on private copies. | done |
 | SCHEMA-26 | [3A · Give agents revisioned visual evidence](#schema-26) | Crops match the revision and exclude private neighbours. | done |
 | SCHEMA-18 | [3A · Generate and reconcile every workshop output](#schema-18) | Generate the issue from one revision and reconcile each page, list and correction. | done |
-| SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | done |
 | SCHEMA-41 | [4A · Provide engineering assertions and a repair loop](#schema-41) | Freeze task obligations, retain first findings, stop on ambiguity or budget and recheck repaired neighbours after reopening. | done |
 | SCHEMA-38 | [Ship a local command line for project jobs](#schema-38) | Installed CLI exercised offline with 16 job contracts, interrupted review, resume and native drawing inspection. | done |
 | SCHEMA-24 | [Bound agent context and verify provider compatibility](#schema-24) | Revisioned evidence, bounded context on 500 sheets and offline provider failures checked. | done |

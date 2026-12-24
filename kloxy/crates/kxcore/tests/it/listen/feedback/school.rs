@@ -13,7 +13,7 @@ fn apply(w: &mut Workspace, actions: Vec<Value>) -> Result<Value, String> {
     Ok(view["snapshot"].clone())
 }
 
-fn schedule(w: &mut Workspace, client: &str, count: usize) -> Value {
+fn schedule(w: &mut Workspace, client: &str, count: usize) -> (Value, Value) {
     let mut rows = vec![json!({"id":"K","kind":"room_type","name":"Klasse","quantity":24,"key":"cooling","value":true})];
     for n in 1..=count {
         let id = format!("R{n:02}");
@@ -39,25 +39,18 @@ fn schedule(w: &mut Workspace, client: &str, count: usize) -> Value {
         row["input"] = json!("room_schedule");
     }
     let initial = snapshot(w);
-    if client == "agent" {
-        let task = w.ai_new_task(1).unwrap();
-        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = 102;
-        let mut input = json!({"rows":rows,"revision":initial["revision"]});
-        let preview = w.ai_tool(task, "engineering_planning", &input).unwrap().0;
-        assert_eq!(preview["total"], count + 1);
-        assert_eq!(snapshot(w), initial);
-        input["token"] = preview["token"].clone();
-        w.ai_tool(task, "engineering_planning", &input).unwrap();
-        assert!(w.proposal_open());
-        w.accept_proposal().unwrap();
+    let request = if client == "agent" {
+        super::matrix::planning(w, rows, &initial, snapshot)
     } else {
+        let request = json!({"method":"Workspace::planning","actions":actions});
         let predicted = apply(w, actions).unwrap();
         assert_eq!(predicted["items"], snapshot(w)["items"]);
-    }
+        request
+    };
     let shown = snapshot(w);
     assert_eq!(shown["items"].as_object().unwrap().len(), count + 1);
     assert_eq!(shown["items"]["R07"]["fields"]["cooling"]["selected"]["value"], false);
-    shown
+    (request, shown)
 }
 
 fn school_ifc(count: usize, renumber: bool) -> String {
@@ -79,6 +72,13 @@ fn school_ifc(count: usize, renumber: bool) -> String {
     text
 }
 
+fn excluded(w: &Workspace) -> Value {
+    let project = &w.doc.project.as_ref().unwrap().project;
+    let Some(kxproject::ObjectId::Space(id)) = project.planning().items()["R07"].binding else { panic!("unbound exclusion") };
+    let space = project.objects().spaces.get(id).unwrap();
+    json!({"guid":space.ifc_guid,"code":space.code,"cooling":project.planning().effective("R07",kxproject::planning::Property::Cooling).unwrap().1.selected.value})
+}
+
 pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let p = kxtest::Projekt::mehrzweckhalle("school-matrix");
     let _company = kxcore::projdata::CompanyDirHere::enter(p.firma());
@@ -95,7 +95,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
         assert!(created.ok, "{}", created.message);
     }
     let count = if variant == "partial" { 20 } else { 24 };
-    let first = schedule(&mut w, client, count);
+    let (request, first) = schedule(&mut w, client, count);
     let file = p.dir().join("school.ifc");
     let import = |w: &mut Workspace, renumber| {
         std::fs::write(&file, school_ifc(count, renumber)).unwrap();
@@ -130,12 +130,15 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let reviewed = if count == 20 { partial } else { apply(&mut w, (21..=count).map(|n| bind(n, n)).collect()).unwrap() };
     assert_eq!(reviewed["counts"]["K"]["assigned"], count);
     assert_eq!(reviewed["counts"]["K"]["remaining"], 24 - count);
+    let original = excluded(&w);
     if variant == "unseen" {
         import(&mut w, true);
         assert!(w.project_structure().spaces.iter().any(|s| s.code == "R77"));
         assert_eq!(snapshot(&mut w)["items"], reviewed["items"]);
     }
+    let repaired = snapshot(&mut w);
     w.save().unwrap();
+    let assigned = excluded(&w);
     let saved = snapshot(&mut w);
     drop(w);
     let mut reopened = Workspace::open(&path);
@@ -153,13 +156,22 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     assert_eq!(comparison["rooms"].as_array().unwrap().len(), count - 1);
     assert!(comparison["shared"].is_null());
     let digest = |v: &Value| kxdocs::versions::digest(&serde_json::to_vec(v).unwrap());
-    json!({"first":digest(&first),"reviewed":digest(&reviewed),"saved":digest(&saved),"reopened":digest(&cold),"counts":cold["counts"]["K"],"cooling":comparison["rooms"],"excluded":comparison["excluded"],"handoff":format=="standalone"})
+    json!({"request":request,"original":original,"assigned":assigned,"cold":excluded(&reopened),"first":digest(&first),"repaired":digest(&repaired),"reviewed":digest(&reviewed),"saved":digest(&saved),"reopened":digest(&cold),"counts":cold["counts"]["K"],"cooling":comparison["rooms"],"excluded":comparison["excluded"],"handoff":format=="standalone"})
 }
 
 pub(super) fn consistent(key: &str, v: &Value) -> bool {
     let n = if key.contains("/partial/") { 20 } else { 24 };
     let cooled = (1..=n).filter(|&i| i != 7).map(|i| format!("R{i:02}")).collect::<Vec<_>>();
-    v["counts"] == json!({"planned":24,"assigned":n,"remaining":24-n,"excess":0})
+    let mut room = json!({"guid":format!("0Room{:017}",7),"code":"R07","cooling":false});
+    if v["original"] != room {
+        return false;
+    }
+    if key.contains("/unseen/") {
+        room["code"] = json!("R77");
+    }
+    v["assigned"] == room
+        && v["cold"] == room
+        && v["counts"] == json!({"planned":24,"assigned":n,"remaining":24-n,"excess":0})
         && v["handoff"] == key.contains("/standalone/")
         && v["cooling"] == json!(cooled)
         && v["excluded"] == json!(["R07"])

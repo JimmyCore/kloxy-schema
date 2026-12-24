@@ -1,11 +1,14 @@
 //! One reviewed feedback circuit, point and principle path on the same private drawing.
 mod branches;
+mod checks;
 mod large;
 mod matrix;
 mod neighbour;
 mod rating;
 mod school;
+mod score;
 mod training;
+mod transfer;
 mod views;
 use kxcore::{exec_arg, Workspace};
 use kxmodel::{
@@ -344,18 +347,26 @@ fn observations_match(run: &Value) -> bool {
         })
 }
 
-fn consistent(report: &Value, candidate: &str, coverage: &Value) -> bool {
+// Keep the original observations outside the mutable JSON under test.
+struct Capture {
+    development: Value,
+    training: Value,
+}
+
+fn consistent(report: &Value, candidate: &str, coverage: &Value, capture: &Capture) -> bool {
     if candidate.trim().is_empty()
-        || report["version"] != 9
+        || report["version"] != 10
         || !large::consistent(&report["bounded"])
         || !training::consistent(&report["training"])
+        || report["training"] != capture.training
         || !views::consistent(&report["views"])
         || report["coverage"] != *coverage
         || report["scope"] != "H01"
         || report["candidate"] != candidate
         || report["release"] != "open"
         || report["inputs"] != inputs()
-        || !matrix::consistent(&report["development"], &report["not_run"], candidate)
+        || !matrix::consistent(&report["development"], &report["not_run"], candidate, &report["developmentCounts"])
+        || report["development"] != capture.development
     {
         return false;
     }
@@ -403,12 +414,31 @@ fn feedback_release_comparison() {
     let pending = super::reference_jobs::required_cases().into_iter().filter(|key| development.get(key).is_none()).collect::<Vec<_>>();
     assert!(pending.is_empty());
     assert_eq!(development.as_object().unwrap().len(), 120);
-    assert!(matrix::consistent(&development, &json!(pending), &candidate));
-    let report = json!({"version":9,"bounded":bounded,"development":development,"training":training::collect(),"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
+    let summary = matrix::counts(&development, &candidate);
+    for (id, row) in development.as_object().unwrap() {
+        assert_ne!(row["assessment"]["status"], "failed", "{id} {}", row["assessment"]);
+    }
+    assert!(matrix::consistent(&development, &json!(pending), &candidate, &summary), "{summary}");
+    matrix::mutations(&development, &candidate);
+    let capture = Capture { development, training: training::collect() };
+    let report = json!({"version":10,"developmentCounts":summary,"bounded":bounded,"development":capture.development,"training":capture.training,"views":views::reopened_heating_views(),"coverage":coverage,"inputs":inputs(),"not_run":pending,"candidate":candidate,"scope":"H01","release":"open","runs":runs});
     assert!(training::consistent(&report["training"]));
-    assert!(consistent(&report, &candidate, &coverage));
-    assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage));
+    training::mutations(&report["training"]);
+    assert!(consistent(&report, &candidate, &coverage, &capture));
+    assert!(!consistent(&report, &format!("{candidate}-stale"), &coverage, &capture));
+    let mut changed = report.clone();
+    let checks = changed["training"]["h01-ch"]["independent"]["checks"].as_array_mut().unwrap();
+    let warning = checks.iter_mut().find(|r| r["field"] == "print.warnings" && r["object"] == "102").unwrap();
+    warning["observed"] = json!([]);
+    warning["status"] = json!("verified");
+    warning["severity"] = json!("info");
+    if changed != report {
+        assert!(!consistent(&changed, &candidate, &coverage, &capture));
+    }
     for pointer in [
+        "/developmentCounts/partial",
+        "/development/heating~1normal~1native~1agent/expected/roles",
+        "/bounded/unchanged",
         "/training/combined-ch/independent/checks/0/revision",
         "/training/h01-ch/independent/engineeringRelease",
         "/training/combined-ch/drawing/paths/0/pin",
@@ -457,14 +487,14 @@ fn feedback_release_comparison() {
     ] {
         let mut bad = report.clone();
         *bad.pointer_mut(pointer).unwrap() = json!("verified");
-        assert!(!consistent(&bad, &candidate, &coverage), "{pointer}");
+        assert!(!consistent(&bad, &candidate, &coverage, &capture), "{pointer}");
     }
     for path in ["/0/observed/links", "/1/observed/0/connected", "/2/observed/channels/0/channel", "/3/observed/at"] {
         let mut bad = report.clone();
         for stage in ["repaired", "saved", "reopened"] {
             *bad["runs"][0][stage].pointer_mut(path).unwrap() = Value::Null;
         }
-        assert!(!consistent(&bad, &candidate, &coverage), "{path}");
+        assert!(!consistent(&bad, &candidate, &coverage, &capture), "{path}");
     }
     if let Some(path) = std::env::var_os("KLOXY_COMPARISON_REPORT") {
         let file = std::fs::File::create_new(path).unwrap();

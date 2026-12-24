@@ -26,18 +26,18 @@ fn missing(mut w: Workspace, client: &str) -> Value {
     let check = |w: &mut Workspace| {
         let before = read(w);
         let pages = w.doc.page_nums();
-        let reason = if client == "agent" {
+        let (method, reason) = if client == "agent" {
             let id = task(w);
             let result = w.ai_tool(id, "engineering_generate", &json!({"codes":["H30"],"preview":true})).unwrap().0;
-            result["items"][0]["skipped"].as_str().unwrap().to_owned()
+            ("engineering_generate", result["items"][0]["skipped"].as_str().unwrap().to_owned())
         } else {
-            w.engineering_generate("H30").unwrap_err()
+            ("Workspace::engineering_generate", w.engineering_generate("H30").unwrap_err())
         };
         assert!(!reason.is_empty());
         assert_eq!(pages, w.doc.page_nums());
         assert_eq!(before, read(w));
         assert!(before["readiness"]["questions"].as_array().unwrap().iter().any(|q| q["key"] == "power"));
-        json!({"blocked":reason,"revision":before["revision"],"unrated":before["items"]["P"]["fields"].get("power").is_none()})
+        json!({"method":method,"blocked":reason,"revision":before["revision"],"unrated":before["items"]["P"]["fields"].get("power").is_none()})
     };
     let first = check(&mut w);
     w.save().unwrap();
@@ -48,7 +48,7 @@ fn missing(mut w: Workspace, client: &str) -> Value {
     let reopened = check(&mut w);
     assert_eq!(first, saved);
     assert_eq!(saved, reopened);
-    json!({"first":first,"saved":saved,"reopened":reopened})
+    json!({"request":{"method":first["method"],"code":"H30","power":null},"first":first,"repaired":first,"saved":saved,"reopened":reopened})
 }
 
 pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
@@ -76,7 +76,9 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     let manual = observe(&w);
     assert_ne!(manual["at"], json!(protection.at));
     w.doc.engineering_cells_set(vec![CellIn { object: kit.origin.aggregate, key: "params".into(), text: "power_kw=2".into() }]).unwrap();
+    let mut method = "Workspace::engineering_regenerate";
     if client == "agent" {
+        method = "engineering_generate";
         let id = task(&mut w);
         w.ai_tool(id, "engineering_generate", &json!({"codes":["H30"]})).unwrap();
         assert_eq!(observe(&w)["article"], "F2");
@@ -104,7 +106,7 @@ pub(super) fn replay(format: &str, client: &str, variant: &str) -> Value {
     assert_eq!(saved, reopened);
     let repeat = w.engineering_regenerate("H30").unwrap();
     assert!(repeat.drawn.is_empty() && repeat.sheets.is_empty());
-    json!({"first":manual,"reviewed":revised,"saved":saved,"reopened":reopened,"bus":findings})
+    json!({"request":{"method":method,"code":"H30","power":2},"first":manual,"repaired":revised,"reviewed":revised,"saved":saved,"reopened":reopened,"bus":findings})
 }
 
 pub(super) fn consistent(key: &str, v: &Value) -> bool {
