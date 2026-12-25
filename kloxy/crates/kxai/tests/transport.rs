@@ -359,11 +359,14 @@ fn spawn_stream_delivers_deltas_before_the_result() {
         let _ = note_tx.send(());
     });
     let outcome = done.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
-    // Ergebnis zuerst abholen, dann die Fragmente: sie liegen vollständig im Kanal
+    // Both fragments must already be queued when the result arrives.
     let got: Vec<Delta> = deltas.try_iter().collect();
     assert_eq!(got, vec![Delta::Text("A".into()), Delta::Text("B".into())]);
     assert_eq!(outcome.message.text(), "AB");
-    assert!(note_rx.try_iter().count() >= 3, "notify nach jedem Fragment und dem Ergebnis");
+    // The worker sends the result before issuing its final notification.
+    for _ in 0..=got.len() {
+        note_rx.recv_timeout(Duration::from_secs(10)).expect("missing fragment or result notification");
+    }
 }
 
 #[test]
