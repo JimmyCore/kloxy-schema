@@ -44,6 +44,7 @@ fn named(session: &ChatSession, code: &str) -> bool {
 #[derive(Clone, Copy)]
 pub(super) enum Route {
     Ordinary,
+    Label(u64),
     Planner,
     Reader,
 }
@@ -52,6 +53,7 @@ impl Route {
     pub(super) fn offers(self, name: &str) -> bool {
         match self {
             Self::Ordinary => true,
+            Self::Label(_) => register::reads(name) || name == "move_objects",
             Self::Planner => {
                 register::reads(name)
                     || matches!(
@@ -81,10 +83,27 @@ impl Workspace {
         if !self.plant_conversation(owner) {
             Route::Ordinary
         } else if owner == si {
-            Route::Planner
+            self.requested_label(si).map_or(Route::Planner, Route::Label)
         } else {
             Route::Reader
         }
+    }
+
+    // A precise follow-up can move the selected free label without unlocking other writes.
+    fn requested_label(&self, si: usize) -> Option<u64> {
+        let s = &self.ai.sessions[si];
+        let turn = requests(s).next_back()?.to_lowercase();
+        if s.ctx_page != self.view.sel_page()
+            || whole_plant(&turn)
+            || !words(&turn).any(|w| matches!(w, "verschiebe" | "verschieb" | "verschieben"))
+            || !words(&turn).any(|w| matches!(w, "beschriftung" | "text"))
+        {
+            return None;
+        }
+        let [id] = self.view.selection() else { return None };
+        let sheet = self.doc.model(s.ctx_page)?;
+        sheet.texts.iter().find(|t| t.id == *id && t.placement.is_none())?;
+        Some(kxmodel::handle(*id))
     }
 
     pub(super) fn ensure_task_project(&self, si: usize) -> Result<(), String> {
@@ -127,6 +146,9 @@ impl Workspace {
     }
 
     pub(super) fn intake_guidance(&self, i: usize) -> String {
+        if let Route::Label(handle) = self.conversation_route(i) {
+            return format!("\nNur die ausgewählte Beschriftung mit Handle {handle} verschieben.");
+        }
         if !self.plant_conversation(i) || self.may_call(i, "engineering_generate", &json!({"preview":true})).is_err() {
             return String::new();
         }
@@ -155,6 +177,9 @@ impl Workspace {
         let session = &self.ai.sessions[owner];
         if !self.plant_conversation(owner) || (register::reads(name) && !matches!(name, "engineering_planning" | "engineering_generate" | "engineering_capture")) {
             return Ok(None);
+        }
+        if let Route::Label(handle) = self.conversation_route(si) {
+            return if name == "move_objects" && input["handles"] == json!([handle]) { Ok(None) } else { Err("Nur die ausgewählte Beschriftung verschieben.".into()) };
         }
         if super::dispatch::is_tool(name) {
             // Voice and text use the same dispatcher policy.

@@ -36,7 +36,7 @@ impl Models {
         Some(sheet.clone())
     }
     pub fn insert(&mut self, id: u32, sheet: Arc<Sheet>) {
-        if self.entries.len() >= Self::LIMIT {
+        if self.entries.len() >= Self::LIMIT && !self.entries.contains_key(&id) {
             if let Some(oldest) = self.entries.iter().min_by_key(|(_, v)| v.0).map(|(key, _)| *key) {
                 self.entries.remove(&oldest);
             }
@@ -60,6 +60,8 @@ fn a_scan_releases_the_oldest_model_and_keeps_the_active_sheet() {
         cache.insert(id, sheet.clone());
     }
     assert!(cache.get(0).is_some());
+    cache.insert(0, sheet.clone());
+    assert_eq!(cache.entries.len(), Models::LIMIT);
     cache.insert(900, sheet);
     assert_eq!(cache.entries.len(), Models::LIMIT);
     assert!(cache.get(1).is_none());

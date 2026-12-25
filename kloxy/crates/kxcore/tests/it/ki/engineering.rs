@@ -815,12 +815,14 @@ fn plant_chat_requires_the_same_scoped_preview_and_rejects_shortcuts() {
     assert!(w.proposal_open());
     assert!(!points(&w, "H41").is_empty());
     assert!(w.discard_proposal().is_some());
-    let local = w.ai_new_task(DRAFTER).unwrap();
+    let local = task;
     let s = w.ai.sessions.iter_mut().find(|s| s.id == local).unwrap();
     s.ctx_page = 102;
     s.push(Who::User, "Verschiebe die Beschriftung von PU001.", vec![]);
     let note = crate::projekt::apply_edit(&mut w, 102, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [600., 300.], text: "PU001".into(), size: 12. })[0];
     w.select_ids(102, [note]);
+    assert!(w.ai_tool_names(local).iter().any(|name| name == "move_objects"));
+    assert!(w.ai_tool(local, "move_objects", &json!({"handles":[kxmodel::handle(note),999],"dx":10,"dy":0})).is_err());
     tool(&mut w, local, "move_objects", json!({"handles":[kxmodel::handle(note)],"dx":10,"dy":0}));
     assert_eq!(w.doc.model(102).unwrap().texts.iter().find(|t| t.id == note).unwrap().at, [610., 300.]);
     assert!(w.discard_proposal().is_some());

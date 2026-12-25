@@ -1,9 +1,9 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
-mod artifacts;
 mod exchange;
 pub use exchange::{exchange, exchange_file};
 mod membership;
 pub(crate) use membership::verified_mappings;
+mod artifacts;
 mod starter;
 use super::pages::{create_workspace, ProjectFormat};
 use crate::{

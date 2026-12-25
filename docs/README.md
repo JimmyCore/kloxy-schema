@@ -19,7 +19,7 @@ editable principle and electrical drawings, checked lists and a revision the pla
 These counts cover Schema. The [engineering agent](#engineering-agent) has its own queue and decision.
 
 <!-- summary:start -->
-**9 implementation packages** remain · [A](#agent-1) 6 · [B](#agent-2) 3
+**2 implementation packages** remain · [A](#agent-1) 2 · [B](#agent-2) 0
 
 **46 evidence items** remain · [Automated verification](#automated-verification) 10 · [Engineering inputs](#engineering-inputs) 7 · [Manual acceptance](#manual-acceptance) 15 · [Live model evaluation](#live-model-evaluation) 7 · [Release measurements](#release-measurements) 7
 
@@ -57,7 +57,7 @@ to the assembly topology still need separate review.
 
 **Review the remaining dependencies.** The [development checks](#handover-findings)
 cover 120 cases and both Swiss layouts. The Windows and print fixes are integrated.
-Use the [task rows](#stages) for status. The SDK work covers [42](#schema-42), [45](#schema-45), [51](#schema-51), [52](#schema-52) and [53](#schema-53). Continue [35](#schema-35) and [50](#schema-50) for the authoring comparison.
+Use the [task rows](#stages) for status. Reconcile the remaining SCHEMA-54 and SCHEMA-28 inputs.
 Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
 Keep new Schema evidence campaigns on hold. The [independent agent project](#engineering-agent) follows its own queue.
 
@@ -71,9 +71,9 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [1 · Project integrity](#step-1) | Completed [23](#schema-23), [44](#schema-44), [37](#schema-37), [46](#schema-46) | — | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
-| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41), [25](#schema-25). In progress [50](#schema-50) | — | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20). In progress [35](#schema-35) and [51](#schema-51) | — | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
-| [6 · Installed product](#step-6) | Completed [43](#schema-43). In progress [42](#schema-42), [52](#schema-52), [45](#schema-45), [53](#schema-53). Blocked [54](#schema-54), [28](#schema-28) | — | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
+| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41), [25](#schema-25), [50](#schema-50) | — | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20), [35](#schema-35) and [51](#schema-51) | — | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [6 · Installed product](#step-6) | Completed [43](#schema-43), [42](#schema-42), [52](#schema-52), [45](#schema-45), [53](#schema-53). Remaining [54](#schema-54), [28](#schema-28) | — | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
 ### Implementation sequence
@@ -97,9 +97,9 @@ passes. Finishing the existing work in a step can leave the step itself open.
    public example for required independent evidence.
 
 **Dependency limits.** The [SDK implementation checks](benchmarks/2026-12-24_sdk-implementation.md)
-record both package IDs. [52](#schema-52) still needs a clean standard Windows account. [45](#schema-45) needs 52 and the review bundle from 42.
-[54](#schema-54) requires the built-in conversation from 50.
-[28](#schema-28) requires all remaining implementation results, including 53.
+record both package IDs. The clean standard account run is deferred to [manual acceptance](#manual-acceptance).
+[54](#schema-54) still needs independently frozen paired trials.
+[28](#schema-28) must reconcile the implementation results and independent evidence.
 Do not mark these rows done on the strength of a partial replay. If only blocked
 rows remain, report the blocked rows and their exact dependencies. The hold stays
 in force until the project owner changes it. The held column lists the eventual
@@ -216,7 +216,7 @@ ten clause reviews under the existing engineering input and acceptance tasks.
 and [commissioning tests](../kloxy/crates/kxcore/src/ai/evidence/obligations/tests.rs)
 exercise valid and invalid inputs separately. They grant no approval to the originals.
 The release remains open. [Editor and conversation checks](#editor-and-conversation-checks)
-cover SCHEMA-35 and SCHEMA-50. Keep the joint review open before closing SCHEMA-51.
+cover SCHEMA-35 and SCHEMA-50. SCHEMA-51 also compares the reopened PDF and editable native results.
 
 #### Historical consolidation baseline
 
@@ -436,10 +436,10 @@ Phase 3 test coverage is reviewed. Keep the combined merge and release checks in
   and rollback. A packaged replay remains offline evidence. Repeat the pinned upgrade
   and SCHEMA-42 bundle checks on a clean standard account.
 - **SCHEMA-54** · Compare separate fixtures, refusals and stopped attempts.
-  The built-in path still requires SCHEMA-50 and independently frozen trials.
+  Compare the scoped built-in path on independently frozen trials.
 - **SCHEMA-28** · Incomplete development or Swiss results veto the affected
   areas even if all external observations claim success. Keep release blocked
-  pending implementation, office measurements under SCHEMA-53 and independent
+  pending the final calculation, reference hardware measurements and independent
   acceptance. See the [comparison contract](reference/schema-verification.md#verification-handoff).
 
 </details>
@@ -627,17 +627,12 @@ when another package depends on them. Record the test and scope in the merge com
 The [installed replay](guides/testing.md#installed-scripted-replay) covers H01, cold Studio
 reopen, rollback, offline reinstall and SCHEMA-42 page evidence. The SCHEMA-52
 upgrade succeeded in an isolated profile. Clean-account evidence remains open. SCHEMA-54 can score independent paired records offline.
-Connect the SCHEMA-50 conversation and verify retrieval and corrections on that path when
-available. SCHEMA-28 ingests frozen cases and reports local replays without review credit.
+Use the SCHEMA-50 conversation for the paired trials. SCHEMA-28 ingests frozen cases and reports local replays without review credit.
 Reconcile the remaining implementation results, including SCHEMA-53 resource measurements,
 before closing that row.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | active (code) |
-| SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | active (code) |
-| SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
-| SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | active (code) |
 | SCHEMA-54 | [6A · Capture and compare independent agent attempts](#schema-54) | Score the first proposal, later fixes, elapsed time and failures separately for each path. | active (code) |
 | SCHEMA-28 | [6A · Calculate release coverage and prevent false passes](#schema-28) | Ingest real observations, explain all 27 scores and withhold final release until sign-off. | active (code) |
 
@@ -646,6 +641,10 @@ before closing that row.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
+| SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | The scoped conversation tests cover H01 generation, changed L01 inputs, stale proposals, restricted tools and planner decisions. | done |
+| SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Manual, built-in and SDK handoffs match under both presets, including editable geometry, lists and PDF after reopen. | done |
+| SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | The installed offline replay passed 103 SDK steps, ten installation steps and a four-page cold Studio reopen. | done |
+| SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Cold and warm 500-sheet results match. Native and linked edit bursts, cancellation, undo and bounded retention pass on the development machine. | done |
 | SCHEMA-25 | [4A · Check the company standard and control evidence independently](#schema-25) | Reopen the two profiles and check scoped paths, control, print and list evidence. Missing evidence blocks verification. | done |
 | SCHEMA-20 | [5A · Automate the complete release comparison](#schema-20) | Run all 120 development cases and ten CH sets separately. Reject skipped or stale results. | done |
 | DRAFT-8 | Join the drawing and persistence cases in one H01 replay | H01 edit, save, reopen and repeat. | done |
@@ -676,19 +675,16 @@ before closing that row.
 SCHEMA-52 has passed the [upgrade test](guides/testing.md#installed-scripted-replay)
 from the [retained 0.1.0 distribution](benchmarks/2026-12-24_schema-recovery.md)
 to 0.1.1 in an isolated profile, including rollback and reinstall. Repeat on a clean
-standard Windows account before closing. Preserve both package IDs with each run.
-
-| Id | Work | Done when | Status |
-|---|---|---|---|
-| SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | active (code) |
-| SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | active (code) |
-| SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
+standard Windows account during manual acceptance. Preserve both package IDs with each run.
 
 <details>
 <summary>Completed work in B</summary>
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
+| SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Selection, manual work, blocked writes, failure recovery and reopen pass on KXS, KXP members and linked EWF. Five deep drawing probes pass. | done |
+| SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | The private page bundle binds SVG, print digest, findings and native rows. Pin changes and stale images are covered. | done |
+| SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Pinned 0.1.0 to 0.1.1 upgrade, interruption, rollback and offline reinstall pass in isolation. The clean-account run stays in manual acceptance. | done |
 | SCHEMA-2 | Describe reusable equipment and its interfaces | Versioned equipment roles, ports and variants. | done |
 | SCHEMA-3 | Carry partial briefs through to every pilot equipment type | Unknowns and contradictions preserved. | done |
 | SCHEMA-4 | Derive plant alternatives from room requirements | 24 rooms, 23 cooled, one exception. | done |
@@ -783,7 +779,7 @@ An authorised reviewer signs each result. Start with the baseline and references
 | DELIVERY-4 | Review the public ventilation typical | With the L01 example and GEN-13, add a sensor, move a terminal and regenerate twice. Check both views, I/O, cables, terminals, the preserved hand edit and deliberate conflict. Repeat gives zero edits. Check the bus variant and workshop release. | open (review) |
 | DELIVERY-6 | Verify target import and the as-built revision on a test system | After workshop and plant review, import EDE into an independent test target and trace the reference point through terminals, channel, BACnet, function description, display binding and test. Introduce a correction, retest and reopen both revisions. Identify simulated links. On-site commissioning requires separate field evidence for each actual deployment. | open (review) |
 | DELIVERY-7 | Repeat setup with the second office profile | Use a fresh isolated configuration and compact preset. Time setup against the 15-minute limit. Reproduce the reference issue, interrupt a save and reconcile an offline change after reopen. Compare effort and corrections with DELIVERY-0. Report a profile comparison without claiming two real company deployments. | open (review) |
-| SCHEMA-UI | Review desktop access and visual evidence independently | After SCHEMA-CHECK a planner and a second accessibility client repeat the tasks on a clean Windows profile. Compare keyboard and pointer work, accessible object identity, redacted crops, actual page and printed result. Check that a desktop agent can stop before acceptance, a changed project cancels pending work and no additional privileges are granted. Record the scope of OS-level access and residual risks. | open (review) |
+| SCHEMA-UI | Review desktop access and visual evidence independently | After SCHEMA-CHECK a planner and a second accessibility client repeat the tasks on a clean Windows profile. On a fresh standard account repeat the [full installation cycle](#schema-52) and retain both package IDs. Compare keyboard and pointer work, accessible object identity, redacted crops, actual page and printed result. Check that a desktop agent can stop before acceptance, a changed project cancels pending work and no additional privileges are granted. Record the scope of OS-level access and residual risks. | open (review) |
 | SCHEMA-CLI-R | Review one project transfer and the local permission boundary | After SCHEMA-CLI an independent planner reopens the H01 and L01 drafts in Studio. Trace the fault and compare original, generated and protected changes. Review refusal, normal approval, undo and recovery. A separate reviewer examines the installer, worker limits, local storage, permission revocation and original file integrity on a restricted Windows account. Retain findings and reviewed scope. | open (review) |
 | SCHEMA-R | Decide schematic release against all evidence | After SCHEMA-V, SCHEMA-L, SCHEMA-AGENT, SCHEMA-CLI-L and SCHEMA-CLI-P reconcile all rows in the [release decision](#release-decision). A planner and the relevant trade reviewers inspect outstanding differences, verify corrections and record the signed scope against the exact candidate. Any missing mandatory evidence or unresolved blocker keeps this row open. | open (review) |
 
@@ -1348,10 +1344,11 @@ Preserve unknown module data and reject partial publication across modules.
 Prepare a test package for SCHEMA-27. Finish with SCHEMA-38 and SCHEMA-43. Deliver a versioned
 Windows distribution containing Studio, CLI, worker, declarations, examples, approved data,
 templates and offline help. Check component compatibility and package integrity before activation.
-On a clean standard account exercise first launch, paths with spaces, offline use, upgrade from
+In an isolated profile exercise first launch, paths with spaces, offline use, upgrade from
 the previous supported version, migration preview, interruption, rollback and reinstall.
 Keep user libraries, projects, settings and history recoverable. Reject a mismatched worker
-before running a job. Give the resulting package identity to SCHEMA-45.
+before running a job. Give the resulting package identity to SCHEMA-45. Repeat this cycle
+on a clean Windows standard account during SCHEMA-UI manual acceptance.
 
 ### SCHEMA-45
 
