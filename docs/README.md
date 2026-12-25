@@ -1424,9 +1424,9 @@ Follow the prerequisites in each linked package. Mark a code row
 | EAG-02 | [Resolve scope and access](reference/engineering-agent.md#eag-02) | Identify new work, selected equipment and ambiguous scope without a write or disclosure. | done |
 | EAG-03 | [Reconcile cited inputs](reference/engineering-agent.md#eag-03) | A brief, data sheet, room list and correction produce traceable decisions that survive reopen. | done |
 | EAG-04 | [Evaluate requested outputs](reference/engineering-agent.md#eag-04) | Distinguish missing roles, missing facts, incomplete reads and unavailable generation for each output. | done |
-| EAG-05 | [Guide the next decision](reference/engineering-agent.md#eag-05) | Ask only a consequential question, remember delegated and deferred choices and continue independent work. | open (code) |
-| EAG-06 | [Recommend equipment](reference/engineering-agent.md#eag-06) | Reuse installed variants or propose compatible candidates with evidence, alternatives and remaining limits. | open (code) |
-| EAG-07 | [Check the design before placement](reference/engineering-agent.md#eag-07) | Catch a missing function or invalid path before placing anything in the affected branch. | open (code) |
+| EAG-05 | [Guide the next decision](reference/engineering-agent.md#eag-05) | Ask only a consequential question, remember delegated and deferred choices and continue independent work. | done |
+| EAG-06 | [Recommend equipment](reference/engineering-agent.md#eag-06) | Reuse installed variants or propose compatible candidates with evidence, alternatives and remaining limits. | done |
+| EAG-07 | [Check the design before placement](reference/engineering-agent.md#eag-07) | Catch a missing function or invalid path before placing anything in the affected branch. | done |
 | EAG-08 | [Generate a private proposal](reference/engineering-agent.md#eag-08) | Return editable linked views or an explicit partial result. Every agent drawing route enforces the same prerequisites. | open (code) |
 | EAG-09 | [Verify, repair and resume](reference/engineering-agent.md#eag-09) | Detect physical and layout faults, bound repairs and preserve a manual edit through revalidation and reopen. | open (code) |
 | EAG-10 | [Deliver the built-in conversation](reference/engineering-agent.md#eag-10) | A planner can take an unscripted request from a blank or existing project to comparison and resume in the editor. | open (code) |

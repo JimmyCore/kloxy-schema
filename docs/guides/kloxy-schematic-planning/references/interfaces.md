@@ -22,6 +22,12 @@ Use intake only when advertised. Supply roles from the actual brief. Check each 
 
 Check the installed contract. A readiness query without a target currently evaluates electrical planning. Keep the result scoped to that target. Overview omits details. Trace can show a channel reference even when physical continuity or product evidence is missing. Trace the equipment key and inspect its returned points. Individual point keys may be rejected. Ask for evidence only on fields with a source. Empty questions in a trace do not clear blockers. If the build lacks drawing inspection, preserve the uncertainty.
 
+When native types include advice, use a context-only native batch operation such as
+`{"op":"advice","request":{"key":"H01","targets":["principle","electrical"],"required":["pump"]}}`.
+Resolve next from permitted evidence before asking one question. Carry delegated pump and deferred keys
+across replies. Check the proposed paths against the frozen basis before placement. See
+[planning advice](../../../reference/engineering-sdk.md#planning-advice) for the request and limits.
+
 For a supported native preview use the installed types and `native batch Project.kxp --revision BASE --preview` with the versioned request on stdin. Use the repository's `docs/reference/engineering-sdk.md` when available. Check execution scope, skipped work, unresolved gaps and verdict. Stale revision errors require a fresh read. Bundled examples contain training data and cannot supply project facts.
 
 ## Built-in agent

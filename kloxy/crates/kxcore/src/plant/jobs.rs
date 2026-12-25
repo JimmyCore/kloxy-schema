@@ -1,4 +1,5 @@
 //! A host-selected native draft. Scripts never supply a file path or approve evidence.
+pub(crate) mod advice;
 mod exchange;
 pub use exchange::{exchange, exchange_file};
 mod membership;

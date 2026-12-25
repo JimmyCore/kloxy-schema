@@ -493,6 +493,62 @@ for a table comparison against planning evidence. Each accepts up to 128 rows.
 The host resolves exact equipment and named pins using the separately reviewed
 `native products` operation. A script has no catalogue write permission.
 
+### Planning advice
+
+Use `kx.plant.advice(request)` in a native preview or the following operation in
+`native batch Project.kxp --revision BASE --preview`. The built-in
+`engineering_planning` tool accepts the same request in its JSON string
+`study` as `{"kind":"advice","data":{"revision":"PLANNING_REVISION","request":{...}}}`.
+Read `planning_revision` from that tool before calling it. The file session checks
+its own base. Advice has context read access and cannot approve or draw.
+
+```json
+{"version":1,"operations":[{"op":"advice","request":{
+  "key":"H01","targets":["brief","principle","electrical"],
+  "required":["pump","valve","sensor","sensor"],"delegated":"H01.PU001"
+}}]}
+```
+
+Omit key for an unresolved scope. Supply required roles from the brief. Set
+`incomplete:true` if linked evidence could not be read. Use `next` for one
+decision and `pending` for its context. Inspect the cited field, alternatives and
+affected targets before asking the planner. Continue on `available` outputs
+within the stated planning limits. Check generator support separately.
+Carry a delegated pump ID and deferred decision keys in the conversation.
+Send them again as `delegated` and `deferred` on the next request. Re-read after
+a correction. Changed evidence or consequences reopen a decision. Passing a key
+cannot resolve a blocker or change a project fact.
+
+For a delegated pump, supply `pump.search` in the existing pumpCandidates format.
+Use `pump.required` for the cited interface requirement and `pump.interfaces`
+keyed by unique article number for the variant evidence. Each entry has this form
+with directions relative to the device. Each candidate source must match its row.
+
+```json
+{"link":"wired","source":{"document":"Test","version":"1","location":"2","author":"QA"},
+ "signals":{"speed":{"direction":"input","range":"0-10V","pin":"X1"}}}
+```
+
+The preliminary comparison distinguishes wired and bus links and checks exact
+signal names, ranges, directions and pins. Inspect hydraulic and interface exclusions.
+A single match still needs the pump curve, motor rating and verified connections.
+A bound article takes precedence. Resolve a conflict through an equipment trace.
+
+For a path comparison, send `design` with a cited `source` and `family`.
+Supported examples are heating H01, ventilation L01, cooling K01, rooms R01
+and combined H02 with L02. Use the water root H02 for the combined check.
+The first call returns `preflight.expected` and `basis`. Each key requires exactly
+one named reference, such as H01.T01 after H01.V01 or H01.PU001.S01 with
+independent H01.PU001.R01. On the second call repeat the inputs and provide
+`design.basis` and `design.proposed` from the actual design. Never copy the
+expectations as observations. Extra paths, wrong references and missing required
+paths produce object-specific findings. Include `protected` pairs from the start,
+using the `existing:` prefix for work outside the profile. Only the optional
+H01.T02 return measurement can appear in `gaps`. A gap permits omission only.
+The room profile needs a complete list with reviewed cooling decisions and
+returns demand paths only. A match covers these logical paths only. Physical
+connections and drawing quality require independent inspection.
+
 ### Check a saved engineering example
 
 Run `native info <project.kxp>` and then

@@ -573,7 +573,7 @@ declare const kx: {
      */
     scope?: string;
     /**
-     * Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context) und data. Für context: {revision,query} mit op overview, search, resolve, trace, explain, evidence oder readiness.
+     * Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context, advice) und data. Für advice: {revision,request:{targets,key?,required?,delegated?,pump?,deferred?,incomplete?,design?}}. Für context: {revision,query} mit op intake, overview, search, resolve, trace, explain, evidence oder readiness.
      */
     study?: string;
     /**
@@ -584,7 +584,7 @@ declare const kx: {
      * Nur nach Prüfung mit dem Token der identischen Vorschau in den Vorschlag aufnehmen.
      */
     token?: string;
-  }): KloxyPlanning | KloxyRooms | KloxySelection | KloxyCapacity;
+  }): KloxyPlanning | KloxyRooms | KloxySelection | KloxyCapacity | KloxyAdvice;
   /**
    * Übernimmt mehrere Anlagen aus Anlageliste, Ausschreibung oder Prinzipschema im Vorschlag. Anlagentypen und Optionen aus engineering_plant_types verwenden. Weitere Dokumente mit evidence je Option belegen. preview prüft Quellen und Katalogwerte ohne Übernahme. Unbekannte Werte mit dem Nutzer klären.
    */
@@ -1259,6 +1259,14 @@ type KloxyEstimate = { groups: number; equipment: Record<string, number>; points
 type KloxyRooms = {
   assigned: number; rooms: string[]; excluded: string[]; zones: Record<string, string[]>; missing: string[]
   individual: KloxyEstimate; shared: KloxyEstimate | null; question: string
+}
+type KloxyAdviceDecision = {
+  key: string; kind: string; object: string; action: string; affected: string[]; targets: string[]; deferred: boolean; evidence: KloxyRecord
+}
+type KloxyAdvice = {
+  revision: string; state: "incomplete" | "resolve" | "assess" | "deferred"; available: string[]; verified: false
+  next: KloxyAdviceDecision | null; pending?: KloxyAdviceDecision[]; delegated?: string | null
+  outputs?: KloxyRecord; screening?: KloxyRecord | null; preflight?: KloxyRecord | null
 }
 type KloxySelection = {
   matches: { purpose: string; source: KloxyRecord; reviewed_by: string; article: string; alternatives: string[]; unchecked: string[] }[]
