@@ -14,6 +14,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Operation {
     Info {},
+    Advice {
+        request: Box<crate::jobs::advice::Request>,
+    },
     PumpCandidates {
         request: Box<kxproject::planning::selection::PumpSearch>,
     },
@@ -77,7 +80,7 @@ impl Operation {
     fn access(&self) -> NativeAccess {
         match self {
             Self::Info {} => NativeAccess::Inspect,
-            Self::Query { .. } | Self::PumpCandidates { .. } | Self::Compare { .. } | Self::Assess { .. } => NativeAccess::Context,
+            Self::Advice { .. } | Self::Query { .. } | Self::PumpCandidates { .. } | Self::Compare { .. } | Self::Assess { .. } => NativeAccess::Context,
             Self::History {} => NativeAccess::History,
             Self::Attach { .. } => NativeAccess::Attach,
             Self::Rename { .. } => NativeAccess::Rename,
@@ -220,6 +223,7 @@ impl NativeJob {
         }
         let p = &mut self.draft.draft;
         match op {
+            Operation::Advice { request } => return crate::jobs::advice::advise(p, *request),
             Operation::PumpCandidates { request } => {
                 if request.variants.is_empty() || request.variants.len() > 128 {
                     return Err("Pumpenvarianten prüfen.".into());

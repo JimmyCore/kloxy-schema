@@ -15,6 +15,7 @@ const api = (host) => {
   return {
     context: {query: request => invoke({op:"query", request})},
     plant: {propose: actions => invoke({op:"plan", actions}), assess: (family,intent=[])=>invoke({op:"assess",family,intent}),
+      advice: request=>invoke({op:"advice",request}),
       pumpCandidates: request=>invoke({op:"pumpCandidates",request}),
       compare: request=>invoke({op:"compare",request}),
       draw: (drawing,family,title,labels=[],intent=[])=>invoke({op:"draw",drawing,family,title,labels,intent})},

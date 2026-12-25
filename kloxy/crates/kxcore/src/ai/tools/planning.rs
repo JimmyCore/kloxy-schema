@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanningInput {
-    /// Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context) und data. Für context: {revision,query} mit op overview, search, resolve, trace, explain, evidence oder readiness.
+    /// Schreibgeschützter Vergleich als JSON-Text mit kind (rooms, pump_candidates, selection, capacity, context, advice) und data. Für advice: {revision,request:{targets,key?,required?,delegated?,pump?,deferred?,incomplete?,design?}}. Für context: {revision,query} mit op intake, overview, search, resolve, trace, explain, evidence oder readiness.
     #[serde(default)]
     study: Option<String>,
     /// Projektstand aus der letzten Abfrage. Leer nur zum Lesen.

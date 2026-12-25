@@ -20,6 +20,14 @@ type KloxyRooms = {
   assigned: number; rooms: string[]; excluded: string[]; zones: Record<string, string[]>; missing: string[]
   individual: KloxyEstimate; shared: KloxyEstimate | null; question: string
 }
+type KloxyAdviceDecision = {
+  key: string; kind: string; object: string; action: string; affected: string[]; targets: string[]; deferred: boolean; evidence: KloxyRecord
+}
+type KloxyAdvice = {
+  revision: string; state: "incomplete" | "resolve" | "assess" | "deferred"; available: string[]; verified: false
+  next: KloxyAdviceDecision | null; pending?: KloxyAdviceDecision[]; delegated?: string | null
+  outputs?: KloxyRecord; screening?: KloxyRecord | null; preflight?: KloxyRecord | null
+}
 type KloxySelection = {
   matches: { purpose: string; source: KloxyRecord; reviewed_by: string; article: string; alternatives: string[]; unchecked: string[] }[]
   method: string; issue: string | null; safety_approved: false; unchecked: string; generated_article?: string; generation_gap?: string

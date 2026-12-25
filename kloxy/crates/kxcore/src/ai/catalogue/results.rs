@@ -48,7 +48,7 @@ pub(crate) fn script_result(name: &str) -> Option<&'static str> {
         "engineering_review" => "{ revision: string; findings: { reference: string; status: 'verified' | 'failed' | 'unverified'; objects: string[]; reasons: string[]; expected: KloxyJson; observed: KloxyJson; action: string }[] }",
         "engineering_comparable" => "{ items: (KloxyCircuit | KloxyPointExample)[]; total: number; revision?: { sheet: number; revision: number } | null; excluded?: KloxyJson }",
         "engineering_plant_types" => "KloxyAnswer<{ id: string; name: string; aggregates: string[]; options: KloxyRecord[] }>",
-        "engineering_planning" => "KloxyPlanning | KloxyRooms | KloxySelection | KloxyCapacity",
+        "engineering_planning" => "KloxyPlanning | KloxyRooms | KloxySelection | KloxyCapacity | KloxyAdvice",
         "function_book" => "{ library: KloxyRecord; tables: KloxyRecord[][]; chapters: KloxyRecord[]; revision: string; registered: boolean; changed: boolean }",
         "function_draft" => "{ plant: KloxyJson; proposal: true }",
         "settings_read" => "{ items: KloxyRecord[] }",

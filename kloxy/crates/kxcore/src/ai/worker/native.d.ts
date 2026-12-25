@@ -48,10 +48,45 @@ export interface SelectionInputs {
   inputs:{[quantity:string]:{value:number;unit:string;source:PlanningSource}}
 }
 export interface PumpVariant {medium:string;row:SelectionRow}
+export interface PumpInterface {
+  link:"wired"|"bus"
+  source:PlanningSource
+  signals:Record<string,{direction:"input"|"output";range:string;pin:string}>
+}
+export type AdviceTarget = "brief"|"principle"|"hardware"|"electrical"|"workshop"
+export interface AdviceRequest {
+  targets:AdviceTarget[]
+  key?:string
+  required?:RequiredRole[]
+  incomplete?:boolean
+  deferred?:string[]
+  delegated?:string
+  pump?:{
+    search:SelectionInputs & {medium:{value:string;source:PlanningSource}; variants:PumpVariant[]}
+    required:PumpInterface
+    interfaces:Record<string,PumpInterface>
+  }
+  design?:{
+    family:Family; source:PlanningSource; protected?:Record<string,string>; gaps?:string[]
+    proposed?:Record<string,string>; basis?:string
+  }
+}
+export interface AdviceDecision {
+  kind:"scope"|"inventory"|"equipment"|"field"|"assignment"|"paths"|"quantity"|"release"
+  key:string; object:string; action:string; targets:AdviceTarget[]; affected:string[]; deferred:boolean; evidence:unknown
+}
+export interface Advice {
+  revision:string; state:"incomplete"|"resolve"|"assess"|"deferred"; verified:false
+  available:AdviceTarget[]; next:AdviceDecision|null; pending?:AdviceDecision[]
+  delegated?:string|null; outputs?:Partial<Record<AdviceTarget,ProjectContext["intake"]>>
+  screening?:{state:string;action?:string|null;binding:null;candidates?:{variant:PumpVariant;interface:PumpInterface}[]}|null
+  preflight?:{basis:string;matches:boolean;expected:Record<string,string>;findings:unknown[];verified:false}|null
+}
 export interface NativeApi {
   context: { query(request:ContextQuery):ProjectContext }
   plant: {
     propose(actions:Proposal[]):NativeProject
+    advice(request:AdviceRequest):Advice
     pumpCandidates(request:SelectionInputs & {medium:{value:string;source:PlanningSource}; variants:PumpVariant[]}):{
       candidates:PumpVariant[]; excluded:{article:string; fields:string[]; source:PlanningSource}[];
       issue:string|null; unchecked:string[]; preliminary:true; binding:null; safety_approved:false

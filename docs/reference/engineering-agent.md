@@ -324,6 +324,23 @@ pagination. Compare brief, principle, hardware, electrical and workshop on ident
 missing required pump must be visible even when no pump item exists. Keep electrical as the legacy
 query default and reject unsupported targets.
 
+### Iteration 2 verification
+
+[Planning advice](engineering-sdk.md#planning-advice) shares one
+[read-only policy](../../kloxy/crates/kxcore/src/plant/jobs/advice.rs) between the
+workspace, built-in tool and native project sessions. It reuses planning readiness,
+hydraulic screening and the native example families. The conversation carries the
+delegation and deferrals. No project settings are written. Use the public
+[planning replay](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs)
+with `cargo xtask check --crate kxcore --filter public_planning::`.
+
+The development cases cover missing duty, one or two matches, mismatched interface
+evidence, an installed article conflict and the five functional profiles. The room
+case lists 24 rooms and excludes one cooling demand. The caller supplies the cited
+interface table and the independent proposed paths. No general hydraulic calculation,
+site inspection, physical verification or release is implied. EAG-08 remains responsible
+for enforcing the checks across writing tools.
+
 ### EAG-05
 
 **Guide the next decision.** kxagents and kxcore conversation. Requires [EAG-04](#eag-04).

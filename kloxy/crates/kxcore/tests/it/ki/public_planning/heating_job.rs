@@ -856,6 +856,75 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
         assert_eq!(agent["candidates"].as_array().unwrap().len(), count);
         assert!(agent["binding"].is_null());
     }
+    let mut advice = |request: serde_json::Value| {
+        let study = json!({"kind":"advice","data":{"revision":revision_key,"request":request}});
+        let desktop = w.planning(json!({"study":study}), None).unwrap();
+        let draft = kxcore::jobs::ProjectDraft::open(&root.join("Project.kxp")).unwrap();
+        let base = draft.revision();
+        let native = kxcore::ai::worker::native::stage_batch(draft.session(&base).unwrap(), vec![json!({"op":"advice","request":request})], Default::default(), |a| {
+            matches!(a, kxcore::jobs::NativeAccess::Context | kxcore::jobs::NativeAccess::Inspect)
+        })
+        .unwrap();
+        assert_eq!(desktop["study"], native.value);
+        native.value
+    };
+    let interface = json!({"link":"wired","source":source,"signals":{"speed":{"direction":"input","range":"0-10V","pin":"X1"}}});
+    let plain = advice(json!({"key":"H01","targets":["principle","electrical"]}));
+    let power = plain["pending"].as_array().unwrap().iter().find(|d| d["evidence"]["property"] == "power").unwrap();
+    assert_eq!(power["targets"], json!(["electrical"]));
+    let mut q = json!({"key":"H01","targets":["brief","hardware","electrical"],"delegated":"H01.PU001"});
+    let upstream = advice(q.clone());
+    assert_eq!(upstream["next"]["evidence"]["property"], "medium");
+    q["deferred"] = json!([upstream["next"]["key"]]);
+    let first = advice(q.clone());
+    assert_eq!(first["next"]["kind"], "equipment");
+    assert_eq!(first["next"]["evidence"]["state"], "missingDuty");
+    assert_eq!(first["next"]["targets"], json!(["hardware", "electrical"]));
+    assert_eq!(first["available"], json!(["brief"]));
+    q["deferred"] = json!([upstream["next"]["key"], first["next"]["key"]]);
+    let held = advice(q.clone());
+    assert_ne!(first["next"]["key"], held["next"]["key"]);
+    assert!(held["pending"].as_array().unwrap().iter().any(|d| d["deferred"] == true && d["key"] == first["next"]["key"]));
+    study["data"]["inputs"]["flow"]["value"] = json!(2);
+    q["pump"] = json!({"search":study["data"],"required":interface,"interfaces":{"Test-1":interface}});
+    let candidate = advice(q.clone());
+    assert_eq!(candidate["screening"]["state"], "candidate");
+    assert!(candidate["screening"]["binding"].is_null());
+    assert_eq!(candidate["next"]["deferred"], false);
+    assert_eq!(candidate["next"]["evidence"]["state"], "candidate");
+    for (path, bad) in [("/link", "bus"), ("/signals/speed/direction", "output"), ("/signals/speed/range", "2-10V"), ("/signals/speed/pin", "Y1"), ("/source/version", "2")] {
+        let mut mismatch = q.clone();
+        *mismatch["pump"]["interfaces"]["Test-1"].pointer_mut(path).unwrap() = json!(bad);
+        assert_eq!(advice(mismatch)["screening"]["state"], "uncovered");
+    }
+    let mut second = q["pump"]["search"]["variants"][0].clone();
+    second["row"]["article"] = json!("Test-2");
+    q["pump"]["search"]["variants"].as_array_mut().unwrap().push(second);
+    q["pump"]["interfaces"]["Test-2"] = interface;
+    assert_eq!(advice(q.clone())["screening"]["state"], "alternatives");
+    let installed = kxcore::jobs::open_training_copy(temp.path(), "installed", "h01-ch").unwrap();
+    let mut project = installed.doc.project.as_ref().unwrap().project.clone();
+    let Some(kxproject::ObjectId::Aggregate(a)) = project.planning().items()["H01.PU001"].binding else { panic!() };
+    let mut device = project.objects().aggregates.get(a).unwrap().clone();
+    device.article = "Installed".into();
+    project.apply(&kxproject::Edit::Set(a.into(), kxproject::Object::Aggregate(device))).unwrap();
+    drop(installed);
+    project.save(&temp.join("installed/Project.kxp")).unwrap();
+    let mut installed = Workspace::open(&temp.join("installed/Project.kxs"));
+    let rev = installed.doc.project.as_ref().unwrap().project.planning_revision();
+    let check = installed.planning(json!({"study":{"kind":"advice","data":{"revision":rev,"request":q}}}), None).unwrap();
+    assert_eq!(check["study"]["screening"]["state"], "installedConflict");
+    assert_eq!(check["study"]["screening"]["article"], "Installed");
+    assert!(check["study"]["screening"]["binding"].is_null());
+    q["pump"]["search"]["inputs"].as_object_mut().unwrap().remove("flow");
+    assert_eq!(advice(q.clone())["screening"]["missing"], json!(["flow"]));
+    q["incomplete"] = json!(true);
+    let incomplete = advice(q);
+    assert!(incomplete["next"].is_null() && !incomplete.to_string().contains("PU001"));
+    let request = json!({"kind":"advice","data":{"revision":revision_key,"request":{"key":"H01","targets":["principle"],"required":["pump","pump"]}}});
+    let result = w.ai_tool(task, "engineering_planning", &json!({"study":request.to_string()})).unwrap().0;
+    assert_eq!(result["outputs"]["principle"]["missingRoles"], json!(["pump"]));
+    assert!(!w.proposal_open());
     drop(w);
     assert_eq!(HeatingJob::open(&root, true).unwrap().revision(), revision);
     assert!(crate::projekt::twin::changed(&snapshot, &crate::projekt::twin::snapshot(&root)).is_empty());
@@ -896,6 +965,30 @@ fn reviewed_intake_and_portable_profile_preserve_the_previous_project() {
         assert_eq!(power.selected.power_kw(), Some(0.45));
     }
     let rows = serde_json::from_str::<serde_json::Value>(include_str!("rooms.json")).unwrap();
+    let mut schedule = rows.clone();
+    for n in (1..=24).filter(|n| *n != 7) {
+        schedule["rows"].as_array_mut().unwrap().push(json!({"id":format!("R01.{n:02}"),"name":format!("Zimmer {n}"),"parent":"R01","kind":"room","input":"room_schedule","author":"Test","document":"Rooms","version":"1","location":n.to_string()}));
+    }
+    schedule["reviewer"] = json!("Test");
+    schedule["decisions"] = json!([{"op":"review","id":"R01","key":"cooling","choice":{"accept":0}},{"op":"review","id":"R01.07","key":"cooling","choice":{"accept":0}}]);
+    let proposed = draft().decisions(schedule.clone(), None).unwrap();
+    let full = temp.join("rooms");
+    draft().decisions(schedule, Some((&full, proposed["previewId"].as_str().unwrap()))).unwrap();
+    let read = |design: serde_json::Value| {
+        let d = ProjectDraft::open(&full.join("Project.kxp")).unwrap();
+        let rev = d.revision();
+        let q = json!({"op":"advice","request":{"key":"R01","targets":["principle"],"design":design}});
+        kxcore::ai::worker::native::stage_batch(d.session(&rev).unwrap(), vec![q], Default::default(), |_| true).unwrap().value["preflight"].clone()
+    };
+    let mut design = json!({"family":"rooms","source":{"document":"Rooms","version":"1","location":"all","author":"Test"}});
+    let frozen = read(design.clone());
+    assert_eq!(frozen["expected"].as_object().unwrap().len(), 23);
+    assert!(frozen["expected"]["R01.07.cooling"].is_null());
+    design["basis"] = frozen["basis"].clone();
+    design["proposed"] = frozen["expected"].clone();
+    assert_eq!(read(design.clone())["matches"], true);
+    design["proposed"]["R01.07.cooling"] = json!("R01.07.demand");
+    assert_eq!(read(design)["findings"][0]["object"], "R01.07.cooling");
     let preview = draft().decisions(rows.clone(), None).unwrap();
     let dir = temp.path().join("brief");
     assert!(draft().decisions(rows.clone(), Some((&dir, "stale"))).is_err());
@@ -1031,6 +1124,12 @@ fn intake_replays_scope_roles_failures_and_cancellation_without_writes() {
     let key = job.revision();
     let blank = job.context(&key, serde_json::from_value(json!({"op":"intake","target":"brief"})).unwrap(), None).unwrap();
     assert_eq!(serde_json::to_value(blank).unwrap()["intake"]["scope"], "noPlan");
+    let empty = ProjectDraft::open(&root.join("Project.kxp")).unwrap();
+    let base = empty.revision();
+    let answer = stage_batch(empty.session(&base).unwrap(), vec![json!({"op":"advice","request":{"targets":["principle","electrical"]}})], Default::default(), |_| true).unwrap().value;
+    assert_eq!(answer["next"]["object"], "scope");
+    assert_eq!(answer["next"]["evidence"]["scope"], "noPlan");
+    assert_eq!(answer["pending"].as_array().unwrap().len(), 1);
     let request = pump(job.ensure_plant(&plant()).unwrap());
     let proposal = job.preview_pump(&request).unwrap();
     job.apply(proposal).unwrap();
@@ -1084,6 +1183,11 @@ fn intake_checks_one_selected_group_before_paging() {
     draft().decisions(input, Some((&copy, preview["previewId"].as_str().unwrap()))).unwrap();
     let project = ProjectDraft::open(&copy.join("Project.kxp")).unwrap();
     let rev = project.revision();
+    let ready = ProjectDraft::open(&copy.join("Project.kxp")).unwrap().session(&rev).unwrap();
+    let advice = kxcore::ai::worker::native::stage_batch(ready, vec![json!({"op":"advice","request":{"key":"H02","targets":["principle"]}})], Default::default(), |_| true).unwrap().value;
+    assert_eq!(advice["state"], "assess");
+    assert!(advice["next"].is_null());
+    assert_eq!(advice["available"], json!(["principle"]));
     let session = project.session(&rev).unwrap();
     let read = |v| session.query(serde_json::from_value(v).unwrap()).unwrap();
     let groups = read(json!({"op":"intake","target":"brief"}));
@@ -1113,4 +1217,54 @@ fn intake_checks_one_selected_group_before_paging() {
     assert_eq!(missing["intake"]["missingRoles"], json!(["pump"]));
     assert_eq!(missing["intake"]["planningBlocked"], true);
     assert_eq!(missing["intake"]["generation"], "requiresPreview");
+}
+
+#[test]
+fn advice_freezes_design_before_comparing_paths() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("advice-paths");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("company"));
+    for (preset, key, family, path, expected, wrong) in [
+        ("h01-ch", "H01", "heating", "H01.PU001.S01", "H01.PU001.R01", "H01.PU001.S01"),
+        ("l01-ch", "L01", "ventilation", "L01.VE002.S01", "L01.VE002.R01", "L01.VE001.R01"),
+        ("k01-ch", "K01", "cooling", "K01.T02", "K01.coil.return", "K02.coil.return"),
+        ("combined-ch", "H02", "combined", "L02.T01", "L02.F01", "H02.V01"),
+    ] {
+        let mut w = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
+        let revision = w.doc.project.as_ref().unwrap().project.planning_revision();
+        let mut read = |design: serde_json::Value| {
+            w.planning(json!({"study":{"kind":"advice","data":{"revision":revision,"request":{"targets":["principle"],"key":key,"design":design}}}}), None).map(|v| v["study"]["preflight"].clone())
+        };
+        let mut input = json!({"family":family,"source":{"document":"Brief","location":"1","version":"1","author":"Test"},"protected":{"existing:keep":"original"}});
+        let frozen = read(input.clone()).unwrap();
+        assert_eq!(frozen["matches"], false);
+        assert_eq!(frozen["expected"][path], expected);
+        if family == "heating" {
+            let mut with_gap = input.clone();
+            with_gap["gaps"] = json!([path]);
+            assert!(read(with_gap.clone()).is_err());
+            with_gap["gaps"] = json!(["H01.T02"]);
+            with_gap["basis"] = read(with_gap.clone()).unwrap()["basis"].clone();
+            with_gap["proposed"] = json!({"H01.PU001.S01":"H01.PU001.R01","H01.MV001.Y01":"H01.TF001.X01","H01.T01":"H01.V01","existing:keep":"original"});
+            assert_eq!(read(with_gap.clone()).unwrap()["matches"], true);
+            with_gap["proposed"]["H01.T01"] = json!("H01.inlet");
+            assert_eq!(read(with_gap.clone()).unwrap()["findings"][0]["expected"], "H01.V01");
+            with_gap["proposed"].as_object_mut().unwrap().remove("H01.T01");
+            assert_eq!(read(with_gap).unwrap()["matches"], false);
+        }
+        input["basis"] = frozen["basis"].clone();
+        input["proposed"] = frozen["expected"].clone();
+        let good = read(input.clone()).unwrap();
+        assert_eq!(good["matches"], true, "{good}");
+        input["proposed"][path] = json!(wrong);
+        input["proposed"]["existing:keep"] = json!("changed");
+        let bad = read(input.clone()).unwrap();
+        assert_eq!(bad["matches"], false);
+        assert_eq!(bad["findings"].as_array().unwrap().len(), 2);
+        assert_eq!(bad["findings"][0]["object"], path);
+        assert_eq!(bad["findings"][0]["expected"], frozen["expected"][path]);
+        input["source"]["version"] = json!("2");
+        assert!(read(input).is_err());
+        assert!(!w.proposal_open());
+    }
 }
