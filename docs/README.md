@@ -57,7 +57,7 @@ to the assembly topology still need separate review.
 
 **Review the remaining dependencies.** The [development checks](#handover-findings)
 cover 120 cases and both Swiss layouts. The Windows and print fixes are integrated.
-Use the [task rows](#stages) for status. The SDK work covers [42](#schema-42), [45](#schema-45), [51](#schema-51), [52](#schema-52) and [53](#schema-53). Keep the remaining open packages on hold.
+Use the [task rows](#stages) for status. The SDK work covers [42](#schema-42), [45](#schema-45), [51](#schema-51), [52](#schema-52) and [53](#schema-53). Continue [35](#schema-35) and [50](#schema-50) for the authoring comparison.
 Only resume a blocked step 6 task when its [dependencies](#implementation-sequence) are available.
 Keep new Schema evidence campaigns on hold. The [independent agent project](#engineering-agent) follows its own queue.
 
@@ -71,8 +71,8 @@ passes. Finishing the existing work in a step can leave the step itself open.
 | [1 · Project integrity](#step-1) | Completed [23](#schema-23), [44](#schema-44), [37](#schema-37), [46](#schema-46) | — | Recover an interrupted save and exchange a linked drawing without losing the original. |
 | [2 · Requirements and parts](#step-2) | Completed [38](#schema-38), [24](#schema-24), [30](#schema-30), [31](#schema-31), [48](#schema-48), [47](#schema-47) | — | Resolve a cited choice, leave another open and bind the right pins to a compatible graphic. |
 | [3 · Company standard](#step-3) | Completed [32](#schema-32), [21](#schema-21), [26](#schema-26), [18](#schema-18), [49](#schema-49) | — | Customise a pinned profile and reconcile both views and all lists for ten reference sets. |
-| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41), [25](#schema-25) | [50](#schema-50) | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
-| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20). In progress [51](#schema-51) | [35](#schema-35) | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
+| [4 · Assisted design](#step-4) | Completed [40](#schema-40), [33](#schema-33), [39](#schema-39), [41](#schema-41), [25](#schema-25). In progress [50](#schema-50) | — | Generate by script and conversation, reject false feedback, repair supported faults and ask about missing facts. |
+| [5 · Editing and parity](#step-5) | Completed [34](#schema-34), [27](#schema-27), [20](#schema-20). In progress [35](#schema-35) and [51](#schema-51) | — | Edit a handed-over drawing, compare all authoring paths and run the development matrix. |
 | [6 · Installed product](#step-6) | Completed [43](#schema-43). In progress [42](#schema-42), [52](#schema-52), [45](#schema-45), [53](#schema-53). Blocked [54](#schema-54), [28](#schema-28) | — | Upgrade, regenerate a retrofit, measure resources and show which evidence is missing. |
 | [7 · Acceptance](#acceptance-packages) | Keep independent evidence separate | Follow the acceptance order after the implementation checks | Reproduce results on the frozen candidate and sign SCHEMA-R last. |
 
@@ -176,6 +176,27 @@ See [the complete test](#first-project).
 Limit changes to defects in existing behaviour, tests and documentation. Independent reviews,
 live trials and release measurements stay in [acceptance](#acceptance-packages).
 
+### Editor and conversation checks
+
+- **SCHEMA-35.** Run `manual_annotation_survives_failed_save_and_discard_in_every_store`
+  with the project, drawing and symbol suites. A pending suggestion blocks direct save,
+  save as and desktop save. The planner can still draw next to it. On discard, filter
+  the selection against the surviving elements and invalidate only the affected pages
+  for text-only suggestions. Verify the note, device list, undo, redo and cold reopen
+  on native KXS, a KXP member and linked EWF. The five deep drawing probes also pass.
+- **SCHEMA-50.** Run `an_open_plant_request_cannot_start_with_a_drawing_tool`,
+  `plant_chat_requires_the_same_scoped_preview_and_rejects_shortcuts`,
+  `planner_draws_only_the_previewed_heating_group_without_script_or_auto_accept`
+  and `conversation_compares_heating_and_changed_ventilation_on_their_own_revision`.
+  The first uses a local provider replay. The others exercise the real tools with
+  deterministic user turns. The heating generator works from a project plant without
+  a prepared script. The two change cases start from synthetic H01 and L01 projects.
+  They reject a stale comparison, preserve a manual annotation and check the reopened
+  power values. Preview permissions expire on the next user turn or project change.
+  The dispatcher cannot approve a whole-plant proposal. The German request detector
+  covers explicit drawing requests. Keep independent language and live model trials
+  separate from these development checks.
+
 ### Handover findings
 
 **SCHEMA-20 and SCHEMA-25 · implementation review · 2026-12-24**
@@ -194,7 +215,8 @@ ten clause reviews under the existing engineering input and acceptance tasks.
 [Reopened control cases](../kloxy/crates/kxcore/tests/it/listen/feedback/controls.rs)
 and [commissioning tests](../kloxy/crates/kxcore/src/ai/evidence/obligations/tests.rs)
 exercise valid and invalid inputs separately. They grant no approval to the originals.
-The release remains open. SCHEMA-35 and SCHEMA-50 remain on hold. Keep their dependencies visible in the parity result.
+The release remains open. [Editor and conversation checks](#editor-and-conversation-checks)
+cover SCHEMA-35 and SCHEMA-50. Keep the joint review open before closing SCHEMA-51.
 
 #### Historical consolidation baseline
 
@@ -612,7 +634,7 @@ before closing that row.
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | open (code) |
+| SCHEMA-50 | [4A · Run a whole project request in the built-in agent](#schema-50) | From German instructions, propose both views, explain gaps and resume safely after review. | active (code) |
 | SCHEMA-51 | [5A · Compare native results across authoring paths](#schema-51) | Edit a script-free copy from each path in the same editor and compare reopened results. | active (code) |
 | SCHEMA-45 | [6A · Automate the installed coding agent workflow](#schema-45) | Verify installation, scripted creation, retrofit and upgrade. | active (code) |
 | SCHEMA-53 | [6A · Keep large projects responsive on office hardware](#schema-53) | Bound work, release resources and fix measured hot spots across the editor and runner. | active (code) |
@@ -658,7 +680,7 @@ standard Windows account before closing. Preserve both package IDs with each run
 
 | Id | Work | Done when | Status |
 |---|---|---|---|
-| SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | open (code) |
+| SCHEMA-35 | [5B · Close the manual editing and retrofit workflow](#schema-35) | Recover manual edits and resolve conflicts across formats. | active (code) |
 | SCHEMA-42 | [6B · Deliver reviewable visual and engineering artifacts](#schema-42) | Link every reviewed change to the saved object and image. | active (code) |
 | SCHEMA-52 | [6B · Deliver the Windows installation and upgrade path](#schema-52) | Install and update offline, recover from interruption and preserve user projects. | active (code) |
 

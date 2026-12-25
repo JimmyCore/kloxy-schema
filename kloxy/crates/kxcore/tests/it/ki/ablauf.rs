@@ -330,3 +330,18 @@ fn a_cancelled_tool_reply_is_discarded_before_dispatch() {
     assert!(!w.proposal_open());
     assert_eq!(mark, w.doc.step_mark());
 }
+
+#[test]
+fn an_open_plant_request_cannot_start_with_a_drawing_tool() {
+    let (base, h) = serve(vec![text("Welchen Heizkreis meinst du?")]);
+    let (mut w, task, _copy) = kern(&base);
+    let before = w.doc.gen;
+    w.ai_send(task, "Zeichne mir eine Heizung.", 102).unwrap();
+    wait_idle(&mut w);
+    let requests = h.join().unwrap();
+    let tools = requests[0]["tools"].as_array().unwrap();
+    assert!(!tools.iter().any(|t| t["function"]["name"] == "add_text"));
+    assert!(w.ai_tool(task, "add_text", &json!({"x":200,"y":300,"text":"Too early"})).is_err());
+    assert!(!w.proposal_open());
+    assert_eq!(w.doc.gen, before);
+}

@@ -115,6 +115,8 @@ pub struct ChatSession {
     pub intent: Option<crate::intent::Intent>,
     pub draft: crate::effort::DraftHistory,
     pub signal_choices: Vec<crate::evidence::Choice>,
+    /// Last scoped drawing request successfully previewed in this conversation.
+    pub drawing_preview: Option<String>,
     pub selected_example: Option<String>,
     pub repair_revision: Option<String>,
     pub repair_attempts: std::collections::BTreeSet<String>,
@@ -221,6 +223,7 @@ impl ChatSession {
             intent: None,
             draft: Default::default(),
             signal_choices: Vec::new(),
+            drawing_preview: None,
             selected_example: None,
             repair_revision: None,
             repair_attempts: Default::default(),
@@ -273,6 +276,9 @@ impl ChatSession {
     }
 
     pub fn push(&mut self, who: Who, text: impl Into<String>, items: Vec<Item>) {
+        if matches!(who, Who::User) {
+            self.drawing_preview = None;
+        }
         self.msgs.push(Msg { who, text: text.into(), items, at: self.started.elapsed(), files: Vec::new(), sources: Vec::new() });
         self.updated = now_secs();
     }
@@ -316,6 +322,7 @@ impl ChatSession {
 
     /// Clears history and state; the agent itself stays.
     pub fn reset(&mut self, agent_name: &str) {
+        self.drawing_preview = None;
         self.msgs.clear();
         self.input.clear();
         self.files.clear();

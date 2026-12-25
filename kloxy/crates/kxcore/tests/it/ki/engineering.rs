@@ -765,3 +765,111 @@ fn engineering_moves_only_the_new_unwired_group() {
     w.discard_proposal().unwrap();
     assert_eq!(w.doc.model(102).unwrap().devices, original.devices);
 }
+
+#[test]
+fn plant_chat_requires_the_same_scoped_preview_and_rejects_shortcuts() {
+    use kxagents::agents::Who;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("scoped-chat");
+    let task = w.ai_new_task(DRAFTER).unwrap();
+    let turn = |w: &mut Workspace, text: &str| {
+        let s = w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap();
+        s.ctx_page = 102;
+        s.push(Who::User, text, vec![]);
+    };
+    turn(&mut w, "Zeichne mir ein Schema.");
+    let offered = w.ai_tool_names(task);
+    assert!(offered.iter().any(|name| name == "engineering_planning"));
+    assert!(!offered.iter().any(|name| matches!(name.as_str(), "build_typicals" | "copy_pages" | "run_script" | "add_text")));
+    let before = w.doc.gen;
+    let index = w.ai.sessions.iter().position(|s| s.id == task).unwrap();
+    let saved = w.ai.sessions[index].project.replace("unrelated.kxs".into());
+    assert!(w.ai_tool(task, "engineering_planning", &json!({})).is_err());
+    assert!(w.ai_message_context(task, 102).is_none());
+    w.ai.sessions[index].project = saved;
+    for name in ["build_typicals", "copy_pages", "run_script", "add_text", "engineering_plant_copy"] {
+        assert!(w.ai_tool(task, name, &json!({})).unwrap_err().contains("Anlagenumfang"), "{name}");
+    }
+    let mut capture = json!({"source":"Anlagenliste","plants":[{"plant_type":"plant.heating","code":"H41","options":{"pump":"wired"}}]});
+    assert!(w.ai_tool(task, "engineering_capture", &capture).unwrap_err().contains("Kennung"));
+    assert!(!w.proposal_open());
+    assert_eq!(w.doc.gen, before);
+    let child = w.ai_new_task(DRAFTER).unwrap();
+    w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap().parent = Some(task);
+    assert!(w.ai_tool(child, "add_text", &json!({"x":600,"y":300,"text":"Too early"})).unwrap_err().contains("Unteraufträge"));
+    turn(&mut w, "Zeichne die Heizung H41 oder H42.");
+    let mut ambiguous = capture.clone();
+    ambiguous["preview"] = json!(true);
+    assert!(w.ai_tool(task, "engineering_capture", &ambiguous).unwrap_err().contains("Kennung"));
+    turn(&mut w, "Heizung H41 für die Schulzimmer.");
+    assert!(w.ai_tool(task, "engineering_capture", &capture).unwrap_err().contains("preview"));
+    capture["preview"] = json!(true);
+    tool(&mut w, task, "engineering_capture", capture.clone());
+    let mut changed = capture.clone();
+    changed["preview"] = json!(false);
+    changed["source"] = json!("Andere Liste");
+    assert!(w.ai_tool(task, "engineering_capture", &changed).is_err());
+    tool(&mut w, task, "engineering_capture", capture.clone());
+    capture["preview"] = json!(false);
+    tool(&mut w, task, "engineering_capture", capture);
+    assert!(w.proposal_open());
+    assert!(!points(&w, "H41").is_empty());
+    assert!(w.discard_proposal().is_some());
+    let local = w.ai_new_task(DRAFTER).unwrap();
+    let s = w.ai.sessions.iter_mut().find(|s| s.id == local).unwrap();
+    s.ctx_page = 102;
+    s.push(Who::User, "Verschiebe die Beschriftung von PU001.", vec![]);
+    let note = crate::projekt::apply_edit(&mut w, 102, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [600., 300.], text: "PU001".into(), size: 12. })[0];
+    w.select_ids(102, [note]);
+    tool(&mut w, local, "move_objects", json!({"handles":[kxmodel::handle(note)],"dx":10,"dy":0}));
+    assert_eq!(w.doc.model(102).unwrap().texts.iter().find(|t| t.id == note).unwrap().at, [610., 300.]);
+    assert!(w.discard_proposal().is_some());
+}
+
+#[test]
+fn conversation_compares_heating_and_changed_ventilation_on_their_own_revision() {
+    use kxagents::agents::Who;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    for (preset, request, id, power) in
+        [("h01-ch", "Zeichne die Heizung H01. Pumpe mit 1.5 kW.", "H01.PU001", 1.5), ("l01-ch", "Erstelle das Schema der Lüftung L01. Zuluftventilator neu 2.2 kW.", "L01.F01", 2.2)]
+    {
+        let temp = kxtest::Temp::new("plant-conversation");
+        let mut w = kxcore::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
+        let path = w.doc.path.clone().unwrap();
+        let task = w.ai_new_task(DRAFTER).unwrap();
+        let page = w.doc.page_nums()[0];
+        let s = w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap();
+        s.ctx_page = page;
+        s.push(Who::User, request, vec![]);
+        let base = w.doc.project.as_ref().unwrap().project.planning_revision();
+        let row = json!({"id":id,"key":"power","value":power,"unit":"kW","input":"brief","document":"Brief","version":"1","location":"1","author":"Test"});
+        let mut args = json!({"revision":base,"target":"brief","rows":[row]});
+        let draft = tool(&mut w, task, "engineering_planning", args.clone());
+        assert!(!w.proposal_open());
+        assert!(draft["token"].is_string());
+        args["token"] = draft["token"].clone();
+        let mut other = args.clone();
+        other["rows"][0]["id"] = json!("X99.F01");
+        assert!(w.ai_tool(task, "engineering_planning", &other).is_err());
+        assert!(!w.proposal_open());
+        let note = crate::projekt::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [305., 405.], text: "Manual".into(), size: 12. })[0];
+        assert!(w.ai_tool(task, "engineering_planning", &args).is_err());
+        assert!(!w.proposal_open());
+        args.as_object_mut().unwrap().remove("token");
+        let fresh = tool(&mut w, task, "engineering_planning", args.clone());
+        args["token"] = fresh["token"].clone();
+        tool(&mut w, task, "engineering_planning", args);
+        for accept in [true, false] {
+            let error = w.ai_dispatch_call("decide_proposal", &json!({"accept":accept,"force":true})).unwrap_err();
+            assert!(error.contains("Vergleich"), "{error}");
+        }
+        assert!(w.proposal_open());
+        w.accept_proposal().unwrap();
+        w.save().unwrap();
+        drop(w);
+        let mut cold = Workspace::open(&path);
+        assert!(cold.doc.model(page).unwrap().has(note));
+        let result = cold.planning(json!({"revision":"","actions":[]}), None).unwrap();
+        assert_eq!(result["snapshot"]["items"][id]["fields"]["power"]["selected"]["value"], power);
+    }
+}

@@ -84,6 +84,7 @@ impl Workspace {
     /// Names of the tools the model of task `session_id` is offered (without `run_agents`).
     pub fn ai_tool_names(&self, session_id: u64) -> Vec<String> {
         let Some(i) = self.session_index(session_id) else { return Vec::new() };
-        super::prompt::tool_specs(&self.rights(i), super::prompt::Role::Solo).into_iter().filter(|t| self.declared(i, &t.name, false)).map(|t| t.name).collect()
+        let route = self.conversation_route(i);
+        super::prompt::tool_specs(&self.rights(i), super::prompt::Role::Solo).into_iter().filter(|t| self.declared(i, &t.name, false) && route.offers(&t.name)).map(|t| t.name).collect()
     }
 }

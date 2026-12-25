@@ -22,6 +22,7 @@ pub mod dispatch;
 mod equipment;
 pub mod evidence;
 pub mod flow;
+mod intake;
 pub mod lists;
 mod project;
 pub mod prompt;

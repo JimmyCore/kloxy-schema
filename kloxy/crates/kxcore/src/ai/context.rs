@@ -131,15 +131,21 @@ impl Workspace {
     /// The context a message of task `i` on `page` carries beside the conversation, recorded as sent: the next one names
     /// only what changed since.
     pub(crate) fn message_context(&mut self, i: usize, page: i64) -> String {
+        if let Err(error) = self.ensure_task_project(i) {
+            return error;
+        }
         let (c, seen) = self.task_context(i, page);
         let id = self.ai.sessions[i].id;
         self.ai.seen.insert(id, seen);
-        c.render()
+        let mut text = c.render();
+        text.push_str(&self.intake_guidance(i));
+        text
     }
 
     /// [`message_context`](Self::message_context) of the task `session_id`, as a message without a model would send it.
     pub fn ai_message_context(&mut self, session_id: u64, page: i64) -> Option<String> {
         let i = self.session_index(session_id)?;
+        self.ensure_task_project(i).ok()?;
         Some(self.message_context(i, page))
     }
 

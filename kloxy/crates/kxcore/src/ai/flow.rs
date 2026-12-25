@@ -49,6 +49,7 @@ impl Workspace {
     /// Answer to the open card of a task.
     pub fn ai_answer(&mut self, session: u64, answer: Answer, page: i64) -> Result<(), String> {
         let i = self.session_index(session).ok_or("Den Auftrag gibt es nicht mehr.")?;
+        self.ensure_task_project(i)?;
         let card = self.ai.sessions[i].card.clone().ok_or("Es wartet nichts auf eine Antwort.")?;
         let _ = page;
         match (card, answer) {

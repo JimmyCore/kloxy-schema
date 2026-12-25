@@ -83,6 +83,17 @@ impl Workspace {
     /// If it changed the schematic, the result lists what under `changes`. Also returns the transaction when there
     /// was one and the tool stayed. A single call (`run_logged`) and every call in a script go through here.
     pub(crate) fn run_ruled(&mut self, si: usize, name: &str, input: &serde_json::Value) -> (Result<(serde_json::Value, String), String>, Option<ToolMark>) {
+        let ticket = match self.drawing_request(si, name, input) {
+            Ok(ticket) => ticket,
+            Err(e) => return (Err(e), None),
+        };
+        let preview = if name == "engineering_planning" { input["token"].is_null() } else { input["preview"] == true };
+        if let Some(key) = &ticket {
+            let prior = self.ai.sessions[si].drawing_preview.take();
+            if !preview && prior.as_ref() != Some(key) {
+                return (Err("Anfrage oder Projektstand geändert. Dieselbe Anfrage zuerst mit preview=true prüfen.".into()), None);
+            }
+        }
         let mark = if register::reads(name) { None } else { self.doc.tool_mark() };
         let (had_proposal, unsaved) = (self.doc.proposal.current.is_some(), self.doc.is_dirty());
         let mut r = self.run_tool(si, name, input);
@@ -97,6 +108,9 @@ impl Workspace {
                 self.doc.proposal.current = None;
             }
             return (Err(refusal.text), None);
+        }
+        if preview && r.is_ok() && ticket.is_some() {
+            self.ai.sessions[si].drawing_preview = ticket;
         }
         if !had_proposal && self.doc.proposal.current.is_some() {
             self.doc.proposal_began(unsaved);

@@ -1,0 +1,202 @@
+//! Host-side routing for whole-plant conversations. The model cannot grant itself a scope.
+use super::register;
+use crate::Workspace;
+use kxagents::agents::{ChatSession, Who};
+use serde_json::{json, Value};
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty())
+}
+
+// Recognise open drawing requests. Never use a word match as approval.
+fn whole_plant(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let draw = words(&lower).any(|word| {
+        matches!(word, "zeichn" | "zeichne" | "zeichnen" | "zeichnest" | "plan" | "plane" | "planen" | "planst")
+            || matches!(word, "erstell" | "erstelle" | "erstellen" | "erstellt" | "erstellst" | "erzeuge" | "entwirf")
+            || matches!(word, "mach" | "mache" | "bau" | "baue" | "bauen" | "konzipiere" | "generiere" | "generieren")
+    });
+    let plant = words(&lower).any(|word| {
+        matches!(word, "anlage" | "anlagen" | "schema" | "anlagenschema" | "anlagengruppe" | "schaltplan")
+            || matches!(word, "heizung" | "heizgruppe" | "heizkreis" | "heizungsanlage" | "heizungsschema" | "wärmeerzeugung" | "verteilung")
+            || matches!(word, "kälte" | "kühlung" | "kälteanlage" | "kühlanlage" | "lüftung" | "lüftungsanlage" | "lüftungsschema")
+            || matches!(word, "raumautomation" | "prinzipschema" | "elektroschema")
+    });
+    plant && draw
+}
+
+fn requests(session: &ChatSession) -> impl DoubleEndedIterator<Item = &str> {
+    session.msgs.iter().filter(|msg| matches!(msg.who, Who::User)).map(|msg| msg.text.as_str())
+}
+
+fn named(session: &ChatSession, code: &str) -> bool {
+    for turn in requests(session).rev() {
+        if words(turn).any(|word| word.eq_ignore_ascii_case(code)) {
+            return !words(turn).any(|word| word.eq_ignore_ascii_case("oder") || word.eq_ignore_ascii_case("statt"));
+        }
+        if whole_plant(turn) {
+            break;
+        }
+    }
+    false
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Route {
+    Ordinary,
+    Planner,
+    Reader,
+}
+
+impl Route {
+    pub(super) fn offers(self, name: &str) -> bool {
+        match self {
+            Self::Ordinary => true,
+            Self::Planner => {
+                register::reads(name)
+                    || matches!(
+                        name,
+                        "engineering_planning"
+                            | "engineering_capture"
+                            | "engineering_generate"
+                            | "run_agents"
+                            | "list_tasks"
+                            | "task_detail"
+                            | "show_page"
+                            | "typicals"
+                            | "project_pages"
+                            | "plants"
+                            | "page_devices"
+                            | "search_articles"
+                    )
+            }
+            Self::Reader => register::reads(name),
+        }
+    }
+}
+
+impl Workspace {
+    pub(super) fn conversation_route(&self, si: usize) -> Route {
+        let Some(owner) = self.session_index(self.owner_of(si)) else { return Route::Reader };
+        if !self.plant_conversation(owner) {
+            Route::Ordinary
+        } else if owner == si {
+            Route::Planner
+        } else {
+            Route::Reader
+        }
+    }
+
+    pub(super) fn ensure_task_project(&self, si: usize) -> Result<(), String> {
+        let task = &self.ai.sessions[si];
+        if task.project.is_some() && task.project != self.doc.task_key() {
+            return Err("Dieser Auftrag gehört zu einem anderen Schema. Bitte das zugehörige Projekt öffnen.".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn plant_conversation(&self, i: usize) -> bool {
+        let s = &self.ai.sessions[i];
+        requests(s).any(whole_plant)
+    }
+
+    pub(super) fn planner_decision_required(&self) -> bool {
+        let Some(proposal) = &self.doc.proposal.current else { return false };
+        proposal.authorities.iter().any(|a| matches!(a.tool.as_str(), "engineering_generate" | "engineering_capture" | "engineering_planning"))
+            || self.session_index(proposal.session_id).is_some_and(|i| self.plant_conversation(i) || self.ai.sessions[i].intent.is_some())
+    }
+
+    fn selected_group(&self, session: &ChatSession) -> Option<String> {
+        let page = self.view.sel_page();
+        if page != session.ctx_page || self.view.selection().is_empty() {
+            return None;
+        }
+        let turn = requests(session).next_back()?.to_lowercase();
+        if !words(&turn).any(|word| word.starts_with("ausgewählt") || word.starts_with("markiert")) || words(&turn).any(|word| word == "oder") {
+            return None;
+        }
+        let plant = self.doc.plant_and_place(page).0;
+        let code = plant.trim_start_matches('=');
+        let rows = self.doc.engineering_plant_states();
+        if rows.iter().any(|r| !r.code.eq_ignore_ascii_case(code) && named(session, &r.code)) {
+            return None;
+        }
+        let mut matching = rows.into_iter().filter(|r| r.code.eq_ignore_ascii_case(code));
+        let first = matching.next()?;
+        matching.next().is_none().then_some(first.code)
+    }
+
+    pub(super) fn intake_guidance(&self, i: usize) -> String {
+        if !self.plant_conversation(i) || self.may_call(i, "engineering_generate", &json!({"preview":true})).is_err() {
+            return String::new();
+        }
+        let plants = self.doc.engineering_plant_states();
+        let selected = self.selected_group(&self.ai.sessions[i]);
+        let mut candidates = plants.iter().filter(|r| selected.as_ref() == Some(&r.code) || named(&self.ai.sessions[i], &r.code)).take(8).collect::<Vec<_>>();
+        if candidates.is_empty() {
+            candidates.extend(plants.iter().take(8));
+        }
+        let groups = candidates.iter().take(8).map(|r| format!("{} {}", r.code, r.name.chars().take(80).collect::<String>())).collect::<Vec<_>>().join(", ");
+        let next = if groups.is_empty() {
+            "Zweck und Umfang klären. Bei Heizung zwischen Wärmeerzeugung, Heizkreisen und Raumregelung unterscheiden.".to_string()
+        } else {
+            format!("Anlagen im Projekt (Daten): {groups}. Auswahl und vorhandene Geräte prüfen. Bei unklarer Zuordnung nach der Gruppe fragen.")
+        };
+        format!("\nAnlagenauftrag: {next} Bekannte Werte und delegierte Entscheidungen beibehalten. Nur fehlende Belege und Konflikte für das gewünschte Ziel gemeinsam erfragen. Zuerst Planung und Quellen lesen, dann Aufnahme oder Generierung mit preview=true prüfen. Vor dem Zeichnen explizite Anlagenkennung oder geprüften Auftrag abwarten. Prinzip, Elektro, Änderungen und Prüfbefunde vorlegen. Nur der Planer übernimmt.")
+    }
+
+    // The ticket is transient. Reopening the project or resuming a saved session requires another preview.
+    pub(super) fn drawing_request(&self, si: usize, name: &str, input: &Value) -> Result<Option<String>, String> {
+        let owner = self.session_index(self.owner_of(si)).ok_or("Auftrag fehlt.")?;
+        self.ensure_task_project(si)?;
+        if owner != si {
+            self.ensure_task_project(owner)?;
+        }
+        let session = &self.ai.sessions[owner];
+        if !self.plant_conversation(owner) || (register::reads(name) && !matches!(name, "engineering_planning" | "engineering_generate" | "engineering_capture")) {
+            return Ok(None);
+        }
+        if super::dispatch::is_tool(name) {
+            // Voice and text use the same dispatcher policy.
+            return Ok(None);
+        }
+        if name == "engineering_planning" && input.get("token").is_none_or(Value::is_null) && input["rows"].as_array().is_none_or(Vec::is_empty) {
+            return Ok(None);
+        }
+        if owner != si {
+            return Err("Anlagenauftrag im Hauptgespräch prüfen. Unteraufträge dürfen nur lesen.".into());
+        }
+        let codes: Vec<_> = match name {
+            "engineering_planning" => {
+                input["rows"].as_array().into_iter().flatten().flat_map(|row| ["id", "parent"].into_iter().filter_map(move |field| row[field].as_str())).filter_map(|id| id.split('.').next()).collect()
+            }
+            "engineering_generate" => input["codes"].as_array().into_iter().flatten().filter_map(Value::as_str).collect(),
+            "engineering_capture" => input["plants"].as_array().into_iter().flatten().filter_map(|p| p["code"].as_str()).collect(),
+            _ => return Err("Anlagenumfang zuerst mit engineering_planning klären. Zeichnen nur über die geprüfte Generierung.".into()),
+        };
+        let selected = self.selected_group(session);
+        if codes.is_empty() || codes.iter().any(|code| selected.as_deref() != Some(*code) && !named(session, code) && !session.intent.as_ref().is_some_and(|intent| intent.plants.contains(*code))) {
+            return Err("Welche Anlage soll bearbeitet werden? Kennung oder geprüften Auftrag angeben.".into());
+        }
+        let mut args = input.clone();
+        if let Some(obj) = args.as_object_mut() {
+            obj.remove("preview");
+            if name == "engineering_planning" {
+                obj.remove("token");
+            }
+            if name == "engineering_generate" {
+                // The generator checks these against its planning revision and selected example.
+                obj.remove("planning");
+                if let Some(example) = obj.get_mut("example").and_then(Value::as_object_mut) {
+                    example.remove("token");
+                }
+            }
+        }
+        let state = json!([name, args, selected, self.doc.gen, self.doc.project_revision(), self.doc.settings_revision(), self.doc.rules_revision(), self.doc.catalog_revision()]);
+        let key = state.to_string();
+        if key.len() > 128 * 1024 {
+            return Err("Auftrag für eine Vorschau zu gross. Anlagen einzeln prüfen.".into());
+        }
+        Ok(Some(key))
+    }
+}

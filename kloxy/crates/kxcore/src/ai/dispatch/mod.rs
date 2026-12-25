@@ -255,6 +255,12 @@ impl Workspace {
 
     /// Runs a dispatcher tool (typed conversation and realtime).
     pub(crate) fn dispatch_tool(&mut self, si: usize, name: &str, input: &Value) -> Result<(Value, String), String> {
+        if name == "decide_proposal" && self.planner_decision_required() {
+            return Err("Anlagenvorschlag direkt im geöffneten Vergleich übernehmen oder verwerfen.".into());
+        }
+        if self.plant_conversation(si) && matches!(name, "start_task" | "answer_task" | "copy_plant" | "copy_sheets" | "delete_sheets" | "set_article") {
+            return Err("Anlagenumfang im Planungsgespräch klären. Keine Änderungen über die Zentrale.".into());
+        }
         tools::run(&mut Call { w: self, si }, name, input).unwrap_or_else(|| Err(format!("Werkzeug „{name}“ gibt es nicht.")))
     }
 

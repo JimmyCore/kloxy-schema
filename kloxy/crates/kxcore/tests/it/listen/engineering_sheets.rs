@@ -745,3 +745,31 @@ fn repair_rated_article_only_with_reviewed_generation_evidence() {
     w.discard_proposal().unwrap();
     assert_eq!(w.doc.page_nums(), original);
 }
+
+#[test]
+fn planner_draws_only_the_previewed_heating_group_without_script_or_auto_accept() {
+    use kxagents::agents::Who;
+    use serde_json::json;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_copy, mut w, _firm) = pump_copy("conversation-heating", false, false);
+    w.doc.engineering_plant_make(&new_plant("H01", "wired")).unwrap();
+    let task = w.ai_new_task(1).unwrap();
+    let s = w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap();
+    s.ctx_page = 102;
+    s.push(Who::User, "Zeichne eine Heizung für H01. Prinzip und Elektro.", vec![]);
+    let original = w.doc.page_nums();
+    let generate = |w: &mut kxcore::Workspace, code: &str, preview: bool| w.ai_tool(task, "engineering_generate", &json!({"codes":[code],"preview":preview})).map(|a| a.0);
+    assert!(generate(&mut w, "H30", true).is_err());
+    assert!(generate(&mut w, "H01", false).is_err());
+    let plan = generate(&mut w, "H01", true).unwrap();
+    assert_eq!(plan["items"][0]["code"], "H01");
+    assert!(plan["items"][0]["review"].is_array());
+    assert_eq!(original, w.doc.page_nums());
+    assert!(!w.proposal_open());
+    let result = generate(&mut w, "H01", false).unwrap();
+    assert_eq!(result["items"][0]["code"], "H01");
+    assert!(w.proposal_open());
+    assert!(w.doc.page_nums().len() > original.len());
+    assert!(w.discard_proposal().is_some());
+    assert_eq!(w.doc.page_nums(), original);
+}

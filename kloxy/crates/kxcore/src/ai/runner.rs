@@ -43,6 +43,7 @@ impl Workspace {
     /// A message of the user to a session; `page` is the page they are looking at.
     pub fn ai_send(&mut self, session_id: u64, text: &str, page: i64) -> Result<(), String> {
         let i = self.session_index(session_id).ok_or("Sitzung gibt es nicht mehr.")?;
+        self.ensure_task_project(i)?;
         let mut text = text.trim().to_string();
         if text.is_empty() {
             // attachments only: the task is in the files
@@ -232,7 +233,8 @@ impl Workspace {
             (super::prompt::system_prompt(&agent.prompt, &title, s.sys_page, abilities, role, &s.brief), super::prompt::tool_specs(&rights, role))
         };
         let s = &self.ai.sessions[i];
-        tools.retain(|t| self.declared(i, &t.name, false));
+        let route = self.conversation_route(i);
+        tools.retain(|t| self.declared(i, &t.name, false) && route.offers(&t.name));
         if tools.iter().any(|t| t.name == "run_script") {
             system.push_str("\nNutze für zusammenhängende Arbeiten ein Skript. Lies erst den Ist-Zustand, verwende Namen und stabile Referenzen und prüfe das Ergebnis. Bei unklaren Zuordnungen frage nach. Gib Änderungen, offene Punkte und die geprüften Blätter kompakt zurück. Beachte die verfügbaren Werkzeuge auch innerhalb von Skripten. Für wiederkehrende Aufgaben auf Wunsch run_script mit automation als Entwurf ausführen. Die Freigabe erteilt der Nutzer im Skripteditor.");
         }
@@ -566,6 +568,8 @@ impl Workspace {
             let auto = self.ai.sessions[i].mode == Mode::Auto && crate::base::settings::TASKS_ALLOW_AUTO.value();
             if self.doc.proposal.current.as_ref().is_some_and(|p| !p.settings.is_empty()) {
                 self.ai.sessions[i].push(Who::System, "Projekteinstellungen bitte prüfen und ausdrücklich übernehmen oder verwerfen.", vec![]);
+            } else if self.planner_decision_required() {
+                self.ai.sessions[i].push(Who::System, "Anlagenvorschlag mit Änderungen und Prüfbefunden vergleichen. Nur du kannst ihn übernehmen oder verwerfen.", vec![]);
             } else if allow_auto && auto && self.gate_state().is_ok() {
                 match self.accept_proposal() {
                     Ok(m) => self.ai.sessions[i].push(Who::System, format!("Automatisch übernommen: {m}"), vec![]),
