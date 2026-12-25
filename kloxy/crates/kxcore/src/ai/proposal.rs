@@ -150,7 +150,7 @@ impl Workspace {
 
     pub(super) fn accept_checked(&mut self, force: bool, version: bool) -> Result<String, String> {
         let Some(p) = self.doc.proposal.current.take() else { return Err("Kein Vorschlag offen.".into()) };
-        if let Err(reason) = self.verify_authorities(&p).and_then(|()| self.review_settings(&p)).and_then(|()| self.verify_point_edits(&p)) {
+        if let Err(reason) = self.verify_authorities(&p).and_then(|()| self.review_settings(&p)).and_then(|()| self.verify_point_edits(&p)).and_then(|()| self.verify_drawing_basis(&p)) {
             self.doc.proposal.current = Some(p);
             return Err(reason);
         }
@@ -275,6 +275,7 @@ impl Workspace {
     fn verify_authorities(&self, p: &Proposal) -> Result<(), String> {
         for a in &p.authorities {
             let i = self.session_index(a.task).ok_or("Auftrag für Änderung fehlt.")?;
+            self.ensure_task_project(i)?;
             let s = &self.ai.sessions[i];
             if self.owner_of(i) != p.session_id || (s.agent, s.parent, s.area) != (a.agent, a.parent, a.area) {
                 return Err("Zuständigkeit oder Bereich für Änderung geändert.".into());
@@ -316,23 +317,34 @@ impl Workspace {
         Ok(())
     }
 
+    fn verify_drawing_basis(&self, p: &Proposal) -> Result<(), String> {
+        if p.planning.is_empty() {
+            return Ok(());
+        }
+        let project = self.doc.objects_project().ok_or("Planungsgrundlage fehlt.")?;
+        for (code, (id, revision)) in &p.planning {
+            if self.doc.generation_owner(&project, code).ok() != Some(*id) || project.requirement_revision(*id).as_ref() != Ok(revision) {
+                return Err(format!("{code} · Planungsgrundlage geändert. Erneut prüfen."));
+            }
+            if let Some(guard) = self.drawing_guards.get(&p.session_id) {
+                guard.check_plant(&project, *id, code)?;
+            }
+        }
+        Ok(())
+    }
+
     fn engineering_findings(&mut self, p: &Proposal) -> Vec<String> {
         use kxmodel::edit::Store;
         use kxsdk::api::plant::regenerate::{look, Now};
-        if p.required_parts.is_empty() && p.expectations.is_empty() && !self.ai.sessions.iter().any(|s| s.id == p.session_id && s.intent.is_some()) {
+        if p.planning.is_empty() && p.required_parts.is_empty() && p.expectations.is_empty() && !self.ai.sessions.iter().any(|s| s.id == p.session_id && s.intent.is_some()) {
             return Vec::new();
         }
         let mut out = Vec::new();
         let channels = self.doc.point_channels();
         let keep = self.generated_numbers();
         let Some(k) = self.doc.kloxy.as_ref() else { return vec!["Schema nicht prüfbar.".into()] };
-        if !p.planning.is_empty() {
-            let Some(project) = self.doc.objects_project() else { return vec!["Planungsgrundlage fehlt.".into()] };
-            for (code, (id, revision)) in &p.planning {
-                if self.doc.generation_owner(&project, code).ok() != Some(*id) || project.requirement_revision(*id).as_ref() != Ok(revision) {
-                    out.push(format!("{code} · Planungsgrundlage geändert. Erneut prüfen."));
-                }
-            }
+        if let Err(reason) = self.verify_drawing_basis(p) {
+            out.push(reason);
         }
         for (code, parts) in &p.required_parts {
             if parts.is_empty() {

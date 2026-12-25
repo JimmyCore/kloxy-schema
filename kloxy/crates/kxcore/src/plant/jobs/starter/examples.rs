@@ -262,7 +262,11 @@ fn draw_assemblies(w: &mut Workspace, groups: &[Assembly], points: &Points, inpu
             let (device, master) = put(k, field, &def, [centre, 200.], Some(&tag))?;
             let key = format!("{}.{tag}", g.code);
             ops::apply(k, field, |sheet| Edit::SetDeviceText { sheet, device, field: Field::Text(3), text: key }).map_err(|e| e.to_string())?;
-            label(k, field, [centre - 50., 150.], inputs.name(d.source, d.title), 10.)?;
+            // Leave a gutter on each side of the signal column.
+            let caption = kxmodel::draw::wrap_text(inputs.name(d.source, d.title), 10., 110.);
+            for (line, text) in caption.lines().enumerate() {
+                label(k, field, [centre - 50., 150. - line as f64 * 15.], text, 10.)?;
+            }
             let sheet = k.open_sheet(field).ok_or("Blatt fehlt.")?;
             let model = Store::sheet(k, sheet).ok_or("Blatt fehlt.")?;
             let symbol = model.devices.iter().find(|item| item.id == device).ok_or("Gerät fehlt.")?;

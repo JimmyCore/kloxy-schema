@@ -13,6 +13,7 @@ pub struct Suite {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop {
     Verified,
+    Cancelled,
     Budget,
     NeedsReview,
     RepeatedFault,
@@ -68,6 +69,11 @@ impl Suite {
 
     /// Work only on the owned proposal. Approval and publication remain separate.
     pub fn repair_until_checked(&self, w: &mut Workspace, base: &str, budget: usize) -> Result<RepairReport, String> {
+        self.repair_guarded(w, base, budget, || true)
+    }
+
+    /// Cancellation keeps the first comparison and all completed attempts available for review.
+    pub fn repair_guarded(&self, w: &mut Workspace, base: &str, budget: usize, mut allowed: impl FnMut() -> bool) -> Result<RepairReport, String> {
         let mut assessment = self.assess(w, self.task)?;
         if assessment.revision != base || intent(w, self.task)? != &self.approved {
             return Err("Auftrag oder Projekt geändert.".into());
@@ -75,6 +81,9 @@ impl Suite {
         let initial = assessment.clone();
         let mut attempted = Vec::new();
         let stop = loop {
+            if !allowed() {
+                break Stop::Cancelled;
+            }
             if assessment.passed() {
                 break Stop::Verified;
             }
@@ -89,6 +98,9 @@ impl Suite {
             }
             if attempted.contains(&row.reference) {
                 break Stop::RepeatedFault;
+            }
+            if !allowed() {
+                break Stop::Cancelled;
             }
             let next = self.repair(w, &assessment.revision, &row.reference)?;
             attempted.push(row.reference.clone());

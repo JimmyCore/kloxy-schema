@@ -109,6 +109,11 @@ impl Workspace {
             if self.doc.generation_owner(&project, code)? != owner {
                 return Err("Anlagenzuordnung unklar.".into());
             }
+            if let Some(guard) = self.drawing_guards.get(&session) {
+                if let Err(reason) = guard.check_plant(&project, owner, code) {
+                    blockers.push(reason);
+                }
+            }
             let planning = project.planning_context(owner, None);
             if let Some(reason) = planning.as_ref().and_then(|p| p.blocked.clone()) {
                 blockers.push(reason);

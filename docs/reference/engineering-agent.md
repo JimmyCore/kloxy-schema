@@ -369,6 +369,28 @@ locations, command and independent feedback, protected work and permitted gaps. 
 faulty design for each [plant family](#engineering-checks). Report the affected object and a supported
 alternative.
 
+### Iteration 3 verification
+
+The [conversation tests](../../kloxy/crates/kxcore/tests/it/ki/engineering.rs) ask for an
+extra pump on H01. The preview explains the missing role. Applying it, copying pages,
+using typicals or calling a script cannot create the missing equipment. Advice retains
+constraints in the active workspace task or native transaction. A new session must
+supply the brief again. A changed planning basis requires a fresh comparison even
+when the reviewer can override ordinary findings.
+
+The [native drawing tests](../../kloxy/crates/kxcli/tests/it/drawings.rs) cover H01,
+L01, K01, R01 and combined H02/L02 in both sheet profiles. Compare the
+[host report](engineering-sdk.md#drawing-review) before publication and after reopening.
+Inject command feedback and print clipping separately. Check unchanged repeat and
+preserve a moved terminal across regeneration conflict and archive recovery.
+The [repair tests](../../kloxy/crates/kxcore/tests/it/listen/feedback.rs) preserve the
+first comparison on cancellation and check neighbouring requirements after repair.
+An ambiguous fault requires review. The loop makes at most three attempts.
+
+Run `cargo xtask check --crate kxcore,kxcli` from `kloxy`. The merge commit identifies
+the tested build. These public cases exercise supported generators and bounded
+corrections. They do not establish engineering release or independent acceptance.
+
 ### EAG-08
 
 **Generate a private proposal.** kxcore proposal and kxplant generation. Requires [EAG-07](#eag-07).

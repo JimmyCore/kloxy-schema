@@ -19,6 +19,7 @@ mod pack;
 pub use pack::product_pack;
 mod products;
 mod profile;
+mod review;
 mod session;
 mod studio;
 use super::{drawing_digest, Project};

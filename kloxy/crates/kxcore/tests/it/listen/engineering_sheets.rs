@@ -570,6 +570,7 @@ fn planning_trace_preview_and_frozen_generation_survive_reopen() {
         let findings = w.gate_state().unwrap_err();
         assert!(findings.iter().any(|s| s.contains("Planungsgrundlage")), "{findings:?}");
         assert!(w.accept_proposal().is_err());
+        assert!(w.accept_proposal_with(true).is_err());
         assert!(w.discard_proposal().is_some());
         assert_eq!(w.doc.page_nums(), pages);
         let made = w.engineering_generate("H30").unwrap();

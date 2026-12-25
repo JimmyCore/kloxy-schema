@@ -78,6 +78,11 @@ fn authored_families_reopen_under_both_profiles() {
                     let incompatible = script.replace(&format!(",{labels});"), &format!(",{labels},[{{kind:'running',command:'H01.PU001.S01',feedback:'H01.PU001.S01'}}]);"));
                     assert_ne!(script, incompatible);
                     run(&preview, json!(incompatible), 5);
+                    let guard = "kx.plant.advice({key:'H01',targets:['principle'],required:['pump','pump']});kx.plant.advice({key:'H01',targets:['principle']});";
+                    let denied = script.replace("return kx.plant.draw", &format!("{guard}return kx.plant.draw"));
+                    run(&preview, json!(denied), 5);
+                    let batch = json!({"version":1,"operations":[{"op":"plan","actions":actions},{"op":"advice","request":{"targets":["principle"],"key":"H01","incomplete":true}},{"op":"draw","family":"heating","drawing":info["drawings"][0]["id"],"title":title}]});
+                    run(&["native", "batch", &path, "--revision", base, "--preview"], batch, 5);
                     let partial = run(&preview, json!("return kx.plant.assess('heating');"), 0);
                     assert_eq!(partial["value"]["eligible"], false);
                 }
@@ -92,6 +97,14 @@ fn authored_families_reopen_under_both_profiles() {
             }
             let first_view = run(&preview, json!(script), 0);
             let drawing = &first_view["value"];
+            let review = &first_view["project"]["drawingReview"];
+            assert_eq!(review["status"], "partial", "{family} {review}");
+            assert_eq!(review["engineeringRelease"], false);
+            assert!(!review["pending"].as_array().unwrap().is_empty());
+            assert_eq!(review["faults"], json!([]));
+            for field in ["physical.paths", "print.warnings", "handover.points"] {
+                assert!(review["observed"].as_array().unwrap().iter().any(|c| c["field"] == field));
+            }
             assert_eq!(drawing["title"], title);
             let groups = drawing["groups"].as_array().unwrap();
             assert_eq!(groups[0]["principle"], first + 1);
@@ -141,11 +154,15 @@ fn authored_families_reopen_under_both_profiles() {
             assert!(!overview["items"].as_array().unwrap().is_empty());
             let repeat = run(&["native", "run", saved, "--revision", revision, "--preview"], json!(script), 0);
             assert_eq!(repeat["value"], *drawing);
+            assert_eq!(repeat["project"]["drawingReview"], *review);
             assert_eq!(repeat["project"]["changed"], false);
             assert_eq!(repeat["project"]["undo"], 0);
             let again = format!("return kx.plant.draw(kx.project.info().drawings[0]!.id,'{family}','Overwrite');");
             run(&["native", "run", saved, "--revision", revision, "--preview"], json!(again), 5);
             if first == 100 && family == "heating" {
+                for echo in [false, true] {
+                    damaged_copy(root, saved, &script, groups[0]["field"].as_i64().unwrap(), echo);
+                }
                 regenerate(root, &copy, saved, &script, groups[0]["field"].as_i64().unwrap());
             }
             if first == 100 && family == "cooling" {
@@ -232,4 +249,43 @@ fn regenerate(root: &Path, copy: &str, saved: &str, script: &str, field: i64) {
     cli(root, &["native", "run", file, "--revision", deleted["revision"].as_str().unwrap(), "--preview"], json!(changed), 5);
     assert_eq!(info(file), deleted);
     assert_eq!(info(saved), current);
+}
+
+/// Inject each fault into a different saved copy. A script cannot hide host findings with its return value.
+fn damaged_copy(root: &Path, saved: &str, script: &str, field: i64, echo: bool) {
+    use kxmodel::edit::Edit;
+    let folder = if echo { "Echo" } else { "Clipping" };
+    let draft = kxcore::jobs::ProjectDraft::open(&root.join(saved)).unwrap();
+    let file = draft.publish(&root.join(folder)).unwrap();
+    let path = file.to_str().unwrap();
+    let mut w = kxcore::Workspace::open(&root.join(folder).join("Project.kxs"));
+    let model = w.doc.model(field).unwrap();
+    if echo {
+        let device = model.devices.iter().find(|d| d.tag().trim_start_matches('-') == "PU001").unwrap();
+        let pin = |key: &str| device.pins.iter().find(|p| p.name == key).unwrap().at;
+        let (from, to) = (pin("S"), pin("R"));
+        w.doc.edit(field, |book| kxsdk::api::ops::apply(book, field, |sheet| Edit::AddWire { sheet, from, to, stroke: None })).unwrap();
+    } else {
+        let [x, y, width, height] = model.header.paper;
+        w.doc
+            .edit(field, |book| kxsdk::api::ops::apply(book, field, |sheet| Edit::AddText { sheet, at: [x + width - 1., y + height / 2.], text: "Abgeschnittene Beschriftung".into(), size: 12. }))
+            .unwrap();
+    }
+    w.save().unwrap();
+    drop(w);
+    let before = cli(root, &["native", "info", path], Value::Null, 0);
+    let revision = before["revision"].as_str().unwrap();
+    let body = json!(script.replace("return kx.plant.draw", "kx.plant.draw") + "return true;");
+    let preview = cli(root, &["native", "run", path, "--revision", revision, "--preview"], body.clone(), 0);
+    assert_eq!(preview["value"], true);
+    let review = &preview["project"]["drawingReview"];
+    assert_eq!(review["status"], "blocked", "{review}");
+    let expected = if echo { "physical.paths" } else { "print.warnings" };
+    assert!(review["faults"].as_array().unwrap().iter().any(|f| f["check"]["field"] == expected), "{review}");
+    if !echo {
+        assert!(review["faults"].to_string().contains("beschnitten"));
+    }
+    cli(root, &["native", "run", path, "--revision", revision, "--copy", "Rejected", "--expect", preview["previewId"].as_str().unwrap()], body, 4);
+    assert!(!root.join("Rejected").exists());
+    assert_eq!(cli(root, &["native", "info", path], Value::Null, 0), before);
 }

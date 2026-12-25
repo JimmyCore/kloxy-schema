@@ -507,6 +507,24 @@ for a table comparison against planning evidence. Each accepts up to 128 rows.
 The host resolves exact equipment and named pins using the separately reviewed
 `native products` operation. A script has no catalogue write permission.
 
+### Drawing review
+
+After a native drawing request, inspect `project.drawingReview` in the host preview.
+The host reopens a private copy and checks it independently of the script return
+value. `groups` links principle and electrical sheets to point keys. `list` identifies
+the data point list. Match `observed`, `pending` and `faults` by object, field and rule.
+
+* `partial` permits an editable copy after the same checks pass again in staging.
+  Article variants, functional evidence and normative clauses may still be open.
+  `engineeringRelease` stays false.
+* `blocked` prevents publication. Compare expected and observed values, correct the
+  source and request a fresh preview. A missing mandatory check or a changed report
+  also prevents publication.
+
+Advice in the same transaction retains required roles and unresolved equipment or
+path conflicts. Repeat the study after changing its inputs. A separate job needs
+its own brief. Advice never grants write permission.
+
 ### Planning advice
 
 Use `kx.plant.advice(request)` in a native preview or the following operation in

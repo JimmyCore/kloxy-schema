@@ -41,7 +41,12 @@ impl Workspace {
             if !actions.is_empty() || input.token.is_some() {
                 return Err("Vergleich einzeln abrufen".into());
             }
-            let result = self.study(serde_json::from_str(&study).map_err(|e| e.to_string())?)?;
+            let task = self.ai.sessions[si].id;
+            let input: Value = serde_json::from_str(&study).map_err(|e| e.to_string())?;
+            if input["kind"] == "advice" {
+                self.ai.sessions[si].drawing_preview = None;
+            }
+            let result = self.study(input, Some(task))?;
             return Ok((result, "Abfrage abgeschlossen. Keine Freigabe.".into()));
         }
         let request = Request { actions, revision: input.revision, target };

@@ -1446,8 +1446,8 @@ Follow the prerequisites in each linked package. Mark a code row
 | EAG-05 | [Guide the next decision](reference/engineering-agent.md#eag-05) | Ask only a consequential question, remember delegated and deferred choices and continue independent work. | done |
 | EAG-06 | [Recommend equipment](reference/engineering-agent.md#eag-06) | Reuse installed variants or propose compatible candidates with evidence, alternatives and remaining limits. | done |
 | EAG-07 | [Check the design before placement](reference/engineering-agent.md#eag-07) | Catch a missing function or invalid path before placing anything in the affected branch. | done |
-| EAG-08 | [Generate a private proposal](reference/engineering-agent.md#eag-08) | Return editable linked views or an explicit partial result. Every agent drawing route enforces the same prerequisites. | open (code) |
-| EAG-09 | [Verify, repair and resume](reference/engineering-agent.md#eag-09) | Detect physical and layout faults, bound repairs and preserve a manual edit through revalidation and reopen. | open (code) |
+| EAG-08 | [Generate a private proposal](reference/engineering-agent.md#eag-08) | Return editable linked views or an explicit partial result. Every agent drawing route enforces the same prerequisites. | done |
+| EAG-09 | [Verify, repair and resume](reference/engineering-agent.md#eag-09) | Detect physical and layout faults, bound repairs and preserve a manual edit through revalidation and reopen. | done |
 | EAG-10 | [Deliver the built-in conversation](reference/engineering-agent.md#eag-10) | A planner can take an unscripted request from a blank or existing project to comparison and resume in the editor. | open (code) |
 | EAG-11 | [Deliver the coding-agent workflow](reference/engineering-agent.md#eag-11) | A coding agent can discover the contract and produce the same decisions and editable proposal using the local SDK. | open (code) |
 | EAG-12 | [Assemble the agent candidate](reference/engineering-agent.md#eag-12) | Produce a reproducible candidate, replay matrix and evidence export for both callers across all five families. | open (code) |

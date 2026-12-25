@@ -1,5 +1,7 @@
 //! Shared read-only decisions for the workspace and revision-bound native sessions.
 mod design;
+mod guard;
+pub(crate) use guard::Guard;
 mod pump;
 
 use kxproject::{

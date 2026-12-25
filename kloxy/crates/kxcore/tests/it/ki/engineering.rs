@@ -844,6 +844,19 @@ fn conversation_compares_heating_and_changed_ventilation_on_their_own_revision()
         s.ctx_page = page;
         s.push(Who::User, request, vec![]);
         let base = w.doc.project.as_ref().unwrap().project.planning_revision();
+        if preset == "h01-ch" {
+            let advice = json!({"kind":"advice","data":{"revision":base,"request":{"targets":["principle"],"key":"H01","required":["pump","pump"]}}});
+            let result = tool(&mut w, task, "engineering_planning", json!({"study":advice.to_string()}));
+            assert_eq!(result["outputs"]["principle"]["missingRoles"], json!(["pump"]));
+            let preview = tool(&mut w, task, "engineering_generate", json!({"codes":["H01"],"preview":true}));
+            assert!(preview["items"][0]["skipped"].as_str().unwrap().contains("fehlen"), "{preview}");
+            assert!(w.ai_tool(task, "engineering_generate", &json!({"codes":["H01"]})).is_err());
+            for (name, input) in [("build_typicals", json!({})), ("copy_pages", json!({})), ("run_script", json!({"code":"return kx.build_typicals({})"}))] {
+                assert!(w.ai_tool(task, name, &input).is_err());
+            }
+            assert!(!w.proposal_open());
+            assert_eq!(w.doc.project.as_ref().unwrap().project.planning_revision(), base);
+        }
         let row = json!({"id":id,"key":"power","value":power,"unit":"kW","input":"brief","document":"Brief","version":"1","location":"1","author":"Test"});
         let mut args = json!({"revision":base,"target":"brief","rows":[row]});
         let draft = tool(&mut w, task, "engineering_planning", args.clone());

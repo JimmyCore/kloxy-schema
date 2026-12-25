@@ -85,7 +85,7 @@ impl Preview<'_> {
         }
         self.job.validate()?;
         let permissions = self.permissions;
-        self.job.finish().publish_guarded(target, history, || permissions.valid())
+        self.job.publish(target, history, || permissions.valid())
     }
 }
 
@@ -155,5 +155,9 @@ fn transaction<'a>(
         return Err("Auftrag abgebrochen.".into());
     }
     job.validate()?;
+    job.review_drawing(|| permissions.valid())?;
+    if !permissions.valid() {
+        return Err("Auftrag abgebrochen.".into());
+    }
     Ok(Preview { calls, archive: false, job, value, permissions })
 }

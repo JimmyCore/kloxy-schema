@@ -105,6 +105,9 @@ pub struct NativeJob {
     base: String,
     attachment: Option<std::path::PathBuf>,
     complete: bool,
+    drawing: Option<super::super::starter::examples::Family>,
+    review: Option<Value>,
+    guard: crate::jobs::advice::Guard,
     past: Vec<Step>,
     future: Vec<Step>,
 }
@@ -140,7 +143,7 @@ impl ProjectDraft {
             return Err("Projektstand geändert.".into());
         }
         self.check()?;
-        Ok(NativeJob { complete: false, draft: self, attachment: None, base: base.into(), past: vec![], future: vec![] })
+        Ok(NativeJob { guard: Default::default(), complete: false, drawing: None, review: None, draft: self, attachment: None, base: base.into(), past: vec![], future: vec![] })
     }
 }
 
@@ -165,6 +168,9 @@ impl NativeJob {
         if let Some(g) = &self.draft.generated {
             info["drawing"] = g.result.clone();
             info["changed"] = true.into();
+        }
+        if let Some(review) = &self.review {
+            info["drawingReview"] = review.clone();
         }
         info
     }
@@ -204,16 +210,32 @@ impl NativeJob {
         }
         Ok(json!(result))
     }
+    fn check_family(&self, family: super::super::starter::examples::Family) -> Result<(), String> {
+        use super::super::starter::examples::Family::*;
+        let roots: &[&str] = match family {
+            Heating => &["H01"],
+            Cooling => &["K01"],
+            Rooms => &["R01"],
+            Ventilation => &["L01"],
+            Combined => &["H02", "L02"],
+        };
+        for root in roots {
+            self.guard.check(self.draft.project(), root)?;
+        }
+        Ok(())
+    }
     fn change(&mut self, op: Operation) -> Result<Value, String> {
         if self.complete {
             return Err("Zeichnung bereits abgeschlossen.".into());
         }
         if let Operation::Draw { drawing, family, title, labels, intent } = op {
             family.check_intent(&intent)?;
+            self.check_family(family)?;
             if self.past.len() >= 32 {
                 return Err("Änderungslimit erreicht.".into());
             }
             let (result, delta) = self.draft.generate(drawing, family, &title, &labels)?;
+            self.drawing = Some(family);
             self.complete = self.draft.generated.is_some();
             if !delta.is_empty() {
                 self.past.push(Step { delta, attachment: None });
@@ -223,7 +245,7 @@ impl NativeJob {
         }
         let p = &mut self.draft.draft;
         match op {
-            Operation::Advice { request } => return crate::jobs::advice::advise(p, *request),
+            Operation::Advice { request } => return self.guard.study(p, *request),
             Operation::PumpCandidates { request } => {
                 if request.variants.is_empty() || request.variants.len() > 128 {
                     return Err("Pumpenvarianten prüfen.".into());
@@ -236,7 +258,14 @@ impl NativeJob {
                 }
                 return p.planning().lookup_equipment(&request);
             }
-            Operation::Assess { family, intent } => return Ok(super::super::starter::examples::assess(p, family, &intent)),
+            Operation::Assess { family, intent } => {
+                let mut result = super::super::starter::examples::assess(p, family, &intent);
+                if let Err(e) = self.check_family(family) {
+                    result["eligible"] = json!(false);
+                    result["reason"] = json!(e);
+                }
+                return Ok(result);
+            }
             Operation::History {} => return Ok(json!(self.draft.history()?)),
             Operation::Info {} => return Ok(self.info()),
             Operation::Query { request } => return self.query(request),
@@ -313,7 +342,15 @@ impl NativeJob {
     pub(crate) fn validate(&self) -> Result<(), String> {
         self.draft.check()
     }
-    pub(crate) fn finish(self) -> ProjectDraft {
-        self.draft
+    pub(crate) fn review_drawing(&mut self, allowed: impl Fn() -> bool) -> Result<(), String> {
+        if let Some(family) = self.drawing {
+            self.review = Some(self.draft.review_copy(family, allowed)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn publish(self, target: &std::path::Path, history: bool, allowed: impl Fn() -> bool) -> Result<std::path::PathBuf, String> {
+        let review = self.drawing.map(|family| self.review.as_ref().map(|v| (family, v)).ok_or("Zeichnungsprüfung fehlt.")).transpose()?;
+        self.draft.publish_reviewed(target, history, allowed, review)
     }
 }

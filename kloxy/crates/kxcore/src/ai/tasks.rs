@@ -216,6 +216,7 @@ impl Workspace {
         if self.task_index(key.as_deref()).len() != before {
             self.ai.index_dirty.insert(folder);
         }
+        self.drawing_guards.remove(&id);
         self.ai.saved_fp.remove(&id);
         if let Some(d) = self.task_dir(key.as_deref()) {
             let _ = std::fs::remove_file(d.join(format!("{id}.json")));

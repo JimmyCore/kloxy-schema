@@ -403,6 +403,15 @@ impl Workspace {
             if self.doc.generation_owner(&project, code)? != owner {
                 return Err("Anlagenzuordnung unklar.".into());
             }
+            if let Some(guard) = self.drawing_guards.get(&self.ai.sessions[si].id) {
+                if let Err(reason) = guard.check_plant(&project, owner, code) {
+                    if !input.preview {
+                        return Err(reason);
+                    }
+                    answer.items.push(json!({"plant":row.plant,"code":code,"skipped":reason,"pending_checks":["Planung klären"]}));
+                    continue;
+                }
+            }
             let scope = project.planning_context(owner, None);
             if let Some(reason) = scope.as_ref().and_then(|p| p.blocked.as_ref()) {
                 if !input.preview {

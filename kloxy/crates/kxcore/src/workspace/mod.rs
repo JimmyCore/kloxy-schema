@@ -92,6 +92,7 @@ pub struct Workspace {
     pub view: View,
     pub(crate) tool: ToolState,
     pub ai: kxagents::runtime::AiRuntime,
+    pub(crate) drawing_guards: std::collections::BTreeMap<u64, crate::jobs::advice::Guard>,
     pub automations: crate::ai::automation::Studio,
     /// saving leaves the write-back into an EWF project to a worker ([`Workspace::write_back_job`]) instead of doing it
     /// before it returns

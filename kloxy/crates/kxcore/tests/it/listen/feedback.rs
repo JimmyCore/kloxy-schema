@@ -172,6 +172,11 @@ fn run(linked: bool, school: bool, automatic: bool) -> Value {
     if automatic {
         use kxcore::ai::evidence::assertions::Stop;
         assert!(suite.repair_until_checked(&mut w, "stale", 1).is_err());
+        let cancelled = suite.repair_guarded(&mut w, &failed.revision, 3, || false).unwrap();
+        assert_eq!(cancelled.stop, Stop::Cancelled);
+        assert_eq!(cancelled.initial.revision, failed.revision);
+        assert_eq!(cancelled.assessment.revision, failed.revision);
+        assert!(cancelled.attempted.is_empty());
         let exhausted = suite.repair_until_checked(&mut w, &failed.revision, 0).unwrap();
         assert_eq!(exhausted.stop, Stop::Budget);
         assert!(exhausted.attempted.is_empty());

@@ -61,6 +61,7 @@ impl Route {
                         "engineering_planning"
                             | "engineering_capture"
                             | "engineering_generate"
+                            | "engineering_repair"
                             | "run_agents"
                             | "list_tasks"
                             | "task_detail"
@@ -116,7 +117,7 @@ impl Workspace {
 
     pub(super) fn plant_conversation(&self, i: usize) -> bool {
         let s = &self.ai.sessions[i];
-        requests(s).any(whole_plant)
+        self.drawing_guards.contains_key(&s.id) || requests(s).any(whole_plant)
     }
 
     pub(super) fn planner_decision_required(&self) -> bool {
@@ -175,6 +176,10 @@ impl Workspace {
             self.ensure_task_project(owner)?;
         }
         let session = &self.ai.sessions[owner];
+        if !self.plant_conversation(owner) && session.intent.as_ref().is_some_and(|i| !i.plants.is_empty()) && matches!(name, "build_typicals" | "copy_pages" | "engineering_plant_copy" | "run_script")
+        {
+            return Err("Anlagenauftrag nur über geprüfte Generierung ausführen.".into());
+        }
         if !self.plant_conversation(owner) || (register::reads(name) && !matches!(name, "engineering_planning" | "engineering_generate" | "engineering_capture")) {
             return Ok(None);
         }
@@ -190,6 +195,9 @@ impl Workspace {
         }
         if owner != si {
             return Err("Anlagenauftrag im Hauptgespräch prüfen. Unteraufträge dürfen nur lesen.".into());
+        }
+        if name == "engineering_repair" && session.intent.is_some() && self.doc.proposal.current.as_ref().is_some_and(|p| p.session_id == session.id) {
+            return Ok(None);
         }
         let codes: Vec<_> = match name {
             "engineering_planning" => {
@@ -217,7 +225,7 @@ impl Workspace {
                 }
             }
         }
-        let state = json!([name, args, selected, self.doc.gen, self.doc.project_revision(), self.doc.settings_revision(), self.doc.rules_revision(), self.doc.catalog_revision()]);
+        let state = json!([name, args, selected, session.intent, self.doc.gen, self.doc.project_revision(), self.doc.settings_revision(), self.doc.rules_revision(), self.doc.catalog_revision()]);
         let key = state.to_string();
         if key.len() > 128 * 1024 {
             return Err("Auftrag für eine Vorschau zu gross. Anlagen einzeln prüfen.".into());

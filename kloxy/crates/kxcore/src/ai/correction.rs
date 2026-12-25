@@ -104,7 +104,11 @@ fn reroute(w: &mut Workspace, sheet: &Sheet, e: &ExpectedDevice) -> Result<Chang
 
 impl Workspace {
     pub(super) fn repair_revision(&self, task: u64) -> String {
-        format!("{task}/{}/{}", self.doc.project_revision(), self.doc.gen)
+        let session = self.ai.sessions.iter().find(|s| s.id == task);
+        let intent = session.and_then(|s| s.intent.as_ref());
+        let state = serde_json::json!([intent, self.drawing_guards.get(&task), self.doc.task_key(), self.doc.settings_revision(), self.doc.catalog_revision(), self.doc.rules_revision()]);
+        let basis = kxsdk::api::plant::regenerate::fnv_hex(&state.to_string());
+        format!("{task}/{}/{}/{basis}", self.doc.project_revision(), self.doc.gen)
     }
 
     pub(super) fn correct_proposal(&mut self, si: usize, a: Repair) -> ToolResult {

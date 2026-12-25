@@ -119,7 +119,7 @@ fn planner() -> String {
     }
 }
 impl Workspace {
-    pub(crate) fn study(&self, input: Value) -> Result<Value, String> {
+    pub(crate) fn study(&mut self, input: Value, task: Option<u64>) -> Result<Value, String> {
         use crate::plant::plc;
         #[derive(serde::Deserialize)]
         #[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
@@ -137,7 +137,11 @@ impl Workspace {
                 if p.planning_revision() != revision {
                     return Err("Planung geändert. Übersicht erneut laden.".into());
                 }
-                crate::jobs::advice::advise(&p, *request)
+                if let Some(id) = task {
+                    self.drawing_guards.entry(id).or_default().study(&p, *request)
+                } else {
+                    crate::jobs::advice::advise(&p, *request)
+                }
             }
             Study::Context { revision, query } => {
                 if p.planning_revision() != revision {
@@ -190,7 +194,7 @@ impl Workspace {
     }
     pub fn planning(&mut self, input: Value, token: Option<String>) -> Result<Value, String> {
         if token.is_none() && input.get("study").is_some() {
-            return Ok(json!({"study":self.study(input["study"].clone())?}));
+            return Ok(json!({"study":self.study(input["study"].clone(),None)?}));
         }
         let request: Request = serde_json::from_value(input).map_err(|e| e.to_string())?;
         match token {
