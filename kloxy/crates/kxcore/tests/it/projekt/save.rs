@@ -80,3 +80,57 @@ fn save_as_writes_a_copy_with_the_unsaved_changes_and_leaves_the_original_alone(
     assert_eq!(std::fs::read(&page_file).unwrap(), before);
     assert_eq!(count(&Workspace::open(&target)), n0);
 }
+
+#[test]
+fn manual_annotation_survives_failed_save_and_discard_in_every_store() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    for format in ["kxs", "kxp", "ewf"] {
+        let proj = kxtest::Projekt::mehrzweckhalle(&format!("manual-{format}"));
+        let mut w = if format == "ewf" { Workspace::open(proj.path()) } else { super::kxs_of(proj.path()) };
+        if format == "kxp" {
+            assert!(w.project_create().ok);
+        }
+        let path = if format == "ewf" { proj.path().to_owned() } else { proj.path().with_extension("kxs") };
+        w.set_view_page(PAGE);
+        w.view.set_sel_page(PAGE);
+        let task = w.ai_new_task(1).unwrap();
+        w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap().ctx_page = PAGE;
+        w.ai_tool(task, "add_text", &serde_json::json!({"x":600,"y":300,"text":"Discard me"})).unwrap();
+        assert!(exec(&mut w, "tool.text").ok);
+        assert!(w.input(ev("down", 305., 405.)).ask_text.is_some());
+        assert!(exec_arg(&mut w, "tool.text.commit", Some("12\nManual note")).ok);
+        assert!(exec(&mut w, "tool.select").ok);
+        let note = w.doc.model(PAGE).unwrap().texts.iter().find(|t| t.text == "Manual note").unwrap().id;
+        w.select_ids(PAGE, [note]);
+        let other = w.doc.page_nums().into_iter().find(|n| *n != PAGE).unwrap();
+        let neighbour = w.doc.page_items(other);
+        assert!(w.begin_desktop_save(None).is_err());
+        assert!(w.save().is_err());
+        let unsafe_copy = proj.path().with_extension("unconfirmed.kxs");
+        assert!(w.save_as(&unsafe_copy).is_err());
+        assert!(!unsafe_copy.exists());
+        assert!(w.discard_proposal().is_some());
+        assert_eq!(w.view.selection(), &[note], "{format}");
+        assert!(std::sync::Arc::ptr_eq(&neighbour, &w.doc.page_items(other)), "{format}");
+        let texts = |w: &Workspace| w.doc.model(PAGE).unwrap().texts.iter().filter(|t| t.text == "Manual note" || t.text == "Discard me").map(|t| t.text.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&w), ["Manual note"]);
+        assert!(w.undo());
+        assert!(texts(&w).is_empty());
+        assert!(w.redo());
+        assert_eq!(texts(&w), ["Manual note"]);
+        let expected = w.doc.list_data("geraete").unwrap().rows;
+        let invalid = proj.path().with_extension("occupied");
+        std::fs::write(&invalid, b"occupied").unwrap();
+        assert!(w.save_as(&invalid.join("copy.kxs")).is_err());
+        assert!(w.doc.is_dirty());
+        assert_eq!(texts(&w), ["Manual note"]);
+        w.save().unwrap();
+        drop(w);
+        let mut reopened = Workspace::open(&path);
+        assert_eq!(texts(&reopened), ["Manual note"], "{format}");
+        assert_eq!(reopened.doc.list_data("geraete").unwrap().rows, expected);
+        if format == "kxp" {
+            assert!(reopened.project_state().file.is_some());
+        }
+    }
+}

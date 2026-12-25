@@ -214,7 +214,11 @@ impl Workspace {
     /// also on the same pages. If the user edited objects of the AI, they stay as the user left them.
     pub fn discard_proposal(&mut self) -> Option<String> {
         let p = self.doc.proposal.current.take()?;
-        let (agent, session_id, page) = (p.agent.clone(), p.session_id, p.page);
+        let (agent, session_id) = (p.agent.clone(), p.session_id);
+        let selection = (self.view.sel_page(), self.view.selection().to_vec());
+        // An annotation has no shared register or cross-sheet dependencies.
+        let local = (!p.authorities.is_empty() && p.authorities.iter().all(|a| a.tool == "add_text") && p.settings.is_empty() && p.point_edits.is_empty() && self.doc.proposal.project.is_empty())
+            .then(|| p.touched().into_iter().map(|(page, _)| page).collect::<std::collections::BTreeSet<_>>());
         // the discarded proposal stays as a side branch (from memory, the file stays untouched)
         let title = self.task_title(session_id);
         let warn = self.ver_note(Note { ai: true, move_head: false, ..Note::new(VerKind::Verworfen, &title, &agent) }).map(|n| format!(" {n}"));
@@ -224,14 +228,13 @@ impl Workspace {
         self.doc.kloxy_unchanged_since(self.doc.proposal.started_at, self.doc.proposal.started_unsaved);
         let project = std::mem::take(&mut self.doc.proposal.project);
         self.doc.merge_project(&project, false);
-        self.view.clear_selection();
+        self.select_ids(selection.0, selection.1);
         self.finish_proposal_session(session_id, "Vorschlag verworfen.");
-        // taking back can touch any page (e.g. new pages of the agent)
-        for n in self.doc.loaded_pages() {
+        let affected = local.filter(|pages| !pages.is_empty()).map(|pages| pages.into_iter().collect()).unwrap_or_else(|| self.doc.loaded_pages());
+        for n in affected {
             self.doc.touch(n);
             self.ai.changed_pages.insert(n);
         }
-        let _ = page;
         self.ai.bump();
         self.release_write_waiters();
         let kept = match kept {

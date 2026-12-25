@@ -68,13 +68,12 @@ impl Workspace {
         self.begin_write(arg, Some(target))
     }
     fn begin_write(&mut self, reason: Option<String>, path: Option<PathBuf>) -> Result<DesktopSave, String> {
+        self.doc.proposal.guard()?;
         let target = path.map(|path| CopyTarget { path, old: self.doc.path.clone(), warnings: vec![] });
         let page = self.view.page();
         self.studio_trigger("save", page)?;
         self.settle_follow();
-        if self.doc.proposal.project_work_waits() {
-            return Err(super::PROPOSAL_OPEN.into());
-        }
+        self.doc.proposal.guard()?;
         let handles = self.view.selection().iter().copied().map(kxmodel::handle).collect();
         self.settle_for_save();
         let back = target.is_none() && self.prepare_write_back(reason.as_deref());
@@ -139,6 +138,7 @@ impl Workspace {
         if self.doc.kloxy.is_none() {
             return Err("Kein Schema geöffnet".into());
         }
+        self.doc.proposal.guard()?;
         self.settle_for_save();
         self.save_settled(reason)
     }
@@ -154,6 +154,7 @@ impl Workspace {
     }
 
     pub(crate) fn save_settled(&mut self, reason: Option<&str>) -> Result<Option<PathBuf>, String> {
+        self.doc.proposal.guard()?;
         let back = self.prepare_write_back(reason);
         self.doc.save_kloxy()?;
         if back {
@@ -183,6 +184,7 @@ impl Workspace {
     /// Save as: copy of the schematic at `target` (a `.kxs` folder, must not exist); afterwards the copy is the open
     /// schematic, the original stays unchanged. The folder beside the schematic (versions, revisions) goes along.
     pub fn save_as(&mut self, target: &Path) -> Result<PathBuf, String> {
+        self.doc.proposal.guard()?;
         let target = destination(target);
         let k = self.doc.kloxy.as_mut().ok_or("Kein Schema geöffnet")?;
         k.folder.save_as(&target).map_err(|e| e.to_string())?;
