@@ -636,7 +636,8 @@ impl History for Project {
         let symbols = Keyed::between(&mark.symbols, &self.folder.data.symbols, |s| s.name.clone());
         // the models before need the register as it was
         let mut before = std::borrow::Cow::Borrowed(&self.folder.data);
-        if !pairs.is_empty() && !(placements.is_empty() && devices.is_empty() && cables.is_empty() && symbols.is_empty()) {
+        let register_unchanged = placements.is_empty() && devices.is_empty() && cables.is_empty() && symbols.is_empty();
+        if !pairs.is_empty() && !register_unchanged {
             let data = before.to_mut();
             data.placements.clone_from(&mark.placements);
             data.devices.clone_from(&mark.devices);
