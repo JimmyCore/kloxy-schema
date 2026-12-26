@@ -146,7 +146,19 @@ fn authored_families_reopen_under_both_profiles() {
                 assert_eq!(check["revision"], revision);
                 match check["field"].as_str().unwrap() {
                     "print.warnings" => assert!(check["observed"].is_array()),
-                    "article.variant" | "function.evidence" | "normative.clause" => assert_eq!(check["status"], "unverified"),
+                    "article.variant" | "function.evidence" | "normative.clause" => {
+                        assert_eq!(check["status"], "unverified");
+                        let request = &check["requiredEvidence"];
+                        match check["field"].as_str().unwrap() {
+                            "article.variant" => {
+                                assert_eq!(request["kind"], "catalogue");
+                                assert!(request["points"].as_array().unwrap().iter().all(|point| point.as_str().unwrap().starts_with(request["device"].as_str().unwrap())));
+                            }
+                            "normative.clause" => assert_eq!(request["kind"], "independentClause"),
+                            _ if check["object"] == "operatingModes" => assert_eq!(request["tests"].as_array().unwrap().len(), groups.len()),
+                            _ => assert!(request["kind"].is_string()),
+                        }
+                    }
                     _ => assert_eq!(check["status"], "verified", "{family} {check}"),
                 }
             }

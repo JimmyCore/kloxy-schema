@@ -39,6 +39,16 @@ fn valid(row: &Value) -> bool {
     } else {
         "failed"
     };
+    if matches!(row["field"].as_str(), Some("function.evidence" | "normative.clause" | "article.variant" | "signal.range")) {
+        let request = &row["requiredEvidence"];
+        if status == "verified" {
+            if !request.is_null() {
+                return false;
+            }
+        } else if request["kind"].as_str().is_none_or(str::is_empty) {
+            return false;
+        }
+    }
     row["rule"] == rule && row["source"] == source && !expected.is_null() && row["status"] == status && row["severity"] == if status == "verified" { "info" } else { "blocker" }
 }
 

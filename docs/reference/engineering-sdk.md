@@ -619,6 +619,18 @@ dependencies, process neighbours, actual field paths, printed pages and point li
 Descriptions, overrides and test obligations belong to the native project. The
 report includes the source revision, applicable case, object, field, expected and
 observed values. Open questions and absent evidence block verification with exit 5.
+For unresolved product, signal, function and clause checks, read
+`checks[].requiredEvidence` together with `appliesTo`, `revision`, `object` and `field`.
+After an edit rerun verification on the new revision. Never submit the request itself
+as evidence. Keep the following inputs with their owners.
+
+| Field | Handover |
+|---|---|
+| `article.variant` | Catalogue owner supplies the released order, market, revision, reviewed facts, named electrical pins and linked principle view. Match the plant on both sheets and the local device tag. H02.T01 and L02.T01 have distinct bindings even though both tags are TF001. |
+| `signal.range` | Designer supplies the sourced actuation choice for the device. Compare the stored command point and its offset with the reviewed Y input where available. The supported spans are alternatives. A matching drawing alone leaves product evidence open. |
+| `function.evidence` | Resolve the indicated planning fact, room schedule, bus assignments or specific commissioning tests. Obtain dated observations on current definitions. A combined operating mode needs both plant records. |
+| `normative.clause` | Independent reviewers freeze the exact reference and positive and negative controls in the [clause review](schema-verification.md#independent-evidence-input). The native checker cannot sign off a standard. |
+
 Existing commissioning results whose definitions lack the new equipment or
 signal dependencies may require rechecking after an upgrade.
 A changed source returns exit 4. The examples leave controller and field acceptance

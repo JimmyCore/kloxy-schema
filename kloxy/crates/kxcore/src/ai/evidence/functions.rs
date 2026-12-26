@@ -268,8 +268,10 @@ pub fn inspect(w: &mut Workspace, preset: &str, revision: &str) -> Result<Value,
         checks.push(Check::compare("CH-SCOPE", "R01", "requirements.cooling", json!({"planned":24,"coolingDemands":23,"exception":"R01.07"}), room_scope(w).unwrap_or_default()));
     }
     process(w, &f, &mut checks)?;
+    let mut roles = std::collections::BTreeMap::new();
     for row in interfaces["roles"].as_array().ok_or("Schnittstellen fehlen.")? {
         let id = row["role"].as_str().ok_or("Kennung fehlt.")?;
+        roles.insert(id, row);
         if row["range"] != "notRequired" {
             checks.push(Check::compare("CH-SIGNAL", id, "signal.range", json!("matched"), if row["range"] == "missing" { Value::Null } else { row["range"].clone() }));
         }
@@ -323,6 +325,11 @@ pub fn inspect(w: &mut Workspace, preset: &str, revision: &str) -> Result<Value,
         .into_iter()
         .map(|c| {
             let mut v = json!(c);
+            if c.status != Status::Verified {
+                if let Some(requirement) = super::requirements::requirement(c.field, &c.object, preset, roles.get(c.object.as_str()).copied()) {
+                    v["requiredEvidence"] = requirement;
+                }
+            }
             v["revision"] = json!(revision);
             v["appliesTo"] = json!(preset);
             v["severity"] = json!(if c.status == Status::Verified { "info" } else { "blocker" });

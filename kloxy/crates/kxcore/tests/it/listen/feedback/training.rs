@@ -28,6 +28,7 @@ pub(super) fn collect(coverage: &Value) -> Value {
             let checks = independent["checks"].as_array_mut().unwrap();
             let scope = checks.iter_mut().find(|row| row["field"] == "normative.clause").unwrap();
             assert_eq!(scope["status"], "unverified");
+            scope.as_object_mut().unwrap().remove("requiredEvidence");
             scope["observed"] = json!("reviewed");
             scope["review"] = clauses;
             scope["severity"] = json!("info");
@@ -147,6 +148,11 @@ pub(super) fn consistent(samples: &Value) -> bool {
 }
 
 pub(super) fn mutations(samples: &Value) {
+    let mut missing = samples.clone();
+    let checks = missing["combined-ch"]["independent"]["checks"].as_array_mut().unwrap();
+    let role = checks.iter_mut().find(|r| r["field"] == "article.variant" && r["object"] == "H02.T01").unwrap();
+    role.as_object_mut().unwrap().remove("requiredEvidence");
+    assert!(!consistent(&missing));
     for fault in ["remove", "duplicate", "status", "value", "source", "object", "expected"] {
         let mut altered = samples.clone();
         let rows = altered["h01-ch"]["independent"]["checks"].as_array_mut().unwrap();

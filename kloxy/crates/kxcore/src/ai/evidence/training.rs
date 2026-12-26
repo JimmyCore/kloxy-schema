@@ -125,6 +125,18 @@ pub fn review(w: &mut Workspace, preset: &str) -> Result<DrawingReview, String> 
     Ok(DrawingReview { revision, paths, records, issued: false })
 }
 
+// A controller output must drive the reviewed device input, including the offset.
+fn command_matches(facts: &[kxcatalog::equipment::evidence::Fact], range: Option<&str>) -> bool {
+    use kxcatalog::{equipment::evidence::Fact, ConnRole};
+    let Some(function) = unique(facts.iter().filter_map(|f| match f {
+        Fact::Endpoint { name, function, role: ConnRole::SignalIn, .. } if name == "Y" => Some(function),
+        _ => None,
+    })) else {
+        return false;
+    };
+    facts.iter().any(|f| matches!(f, Fact::Signal{function: name,code} if name == function && Some(code.as_str()) == range))
+}
+
 /// Compare the current editable drawing with its bound planning evidence.
 /// Missing project decisions are reported separately from contradictory signals.
 pub fn interfaces(w: &Workspace) -> Result<Value, String> {
@@ -133,15 +145,20 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
     let p = &link.project;
     let store = w.doc.kloxy.as_ref().ok_or("Zeichnung fehlt.")?;
     let drawing = p.objects().schematics.get(link.schematic).ok_or("Projektzeichnung fehlt.")?;
-    let verified = crate::jobs::verified_mappings(store, drawing);
-    let bindings_for = |tag: &str| {
-        use kxmodel::edit::Store;
-        drawing
-            .article_mappings
-            .iter()
-            .filter(|m| verified.contains(&m.placement) && store.sheet(m.sheet).is_some_and(|s| s.placement(m.placement).is_some_and(|d| d.tag() == tag)))
-            .map(|m| json!({"article":m.article,"version":m.version,"variant":m.variant,"pack":drawing.product_pack,"placement":m.placement}))
-            .collect::<Vec<_>>()
+    use kxmodel::edit::{Book, Store};
+    let mut by_device = BTreeMap::<String, Vec<_>>::new();
+    for mapping in crate::jobs::verified_mappings(store, drawing) {
+        let Some(view) = &mapping.principle else { continue };
+        let (Some(field), Some(process), Some(sheet)) = (store.head(mapping.sheet), store.head(view.sheet), store.sheet(mapping.sheet)) else { continue };
+        let plant = field.plant.trim_start_matches('=');
+        if plant.is_empty() || plant != process.plant.trim_start_matches('=') {
+            continue;
+        }
+        let Some(device) = sheet.placement(mapping.placement) else { continue };
+        by_device.entry(format!("{plant}.{}", device.tag())).or_default().push(mapping);
+    }
+    let bindings_for = |key: &str| {
+        by_device.get(key).into_iter().flatten().map(|m| json!({"article":m.article,"version":m.version,"variant":m.variant,"pack":drawing.product_pack,"placement":m.placement})).collect::<Vec<_>>()
     };
     let mut rows = Vec::new();
     let mut conflicts = 0;
@@ -159,11 +176,11 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
                 })
                 .collect::<BTreeMap<_, _>>();
             let bindings = if signals.contains_key(&format!("{source}.CO001.X01")) && p.objects().plants.iter().any(|(_, plant)| plant.code == *source && plant.schematic == Some(link.schematic)) {
-                bindings_for("CO001")
+                bindings_for(&format!("{source}.CO001"))
             } else {
                 vec![]
             };
-            rows.push(json!({"role":source,"source":item.origin,"quantity":item.quantity,"signals":signals,"range":"notRequired","bindings":bindings}));
+            rows.push(json!({"role":source,"source":item.origin,"quantity":item.quantity,"device":format!("{source}.CO001"),"signals":signals,"range":"notRequired","bindings":bindings}));
             continue;
         }
         let Some(ObjectId::Aggregate(id)) = item.binding else { continue };
@@ -190,7 +207,7 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
                         requested = Some(code.as_str());
                         state = if !matches!(code.as_str(), "0-10V" | "2-10V") {
                             "unsupported"
-                        } else if signals.is_empty() || signals.values().any(|v| v["signal"].as_str() != Some(code.as_str())) {
+                        } else if !signals.contains_key(&format!("{key}.Y01")) || signals.values().any(|v| v["signal"].as_str() != Some(code.as_str())) {
                             "conflict"
                         } else {
                             "matched"
@@ -199,10 +216,13 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
                 }
             }
         }
+        if state == "matched" && by_device.get(&key).is_some_and(|mappings| mappings.iter().any(|m| !command_matches(&m.facts, requested))) {
+            state = "conflict";
+        }
         if matches!(state, "conflict" | "unsupported") {
             conflicts += 1;
         }
-        let bindings = if plant.schematic == Some(link.schematic) { bindings_for(&tag) } else { vec![] };
+        let bindings = if plant.schematic == Some(link.schematic) { bindings_for(&key) } else { vec![] };
         rows.push(json!({"role":source,"source":item.origin,"device":key,"signals":signals,"requested":requested,"range":state,"bindings":bindings}));
     }
     let uncovered = rows.iter().filter(|r| r["bindings"].as_array().is_some_and(Vec::is_empty)).map(|r| r["role"].clone()).collect::<Vec<_>>();

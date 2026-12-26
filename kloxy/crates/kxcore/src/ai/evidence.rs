@@ -5,6 +5,7 @@ pub mod functions;
 pub mod heating;
 mod obligations;
 mod path;
+mod requirements;
 pub mod training;
 use crate::docs::trace::Evidence;
 use crate::workspace::Workspace;

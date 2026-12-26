@@ -217,6 +217,12 @@ ten clause reviews under the existing engineering input and acceptance tasks.
 [Reopened control cases](../kloxy/crates/kxcore/tests/it/listen/feedback/controls.rs)
 and [commissioning tests](../kloxy/crates/kxcore/src/ai/evidence/obligations/tests.rs)
 exercise valid and invalid inputs separately. They grant no approval to the originals.
+The [native verification report](reference/engineering-sdk.md#check-a-saved-engineering-example)
+now lists the required evidence per unresolved check. The [interface controls](../kloxy/crates/kxcore/tests/it/listen/feedback/products.rs)
+exercise all 40 product placements and ten missing spans on isolated copies. Both layouts
+keep the two TF001 probes separate across H02 and L02. Synthetic catalogue records,
+test readings and trial spans do not approve an original or replace independent reviews.
+
 The release remains open. [Editor and conversation checks](#editor-and-conversation-checks)
 cover SCHEMA-35 and SCHEMA-50. SCHEMA-51 also compares the reopened PDF and editable native results.
 

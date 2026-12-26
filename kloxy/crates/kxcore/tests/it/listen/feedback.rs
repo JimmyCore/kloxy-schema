@@ -7,6 +7,7 @@ mod large;
 mod matrix;
 mod neighbour;
 mod physical;
+mod products;
 mod rating;
 mod school;
 mod score;
