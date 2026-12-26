@@ -208,3 +208,25 @@ pub fn interfaces(w: &Workspace) -> Result<Value, String> {
     let uncovered = rows.iter().filter(|r| r["bindings"].as_array().is_some_and(Vec::is_empty)).map(|r| r["role"].clone()).collect::<Vec<_>>();
     Ok(json!({"revision":w.doc.project_revision(),"profile":p.head().standard_profile,"version":p.head().standard_version,"uncovered":uncovered,"roles":rows,"conflicts":conflicts,"issued":false}))
 }
+
+/// Replay an interpreted public brief in an isolated editor without contacting a provider.
+pub fn replay(path: &std::path::Path, preset: &str, base: &str, brief: &str, requests: &[Value]) -> Result<(Vec<Value>, Value), String> {
+    let _settings = crate::settings::SettingsHere::enter();
+    let mut w = Workspace::open(path);
+    let task = w.ai_new_task(1).ok_or("Auftrag fehlt.")?;
+    let session = w.ai.sessions.iter_mut().find(|s| s.id == task).ok_or("Sitzung fehlt.")?;
+    session.ctx_page = *w.doc.page_nums().first().ok_or("Blatt fehlt.")?;
+    session.push(kxagents::agents::Who::User, brief, vec![]);
+    let revision = w.doc.project.as_ref().ok_or("Projekt fehlt.")?.project.planning_revision();
+    let mut decisions = Vec::new();
+    for request in requests {
+        let study = json!({"kind":"advice","data":{"revision":revision,"request":request}});
+        let (value, _) = w.ai_tool(task, "engineering_planning", &json!({"study":study.to_string()}))?;
+        let card = w.ai_snapshot().sessions.into_iter().find(|s| s.id == task).and_then(|s| s.planning).ok_or("Entscheid fehlt.")?;
+        if card["revision"] != revision || card["next"] != value["next"] || card["available"] != value["available"] || w.proposal_open() {
+            return Err("Planungsentscheid weicht ab.".into());
+        }
+        decisions.push(value);
+    }
+    Ok((decisions, super::functions::inspect(&mut w, preset, base)?))
+}

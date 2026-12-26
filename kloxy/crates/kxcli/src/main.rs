@@ -1,5 +1,7 @@
 //! Offline contract discovery. Project access requires a separately authorised job.
+mod agent;
 mod assertions;
+mod candidate;
 mod compare;
 mod contracts;
 mod control;
@@ -48,6 +50,10 @@ fn check(id: &str, input: impl Read) -> Response {
 
 fn dispatch(args: &[&str], input: impl Read) -> Response {
     match args {
+        ["agent", mode @ ("replay" | "check"), root] => candidate::replay(std::path::Path::new(root), *mode == "check"),
+        ["agent", "skill"] => Ok(agent::skill()),
+        ["agent", "contract"] | ["help", "agent"] => Ok(agent::contract()),
+        ["agent", "plan", file, "--revision", base] => agent::plan(file, base, input),
         ["distribution"] => Ok(json!({"version":env!("CARGO_PKG_VERSION"),"contract":1,"worker":"embedded"})),
         ["init", path, "--profile", "Kloxy-CH"] => sample::init(path, input),
         ["isolation"] => {
@@ -113,7 +119,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
             let target = std::path::absolute(target).map_err(|_| (2, "invalidTarget"))?;
             kxcore::jobs::exchange_file(Path::new(source), &target, template, form, expected).map_err(|_| (4, "exchangeRefused"))
         }
-        ["native", "types"] => Ok(json!({"declarations":kxcore::ai::worker::native::TYPES})),
+        ["native", "types"] => Ok(json!({"version":1,"declarations":kxcore::ai::worker::native::TYPES})),
         ["native", "history", file] => kxcore::jobs::ProjectDraft::saved_revisions(std::path::Path::new(file)).map(|revisions| json!({"revisions":revisions})).map_err(|_| (2, "invalidHistory")),
         ["native", "restore", file, id, "--copy", target] => project::restore(file, id, target),
         ["native", method @ ("run" | "batch"), file, "--revision", base, "--attach", source, mode @ ("--preview" | "--preview-archive")] => {
@@ -150,7 +156,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
                 projects.extend(["nativePreview", "nativeCopy", "nativeArchive", "nativeAttach"]);
             }
             Ok(
-                json!({"version":1,"execution":available,"executionScope":"privateHeatingV1","jobs":contracts::ids(),"context":["evidence","overview","assembly","resolve","search","trace","explain","readiness","intake","impact"],"manifest":available,"freshManifestDrawings":if available {vec!["drawMixed"]}else{vec![]},"nativeProjects":projects,"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
+                json!({"agent":agent::contract(),"version":1,"execution":available,"executionScope":"privateHeatingV1","jobs":contracts::ids(),"context":["evidence","overview","assembly","resolve","search","trace","explain","readiness","intake","impact"],"manifest":available,"freshManifestDrawings":if available {vec!["drawMixed"]}else{vec![]},"nativeProjects":projects,"examples":std::iter::once("heating").chain(PRESETS.iter().copied()).collect::<Vec<_>>(),"operations":if available {vec![EnsurePlant::ID,EnsurePump::ID]}else{vec![]},"contracts":[EnsurePlant::ID,EnsurePump::ID]}),
             )
         }
         ["describe" | "help", id] if id.starts_with("kx.job.") => contracts::describe(id),
@@ -158,7 +164,7 @@ fn dispatch(args: &[&str], input: impl Read) -> Response {
         ["check-input", id] => check(id, input),
         ["types"] => kxcore::ai::catalogue::declarations().map(|types| json!({"version":1,"declarations":types})).map_err(|_| (1, "schemaError")),
         ["help"] | ["--help"] | [] => Ok(
-            json!({"jobs":contracts::ids(),"presets":PRESETS,"commands":["distribution","review --job <directory> --revision <revision> --page <number> --expect <sha256> [--against <directory> --base <revision>]","run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","diff --job <directory> --revision <revision> --against <directory> --base <revision>","render --job <directory> --revision <revision> --page <number>","test --job <directory> --revision <revision>","native types","native verify <project.kxp> --revision <revision> --preset <preset>","native profile|decisions <project> --preview|--copy <new-directory> --expect <token>","native exchange <source> <new-target> [--basis <template> <form>] --preview|--expect <token>","native pack <catalog> --preview|--copy <new-directory> --expect <pin>","native info <project.kxp>","native products <project.kxp> --revision <revision> --catalog <directory> --preview|--copy <directory> --expect <previewId>","native query <project.kxp> --scope project --revision <revision>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--preview-archive","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --copy|--archive <new-directory> --expect <previewId>","open <project.kxp|drawing.kxs|drawing.ewf>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON","contextExample":{"op":"intake","target":"principle","key":"H01","required":["pump"]}},"executionScope":"privateHeatingV1"}),
+            json!({"jobs":contracts::ids(),"presets":PRESETS,"commands":["agent replay <new-directory>","agent check <directory>","agent contract","agent skill","agent plan <project.kxp> --revision <revision>","distribution","review --job <directory> --revision <revision> --page <number> --expect <sha256> [--against <directory> --base <revision>]","run --manifest <file> [--job <directory>] --review","check --manifest <file>","run --manifest <file> [--job <directory>] --preview|--draft [--expect <previewId>]","isolation","check --job <directory> --entry <relative.ts>","run --job <directory> --entry <relative.ts> --preview|--draft","init <new-directory> --profile Kloxy-CH","inspect --job <directory> --scope project","restore --job <directory> --revision <revision> --copy <new-directory>","resume --job <directory> --revision <revision>","query --job <directory> --scope project --revision <revision>","validate --job <directory>","diff --job <directory> --revision <revision> --against <directory> --base <revision>","render --job <directory> --revision <revision> --page <number>","test --job <directory> --revision <revision>","native types","native verify <project.kxp> --revision <revision> --preset <preset>","native profile|decisions <project> --preview|--copy <new-directory> --expect <token>","native exchange <source> <new-target> [--basis <template> <form>] --preview|--expect <token>","native pack <catalog> --preview|--copy <new-directory> --expect <pin>","native info <project.kxp>","native products <project.kxp> --revision <revision> --catalog <directory> --preview|--copy <directory> --expect <previewId>","native query <project.kxp> --scope project --revision <revision>","native history <project.kxp>","native restore <project.kxp> <id> --copy <new-directory>","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --preview|--preview-archive","native run|batch <project.kxp> --revision <revision> [--attach <standalone.kxs>] --copy|--archive <new-directory> --expect <previewId>","open <project.kxp|drawing.kxs|drawing.ewf>","copy <project.kxp> --job <new-directory> [--rename <drawing-id> <label>]","example heating --job <new-directory>","example <preset> --job <new-directory>","capabilities","describe <id>","types","check-input <id>"],"input":{"version":1,"input":"stdin JSON","contextExample":{"op":"intake","target":"principle","key":"H01","required":["pump"]}},"executionScope":"privateHeatingV1"}),
         ),
         ["run" | "init" | "open" | "resume" | "restore" | "discard", ..] => Err((3, "executionUnavailable")),
         _ => Err((2, "invalidArguments")),

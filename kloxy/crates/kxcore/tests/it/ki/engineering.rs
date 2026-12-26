@@ -786,7 +786,12 @@ fn plant_chat_requires_the_same_scoped_preview_and_rejects_shortcuts() {
     let saved = w.ai.sessions[index].project.replace("unrelated.kxs".into());
     assert!(w.ai_tool(task, "engineering_planning", &json!({})).is_err());
     assert!(w.ai_message_context(task, 102).is_none());
+    assert!(w.ai_snapshot().sessions[index].planning.is_none());
     w.ai.sessions[index].project = saved;
+    w.ai.sessions[index].agent = u64::MAX;
+    assert_eq!(w.ai_snapshot().sessions[index].planning.as_ref().unwrap()["state"], "unavailable");
+    assert!(w.ai_tool(task, "engineering_planning", &json!({})).is_err());
+    w.ai.sessions[index].agent = DRAFTER;
     for name in ["build_typicals", "copy_pages", "run_script", "add_text", "engineering_plant_copy"] {
         assert!(w.ai_tool(task, name, &json!({})).unwrap_err().contains("Anlagenumfang"), "{name}");
     }
@@ -797,6 +802,7 @@ fn plant_chat_requires_the_same_scoped_preview_and_rejects_shortcuts() {
     let child = w.ai_new_task(DRAFTER).unwrap();
     w.ai.sessions.iter_mut().find(|s| s.id == child).unwrap().parent = Some(task);
     assert!(w.ai_tool(child, "add_text", &json!({"x":600,"y":300,"text":"Too early"})).unwrap_err().contains("Unteraufträge"));
+    assert!(w.ai_snapshot().sessions.into_iter().find(|s| s.id == child).unwrap().planning.is_none());
     turn(&mut w, "Zeichne die Heizung H41 oder H42.");
     let mut ambiguous = capture.clone();
     ambiguous["preview"] = json!(true);
@@ -844,6 +850,14 @@ fn conversation_compares_heating_and_changed_ventilation_on_their_own_revision()
         s.ctx_page = page;
         s.push(Who::User, request, vec![]);
         let base = w.doc.project.as_ref().unwrap().project.planning_revision();
+        let card = |w: &mut Workspace| w.ai_snapshot().sessions.into_iter().find(|s| s.id == task).unwrap().planning.unwrap();
+        assert_eq!(card(&mut w)["state"], "intake");
+        let study = json!({"kind":"advice","data":{"revision":base,"request":{"targets":["principle","electrical"],"key":id.split('.').next()}}});
+        let answer = tool(&mut w, task, "engineering_planning", json!({"study":study.to_string()}));
+        let view = card(&mut w);
+        assert_eq!(view["next"], answer["next"]);
+        assert_eq!(view["available"], answer["available"]);
+        assert_eq!(view["revision"], base);
         if preset == "h01-ch" {
             let advice = json!({"kind":"advice","data":{"revision":base,"request":{"targets":["principle"],"key":"H01","required":["pump","pump"]}}});
             let result = tool(&mut w, task, "engineering_planning", json!({"study":advice.to_string()}));
@@ -868,6 +882,7 @@ fn conversation_compares_heating_and_changed_ventilation_on_their_own_revision()
         assert!(w.ai_tool(task, "engineering_planning", &other).is_err());
         assert!(!w.proposal_open());
         let note = crate::projekt::apply_edit(&mut w, page, |sheet| kxmodel::edit::Edit::AddText { sheet, at: [305., 405.], text: "Manual".into(), size: 12. })[0];
+        assert_eq!(card(&mut w)["state"], "stale");
         assert!(w.ai_tool(task, "engineering_planning", &args).is_err());
         assert!(!w.proposal_open());
         args.as_object_mut().unwrap().remove("token");

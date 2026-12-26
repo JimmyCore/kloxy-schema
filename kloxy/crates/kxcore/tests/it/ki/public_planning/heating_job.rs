@@ -866,6 +866,11 @@ fn pump_candidates_match_in_workspace_and_agent_without_changing_h01() {
         })
         .unwrap();
         assert_eq!(desktop["study"], native.value);
+        let agent = w.ai_tool(task, "engineering_planning", &json!({"study":study.to_string()})).unwrap().0;
+        assert_eq!(native.value, agent);
+        let card = w.ai_snapshot().sessions.into_iter().find(|s| s.id == task).unwrap().planning.unwrap();
+        assert_eq!(card["next"], agent["next"]);
+        assert_eq!(card["screening"], agent["screening"]);
         native.value
     };
     let interface = json!({"link":"wired","source":source,"signals":{"speed":{"direction":"input","range":"0-10V","pin":"X1"}}});

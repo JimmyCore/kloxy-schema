@@ -1,3 +1,11 @@
+export interface AgentPlan { version:1; capability:"advice"; brief:string; request:AdviceRequest }
+export interface AgentComparison { version:1; revision:string; briefDigest:string; decision:Advice; question:string|null; published:false; engineeringRelease:false }
+export interface DrawingCheck { object:string; field:string; rule:string; status:string }
+export interface DrawingReview {
+  preset:string; status:"partial"|"blocked"; engineeringRelease:false; list:string
+  groups:{plant:string;principle:number;electrical:number;points:string[]}[]
+  observed:DrawingCheck[]; pending:DrawingCheck[]; faults:{check:DrawingCheck;expected:unknown;observed:unknown}[]
+}
 export interface NativeProject {
   revision: string;
   number: string;

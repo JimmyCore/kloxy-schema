@@ -22,6 +22,34 @@ and unresolved requirements. The [full drawing script](sdk-contract.md#script-ex
 API. The [work plan](../README.md#coding-agent-workflow) owns acceptance and the
 [SDK decision](../decisions/2026-12-22-local-engineering-sdk.md) defines the external boundary.
 
+## Engineering agent
+
+Use `kloxy-cli agent contract --json` to discover the installed version, feature
+names, hashes and request examples. `agent skill` exports the matching guide and
+interface notes. `native types` includes AgentPlan, AgentComparison and DrawingReview.
+The [coding workflow](../guides/kloxy-schematic-planning/references/interfaces.md)
+starts with a German brief. Provide the supported facts as the structured request.
+The agent interprets the text. The local host checks the request against the selected
+revision and returns advice without writing. Reuse the same request in the drawing
+transaction to retain its constraints. Inspect the [drawing review](#drawing-review)
+before asking the planner to adopt an editable copy.
+
+Run the offline comparison in a new directory from the same installed build.
+
+```powershell
+kloxy-cli agent replay PublicRun --json
+kloxy-cli agent check PublicRun --json
+```
+
+The first command creates ten public training projects and a comparison file for
+each caller and project. It writes `candidate.json` last. The second command reopens
+the projects, checks build and input pins, repeats both clients and compares the
+saved results. Missing files, duplicate rows, changed revisions and mismatches
+prevent a successful check. Use a fresh directory after an interrupted export.
+Elapsed milliseconds are observations from the first run. They are never an
+acceptance threshold. A successful comparison can contain open engineering findings.
+Keep the directory with the executable used for the run.
+
 ## Offline contract discovery
 
 Build the [independent host](../../kloxy/crates/kxcli/src/main.rs) with `cargo build -p kxcli`.

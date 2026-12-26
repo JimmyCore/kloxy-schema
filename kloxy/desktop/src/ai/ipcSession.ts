@@ -43,7 +43,26 @@ export interface AiProviderPatch {
 export interface AiAgent { id: number; name: string; desc: string; draw: boolean; dispatch: boolean; model: string; problem: string | null }
 export interface AiItem { warn: boolean; text: string }
 export interface AiMsg { who: "du" | "agent" | "system"; text: string; items: AiItem[] }
+type Citation = { document: string; version: string; location: string; author: string };
+type Reading = { value: unknown; unit: string; source: Citation };
+export interface PlanningDecision {
+  state: string;
+  revision?: string;
+  available?: string[];
+  next?: {
+    object: string; kind: string; targets: string[]; affected: string[]; action: string;
+    evidence: {
+      choices?: { value: string; consequence: string; reject_if: string }[];
+      missing?: string[];
+      source?: Citation;
+      field?: { selected: Reading; reason: string; alternatives: Reading[] } | null;
+      findings?: { object: string; expected?: string; actual?: string; action?: string; expectedRole?: string; expectedMedium?: string; expectedRooms?: number; listed?: number }[];
+    };
+  } | null;
+  screening?: { candidates?: { variant: { row: { article: string; source?: Citation } } }[] } | null;
+}
 export interface AiSession {
+  planning?: PlanningDecision | null;
   overridden?: boolean;
   id: number;
   agent: number;

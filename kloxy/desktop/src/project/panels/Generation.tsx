@@ -1,3 +1,5 @@
+import { PlanningCard } from "../../ai/chat/PlanningCard";
+import { useUi } from "../../state";
 import { useEffect, useState } from "react";
 import { open, confirm } from "@tauri-apps/plugin-dialog";
 import { desktopClient } from "../../desktopClient";
@@ -47,6 +49,7 @@ type Issue = {kind:string; object:string; part:string; sheet:number|null; messag
 type Run = Parameters<typeof afterChange>[0] & {findings?:string[];bus?:Overview["bus"];overviews?:number[];plants:{code:string;left:string|null;review:Issue[];done?:{
   assigned:number; drawn:unknown[];sheets:number[]}}[]};
 export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
+  const planning = useUi(s => s.ai?.sessions.find(session => session.id === (s.ai?.proposal?.session ?? s.aiTask))?.planning);
   const [data,set]=useState<Overview>();
   const [name,rename]=useState("");
   const [aggregate,select]=useState("");
@@ -101,6 +104,7 @@ export function Generation({back,macros}:{back:()=>void;macros?:()=>void}){
       window.dispatchEvent(new Event("kloxy-project"));
     })}>Schema ins Modell übernehmen</Btn><Btn disabled={busy || !data?.plants.length} primary onClick={()=>void draw(null)}>Gesamtes Projekt erzeugen</Btn></>}>
     <div style={{overflow:"auto",padding:16}}>
+      <PlanningCard decision={planning} />
       {plan && <section aria-label="Änderungsvorschau">
         <Section>{"Änderungsvorschau · " + (plan.code ?? "Gesamtes Projekt")}</Section>
         {plan.preview.notes.map((note,i)=><p key={i}>{note}</p>)}

@@ -40,6 +40,7 @@ pub struct MsgInfo {
 
 #[derive(Serialize)]
 pub struct SessionInfo {
+    pub planning: Option<serde_json::Value>,
     pub overridden: bool,
     pub id: u64,
     pub agent: u64,
@@ -158,7 +159,9 @@ impl Workspace {
             .ai
             .sessions
             .iter()
-            .map(|s| SessionInfo {
+            .enumerate()
+            .map(|(i, s)| SessionInfo {
+                planning: self.planning_card(i),
                 id: s.id,
                 agent: s.agent,
                 title: s.title.clone(),
