@@ -408,6 +408,26 @@ echoed command and a clipped label separately. Preserve the first result and rec
 neighbours. Stop on ambiguity or repetition. Exercise decline, cancellation, stale approval, fresh
 comparison, adoption, undo, redo and unchanged repeat.
 
+### Iteration 4 verification
+
+Chat and the generation panel render the same [planning card](../../kloxy/desktop/src/ai/chat/PlanningCard.tsx)
+from the lead session. A specialist cannot replace it. Check H01 delegation,
+deferral and pump variants in the [planning tests](../../kloxy/crates/kxcore/tests/it/ki/public_planning/heating_job.rs).
+Check a changed L01, revoked tools, stale evidence and planner adoption in the
+[conversation tests](../../kloxy/crates/kxcore/tests/it/ki/engineering.rs).
+Cards last for the active session. Refresh advice after reopening.
+
+The [offline contract test](../../kloxy/crates/kxcli/tests/it/main.rs) starts from a
+blank native project and a German heating request. It covers unsupported capability,
+older contract and stale project. The [native drawing tests](../../kloxy/crates/kxcli/tests/it/drawings.rs)
+exercise handover and reopen. The [candidate checks](../../kloxy/crates/kxcli/tests/it/parity.rs)
+exercise the [export and replay commands](engineering-sdk.md#engineering-agent).
+The matrix compares scoped advice and drawing observations on public training copies
+for both callers and profiles, including both groups in the combined case.
+The merge commit identifies the tested build. Run `cargo xtask check --crate kxcore,kxcli`
+and `cargo xtask check --fast` from `kloxy`. The fixed offline inputs exercise the tools
+without a model. Live interpretation, unseen cases and approval remain with reviewers.
+
 ### EAG-10
 
 **Deliver the built-in conversation.** kxcore AI and desktop. Requires [EAG-05](#eag-05), [EAG-09](#eag-09).

@@ -7,6 +7,10 @@ description: Guide a Kloxy engineer from a vague request such as “Zeichne mir 
 
 Write concise standard German with Swiss spelling unless the planner chooses another language. Keep tool names out of the conversation. For an open plant request, resolve the engineering intent before choosing a standard assembly, even on an empty sheet. A precise graphical edit can stay local when it leaves engineering intent unchanged.
 
+For a local coding session run `kloxy-cli agent contract --json` and compare
+its version and capabilities with [the interface guide](references/interfaces.md).
+Use `agent skill` to read the guide shipped with the executable.
+
 ## Find the next decision
 
 1. Read the permitted project selection, revision, existing plants and relevant evidence using [the available interface](references/interfaces.md). Reconcile the current drawing with planning records. Use stable identities within project, schematic and plant. An empty planning list, an incomplete page or a failed read cannot establish that a pump is absent.

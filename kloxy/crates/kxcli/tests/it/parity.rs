@@ -174,3 +174,29 @@ fn script_free_handover_matches_manual_agent_and_sdk_changes() {
         }
     }
 }
+
+#[test]
+fn public_candidate_requires_a_current_result_per_client_and_profile() {
+    let root = kxtest::Temp::new("agent-matrix");
+    let run = |mode, code| super::drawings::cli(root.path(), &["agent", mode, "public"], Value::Null, code);
+    let report = run("replay", 0);
+    assert_eq!(report["results"].as_array().unwrap().len(), 20);
+    assert_eq!(report["acceptance"], Value::Null);
+    assert_eq!(run("check", 0), report);
+    let path = root.join("public/candidate.json");
+    for fault in ["missing", "duplicate", "stale"] {
+        let mut broken = report.clone();
+        match fault {
+            "missing" => {
+                broken["results"].as_array_mut().unwrap().pop();
+            }
+            "duplicate" => broken["results"][1] = broken["results"][0].clone(),
+            _ => broken["results"][0]["revision"] = json!("old"),
+        }
+        std::fs::write(&path, broken.to_string()).unwrap();
+        run("check", 4);
+    }
+    std::fs::write(&path, report.to_string()).unwrap();
+    std::fs::write(root.join("public/h01-ch-builtin.json"), "{}").unwrap();
+    assert_eq!(run("check", 4)["code"], "resultChanged");
+}

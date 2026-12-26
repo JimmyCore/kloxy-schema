@@ -43,10 +43,25 @@ impl Workspace {
             }
             let task = self.ai.sessions[si].id;
             let input: Value = serde_json::from_str(&study).map_err(|e| e.to_string())?;
-            if input["kind"] == "advice" {
+            let advice = input["kind"] == "advice";
+            if advice {
                 self.ai.sessions[si].drawing_preview = None;
+                if let Some(guard) = self.drawing_guards.get_mut(&task) {
+                    guard.last = None;
+                }
             }
             let result = self.study(input, Some(task))?;
+            if advice && self.owner_of(si) == task {
+                let mut card = json!({"state":result["state"],"next":result["next"],"available":result["available"],
+                    "revision":result["revision"],"screening":result["screening"]});
+                if card.to_string().len() > 16384 {
+                    card = json!({"state":"oversize"});
+                }
+                let revision = self.doc.project_revision();
+                if let Some(guard) = self.drawing_guards.get_mut(&task) {
+                    guard.last = Some((self.doc.gen, revision, card));
+                }
+            }
             return Ok((result, "Abfrage abgeschlossen. Keine Freigabe.".into()));
         }
         let request = Request { actions, revision: input.revision, target };

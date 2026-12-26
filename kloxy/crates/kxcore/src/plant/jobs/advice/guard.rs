@@ -3,6 +3,8 @@ use super::*;
 
 #[derive(Default, Serialize)]
 pub(crate) struct Guard {
+    #[serde(skip)]
+    pub(crate) last: Option<(u64, u64, Value)>,
     incomplete: bool,
     unresolved: bool,
     groups: BTreeMap<String, Group>,

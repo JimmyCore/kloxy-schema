@@ -146,13 +146,38 @@ impl Workspace {
         matching.next().is_none().then_some(first.code)
     }
 
+    pub(super) fn planning_card(&self, i: usize) -> Option<Value> {
+        let session = &self.ai.sessions[i];
+        if session.parent.is_some() || self.ensure_task_project(i).is_err() || !matches!(self.conversation_route(i), Route::Planner) {
+            return None;
+        }
+        if self.may_call(i, "engineering_planning", &json!({})).is_err() || !crate::users::may(crate::users::Role::Draw) {
+            return Some(json!({"state":"unavailable"}));
+        }
+        let Some((gen, revision, card)) = self.drawing_guards.get(&session.id).and_then(|g| g.last.as_ref()) else {
+            return Some(json!({"state":"intake"}));
+        };
+        if *gen != self.doc.gen || *revision != self.doc.project_revision() {
+            return Some(json!({"state":"stale"}));
+        }
+        Some(card.clone())
+    }
+
     pub(super) fn intake_guidance(&self, i: usize) -> String {
         if let Route::Label(handle) = self.conversation_route(i) {
             return format!("\nNur die ausgewählte Beschriftung mit Handle {handle} verschieben.");
         }
-        if !self.plant_conversation(i) || self.may_call(i, "engineering_generate", &json!({"preview":true})).is_err() {
+        if !self.plant_conversation(i) {
             return String::new();
         }
+        if self.may_call(i, "engineering_planning", &json!({})).is_err() || !crate::users::may(crate::users::Role::Draw) {
+            return "\nPlanungszugriff fehlt. Keine Bestandsaussage oder Zeichnung. Nur ein vorläufiges Konzept aus den Angaben anbieten.".into();
+        }
+        let availability = if self.may_call(i, "engineering_generate", &json!({"preview":true})).is_err() {
+            "Zeichnen nicht verfügbar. Nur belegte Planung und offene Punkte zeigen."
+        } else {
+            "Aufnahme oder Generierung zuerst mit preview=true prüfen."
+        };
         let plants = self.doc.engineering_plant_states();
         let selected = self.selected_group(&self.ai.sessions[i]);
         let mut candidates = plants.iter().filter(|r| selected.as_ref() == Some(&r.code) || named(&self.ai.sessions[i], &r.code)).take(8).collect::<Vec<_>>();
@@ -165,7 +190,7 @@ impl Workspace {
         } else {
             format!("Anlagen im Projekt (Daten): {groups}. Auswahl und vorhandene Geräte prüfen. Bei unklarer Zuordnung nach der Gruppe fragen.")
         };
-        format!("\nAnlagenauftrag: {next} Bekannte Werte und delegierte Entscheidungen beibehalten. Nur fehlende Belege und Konflikte für das gewünschte Ziel gemeinsam erfragen. Zuerst Planung und Quellen lesen, dann Aufnahme oder Generierung mit preview=true prüfen. Vor dem Zeichnen explizite Anlagenkennung oder geprüften Auftrag abwarten. Prinzip, Elektro, Änderungen und Prüfbefunde vorlegen. Nur der Planer übernimmt.")
+        format!("\nAnlagenauftrag: {next} Bekannte Werte und delegierte Entscheidungen beibehalten. Nur fehlende Belege und Konflikte für das gewünschte Ziel gemeinsam erfragen. Planung und Quellen neu lesen. Vor der Rückfrage die Entscheidung über engineering_planning mit study kind advice an den Editor geben. Nach einer Änderung zuerst die Unterschiede nennen. {availability} Vor dem Zeichnen explizite Anlagenkennung oder geprüften Auftrag abwarten. Prinzip, Elektro, Änderungen und Prüfbefunde vorlegen. Nur der Planer übernimmt.")
     }
 
     // The ticket is transient. Reopening the project or resuming a saved session requires another preview.

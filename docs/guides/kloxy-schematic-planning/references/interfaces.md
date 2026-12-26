@@ -6,6 +6,26 @@ Use the interface actually available in the current session. Stay inside the aut
 
 Check `kloxy-cli help --json` and `kloxy-cli capabilities --json`. For a selected KXP read `kloxy-cli native info Project.kxp --json`. Use its revision as BASE in `kloxy-cli native query Project.kxp --scope project --revision BASE --json`. Supply one JSON object via stdin per call. For a private H01 job use `inspect --job DIR --scope project --json` and `query --job DIR --scope project --revision BASE --json` instead.
 
+For version 1 with advice, read `native types` for AgentPlan, AgentComparison,
+AdviceRequest and DrawingReview. On a selected project run
+`kloxy-cli agent plan Project.kxp --revision BASE --json` with this stdin example.
+
+```json
+{"version":1,"capability":"advice","brief":"Zeichne mir eine Heizung","request":{"targets":["principle"]}}
+```
+
+Supply only interpreted, supported requirements in request. An unscoped request
+returns a scope decision. Read existing groups and check drawings before asking.
+On a later turn pass the agreed key and roles. Carry deferred keys and delegated
+choices forward. Repeat the advice inside a drawing batch before draw. A read
+alone grants no authority. Compare project.drawingReview before requesting a
+copy. Reopen the resulting KXP through native info and native verify for supported
+profiles. No script is needed to edit the copy.
+
+Use the refusal input from `agent contract` to check unsupportedCapability.
+On incompatibleVersion or missing capability, stop the dependent operation.
+On draftChanged read the project again and recompute the request.
+
 Pick queries by need. Substitute exact keys from the returned project. Continue paged queries with the returned `next` as `offset` where needed.
 
 | Need | Example input |

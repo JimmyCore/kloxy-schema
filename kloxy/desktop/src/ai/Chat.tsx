@@ -1,3 +1,4 @@
+import { PlanningCard } from "./chat/PlanningCard";
 import { PointExamples } from "./chat/PointExamples";
 import { DraftReview } from "./chat/DraftReview";
 // The history shares the chat dock on wide screens and replaces the thread on narrow ones.
@@ -416,6 +417,7 @@ export function ChatPanel() {
           {st.meter && !voiceView && <span className="ch-meter" aria-hidden="true"><i style={{ width: `${Math.round(mic.level * 100)}%` }} /></span>}
         </div>
 
+        <PlanningCard decision={session?.planning} onDraft={!working && !text ? setText : undefined} />
         {session?.overridden && <p role="status">Mit offenen Befunden übernommen · keine geprüfte Freigabe</p>}
         {agent?.draw && !isChild && session && <DraftReview key={session.id} session={session.id} disabled={working} />}
         {agent?.draw && !isChild && session && <PointExamples key={"examples-"+session.id} session={session.id} disabled={working} />}
