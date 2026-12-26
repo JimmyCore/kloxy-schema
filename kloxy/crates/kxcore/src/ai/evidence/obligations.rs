@@ -158,17 +158,18 @@ fn control_claims_follow_saved_signal_and_current_commissioning_result() {
     let temp = kxtest::Temp::new("saved-control-review");
     let _company = crate::projdata::CompanyDirHere::enter(temp.path().join("Company"));
     for preset in super::training::PRESETS.iter().copied() {
-        let base = crate::jobs::open_training_copy(temp.path(), preset, preset).unwrap();
-        let original = base.doc.project.as_ref().unwrap().project.clone();
-        drop(base);
-        let dir = temp.path().join(preset);
-        let kind = preset.split_once('-').unwrap().0;
-        let evidence = || {
-            let cold = Workspace::open(&dir.join("Project.kxs"));
-            resolve(&cold, &cold.doc.project.as_ref().unwrap().project, kind, "operatingModes")
-        };
-        assert!(evidence().is_none());
         for wrong in [false, true] {
+            let name = format!("{preset}-{wrong}");
+            let base = crate::jobs::open_training_copy(temp.path(), &name, preset).unwrap();
+            let original = base.doc.project.as_ref().unwrap().project.clone();
+            drop(base);
+            let dir = temp.path().join(name);
+            let kind = preset.split_once('-').unwrap().0;
+            let evidence = || {
+                let cold = Workspace::open(&dir.join("Project.kxs"));
+                resolve(&cold, &cold.doc.project.as_ref().unwrap().project, kind, "operatingModes")
+            };
+            assert!(evidence().is_none());
             let mut project = original.clone();
             for (id, plant) in original.objects().plants.iter() {
                 let code = &plant.code;

@@ -138,7 +138,7 @@ impl ProjectDraft {
         let dir = file.parent().ok_or("Projektordner fehlt.")?;
         kxscript::host::open_input(&file).map_err(io)?;
         let source_text = String::from_utf8(kxkxp::io::read_limited(&file).map_err(io)?).map_err(|_| "Ungültiger Projekttext.")?;
-        let original = Project::from_text(&source_text).map_err(|e| e.to_string())?;
+        let original = Project::from_file_text(&file, &source_text).map_err(|e| e.to_string())?;
         let mut inputs = BTreeMap::new();
         for (id, drawing) in original.objects().schematics.iter() {
             if drawing.format != SchematicFormat::Kloxy {

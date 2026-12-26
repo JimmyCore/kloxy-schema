@@ -1068,7 +1068,7 @@ fn reopened_control_claims_reject_text_only_and_wrong_signal_dependencies() {
         let file = temp.path().join(preset).join("Project.kxp");
         let base = ProjectDraft::open(&file).unwrap().revision();
         for missing in [true, false] {
-            let mut revised = project.clone();
+            let mut revised = kxproject::Project::read(&file).unwrap();
             let mut revised_plant = plant.clone();
             let function = &mut revised_plant.description.functions[0];
             if missing {

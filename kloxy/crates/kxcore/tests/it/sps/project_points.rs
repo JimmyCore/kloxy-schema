@@ -233,15 +233,16 @@ fn arc_h01_save_failure_reverts_only_the_joined_channel_edit() {
     let before = w.doc.plc_record();
     let mark = w.doc.step_mark();
     let path = w.doc.project.as_ref().unwrap().file.clone();
-    // A directory at the atomic writer's temporary file path forces failure after the PLC update.
-    let block = path.with_extension("kxp.tmp~");
-    std::fs::create_dir(&block).unwrap();
+    // Preserve model equality through the preflight but change the disk revision before commit.
+    let changed = format!("{}\n", std::fs::read_to_string(&path).unwrap());
+    std::fs::write(&path, &changed).unwrap();
     let message = w.doc.project_objects_remove(&[id]).unwrap_err();
     assert!(message.contains("gespeichert"), "{message}");
     assert_eq!(w.doc.plc_record(), before);
     assert_eq!(w.doc.step_mark(), mark);
     assert!(w.doc.project.as_ref().unwrap().project.get(id).is_some());
     assert!(Project::read(&path).unwrap().get(id).is_some());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), changed);
 }
 
 #[test]

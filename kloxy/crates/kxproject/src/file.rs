@@ -109,8 +109,13 @@ impl Project {
     /// Reads a project file.
     pub fn read(path: &Path) -> Result<Project, FileError> {
         let text = std::fs::read_to_string(path).map_err(|e| FileError::Io(path.to_path_buf(), e))?;
-        let mut project = Project::from_text(&text)?;
-        project.revision = Revision::loaded(path, &text).map_err(|e| FileError::Io(path.to_path_buf(), e))?;
+        Self::from_file_text(path, &text)
+    }
+
+    /// Preserve the exact disk revision when the caller has already bounded the read.
+    pub fn from_file_text(path: &Path, text: &str) -> Result<Project, FileError> {
+        let mut project = Project::from_text(text)?;
+        project.revision = Revision::loaded(path, text).map_err(|e| FileError::Io(path.to_path_buf(), e))?;
         Ok(project)
     }
 
