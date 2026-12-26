@@ -627,6 +627,9 @@ when another package depends on them. Record the test and scope in the merge com
 The [installed replay](guides/testing.md#installed-scripted-replay) covers H01, cold Studio
 reopen, rollback, offline reinstall and SCHEMA-42 page evidence. The SCHEMA-52
 upgrade succeeded in an isolated profile. Clean-account evidence remains open. SCHEMA-54 can score independent paired records offline.
+The [live evidence importer](reference/schema-verification.md#independent-evidence-input)
+requires a frozen study and paired attempts for each of the seven live packages.
+The engineering comparison checks the five named families after normalising aliases.
 Use the SCHEMA-50 conversation for the paired trials. SCHEMA-28 ingests frozen cases and reports local replays without review credit.
 Reconcile the remaining implementation results, including SCHEMA-53 resource measurements,
 before closing that row.

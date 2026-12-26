@@ -103,13 +103,13 @@ impl Workspace {
         let mut project = link.project.clone();
         match ab::refresh(&mut project, book) {
             Ok((0, _)) => String::new(),
-            Ok((n, _)) => {
-                link.project = project;
-                match self.doc.project.as_ref().map(|l| l.project.save(&l.file)) {
-                    Some(Err(e)) => format!(" Die Projektdatei konnte nicht gespeichert werden: {e}"),
-                    _ => format!(" {n} Adressen im Projekt nachgeführt."),
+            Ok((n, _)) => match project.save(&link.file) {
+                Err(e) => format!(" Die Projektdatei konnte nicht gespeichert werden: {e}"),
+                Ok(()) => {
+                    link.project = project;
+                    format!(" {n} Adressen im Projekt nachgeführt.")
                 }
-            }
+            },
             Err(e) => format!(" Das Projekt konnte nicht nachgeführt werden: {e}"),
         }
     }

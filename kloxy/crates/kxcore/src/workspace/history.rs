@@ -207,33 +207,32 @@ impl Document {
             self.project = self.project_left.take();
         }
         let Some(link) = self.project.as_mut() else { return };
-        // Apply point deltas to the current file. A proposal may have been open while another
-        // schematic saved a different field. Delta merging preserves that edit.
-        if deltas.iter().flat_map(kxproject::Delta::touched).any(|id| matches!(id, kxproject::ObjectId::DataPoint(_))) {
-            match kxproject::Project::read(&link.file) {
-                Ok(current) => link.project = current,
-                Err(e) => {
-                    self.notes.push(format!("Projektdatei nicht lesbar: {e}"));
-                    return;
-                }
+        // Merge against the latest file, including changes from another schematic.
+        let mut project = match kxproject::Project::read(&link.file) {
+            Ok(current) => current,
+            Err(e) => {
+                self.notes.push(format!("Projektdatei nicht lesbar: {e}"));
+                return;
             }
-        }
+        };
         let mut failed = false;
         if again {
             for d in deltas {
-                failed |= link.project.reapply(d).is_err();
+                failed |= project.reapply(d).is_err();
             }
         } else {
             for d in deltas.iter().rev() {
-                failed |= link.project.revert(d).is_err();
+                failed |= project.revert(d).is_err();
             }
         }
         if failed {
             self.notes.push("Die Projektdatei hat sich seither so geändert, dass nicht alles zurückgenommen werden konnte.".into());
         }
-        if let Err(e) = link.project.save(&link.file) {
+        if let Err(e) = project.save(&link.file) {
             self.notes.push(format!("Die Projektdatei {} konnte nicht gespeichert werden: {e}", link.file.display()));
+            return;
         }
+        link.project = project;
         if link.project.objects().schematics.get(link.schematic).is_none() {
             self.project_left = self.project.take();
         }

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 /// A whole project.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Project {
+    pub(crate) revision: crate::file::Revision,
     pub(crate) planning: crate::planning::Planning,
     head: Head,
     objects: Tables,
@@ -31,7 +32,7 @@ impl Project {
 
     /// A project from what a file holds; the reader checks the invariants.
     pub(crate) fn from_parts(head: Head, objects: Tables, values: BTreeMap<(Holder, Id<AttributeDef>), Value>) -> Project {
-        Project { head, objects, values, planning: Default::default() }
+        Project { head, objects, values, revision: Default::default(), planning: Default::default() }
     }
 
     pub fn head(&self) -> &Head {

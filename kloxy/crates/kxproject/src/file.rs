@@ -2,9 +2,11 @@
 //! checked against the invariants when read. And the search that finds the project of a schematic: upward from the
 //! schematic's folder, the first project that lists it.
 
+mod save;
 use crate::edit::Holder;
 use crate::kinds::Tables;
 use crate::{invariants, AttributeDef, EditError, Head, Id, Project, Schematic, Value};
+pub(crate) use save::Revision;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -107,14 +109,19 @@ impl Project {
     /// Reads a project file.
     pub fn read(path: &Path) -> Result<Project, FileError> {
         let text = std::fs::read_to_string(path).map_err(|e| FileError::Io(path.to_path_buf(), e))?;
-        Project::from_text(&text)
+        let mut project = Project::from_text(&text)?;
+        project.revision = Revision::loaded(path, &text).map_err(|e| FileError::Io(path.to_path_buf(), e))?;
+        Ok(project)
     }
 
     /// Writes the project file: first a temporary file beside it, then renamed, so a crash leaves the old file whole.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let tmp = path.with_extension(format!("{EXTENSION}.tmp~"));
-        std::fs::write(&tmp, self.to_text())?;
-        std::fs::rename(&tmp, path)
+        self.revision.write(path, &self.to_text())
+    }
+
+    /// Undo file creation only while the file still belongs to the same saved revision.
+    pub fn remove_if_unchanged(&self, path: &Path) -> std::io::Result<()> {
+        self.revision.remove(path)
     }
 
     /// The schematic of this project at `file`, for a project file at `project_file`.

@@ -95,10 +95,12 @@ impl Workspace {
         if deltas.is_empty() {
             return done.message();
         }
-        link.project = project;
-        match self.doc.project.as_ref().map(|l| l.project.save(&l.file)) {
-            Some(Err(e)) => format!("Die Projektdatei konnte nicht gespeichert werden: {e}"),
-            _ => done.message(),
+        match project.save(&link.file) {
+            Err(e) => format!("Die Projektdatei konnte nicht gespeichert werden: {e}"),
+            Ok(()) => {
+                link.project = project;
+                done.message()
+            }
         }
     }
 

@@ -40,6 +40,12 @@ Keep the task map outside the agent process. Join the caller observations to
 the reference map only after the run. Use opaque revision IDs and digests for
 scripts and retrieval. Exclude the held-out fixtures and their near copies from
 all retrieval. Route each miss to its owner through a separate public regression.
+All seven live packages require paired live attempts on both builds. Engineering studies
+use heating, ventilation, cooling, rooms and combined. The legacy labels heat, air and cool
+map to their respective families before counting jobs. AI-10a and GEN-11 can use a focused
+study with fewer families. For GEN-11 each candidate attempt must complete in one to nine
+tool calls. The runner records plants (exactly three) and confirms reopened, ratedPowerMatches,
+originsMatch and sheetsGenerated. Keep the original records with the reviewer.
 A missing completion contributes infinite time. A null median or tail indicates
 an unavailable or infinite measurement. The interval counts a task once and
 requires every repetition to pass on first display.

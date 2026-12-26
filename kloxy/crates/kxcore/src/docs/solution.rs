@@ -178,7 +178,11 @@ impl Document {
     /// Deletes the project files whose creation was undone.
     pub(crate) fn delete_project_files_gone(&mut self) {
         for file in std::mem::take(&mut self.project_files_gone) {
-            if let Err(e) = std::fs::remove_file(&file) {
+            let Some(link) = self.project_left.as_ref().filter(|link| link.file == file) else {
+                self.notes.push(format!("Projektdatei {} bleibt ohne Revisionsnachweis erhalten.", file.display()));
+                continue;
+            };
+            if let Err(e) = link.project.remove_if_unchanged(&file) {
                 if file.exists() {
                     self.notes.push(format!("Die Projektdatei {} konnte nicht gelöscht werden: {e}", file.display()));
                 }

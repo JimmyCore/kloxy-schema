@@ -59,3 +59,20 @@ fn a_company_attribute_reaches_every_project_and_takes_a_value_on_a_plant() {
     let kept = p.objects().attributes.iter().find(|(_, a)| a.key == "warranty_until").map(|(id, _)| id).expect("the attribute stays");
     assert_eq!(p.values().filter(|(_, a, _)| *a == kept).count(), 1);
 }
+
+#[test]
+fn failed_attribute_refresh_keeps_the_last_loaded_definitions() {
+    let a = kxtest::Projekt::mehrzweckhalle("attribute-conflict");
+    let _here = kxcore::projdata::CompanyDirHere::enter(a.firma());
+    let mut w = open(a.path());
+    assert!(w.project_create().ok);
+    let link = w.doc.project.as_ref().unwrap();
+    let before = link.project.clone();
+    let file = link.file.clone();
+    let changed = format!("{}\n", before.to_text());
+    std::fs::write(&file, &changed).unwrap();
+    let result = w.company_attribute_set(None, warranty()).unwrap();
+    assert!(result.message.contains("nicht gespeichert"), "{}", result.message);
+    assert_eq!(w.doc.project.as_ref().unwrap().project, before);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), changed);
+}

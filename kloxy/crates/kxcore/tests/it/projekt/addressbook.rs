@@ -100,3 +100,24 @@ fn a_file_of_addresses_fills_the_book_and_a_schematic_without_project_is_told() 
     assert!(!r.ok && r.message.contains("Projekt"), "{}", r.message);
     assert!(w.address_book_set("", BookCompany::default()).is_err(), "a company needs a name");
 }
+
+#[test]
+fn failed_address_refresh_keeps_the_open_project_and_external_revision() {
+    let a = kxtest::Projekt::mehrzweckhalle("book-conflict");
+    let _here = kxcore::projdata::CompanyDirHere::enter(a.firma());
+    let mut w = open(a.path());
+    assert!(w.project_create().ok);
+    let key = w.address_book_set("", muster()).unwrap().key;
+    assert!(w.project_party_add(PartyRole::Installer, &key, &[]).ok);
+    let link = w.doc.project.as_ref().unwrap();
+    let before = link.project.clone();
+    let file = link.file.clone();
+    let changed = format!("{}\n", before.to_text());
+    std::fs::write(&file, &changed).unwrap();
+    let mut company = muster();
+    company.company.name = "New name".into();
+    let result = w.address_book_set(&key, company).unwrap();
+    assert!(result.message.contains("nicht gespeichert"), "{}", result.message);
+    assert_eq!(w.doc.project.as_ref().unwrap().project, before);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), changed);
+}

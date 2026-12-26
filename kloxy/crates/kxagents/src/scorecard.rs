@@ -31,6 +31,10 @@ pub struct Scorecard {
 }
 
 pub fn paired(tasks: &BTreeMap<String, String>, before: &[Trial], now: &[Trial]) -> Result<Scorecard, &'static str> {
+    compare(tasks, before, now, true)
+}
+
+pub(crate) fn compare(tasks: &BTreeMap<String, String>, before: &[Trial], now: &[Trial], require_seeded: bool) -> Result<Scorecard, &'static str> {
     if before.iter().chain(now).any(|r| !r.reviewed || !tasks.contains_key(&r.outcome.id)) {
         return Err("Unreviewed or unknown task");
     }
@@ -59,7 +63,7 @@ pub fn paired(tasks: &BTreeMap<String, String>, before: &[Trial], now: &[Trial])
     }
     let mut families = BTreeMap::new();
     let names = tasks.values().collect::<BTreeSet<_>>();
-    if names.len() < 3 {
+    if names.is_empty() || (require_seeded && names.len() < 3) {
         return Err("Missing families");
     }
     for name in names {
@@ -75,7 +79,7 @@ pub fn paired(tasks: &BTreeMap<String, String>, before: &[Trial], now: &[Trial])
             }
         };
         let (before, now) = (score(before), score(now));
-        if now.feasible == 0 || now.feasible == now.totals.runs {
+        if now.feasible == 0 || (require_seeded && now.feasible == now.totals.runs) {
             return Err("Missing valid or seeded case");
         }
         let regression = now.totals.verified < before.totals.verified || now.totals.faulty_accepted > before.totals.faulty_accepted;

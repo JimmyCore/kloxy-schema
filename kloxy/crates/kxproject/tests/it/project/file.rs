@@ -86,3 +86,47 @@ fn two_schematics_of_one_project_point_at_different_files() {
     let e = refused(&mut p, Edit::Add(Object::Schematic(Schematic { name: "B".into(), path: "A\\anlage.ewf".into(), ..Default::default() })));
     assert!(e.to_string().contains("dieselbe Datei"), "{e}");
 }
+
+#[test]
+fn competing_project_writers_preserve_the_winning_revision() {
+    let t = Temp::new("project-writers");
+    let path = t.join("Project.kxp");
+    Project::new().save(&path).unwrap();
+    let start = std::sync::Barrier::new(2);
+    let outcomes = std::thread::scope(|scope| {
+        let jobs = ["A", "B"].map(|code| {
+            let (path, start) = (&path, &start);
+            scope.spawn(move || {
+                let mut project = Project::read(path).unwrap();
+                ok(&mut project, Edit::Add(Object::Trade(Trade { code: code.into(), name: code.into(), ..Default::default() })));
+                start.wait();
+                (project.save(path), project)
+            })
+        });
+        jobs.map(|job| job.join().unwrap())
+    });
+    let (winner, loser) = if outcomes[0].0.is_ok() { (0, 1) } else { (1, 0) };
+    assert!(outcomes[winner].0.is_ok());
+    assert!(outcomes[loser].0.is_err());
+    assert!(outcomes[loser].1.save(&path).is_err());
+    assert_eq!(Project::read(&path).unwrap(), outcomes[winner].1);
+    outcomes[winner].1.save(&path).unwrap();
+    assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn undo_creation_only_removes_its_own_revision() {
+    let t = Temp::new("project-delete");
+    let path = t.join("Project.kxp");
+    let project = Project::new();
+    project.save(&path).unwrap();
+    let mut other = Project::read(&path).unwrap();
+    ok(&mut other, Edit::Add(Object::Trade(Trade { code: "H".into(), name: "Heating".into(), ..Default::default() })));
+    other.save(&path).unwrap();
+    assert!(project.remove_if_unchanged(&path).is_err());
+    assert_eq!(Project::read(&path).unwrap(), other);
+    other.remove_if_unchanged(&path).unwrap();
+    assert!(project.save(&path).is_err());
+    other.save(&path).unwrap();
+    assert_eq!(Project::read(&path).unwrap(), other);
+}

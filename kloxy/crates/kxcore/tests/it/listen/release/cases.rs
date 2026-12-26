@@ -1,5 +1,6 @@
 //! Match independently selected cases to immutable runner outputs before accepting the review.
 use super::observations::read;
+use kxagents::trials::Protocol;
 use serde::Deserialize;
 use serde_json::json;
 use serde_json::Value;
@@ -79,6 +80,15 @@ fn present(s: &str) -> bool {
     !s.trim().is_empty()
 }
 
+fn protocol(id: &str) -> Option<Protocol> {
+    match id {
+        "AI-10a" => Some(Protocol::Baseline),
+        "GEN-11" => Some(Protocol::DocumentCapture),
+        "INT-6" | "PLANT-L" | "SCHEMA-AGENT" | "SCHEMA-CLI-L" | "SCHEMA-L" => Some(Protocol::Engineering),
+        _ => None,
+    }
+}
+
 pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, actual: &Value) -> Result<Value, String> {
     let cases: Vec<Case> = serde_json::from_value(frozen.clone()).map_err(|_| "missing or invalid frozen cases")?;
     let mut expected = BTreeMap::new();
@@ -103,7 +113,7 @@ pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, 
             return Err("runner digest mismatch".into());
         }
         let raw: Value = serde_json::from_slice(&bytes).map_err(|_| "invalid runner result")?;
-        let trial = if matches!(id, "SCHEMA-AGENT" | "SCHEMA-CLI-L" | "SCHEMA-L") {
+        let trial = if let Some(kind) = protocol(id) {
             let mut frozen = case.study.clone().ok_or("missing frozen study")?;
             if !frozen.is_object() || frozen.get("runs").is_some() || frozen["profile"] != case.profile || frozen["path"] != case.path {
                 return Err("invalid frozen protocol".into());
@@ -115,7 +125,7 @@ pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, 
             }
             frozen["runs"] = raw["runs"].clone();
             let study: kxagents::trials::Comparison = serde_json::from_value(frozen).map_err(|_| "missing independent study")?;
-            Some(study.evaluate(candidate)?)
+            Some(study.evaluate_for(candidate, kind)?)
         } else {
             None
         };
@@ -148,8 +158,10 @@ pub(super) fn reconcile(root: &Path, candidate: &str, id: &str, frozen: &Value, 
             } else {
                 ""
             }
-        } else if matches!(id, "SCHEMA-AGENT" | "SCHEMA-CLI-L" | "SCHEMA-L") {
+        } else if trial.is_some() {
             if raw["mode"] != "live"
+                || metrics["live"] != true
+                || (id == "GEN-11" && (raw["plants"] != 3 || raw["reopened"] != true || raw["ratedPowerMatches"] != true || raw["originsMatch"] != true || raw["sheetsGenerated"] != true))
                 || metrics["targetsMet"] != true
                 || metrics["path"] != case.path
                 || (id == "SCHEMA-CLI-L" && case.path != "coding")
@@ -207,4 +219,46 @@ fn evidence_must_cover_the_actual_revision_and_every_frozen_case() {
         changed[field] = bad;
         assert_eq!(check(changed, true, false).unwrap()["complete"], false, "{field}");
     }
+}
+
+#[test]
+fn every_live_package_requires_a_paired_study() {
+    let plan = super::PLAN.split_once("### Live model evaluation").unwrap().1.split_once("### Release measurements").unwrap().0;
+    let ids: Vec<_> = super::rows(plan).skip(1).map(|r| r[1]).collect();
+    assert_eq!(ids.len(), 7);
+    let temp = kxtest::Temp::new("live-evidence");
+    let root = temp.path().canonicalize().unwrap();
+    let mut case = json!({"case":"example","path":"builtin","profile":"ch","revision":"r","expected":"ok"});
+    let mut raw = json!({"case":"example","path":"builtin","profile":"ch","revision":"r","actual":"ok","candidate":"test","acceptedCritical":false,"executed":true,"waived":false,"mode":"live","metrics":{"targetsMet":true}});
+    let check = |id, case: &Value, raw: &Value| {
+        let bytes = serde_json::to_vec(raw).unwrap();
+        std::fs::write(root.join("run.json"), &bytes).unwrap();
+        let links = json!([{"case":"example","file":"run.json","sha256":format!("{:x}",Sha256::digest(&bytes))}]);
+        reconcile(&root, "test", id, &json!([case]), &links)
+    };
+    for id in ids {
+        assert_eq!(check(id, &case, &raw).unwrap_err(), "missing frozen study", "{id}");
+    }
+    case["study"] = json!({"baseline":"old","candidate":"test","path":"builtin","model":"fixture","profile":"ch","hardware":"pc",
+        "tasks":{"pdf":{"class":"repeat","family":"capture","fixture":"doc","owner":"capture","public_regression":"example","excluded":[]}}});
+    let mut runs = vec![];
+    for build in ["old", "test"] {
+        for attempt in [1, 2] {
+            runs.push(json!({"build":build,"path":"builtin","profile":"ch","tools":"v1","mode":"live","initial":"i","displayed":"d","final_revision":"r","retrieved":[],"edits":0,"reviewed":true,
+                "outcome":{"id":"pdf","model":"fixture","fixture":"doc","attempt":attempt,"accepted":true,"checks_ok":true,"tool_calls":9,
+                "effort":{"hardware":"pc","elapsed_ms":12,"first_submitted_ok":true,"first_shown_ok":true,"reviewed_ok":true,"repairs_before_display":0}}}));
+        }
+    }
+    raw["runs"] = json!(runs);
+    assert_eq!(check("AI-10a", &case, &raw).unwrap()["complete"], true);
+    assert_eq!(check("GEN-11", &case, &raw).unwrap()["complete"], false);
+    raw["plants"] = json!(3);
+    for key in ["reopened", "ratedPowerMatches", "originsMatch", "sheetsGenerated"] {
+        raw[key] = json!(true);
+    }
+    assert_eq!(check("GEN-11", &case, &raw).unwrap()["complete"], true);
+    raw["runs"][2]["outcome"]["tool_calls"] = json!(10);
+    assert_eq!(check("GEN-11", &case, &raw).unwrap()["complete"], false);
+    raw["runs"][2]["mode"] = json!("offlineReplay");
+    assert_eq!(check("AI-10a", &case, &raw).unwrap()["complete"], false);
 }

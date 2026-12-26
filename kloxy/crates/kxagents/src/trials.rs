@@ -1,7 +1,7 @@
 //! Independent caller records. References are joined only after the session has ended.
 use crate::{
     eval::Outcome,
-    scorecard::{paired, Trial},
+    scorecard::{compare, Trial},
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -90,8 +90,30 @@ fn rates(trials: &[Trial]) -> Value {
         "medianMs":median,"p95Ms":p95,"infinite":times.iter().filter(|&&x|x==u64::MAX).count()})
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    Engineering,
+    Baseline,
+    DocumentCapture,
+}
+
+fn family(name: &str) -> Result<&'static str, &'static str> {
+    match name {
+        "heating" | "heat" => Ok("heating"),
+        "ventilation" | "air" => Ok("ventilation"),
+        "cooling" | "cool" => Ok("cooling"),
+        "rooms" => Ok("rooms"),
+        "combined" => Ok("combined"),
+        _ => Err("Unknown engineering family"),
+    }
+}
+
 impl Comparison {
     pub fn evaluate(&self, candidate: &str) -> Result<Value, &'static str> {
+        self.evaluate_for(candidate, Protocol::Engineering)
+    }
+
+    pub fn evaluate_for(&self, candidate: &str, protocol: Protocol) -> Result<Value, &'static str> {
         if self.candidate != candidate
             || self.baseline == candidate
             || !matches!(self.path.as_str(), "coding" | "builtin" | "desktop" | "editor")
@@ -107,7 +129,12 @@ impl Comparison {
         {
             return Err("Invalid or duplicated fixture");
         }
-        let families = self.tasks.iter().map(|(k, r)| (k.clone(), r.family.clone())).collect();
+        let engineering = protocol == Protocol::Engineering;
+        let mut families = BTreeMap::new();
+        for (id, task) in &self.tasks {
+            let name = if engineering { family(&task.family)? } else { &task.family };
+            families.insert(id.clone(), name.to_owned());
+        }
         let mut before = Vec::new();
         let mut now = Vec::new();
         let mut tools = BTreeMap::new();
@@ -175,14 +202,20 @@ impl Comparison {
                 return Err("Unknown build");
             }
         }
-        let comparison = paired(&families, &before, &now)?;
+        let comparison = compare(&families, &before, &now, engineering)?;
+        if !engineering {
+            let capture = protocol != Protocol::DocumentCapture || now.iter().all(|t| verified(&t.outcome) && (1..10).contains(&t.outcome.tool_calls));
+            return Ok(json!({"targetsMet":live && comparison.passes && capture,"attempts":now.len(),
+                "acceptedCritical":now.iter().filter(|t| t.outcome.faulty_accepted()).count(),
+                "families":comparison.families,"misses":misses,"live":live,"path":self.path}));
+        }
         let mut pass = live && comparison.passes && comparison.families.len() == 5;
         let mut splits = BTreeMap::new();
         for (class, label, target) in [(Class::Repeat, "repeat", 95), (Class::Unfamiliar, "unfamiliar", 90)] {
             let selected = |rows: &[Trial]| rows.iter().filter(|t| self.tasks[&t.outcome.id].class == class).cloned().collect::<Vec<_>>();
             let current = selected(&now);
             let summary = rates(&current);
-            pass &= comparison.families.keys().all(|f| self.tasks.values().filter(|r| r.class == class && &r.family == f).count() >= 4)
+            pass &= comparison.families.keys().all(|f| self.tasks.iter().filter(|(id, r)| r.class == class && &families[*id] == f).count() >= 4)
                 && summary["firstPass"].as_u64().unwrap() * 100 >= target * current.len() as u64
                 && (class != Class::Repeat || summary["medianMs"].as_f64().is_some_and(|ms| ms <= 1_800_000.));
             splits.insert(label, json!({"before":rates(&selected(&before)),"now":summary}));
@@ -244,6 +277,14 @@ fn paired_caller_records_keep_the_first_miss_and_the_failed_attempts() {
         bad["runs"][0][field] = value;
         assert!(evaluate(&bad).is_err(), "{field}");
     }
+    let mut renamed = data.clone();
+    for task in renamed["tasks"].as_object_mut().unwrap().values_mut() {
+        if task["family"] == "air" {
+            task["family"] = json!("unknown");
+        }
+    }
+    assert!(evaluate(&renamed).is_err());
+    assert_eq!(family("air"), family("ventilation"));
     let mut reused = data.clone();
     reused["tasks"]["heat-repeat"]["fixture"] = json!("air-repeat");
     assert!(evaluate(&reused).is_err());
