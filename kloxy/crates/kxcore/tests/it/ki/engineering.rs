@@ -903,3 +903,27 @@ fn conversation_compares_heating_and_changed_ventilation_on_their_own_revision()
         assert_eq!(result["snapshot"]["items"][id]["fields"]["power"]["selected"]["value"], power);
     }
 }
+
+#[test]
+fn implicit_plant_requests_require_planning_before_any_drawing() {
+    use kxagents::agents::Who;
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let (_p, mut w, _file, _firm) = open("implicit-plant");
+    let before = w.doc.gen;
+    for brief in ["Ich benötige eine Wärmepumpenanlage mit zwei Heizkreisen.", "Bitte projektiere mir die Lüftungszentrale.", "Setze die Anlage gemäss Funktionsbeschrieb um."] {
+        let task = w.ai_new_task(DRAFTER).unwrap();
+        let s = w.ai.sessions.iter_mut().find(|s| s.id == task).unwrap();
+        s.ctx_page = 102;
+        s.push(Who::User, brief, vec![]);
+        let tools = w.ai_tool_names(task);
+        assert!(tools.iter().any(|t| t == "engineering_planning"));
+        for tool in ["build_typicals", "copy_pages", "run_script", "add_text", "engineering_plant_copy"] {
+            assert!(!tools.iter().any(|t| t == tool), "{brief} / {tool}");
+            assert!(w.ai_tool(task, tool, &json!({})).unwrap_err().contains("Anlagenumfang"));
+        }
+        assert!(!w.proposal_open());
+        assert_eq!(before, w.doc.gen);
+    }
+    assert_eq!(kxcore::ai::scope_question("Plane Heizung und Lüftung."), None);
+    assert_eq!(kxcore::ai::scope_question("Verschiebe den Text Heizkosten."), None);
+}

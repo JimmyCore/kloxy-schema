@@ -10,7 +10,7 @@ fn pins() -> Response {
     let contract = agent::contract();
     Ok(json!({"version":1,"host":format!("{:x}",hash.finalize()),"package":env!("CARGO_PKG_VERSION"),
         "skill":contract["skillDigest"],"types":contract["typesDigest"],"contract":contract["version"],
-        "prompts":agent::digest(concat!(include_str!("../../kxcore/src/ai/prompt.rs"),include_str!("../../kxcore/src/ai/intake.rs"))),
+        "prompts":agent::digest(concat!(include_str!("../../kxcore/src/ai/prompt.rs"),include_str!("../../kxcore/src/ai/intake.rs"),include_str!("../../kxcore/src/ai/intake/request.rs"))),
         "adapters":agent::digest(concat!(include_str!("agent.rs"),include_str!("../../kxcore/src/ai/evidence/training.rs"),include_str!("../../kxcore/src/ai/tools/planning.rs"),include_str!("../../kxcore/src/ai/worker/native.rs"))),
         "profiles":agent::digest(concat!(include_str!("../../kxcore/src/plant/jobs/starter/standard.json"),include_str!("../../kxcore/src/plant/jobs/starter/compact.json"))),
         "fixtures":agent::digest(concat!(include_str!("../../kxcore/src/plant/jobs/starter.rs"),include_str!("../../kxcore/src/plant/jobs/starter/cooling.json"),

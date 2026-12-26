@@ -23,6 +23,7 @@ mod equipment;
 pub mod evidence;
 pub mod flow;
 mod intake;
+pub use intake::scope_question;
 pub mod lists;
 mod project;
 pub mod prompt;

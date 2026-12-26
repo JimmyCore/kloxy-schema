@@ -43,11 +43,8 @@ pub(super) fn plan(file: &str, base: &str, input: impl std::io::Read) -> Respons
     let batch = json!({"version":1,"operations":[{"op":"advice","request":plan.request}]});
     let view = project::native("batch", file, base, None, false, None, batch.to_string().as_bytes())?;
     let advice = &view["value"];
-    let question = if advice["next"]["kind"] == "scope" && advice["next"]["evidence"]["scope"] == "noPlan" && plan.brief.to_lowercase().contains("heiz") {
-        json!("Was soll die Heizung versorgen? Geht es um Wärmeerzeugung, Heizkreise oder Raumregelung?")
-    } else {
-        advice["next"]["action"].clone()
-    };
+    let question = if advice["next"]["kind"] == "scope" && advice["next"]["evidence"]["scope"] == "noPlan" { kxcore::ai::scope_question(&plan.brief).map(Value::from) } else { None }
+        .unwrap_or_else(|| advice["next"]["action"].clone());
     Ok(json!({"version":1,"revision":base,"briefDigest":digest(plan.brief),"decision":advice,"question":question,
         "published":false,"engineeringRelease":false}))
 }

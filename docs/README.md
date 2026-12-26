@@ -194,7 +194,9 @@ live trials and release measurements stay in [acceptance](#acceptance-packages).
   They reject a stale comparison, preserve a manual annotation and check the reopened
   power values. Preview permissions expire on the next user turn or project change.
   The dispatcher cannot approve a whole-plant proposal. The German request detector
-  covers explicit drawing requests. Keep independent language and live model trials
+  covers explicit drawing requests, statements of need and requests to implement
+  an installation. The editor and CLI share family-specific scope questions. These
+  German language cues never grant write authority. Keep independent language and live model trials
   separate from these development checks.
 
 ### Handover findings

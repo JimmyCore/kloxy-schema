@@ -98,6 +98,14 @@ fn offline_contract_discovery_in_an_independent_process() {
     let result = run(&plan, request.clone(), 0);
     assert!(result["question"].as_str().unwrap().contains("Heizkreise"));
     assert_eq!(result["decision"]["next"]["kind"], "scope");
+    for (brief, topic) in [("Ich benötige eine Wärmepumpenanlage.", "Heizkreise"), ("Bitte projektiere die Lüftungszentrale.", "Lüftung")] {
+        let mut variant = request.clone();
+        variant["brief"] = json!(brief);
+        let answer = run(&plan, variant, 0);
+        assert!(answer["question"].as_str().unwrap().contains(topic));
+        assert_eq!(answer["decision"], result["decision"]);
+        assert_eq!(answer["published"], false);
+    }
     assert_eq!(result["published"], false);
     assert_eq!(run(&["agent", "plan", source_name, "--revision", "stale"], request.clone(), 4)["code"], "draftChanged");
     request["version"] = json!(0);

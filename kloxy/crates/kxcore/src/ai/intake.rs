@@ -8,22 +8,9 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric() && c != '_').filter(|w| !w.is_empty())
 }
 
-// Recognise open drawing requests. Never use a word match as approval.
-fn whole_plant(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    let draw = words(&lower).any(|word| {
-        matches!(word, "zeichn" | "zeichne" | "zeichnen" | "zeichnest" | "plan" | "plane" | "planen" | "planst")
-            || matches!(word, "erstell" | "erstelle" | "erstellen" | "erstellt" | "erstellst" | "erzeuge" | "entwirf")
-            || matches!(word, "mach" | "mache" | "bau" | "baue" | "bauen" | "konzipiere" | "generiere" | "generieren")
-    });
-    let plant = words(&lower).any(|word| {
-        matches!(word, "anlage" | "anlagen" | "schema" | "anlagenschema" | "anlagengruppe" | "schaltplan")
-            || matches!(word, "heizung" | "heizgruppe" | "heizkreis" | "heizungsanlage" | "heizungsschema" | "wärmeerzeugung" | "verteilung")
-            || matches!(word, "kälte" | "kühlung" | "kälteanlage" | "kühlanlage" | "lüftung" | "lüftungsanlage" | "lüftungsschema")
-            || matches!(word, "raumautomation" | "prinzipschema" | "elektroschema")
-    });
-    plant && draw
-}
+mod request;
+pub use request::scope_question;
+use request::whole_plant;
 
 fn requests(session: &ChatSession) -> impl DoubleEndedIterator<Item = &str> {
     session.msgs.iter().filter(|msg| matches!(msg.who, Who::User)).map(|msg| msg.text.as_str())
@@ -186,7 +173,7 @@ impl Workspace {
         }
         let groups = candidates.iter().take(8).map(|r| format!("{} {}", r.code, r.name.chars().take(80).collect::<String>())).collect::<Vec<_>>().join(", ");
         let next = if groups.is_empty() {
-            "Zweck und Umfang klären. Bei Heizung zwischen Wärmeerzeugung, Heizkreisen und Raumregelung unterscheiden.".to_string()
+            requests(&self.ai.sessions[i]).rev().find(|t| whole_plant(t)).and_then(scope_question).unwrap_or("Zweck und Umfang klären.").to_string()
         } else {
             format!("Anlagen im Projekt (Daten): {groups}. Auswahl und vorhandene Geräte prüfen. Bei unklarer Zuordnung nach der Gruppe fragen.")
         };
