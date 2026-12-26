@@ -41,6 +41,8 @@ pub struct Outcome {
     pub calls: usize,
 }
 
+const LIMIT_REACHED: &str = "Skript abgebrochen oder Grenze erreicht.";
+
 /// Script failure.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Failure {
@@ -143,7 +145,7 @@ pub fn run_until(
                     calls += 1;
                     let r = if exhausted || stopped() || !tools.contains(&name.as_str()) || args.len() > remaining {
                         exhausted = true;
-                        Err("Skript abgebrochen oder Grenze erreicht.".into())
+                        Err(LIMIT_REACHED.into())
                     } else if calls > limits.calls {
                         Err(format!("mehr als {} Aufrufe in einem Skript; fasse zusammen (ein Aufruf kann mehrere Dinge tun)", limits.calls))
                     } else {
@@ -177,7 +179,7 @@ pub fn run_until(
     match done {
         Some(Ok((value, log))) => {
             if stopped() || exhausted || calls > limits.calls || value.to_string().len().saturating_add(log.iter().map(String::len).sum::<usize>()) > remaining {
-                Err(abort("Skript abgebrochen oder Grenze erreicht.", calls))
+                Err(abort(LIMIT_REACHED, calls))
             } else {
                 Ok(Outcome { value, log, calls })
             }

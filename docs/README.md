@@ -201,6 +201,29 @@ live trials and release measurements stay in [acceptance](#acceptance-packages).
 
 ### Handover findings
 
+**Test consolidation and concurrent editing · 2026-12-26**
+
+The [CLI fixture](../kloxy/crates/kxcli/tests/it/fixture.rs) now owns JSON process
+requests for discovery, manifests, drawings and parity. Discovery and the manifest
+still exercise a copied executable with an empty search path. The heating input and
+both layouts share one loader. The interactive approval test retains its duplex pipe.
+All seven prior CLI tests remain in the regular suite. A serial run before consolidation
+took 382.72 s. The first run with shared setup and both conflict tests took 393.38 s
+for nine tests. These are local suite timings under varying compiler load.
+
+The [conflict tests](guides/testing.md#concurrent-studio-and-cli-regression-checks)
+protect a Studio save during CLI approval and between native preview and publication.
+A new approval publishes a separate editable copy. The original still supports undo.
+Public replays reject forged status, acceptance and release fields. Keep independent
+sign-off separate from the synthetic cases.
+
+The worker check distinguishes timeout before dispatch from cancellation after one
+call. Its repeated launch probe runs in deep verification. The Windows driver
+reacquires the sheet buttons and checks system focus after one Tab. The deterministic
+test covers node replacement, duplicate numbers and a wrong process. The original
+intermittent failures have no confirmed root cause. Repeat actual keyboard delivery
+in the [dedicated session](reference/schema-verification.md#external-windows-workflow).
+
 **SCHEMA-20 and SCHEMA-25 · implementation review · 2026-12-24**
 
 The [development comparison](../kloxy/crates/kxcore/tests/it/listen/feedback.rs) requires

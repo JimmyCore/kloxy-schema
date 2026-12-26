@@ -314,6 +314,28 @@ The activation record only selects test binaries. It does not revert project fil
 Use disposable projects and an isolated profile. A digest checks integrity and provides
 no publisher signature. This procedure leaves clean-machine and release acceptance open.
 
+### Concurrent Studio and CLI regression checks
+
+From `kloxy/`, run `cargo test -p kxcli --test it studio_save` for both conflict boundaries.
+The manifest test pauses the process at its approval prompt while Studio saves a wire edit.
+The native batch test keeps Studio open across preview, stale approval, fresh publication
+and undo. Both compare the source tree byte for byte. The training project, profile and
+job directory belong to that test alone.
+
+The regular installed CLI test checks the worker once. For the separate stress probe run
+`cargo test -p kxcli --test it -- --ignored tief_worker_isolation`. Each of four pairs
+starts two CLI processes. Every result must pass all eight checks. A pre-dispatch timeout
+cannot count as cancellation by the host. Do not retry failed probes into a passing result.
+
+Run `powershell -NoProfile -File tools/desktop-focus.test.ps1` on Windows to exercise
+navigator replacement, duplicate sheet IDs and a wrong process without keyboard input.
+Repeat the [packaged workflow](../reference/schema-verification.md#external-windows-workflow)
+in a dedicated session for actual Tab delivery. Keep the original failure and the driver phase.
+
+Public offline replays, including public variants named `unseen`, are development checks.
+The CLI requires `mode=publicOffline`, explicit null acceptance and a false engineering release
+flag. Keep independent cases and reviewer decisions outside these fixtures.
+
 ### Installed scripted replay
 
 Run `node tools/package-replay.mjs "<package>" <digest> "<new-folder>"` to exercise the

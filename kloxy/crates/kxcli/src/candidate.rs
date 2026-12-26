@@ -62,12 +62,15 @@ pub(super) fn replay(root: &Path, check: bool) -> Response {
     let index = root.join("candidate.json");
     let mut rows = vec![];
     let mut saved = Value::Null;
+    // A replay of public examples cannot supply an independent acceptance.
+    // Reject relabelling before opening any project in the supplied directory.
+    let mut result = json!({"pins":pins,"mode":"publicOffline","acceptance":null,"engineeringRelease":false});
     if check {
         if fs::metadata(&index).map_err(|_| (4, "missingIndex"))?.len() > 1024 * 1024 {
             return Err((4, "invalidIndex"));
         }
         saved = serde_json::from_slice(&fs::read(&index).map_err(|_| (4, "missingIndex"))?).map_err(|_| (4, "invalidIndex"))?;
-        if saved["pins"] != pins || saved["results"].as_array().map(Vec::len) != Some(2 * PRESETS.len()) {
+        if result.as_object().unwrap().iter().any(|(key, value)| saved.get(key) != Some(value)) || saved["results"].as_array().map(Vec::len) != Some(2 * PRESETS.len()) {
             return Err((4, "candidateChanged"));
         }
     } else {
@@ -113,7 +116,7 @@ pub(super) fn replay(root: &Path, check: bool) -> Response {
             return Err((4, "fixtureChanged"));
         }
     }
-    let result = json!({"pins":pins,"results":rows,"mode":"publicOffline","acceptance":null,"engineeringRelease":false});
+    result["results"] = Value::Array(rows);
     if check {
         if saved != result {
             return Err((4, "candidateChanged"));

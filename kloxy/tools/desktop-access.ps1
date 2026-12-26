@@ -13,6 +13,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+. (Join-Path $PSScriptRoot 'desktop-focus.ps1')
 $Exe = (Get-Item -LiteralPath $Exe).FullName
 $Cli = (Get-Item -LiteralPath $Cli).FullName
 if ([IO.Path]::GetFileName($Exe) -ne 'kloxy.exe' -or [IO.Path]::GetFileName($Cli) -ne 'kloxy-cli.exe') { throw 'Unexpected executable.' }
@@ -451,16 +452,7 @@ try {
         $nav = Get-ProjectControl $window ([Windows.Automation.ControlType]::Group) 'Projektnavigation'
         if (!$nav) { continue }
         $base = if ($Preset -eq 'h01-ch') { 100 } else { 500 }
-        $sheets = @{}
-        $buttons = $nav.FindAll([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button))
-        foreach ($button in $buttons) {
-            if ($button.Current.Name -match '^([0-9]+)\s+Heizgruppe\s') {
-                $number = [int]$Matches[1]
-                if ($sheets.ContainsKey($number)) { throw 'Duplicate sheet number.' }
-                $sheets[$number] = $button
-            }
-        }
+        $sheets = Get-SheetButtons $nav
         if ($sheets.Count -ge 3 -and $timer.Elapsed.TotalSeconds -gt 5) { break }
     } while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds)
     if ($welcome -or !$nav -or !$report.revision -or $app.HasExited) { throw 'Missing native project navigator or revision.' }
@@ -470,19 +462,12 @@ try {
         $report.steps += "sheet-$($base+$index)"
     }
     if (!$InspectOnly) {
-        $first = $sheets[$base+1]
-        $first.SetFocus()
-        $timer.Restart()
-        while (!$first.Current.HasKeyboardFocus -and !$app.HasExited -and $timer.Elapsed.TotalSeconds -lt 5) {
-            Start-Sleep -Milliseconds 50
-        }
-        $app.Refresh()
-        if ($app.HasExited -or $app.MainWindowHandle.ToInt64() -ne $window.Current.NativeWindowHandle -or $window.Current.ProcessId -ne $app.Id) { throw 'Wrong window.' }
-        if (!$first.Current.HasKeyboardFocus -or ![Windows.Automation.Automation]::Compare($first,[Windows.Automation.AutomationElement]::FocusedElement)) { throw 'Sheet focus lost.' }
-        Send-VerifiedKey $first '{TAB}'
-        $timer.Restart()
-        while (!$sheets[$base+2].Current.HasKeyboardFocus -and $timer.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }
-        if (!$sheets[$base+2].Current.HasKeyboardFocus) { throw 'Unexpected keyboard focus.' }
+        $report.phase = 'sheetFocus'
+        $sheets[$base+1].SetFocus()
+        $sheets = Wait-SheetFocus $app $window ($base+1)
+        $report.phase = 'sheetTab'
+        Send-VerifiedKey $sheets[$base+1] '{TAB}'
+        $sheets = Wait-SheetFocus $app $window ($base+2)
         Test-Display
         Test-WorkspaceKeyboard $sheets $base
         Test-PlanningControls

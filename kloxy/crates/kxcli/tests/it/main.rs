@@ -1,7 +1,6 @@
 //! Exercise the copied executable without a source tree, a project, or a developer toolchain.
 use serde_json::{json, Value};
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 #[test]
 fn offline_contract_discovery_in_an_independent_process() {
@@ -12,13 +11,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     std::fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
     let log = transcript::Transcript::default();
     let run = |args: &[&str], input: Value, exit: i32| {
-        let mut child = Command::new(&exe).current_dir(&folder).env("PATH", "").args(args).arg("--json").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        if !input.is_null() {
-            child.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
-        }
-        let out = child.wait_with_output().unwrap();
-        assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
-        let value = serde_json::from_slice::<Value>(&out.stdout).unwrap();
+        let value = fixture::request(Command::new(&exe).current_dir(&folder).env("PATH", ""), args, input, exit);
         log.record(args, exit, &value);
         value
     };
@@ -66,8 +59,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     }
     assert_eq!(run(&["run", "--draft"], Value::Null, 3)["code"], "executionUnavailable");
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-    let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
-    let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    let (profile, brief) = fixture::heating(100);
     let data = json!({"version":1,"profile":profile,"brief":brief});
     let name = "Neubau Zürich";
     let init = ["init", name, "--profile", "Kloxy-CH"];
@@ -136,7 +128,7 @@ fn offline_contract_discovery_in_an_independent_process() {
     assert_eq!(check["checks"]["emptyPlan"], true);
     assert_eq!(check["checks"]["engineeringRelease"], false);
     let probe = run(&["isolation"], Value::Null, 0);
-    assert_eq!(probe, json!({"readDenied":true,"writeDenied":true,"studioTools":true,"childDenied":true,"cancelled":true,"revoked":true,"bounded":true,"loopbackDenied":true}));
+    assert_isolated(probe);
     let source_text = r#"const building: string = "H01";
 const source = kx.inputs.require("heating", {version:"1"});
 const circuit = kx.plant.ensure({type:"mixedHeating",label:building,key:"heating/main",source});
@@ -391,6 +383,23 @@ return kx.context.query({op:"trace",key:"H01.PU001"});
     log.finish("training");
 }
 
+fn assert_isolated(probe: Value) {
+    assert_eq!(probe, json!({"readDenied":true,"writeDenied":true,"studioTools":true,"childDenied":true,"cancelled":true,"revoked":true,"bounded":true,"loopbackDenied":true}));
+}
+
+#[test]
+#[ignore = "tief: eight fresh isolation checks in parallel pairs, about one minute"]
+fn tief_worker_isolation_under_concurrent_launch() {
+    let root = kxtest::Temp::new("paired-workers");
+    for _ in 0..4 {
+        std::thread::scope(|s| {
+            let check = || assert_isolated(fixture::cli(root.path(), &["isolation"], Value::Null, 0));
+            s.spawn(check);
+            check();
+        });
+    }
+}
+
 #[test]
 fn installed_contracts_match_the_reviewed_v1_client() {
     let previous: serde_json::Value = serde_json::from_str(include_str!("../sdk/v1.json")).unwrap();
@@ -404,6 +413,7 @@ fn installed_contracts_match_the_reviewed_v1_client() {
 
 mod approval;
 mod drawings;
+mod fixture;
 mod manifest;
 mod native;
 mod parity;

@@ -8,16 +8,20 @@ use kxmodel::edit::{Edit, Wires};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path};
 
+fn proposal() -> Value {
+    json!([{"op":"set","id":"H01.PU001","key":"power","status":"proposed",
+        "evidence":{"value":1.5,"unit":"kW","source":{"document":"Gespräch · Brief","version":"1","location":"1","author":"Test"}}}])
+}
+
 fn author(source: &Path, target: &Path, method: &str) {
-    let actions = json!([{"op":"set","id":"H01.PU001","key":"power","status":"proposed",
-        "evidence":{"value":1.5,"unit":"kW","source":{"document":"Gespräch · Brief","version":"1","location":"1","author":"Test"}}}]);
+    let actions = proposal();
     let file = source.join("Project.kxp");
     if method == "sdk" {
         let draft = ProjectDraft::open(&file).unwrap();
         let base = draft.revision();
         let script = format!("return kx.plant.propose({actions});");
         let path = file.to_str().unwrap();
-        let cli = |args: &[&str]| super::drawings::cli(source, args, json!(script), 0);
+        let cli = |args: &[&str]| super::fixture::cli(source, args, json!(script), 0);
         let preview = cli(&["native", "run", path, "--revision", &base, "--preview"]);
         assert_eq!(preview["project"]["changed"], true);
         cli(&["native", "run", path, "--revision", &base, "--copy", target.to_str().unwrap(), "--expect", preview["previewId"].as_str().unwrap()]);
@@ -89,6 +93,54 @@ fn observe(w: &mut Workspace) -> Value {
 
 fn apply_edit(w: &mut Workspace, page: i64, make: impl FnOnce(kxmodel::SheetId) -> Edit) -> Vec<kxmodel::ElementId> {
     w.doc.edit(page, |s| kxsdk::api::ops::apply(s, page, make)).unwrap().value.new
+}
+
+#[test]
+fn studio_save_invalidates_cli_revision_and_approval() {
+    let _settings = kxcore::settings::SettingsHere::enter();
+    let temp = kxtest::Temp::new("studio-cli");
+    let _company = kxcore::projdata::CompanyDirHere::enter(temp.join("Company"));
+    drop(HeatingJob::open_example_copy(temp.path(), "school", "h01-ch").unwrap());
+    let source = temp.join("school");
+    let drawing = source.join("Project.kxs");
+    let project = source.join("Project.kxp");
+    let path = project.to_str().unwrap();
+    let mut studio = Workspace::open(&drawing);
+    let page = studio.doc.page_nums()[0];
+    let before = studio.doc.page_bytes(page).0;
+    let old = ProjectDraft::open(&project).unwrap().revision();
+    let run = |base: &str, args: &[&str], exit| {
+        let request = json!({"version":1,"operations":[{"op":"plan","actions":proposal()}]});
+        super::fixture::cli(temp.path(), &[&["native", "batch", path, "--revision", base][..], args].concat(), request, exit)
+    };
+    let preview = run(&old, &["--preview"], 0);
+    let token = preview["previewId"].as_str().unwrap();
+    assert!(!apply_edit(&mut studio, page, |sheet| Edit::AddWire { sheet, from: [100., 100.], to: [130., 100.], stroke: None }).is_empty());
+    let edited = studio.doc.page_bytes(page).0;
+    assert_ne!(before, edited);
+    studio.save().unwrap();
+    let current = ProjectDraft::open(&project).unwrap().revision();
+    assert_ne!(current, old);
+    let originals = || super::fixture::saved_tree(&source);
+    let saved = originals();
+    let copy = temp.join("copy");
+    let publish = |base: &str, approval: &str, exit| run(base, &["--copy", copy.to_str().unwrap(), "--expect", approval], exit);
+    assert_eq!(publish(&old, token, 4)["code"], "draftChanged");
+    assert!(!copy.exists());
+    assert_eq!(publish(&current, token, 4)["code"], "previewChanged");
+    assert!(!copy.exists());
+    assert_eq!(originals(), saved);
+    let fresh = run(&current, &["--preview"], 0);
+    assert_eq!(publish(&current, fresh["previewId"].as_str().unwrap(), 0)["published"], true);
+    assert_eq!(originals(), saved);
+    assert!(studio.undo());
+    studio.save().unwrap();
+    drop(studio);
+    assert_eq!(Workspace::open(&drawing).doc.page_bytes(page).0, before);
+    let mut reopened = Workspace::open(&copy.join("Project.kxs"));
+    assert_eq!(reopened.doc.page_bytes(page).0, edited);
+    let planning = reopened.planning(json!({"revision":"","actions":[]}), None).unwrap();
+    assert_eq!(planning["snapshot"]["items"]["H01.PU001"]["fields"]["power"]["selected"]["value"], 1.5);
 }
 
 fn handoff(target: &Path) -> Value {
@@ -178,12 +230,20 @@ fn script_free_handover_matches_manual_agent_and_sdk_changes() {
 #[test]
 fn public_candidate_requires_a_current_result_per_client_and_profile() {
     let root = kxtest::Temp::new("agent-matrix");
-    let run = |mode, code| super::drawings::cli(root.path(), &["agent", mode, "public"], Value::Null, code);
+    let run = |mode, code| super::fixture::cli(root.path(), &["agent", mode, "public"], Value::Null, code);
     let report = run("replay", 0);
     assert_eq!(report["results"].as_array().unwrap().len(), 20);
-    assert_eq!(report["acceptance"], Value::Null);
+    assert_eq!(report["mode"], "publicOffline");
+    assert_eq!(report.get("acceptance"), Some(&Value::Null));
+    assert_eq!(report["engineeringRelease"], false);
     assert_eq!(run("check", 0), report);
     let path = root.join("public/candidate.json");
+    for (key, value) in [("mode", json!("independent")), ("acceptance", json!(true)), ("engineeringRelease", json!(true))] {
+        let mut forged = report.clone();
+        forged[key] = value;
+        std::fs::write(&path, forged.to_string()).unwrap();
+        assert_eq!(run("check", 4)["code"], "candidateChanged");
+    }
     for fault in ["missing", "duplicate", "stale"] {
         let mut broken = report.clone();
         match fault {

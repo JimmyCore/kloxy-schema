@@ -1,19 +1,7 @@
 //! Author fresh drawings through the public project API.
+use super::fixture::cli;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
-
-pub(super) fn cli(root: &Path, args: &[&str], input: Value, status: i32) -> Value {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kloxy-cli")).current_dir(root).args(args).arg("--json").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-    if !input.is_null() {
-        child.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
-    }
-    let out = child.wait_with_output().unwrap();
-    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(out.status.code(), Some(status), "{args:?}: {result}");
-    result
-}
 
 fn proposals(raw: &str) -> Vec<Value> {
     let brief: Value = serde_json::from_str(raw).unwrap();
@@ -49,11 +37,7 @@ fn authored_families_reopen_under_both_profiles() {
     let root = temp.path();
     let run = |args: &[&str], value, status| cli(root, args, value, status);
     for first in [100, 500] {
-        let mut profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
-        if first == 500 {
-            profile["values"]["generation.sheet_structure"] = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/compact.json")).unwrap();
-        }
-        let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+        let (profile, brief) = super::fixture::heating(first);
         let blank = format!("base-{first}");
         run(&["init", &blank, "--profile", "Kloxy-CH"], json!({"version":1,"profile":profile,"brief":brief}), 0);
         let path = format!("{blank}/Project.kxp");

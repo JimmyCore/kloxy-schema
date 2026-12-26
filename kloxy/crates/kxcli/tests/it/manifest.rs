@@ -2,18 +2,7 @@
 use serde_json::{json, Value};
 use std::{fs, process::Command};
 
-fn saved_tree(root: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    let mut files = std::collections::BTreeMap::new();
-    for entry in fs::read_dir(root).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            files.extend(saved_tree(&path));
-        } else {
-            files.insert(path.clone(), fs::read(path).unwrap());
-        }
-    }
-    files
-}
+use super::fixture::saved_tree;
 
 #[test]
 fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
@@ -25,14 +14,11 @@ fn manifest_repairs_one_sdk_typo_and_publishes_only_a_verified_draft() {
     fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &exe).unwrap();
     let log = super::transcript::Transcript::default();
     let run = |args: &[&str], exit: i32| {
-        let out = Command::new(&exe).current_dir(&root).env("PATH", "").args(args).arg("--json").output().unwrap();
-        assert_eq!(out.status.code(), Some(exit), "{args:?} {out:?}");
-        let value = serde_json::from_slice::<Value>(&out.stdout).unwrap();
+        let value = super::fixture::request(Command::new(&exe).current_dir(&root).env("PATH", ""), args, Value::Null, exit);
         log.record(args, exit, &value);
         value
     };
-    let profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
-    let brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    let (profile, brief) = super::fixture::heating(100);
     fs::write(root.join("input.json"), json!({"version":1,"profile":profile,"brief":brief}).to_string()).unwrap();
     let manifest = root.join("plant.job.json");
     let mut spec = json!({"version":1,"entry":"main.ts","files":["main.ts","pump.ts"],"profile":"Kloxy-CH","inputs":"input.json","repair":false});
@@ -166,9 +152,7 @@ export function main(kx: HeatingApi) {
     fs::copy(env!("CARGO_BIN_EXE_kloxy-cli"), &fresh).unwrap();
     let project = delivery.join("Project.kxp");
     let args = ["native", "info", project.to_str().unwrap()];
-    let out = Command::new(fresh).current_dir(&offline).env("PATH", "").env("APPDATA", &offline).args(args).arg("--json").output().unwrap();
-    assert!(out.status.success());
-    let opened: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let opened = super::fixture::request(Command::new(fresh).current_dir(&offline).env("PATH", "").env("APPDATA", &offline), &args, Value::Null, 0);
     assert_eq!(opened["drawings"].as_array().unwrap().len(), 1);
     assert_eq!(opened["changed"], false);
     log.record(&args, 0, &opened);
@@ -183,17 +167,8 @@ fn authored_heating_drawings_require_explicit_inputs_and_review() {
 }
 fn check_drawings(first: i64) {
     let root = kxtest::Temp::new("draw-heating");
-    let run = |args: &[&str], code: i32| {
-        let out = Command::new(env!("CARGO_BIN_EXE_kloxy-cli")).current_dir(root.path()).args(args).arg("--json").output().unwrap();
-        let v: Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert_eq!(out.status.code(), Some(code), "{v}");
-        v
-    };
-    let mut profile: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/company/Standard/standard.json")).unwrap();
-    if first == 500 {
-        profile["values"]["generation.sheet_structure"] = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/compact.json")).unwrap();
-    }
-    let mut brief: Value = serde_json::from_str(include_str!("../../../kxcore/tests/it/ki/public_planning/heating.json")).unwrap();
+    let run = |args: &[&str], code: i32| super::fixture::cli(root.path(), args, Value::Null, code);
+    let (profile, mut brief) = super::fixture::heating(first);
     let spec = json!({"version":1,"entry":"main.ts","files":["main.ts"],"profile":"Kloxy-CH","inputs":"input.json"});
     fs::write(root.join("draft.json"), spec.to_string()).unwrap();
     let script = r#"export function main(kx: HeatingApi){
@@ -241,4 +216,34 @@ fn check_drawings(first: i64) {
     let copied = run(&["copy", "draft.draft/Project.kxp", "--job", "delivery"], 0);
     let file = copied["project"].as_str().unwrap();
     assert_eq!(run(&["open", file], 0)["drawings"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn studio_save_while_cli_awaits_approval_preserves_the_drawing() {
+    use super::approval::{approve, review};
+    let temp = kxtest::Temp::new("concurrent-review");
+    let root = temp.path();
+    let exe = std::path::Path::new(env!("CARGO_BIN_EXE_kloxy-cli"));
+    let log = super::transcript::Transcript::default();
+    let (profile, brief) = super::fixture::heating(100);
+    let init = json!({"version":1,"profile":profile,"brief":brief});
+    super::fixture::cli(root, &["init", "Concurrent", "--profile", "Kloxy-CH"], init, 0);
+    let spec = json!({"version":1,"entry":"main.ts","files":["main.ts"],"profile":"Kloxy-CH"});
+    fs::write(root.join("plant.job.json"), spec.to_string()).unwrap();
+    let body = kxcore::ai::worker::heating::EXAMPLE;
+    fs::write(root.join("main.ts"), format!("export function main(kx: HeatingApi) {{\n{body}\n}}")).unwrap();
+    // The approval pipe is the barrier: the CLI has finished its preview and
+    // cannot commit until Studio has saved and the caller replies.
+    let concurrent = root.join("Concurrent");
+    let mut edited = None;
+    let conflict = review(&log, exe, root, Some("Concurrent"), 4, |p| {
+        let _settings = kxcore::settings::SettingsHere::enter();
+        let mut studio = kxcore::Workspace::open(&concurrent.join("Project.kxs"));
+        super::native::manual_edit(&mut studio);
+        drop(studio);
+        edited = Some(saved_tree(&concurrent));
+        approve(p)
+    });
+    assert_eq!(conflict["code"], "draftChanged");
+    assert_eq!(saved_tree(&concurrent), edited.unwrap());
 }
