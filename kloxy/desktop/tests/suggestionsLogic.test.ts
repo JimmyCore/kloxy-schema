@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SLASH, suggestionsFor } from "../src/ai/chat/suggestionsLogic.ts";
+import { SLASH, suggestionsFor, suggestionPlacement } from "../src/ai/chat/suggestionsLogic.ts";
 
 const pages = [
   { num: 1, title: "Deckblatt" },
@@ -42,4 +42,18 @@ test("@ lists the sheets by number prefix or title, at most 8", () => {
 test("only the text before the caret counts", () => {
   const r = suggestionsFor("/neu später", 4, pages);
   assert.deepEqual(r?.items.map((i) => i.key), ["/neu"]);
+});
+
+test("slash commands follow mode permissions and leave task commands available", () => {
+  const read = suggestionsFor("/", 1, [], ["fragen", "planen"]);
+  assert.deepEqual(read?.items.map(i => i.key), ["/neu", "/aufträge", "/fragen", "/planen", "/kosten"]);
+  assert.equal(suggestionsFor("/auto", 5, [], ["fragen"]), null);
+  assert.deepEqual(suggestionsFor("/", 1, [], [])?.items.map(i => i.key), ["/neu", "/aufträge", "/kosten"]);
+});
+
+test("suggestions avoid clipping above or below a narrow dock", () => {
+  const anchor = { top: 380, bottom: 484, left: 660, width: 344 };
+  assert.deepEqual(suggestionPlacement(anchor, 1024, 640), { bottom: 266, top: "auto", width: 344, left: 660, maxHeight: 280 });
+  const top = suggestionPlacement({ ...anchor, top: 32, bottom: 120 }, 280, 300);
+  assert.deepEqual(top, { top: 126, bottom: "auto", width: 264, left: 8, maxHeight: 166 });
 });

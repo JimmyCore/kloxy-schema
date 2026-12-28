@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyFilter, sessionList, sameChat, restoreDraft } from "../src/ai/chat/sessionList.ts";
+import { emptyFilter, sessionList, sameChat, restoreDraft, voiceTarget } from "../src/ai/chat/sessionList.ts";
 import type { AiAgent, AiTask } from "../src/ipc";
 
 const agents: AiAgent[] = ["Leiter", "Zeichner"].map((name, id) => ({
@@ -39,4 +39,14 @@ test("late replies cannot take over another chat, agent or project", () => {
 test("a failed send keeps the message and any text entered while waiting", () => {
   assert.equal(restoreDraft("Pumpe prüfen", ""), "Pumpe prüfen");
   assert.equal(restoreDraft("Pumpe prüfen", "Ventil prüfen"), "Pumpe prüfen\nVentil prüfen");
+});
+
+test("recordings follow the active task and its proposal revision only", () => {
+  const task = { docPath: "H01", agent: 1, aiTask: 7 };
+  const proposal = { session: 7, revision: "v1" };
+  const target = voiceTarget({ ...task, ai: { proposal } });
+  assert.deepEqual(target, { ...task, revision: "v1" });
+  assert.equal(voiceTarget({ ...task, aiTask: 9, ai: { proposal } }).revision, null);
+  assert.equal(voiceTarget({ ...task, ai: null }).revision, null);
+  assert.notDeepEqual(voiceTarget({ ...task, ai: { proposal: { ...proposal, revision: "v2" } } }), target);
 });

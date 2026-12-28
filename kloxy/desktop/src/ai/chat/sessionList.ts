@@ -52,3 +52,13 @@ export function sameChat(a: ChatLocation, b: ChatLocation): boolean {
 export function restoreDraft(sent: string, current: string): string {
   return current.trim() ? sent + "\n" + current : sent;
 }
+
+type VoiceContext = ChatLocation & {
+  ai: { proposal: { session: number; revision: string } | null } | null;
+};
+
+/** Only a proposal visible in the originating conversation can receive a voice decision. */
+export function voiceTarget({ docPath, agent, aiTask, ai }: VoiceContext) {
+  const revision = ai?.proposal?.session === aiTask ? ai.proposal.revision : null;
+  return { docPath, agent, aiTask, revision };
+}

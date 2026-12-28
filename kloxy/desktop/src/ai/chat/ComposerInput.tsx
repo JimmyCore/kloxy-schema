@@ -8,6 +8,7 @@ import { ATTACH_REFUSED } from "./useAttachments";
 
 export interface SuggState {
   from: number;
+  to: number;
   items: Suggestion[];
   active: number;
 }
@@ -19,6 +20,7 @@ export function ComposerInput({
   session,
   problem,
   onStop,
+  escapeVoice,
   answerHint,
   working,
   pages,
@@ -39,6 +41,7 @@ export function ComposerInput({
   session: ChatSession | undefined;
   problem: string | null | undefined;
   onStop: () => void;
+  escapeVoice: () => boolean;
   answerHint: string;
   working: boolean;
   pages: { num: number; title: string }[];
@@ -61,10 +64,18 @@ export function ComposerInput({
       value={text}
       placeholder={problem ? "Auftrag entwerfen …" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Was soll ins Schema?")}
       aria-label="Auftrag an die KI"
+      aria-autocomplete="list"
+      aria-controls={sugg ? "chat-suggestions" : undefined}
+      aria-activedescendant={sugg ? `chat-option-${sugg.active}` : undefined}
       onChange={(e) => {
         onText(e.target.value);
-        const sg = suggestionsFor(e.target.value, e.target.selectionStart ?? e.target.value.length, pages);
-        setSugg(sg ? { ...sg, active: 0 } : null);
+        const to = e.target.selectionStart;
+        const sg = suggestionsFor(e.target.value, to, pages, modes);
+        setSugg(sg ? { ...sg, to, active: 0 } : null);
+      }}
+      onSelect={e => {
+        const { selectionStart, selectionEnd } = e.currentTarget;
+        setSugg(prev => prev && selectionStart === prev.to && selectionEnd === prev.to ? prev : null);
       }}
       onBlur={() => setSugg(null)}
       onFocus={onFocus}
@@ -77,6 +88,11 @@ export function ComposerInput({
       }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
+        if (e.key === "Escape" && (e.repeat || escapeVoice())) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (sugg) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -84,7 +100,7 @@ export function ComposerInput({
             setSugg({ ...sugg, active: (sugg.active + (e.key === "ArrowDown" ? 1 : n - 1)) % n });
             return;
           }
-          if (e.key === "Enter" || e.key === "Tab") {
+          if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === "Enter" || e.key === "Tab")) {
             e.preventDefault();
             pickSuggestion(sugg.items[sugg.active]);
             return;

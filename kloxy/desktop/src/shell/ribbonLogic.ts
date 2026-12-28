@@ -105,3 +105,15 @@ const captions: Record<string, string> = {
   "view.right": "Rechts", "view.bottom": "Unten", "ai.overview": "Chatverlauf",
 };
 export const ribbonCaption = (id: string, full: string) => captions[id] ?? full;
+
+/** Only plain stacks may be collapsed. Keep nested menus and part pickers intact. */
+export function compactCommands(group: RibbonGroup, menus: Record<string, string[]>): string[] | null {
+  if (!group.compact) return null;
+  const ids: string[] = [];
+  for (const item of group.items) {
+    if (!("stack" in item) || item.stack.some(id => menus[id])) return null;
+    if (ids.length) ids.push("-");
+    ids.push(...item.stack);
+  }
+  return ids.length ? ids : null;
+}

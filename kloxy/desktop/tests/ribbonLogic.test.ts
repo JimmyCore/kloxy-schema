@@ -4,7 +4,7 @@ import { navigationIndex } from "../src/shell/navigation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activeTabId, ribbonCaption,
+  activeTabId, compactCommands, ribbonCaption,
   barEntry,
   barMenuPosition,
   brief,
@@ -128,4 +128,12 @@ test("keyboard navigation wraps in the current tab row or menu only", () => {
   assert.equal(navigationIndex("End", 1, 3, "horizontal"), 2);
   assert.equal(navigationIndex("End", 0, 0, "horizontal"), null);
   assert.equal(navigationIndex("Escape", 1, 2, "vertical"), null);
+});
+
+test("compact groups keep stack order and refuse to hide nested actions", () => {
+  const group = { label: "Data", compact: true, items: [{ stack: ["company", "people"] }, { stack: ["settings"] }] };
+  assert.deepEqual(compactCommands(group, {}), ["company", "people", "-", "settings"]);
+  assert.equal(compactCommands(group, { settings: ["details"] }), null);
+  assert.equal(compactCommands({ ...group, items: [{ parts: "sps" }] }, {}), null);
+  assert.equal(compactCommands({ ...group, compact: false }, {}), null);
 });

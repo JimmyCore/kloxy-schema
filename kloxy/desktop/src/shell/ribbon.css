@@ -131,3 +131,8 @@ button.sg-rtab { padding: 0 11px; font-weight: 500; }
   button.sg-rtab { padding-inline: 8px; }
   .sg-rgroup-body { padding-inline: 3px; }
 }
+
+.sg-ribbon .sg-rcompact { flex: 1; margin: 4px 3px; padding: 0 6px; gap: 7px; }
+.sg-rcompact span { display: flex; align-items: center; gap: 4px; }
+.sg-rcompact[aria-expanded=true] { background: var(--selected-surface); }
+.sg-rcompact[aria-expanded=true] span svg { transform: rotate(180deg); }

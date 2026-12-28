@@ -38,7 +38,7 @@ import { useVoiceInput } from "./chat/useVoiceInput";
 
 export { toggleTaskList };
 
-const chatRef: { input: HTMLTextAreaElement | null } = { input: null };
+const chatRef: { panel: HTMLDivElement | null } = { panel: null };
 
 /** Ctrl+L: focus the AI input wherever the "KI" tab is (collapsed, another tab in front, detached). */
 export function focusChat() {
@@ -50,7 +50,10 @@ export function focusChat() {
 
 /** Focuses the AI input in this window. */
 export function focusChatInput() {
-  chatRef.input?.focus();
+  const panel = chatRef.panel;
+  if (!panel) return;
+  const target = panel.querySelector<HTMLElement>("#ai-input, .ch-parent, .ch-access button") ?? panel;
+  target.focus();
 }
 
 /** Text with which "Fortsetzen" lets an interrupted task go on. */
@@ -124,13 +127,17 @@ export function ChatPanel() {
     setLoadError("");
     return () => { creation.current++; };
   }, [taskId, agentId, project]);
+  const lastList = useRef(false);
   useLayoutEffect(() => {
-    chatRef.input = area.current;
-    return () => {
-      chatRef.input = null;
-    };
-  });
+    chatRef.panel = root.current;
+    return () => { chatRef.panel = null; };
+  }, []);
   const session: ChatSession | undefined = taskId === null ? undefined : ai?.sessions.find((s) => s.id === taskId);
+  useLayoutEffect(() => {
+    if (listOpen && ai && !lastList.current) root.current?.querySelector<HTMLInputElement>(".tl-search input")?.focus();
+    if ((!listOpen && lastList.current) || document.activeElement === root.current) focusChatInput();
+    lastList.current = listOpen && !!ai;
+  }, [listOpen, !!ai, !!session, taskId, loadError]);
   const agent = session ? ai?.agents.find(a => a.id === session.agent)
     : ai?.agents.find(a => a.id === agentId) ?? ai?.agents[0];
   // Which task is shown: without a choice the agent's last one (creates one if there is none); a chosen one that
@@ -240,7 +247,7 @@ export function ChatPanel() {
   };
   const setMode = async (m: AiMode) => {
     if (!session || session.parent != null || !sameChat(location, store.get())) return;
-    if (!modes.includes(m)) {
+    if (opts?.builtin || !modes.includes(m)) {
       setErr("Dieser Modus ist für den Agenten nicht verfügbar.");
       return;
     }
@@ -275,8 +282,8 @@ export function ChatPanel() {
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
   const decide = async (accept: boolean, force = false) => {
     setErr("");
-    const revision = ai?.proposal?.revision;
-    if (!revision || deciding.current || !sameChat(location, store.get()) || revision !== store.get().ai?.proposal?.revision) return;
+    const revision = proposal?.revision;
+    if (working || !revision || deciding.current || !sameChat(location, store.get()) || revision !== store.get().ai?.proposal?.revision) return;
     deciding.current = true;
     setPendingRevision(revision);
     try {
@@ -307,7 +314,7 @@ export function ChatPanel() {
   const pickSuggestion = (x: Suggestion) => {
     const el = area.current;
     const caret = el?.selectionStart ?? text.length;
-    if (!sugg) return;
+    if (!sugg || sugg.to !== caret) return;
     const next = text.slice(0, sugg.from) + x.insert + text.slice(caret);
     setSugg(null);
     // a "/" command runs at once
@@ -342,7 +349,7 @@ export function ChatPanel() {
       return;
     }
     void syncAi();
-    requestAnimationFrame(() => area.current?.focus());
+    requestAnimationFrame(focusChatInput);
   };
 
   // ------------------------------------------------------------ Attachments
@@ -365,8 +372,8 @@ export function ChatPanel() {
 
   // ------------------------------------------------------------ Voice
 
-  const mic = useVoiceInput({ vinfo, session, agent, working, proposal, speaking, notes: ai?.voice_notes, note, setNote, voiceViewRef, setVoiceView, setVoiceDlg, setText, area, send, decide });
-  const { phase, talkState, closeTalk } = mic;
+  const mic = useVoiceInput({ builtin: !!opts?.builtin, vinfo, session, agent, working, proposal, speaking, notes: ai?.voice_notes, note, setNote, voiceViewRef, setVoiceView, setVoiceDlg, setText, area, send, decide });
+  const { phase, talkState, closeVoice } = mic;
 
   // ------------------------------------------------------------ Display
 
@@ -394,7 +401,7 @@ export function ChatPanel() {
   };
 
   return (
-    <div ref={root} className="ch-panel">
+    <div ref={root} className="ch-panel" tabIndex={-1}>
       {listOpen && ai && (
         <TaskList
           tasks={ai.tasks}
@@ -447,9 +454,9 @@ export function ChatPanel() {
               word={orbWord}
               heard={mic.heard}
               said={mic.saying}
-              actions={<VoiceActions ai={ai} blocked={blocked} decide={decide} onOpenTask={(id) => { closeTalk(); setVoiceView(false); openTask(id); }} />}
+              actions={<VoiceActions ai={ai} current={session.id} busy={working || pendingRevision === proposal?.revision} blocked={blocked} decide={decide} onOpenTask={(id) => { closeVoice(); openTask(id); }} />}
               onOrb={mic.toggleTalk}
-              onClose={() => { closeTalk(); stopSpeaking(); setVoiceView(false); }}
+              onClose={closeVoice}
             />
           )}
           <MessageList
@@ -500,7 +507,7 @@ export function ChatPanel() {
                 </details>
               )}
               <div className="ch-entry">
-                {sugg && <SuggestList items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
+                {sugg && <SuggestList input={area} items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
                 <ComposerFooter
                   agent={agent}
                   opts={opts}
@@ -553,6 +560,7 @@ export function ChatPanel() {
                     session={session}
                     problem={agent?.problem}
                     onStop={() => void stop()}
+                    escapeVoice={mic.escapeVoice}
                     answerHint={answerHint}
                     working={working}
                     pages={pages}
@@ -563,7 +571,7 @@ export function ChatPanel() {
                     canAttach={canAttach && !agent?.problem}
                     attachBlobs={attachBlobs}
                     onError={setErr}
-                    modes={modes}
+                    modes={builtin ? [] : modes}
                     setMode={setMode}
                     send={send}
                   />

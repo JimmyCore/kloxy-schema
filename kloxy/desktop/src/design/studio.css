@@ -121,8 +121,13 @@
 .ch-entry .ch-footer { margin-top: 6px; }
 .ch-entry .ch-footer .sg-btn { font-size: 12px; }
 .ch-entry .ch-model { justify-content: flex-end; }
-.ch-entry .ch-menu { max-width: 100%; max-height: clamp(90px, 100cqh - 240px, 380px); }
-.ch-thread.is-new .ch-menu { bottom: auto; top: 100%; max-height: clamp(90px, 50cqh - 96px, 360px); }
+.sg-menu.ch-suggest {
+  position: fixed; z-index: 110; overflow: auto; overscroll-behavior: contain;
+  font: 400 13px/18px var(--font-ui); color: var(--ink); background: var(--surface-raised);
+}
+.ch-suggest .sg-mi { grid-template-columns: auto minmax(0, 1fr); gap: 12px; cursor: pointer; padding: 8px 12px; }
+.ch-suggest .sg-mi small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.ch-suggest .sg-mi[aria-selected=true] { box-shadow: inset 2px 0 var(--accent); }
 .ch-starters { min-height: 94px; padding: 16px 4px 0; }
 .ch-access { padding: 14px; display: grid; gap: 9px; justify-items: start; line-height: 1.45; }
 .ch-examples { display: grid; width: 100%; }
@@ -152,7 +157,6 @@
 @container chat (max-height: 350px) {
   .ch-greeting, .ch-starters .ch-examples { display: none; }
   .ch-thread.is-new .ch-compose { margin-top: auto; margin-bottom: 0; }
-  .ch-thread.is-new .ch-menu { top: auto; bottom: 100%; }
 }
 .sg .sg-proposal { background: var(--surface-2); border: 0; border-radius: 0; }
 .sg .sg-proposal .acts { flex-wrap: wrap; }

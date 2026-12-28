@@ -32,6 +32,7 @@ export const MENUS: Record<string, string[]> = {
 };
 
 export interface RibbonGroup {
+  compact?: boolean;
   label: string;
   items: RibbonItem[];
 }
@@ -143,8 +144,8 @@ const projekt: RibbonTab = {
   label: "Projekt",
   groups: [
     { label: "Projekt", items: [{ big: "proj.data" }, { stack: ["file.new", "proj.create", "proj.join"] }] },
-    { label: "Stammdaten", items: [{ stack: ["proj.company", "proj.addressbook", "proj.offers"] }, { stack: ["proj.settings", "proj.attributes", "proj.translate"] }] },
-    { label: "Struktur", items: [{ stack: ["proj.buildings", "proj.engineering", "proj.plant.new"] }, { stack: ["proj.levels", "proj.folders"] }] },
+    { label: "Stammdaten", compact: true, items: [{ stack: ["proj.company", "proj.addressbook", "proj.offers"] }, { stack: ["proj.settings", "proj.attributes", "proj.translate"] }] },
+    { label: "Struktur", compact: true, items: [{ stack: ["proj.buildings", "proj.engineering", "proj.plant.new"] }, { stack: ["proj.levels", "proj.folders"] }] },
     { label: "Kennzeichnung", items: [{ stack: ["proj.tagrule", "proj.number"] }] },
     { label: "Dokumentation", items: [{ stack: ["proj.versions", "proj.revisions", "proj.documents"] }, { stack: ["list.open", "lists.manage"] }] },
     { label: "Firmenstandard", items: [{ stack: ["cat.edit", "sym.edit"] }, { stack: ["tpl.convert", "tpl.export"] }] },

@@ -1,14 +1,4 @@
-// Echtzeit-Gespräch mit kloxy (OpenAI Realtime über WebRTC), wie ChatGPT Voice: ein Modell hört, versteht und spricht,
-// ohne die Kette Erkennung → Text → Stimme. Es erkennt selbst, wann du fertig bist, lässt sich ins Wort fallen und
-// spricht mit Betonung.
-//
-// - Verbindung: Mikrofon und Lautsprecher im Webview, das Angebot (SDP) geht an den Kern, der mit dem Schlüssel aus dem
-//   Schlüsselbund verbindet (`voice.realtime`). Anweisung und Werkzeuge der Zentrale setzt der Kern.
-// - Werkzeuge: Ruft das Modell eines auf (Auftrag starten, Stand lesen, Vorschlag übernehmen …), läuft es im Kern
-//   (`dispatch.call`); das Ergebnis geht zurück, dann antwortet das Modell.
-// - Meldungen: Wird ein Auftrag fertig oder braucht dich, schickt die Oberfläche die Meldung des Kerns (`note`) ins
-//   Gespräch; kloxy sagt es dann von selbst.
-// - Gesagtes steht im Verlauf der Zentrale (`dispatch.log`).
+// Realtime voice uses WebRTC for audio and the desktop dispatcher for tools and conversation history.
 
 import { dispatch, voice } from "./ipc_chat";
 import { setInputLevel, setOutputProbe, type Levels } from "./voiceLevel";
@@ -18,11 +8,8 @@ export type TalkState = "connecting" | "listen" | "hear" | "think" | "speak";
 
 export interface TalkEvents {
   state: (s: TalkState) => void;
-  /** was der Nutzer gesagt hat (erkannt) */
   heard: (text: string) => void;
-  /** was kloxy gerade sagt (wächst) */
   saying: (text: string) => void;
-  /** Fehler; `closed` = die Verbindung ist danach zu */
   failed: (msg: string, closed: boolean) => void;
 }
 
@@ -57,15 +44,13 @@ export class Talk {
   private out = new Audio();
   private micTimer = 0;
   private closed = false;
-  /** eine Antwort läuft (neue Meldungen warten bis `response.done`) */
+  // Queue notifications until response.done.
   private responding = false;
   private waiting: string[] = [];
-  /** Werkzeugaufrufe der laufenden Antwort */
   private calls: Promise<void>[] = [];
   private said = "";
   private state: TalkState = "connecting";
 
-  /** `fx`: Klang der Stimme (`futur`, `holo` oder leer = unverändert), wie bei der Sprachausgabe */
   constructor(
     private ev: TalkEvents,
     private fx = "",
@@ -88,9 +73,14 @@ export class Talk {
     } catch (e) {
       throw new Error(`Kein Zugriff aufs Mikrofon: ${String(e)}`);
     }
-    if (this.closed) return this.cleanup();
+    if (this.closed) {
+      // A late permission grant belongs to this stream only. A new call may already be live.
+      this.mic.getTracks().forEach(t => t.stop());
+      this.mic = null;
+      return;
+    }
     this.ctx = new AudioContext();
-    // Pegel des Mikrofons für die Wolke
+    // Microphone level for the voice indicator.
     const micA = this.ctx.createAnalyser();
     micA.fftSize = 1024;
     this.ctx.createMediaStreamSource(this.mic).connect(micA);
@@ -101,8 +91,9 @@ export class Talk {
     this.pc = pc;
     this.out.autoplay = true;
     pc.ontrack = (e) => {
+      if (this.closed) return;
       const stream = e.streams[0];
-      // der Strom muss an einem Element hängen, sonst liefert Chromium der Klangkette nur Stille; mit Klang spielt die Kette
+      // Chromium needs an attached audio element even when the effects chain provides the output.
       this.out.srcObject = stream;
       this.out.muted = !!this.fx;
       void this.out.play().catch(() => undefined);
@@ -130,19 +121,21 @@ export class Talk {
       try {
         this.onEvent(JSON.parse(String(m.data)) as Ev);
       } catch {
-        // unlesbares Ereignis: übergehen
+        // Ignore malformed messages.
       }
     };
-    dc.onopen = () => this.set("listen");
+    dc.onopen = () => { if (!this.closed) this.set("listen"); };
     const offer = await pc.createOffer();
+    if (this.closed) return;
     await pc.setLocalDescription(offer);
+    if (this.closed) return;
     const answer = await voice.realtime(offer.sdp ?? "");
-    if (this.closed) return this.cleanup();
+    if (this.closed) return;
     await pc.setRemoteDescription({ type: "answer", sdp: answer });
-    void dispatch.live(true);
+    if (!this.closed) void dispatch.live(true).catch(() => undefined);
   }
 
-  /** Meldung des Programms ins Gespräch; kloxy sagt sie von selbst. */
+  // Announce new task notifications.
   note(text: string) {
     if (this.responding || this.state === "hear") {
       this.waiting.push(text);
@@ -152,7 +145,7 @@ export class Talk {
     this.send({ type: "response.create" });
   }
 
-  /** kloxy ins Wort fallen: still, sie hört zu. */
+  // Stop playback without closing the microphone.
   interrupt() {
     this.send({ type: "response.cancel" });
     this.send({ type: "output_audio_buffer.clear" });
@@ -179,7 +172,7 @@ export class Talk {
       this.pc?.getSenders().forEach((s) => s.track?.stop());
       this.pc?.close();
     } catch {
-      // schon zu
+      // Already closed.
     }
     this.mic?.getTracks().forEach((t) => t.stop());
     this.out.srcObject = null;
@@ -200,6 +193,7 @@ export class Talk {
   }
 
   private onEvent(e: Ev) {
+    if (this.closed) return;
     switch (e.type) {
       case "input_audio_buffer.speech_started":
         this.set("hear");
@@ -260,7 +254,7 @@ export class Talk {
         this.responding = false;
         const calls = this.calls.splice(0);
         if (calls.length) {
-          // Ergebnisse da: kloxy antwortet darauf
+          // Request the next reply once all tool calls have finished.
           void Promise.all(calls).then(() => this.send({ type: "response.create" }));
           this.responding = true;
         } else {
@@ -271,7 +265,7 @@ export class Talk {
       }
       case "error": {
         const err = e.error as { message?: string; code?: string } | undefined;
-        // „keine laufende Antwort“ beim Unterbrechen ist harmlos
+        // The response may already have ended by the time cancellation arrives.
         if (err?.code === "response_cancel_not_active") break;
         this.ev.failed(err?.message ?? "Fehler im Echtzeit-Gespräch.", false);
         break;

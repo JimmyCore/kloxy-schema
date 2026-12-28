@@ -1,10 +1,13 @@
 // The groups of one ribbon tab: separated blocks of buttons with the title below.
 
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useState, type MouseEvent } from "react";
 import { HScroll } from "../HScroll";
-import type { RibbonGroup, RibbonItem } from "../ribbonLayout";
-import { groupsWatch, releasesFocus } from "../ribbonLogic";
+import { MENUS, type RibbonGroup, type RibbonItem } from "../ribbonLayout";
+import { compactCommands, groupsWatch, releasesFocus } from "../ribbonLogic";
 import { Big, IconBtn, Small } from "./Buttons";
+import { CmdIcon } from "../icons";
+import { MenuPop } from "./MenuPop";
+import { Caret, usePop } from "./popup";
 import { Parts } from "./PartBar";
 
 function Item({ it }: { it: RibbonItem }) {
@@ -33,20 +36,42 @@ function releaseFocus(e: MouseEvent<HTMLDivElement>) {
   if (button && releasesFocus(e.detail, button.hasAttribute("aria-haspopup"))) button.blur();
 }
 
-export function Groups({ groups }: { groups: RibbonGroup[] }) {
+function Group({ group, narrow }: { group: RibbonGroup; narrow: boolean }) {
+  const menu = usePop();
+  const ids = narrow && compactCommands(group, MENUS);
+  if (ids) return (
+    <div className="sg-rgroup">
+      <button type="button" className="sg-rbig sg-rcompact" aria-haspopup="menu" aria-expanded={!!menu.at} onClick={menu.toggle}>
+        <CmdIcon id={ids[0]} size={19} />
+        <span>{group.label} <Caret /></span>
+      </button>
+      {menu.at && <MenuPop ids={ids} at={menu.at} onClose={menu.close} />}
+    </div>
+  );
   return (
-    <HScroll className="sg-ribbon" trackClassName="sg-ribbon-track" label="Menüband" watch={groupsWatch(groups)} arrowSize={14} reset>
+    <div className="sg-rgroup" role="group" aria-label={group.label}>
+      <div className="sg-rgroup-body" onClick={releaseFocus}>
+        {group.items.map((it, k) => <Item key={k} it={it} />)}
+      </div>
+      <div className="sg-rgroup-label">{group.label}</div>
+    </div>
+  );
+}
+
+export function Groups({ groups }: { groups: RibbonGroup[] }) {
+  const [media] = useState(() => window.matchMedia("(max-width: 1279px)"));
+  const [narrow, setNarrow] = useState(media.matches);
+  useLayoutEffect(() => {
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [media]);
+  return (
+    <HScroll className="sg-ribbon" trackClassName="sg-ribbon-track" label="Menüband" watch={groupsWatch(groups) + narrow} arrowSize={14} reset>
       {groups.map((g, i) => (
         <div key={g.label} style={{ display: "contents" }}>
           {i > 0 && <div className="sg-rsep" />}
-          <div className="sg-rgroup">
-            <div className="sg-rgroup-body" onClick={releaseFocus}>
-              {g.items.map((it, k) => (
-                <Item key={k} it={it} />
-              ))}
-            </div>
-            <div className="sg-rgroup-label">{g.label}</div>
-          </div>
+          <Group group={g} narrow={narrow} />
         </div>
       ))}
     </HScroll>
