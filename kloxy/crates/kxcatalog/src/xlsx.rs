@@ -33,11 +33,14 @@ fn item_text(n: roxmltree::Node) -> String {
 
 /// `"BC12"` → column index 54 (A = 0).
 fn column_of(r: &str) -> Option<usize> {
-    let letters: String = r.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
-    if letters.is_empty() {
-        return None;
+    let mut col = 0;
+    for letter in r.bytes().take_while(u8::is_ascii_alphabetic) {
+        col = col * 26 + usize::from(letter.to_ascii_uppercase() - b'A' + 1);
+        if col > MAX_COLS {
+            return Some(MAX_COLS);
+        }
     }
-    Some(letters.chars().fold(0usize, |acc, c| acc * 26 + (c.to_ascii_uppercase() as usize - 'A' as usize + 1)) - 1)
+    col.checked_sub(1)
 }
 
 /// `1250` stays `1250`, `12.5` stays `12.5`; binary noise like `0.30000000000000004` is rounded away.
@@ -248,6 +251,12 @@ pub(crate) mod testzip {
 mod tests {
     use super::testzip;
     use crate::import::{guess_header, read_sheets, Table};
+
+    #[test]
+    fn out_of_range_columns_do_not_shift_values_or_overflow() {
+        let data = r#"<row><c r="AAAAAAAAAAAAAAAAAAAA1"><v>1</v></c><c r="B1"><v>2</v></c></row>"#;
+        assert_eq!(read_sheets("x.xlsx", &testzip::workbook(data, &[])).unwrap()[0].rows[0], ["", "2"]);
+    }
 
     #[test]
     fn an_excel_workbook_is_read_with_shared_and_inline_strings_numbers_and_gaps() {

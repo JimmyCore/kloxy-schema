@@ -21,10 +21,16 @@ fn numbers_in_swiss_german_and_english_forms() {
         ("1.234.567", 1234567.0),
         ("-3,5", -3.5),
         ("7", 7.0),
+        ("CHF .50", 0.5),
+        ("Fr. 1'020.50", 1020.50),
+        ("45,-", 45.0),
+        (",25", 0.25),
+        ("1.25e-2", 0.0125),
+        ("−3,5", -3.5),
     ] {
         assert_eq!(parse_number(s), Some(v), "{s:?}");
     }
-    for s in ["", "auf Anfrage", "–", "."] {
+    for s in ["", "auf Anfrage", "–", ".", "12,3,4", "10 CHF / 2", "1e999", "12..3", "2.4.6", &"9".repeat(400)] {
         assert_eq!(parse_number(s), None, "{s:?}");
     }
 }

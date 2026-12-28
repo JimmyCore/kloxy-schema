@@ -134,27 +134,39 @@ pub fn read_sheets(file_name: &str, bytes: &[u8]) -> Result<Vec<Sheet>, String> 
 
 /// "1'250.50", "1.250,50", "12,5", "CHF 1 250.–" → number. `None` when there is no number in the text.
 pub fn parse_number(s: &str) -> Option<f64> {
-    let t: String = s.chars().filter(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '-')).collect();
-    // "212.-" / "212.–": the dash after the point means "no cents"; a leading minus is a sign and stays
-    let t = t.trim_end_matches(['.', ',', '-']).trim_start_matches(['.', ',']);
-    if t.is_empty() {
+    // Keep a single amount intact. Dropping arbitrary text can join two unrelated numbers.
+    let s = s.trim();
+    let s = s.strip_prefix("Fr.").unwrap_or(s);
+    let amount = s.trim_matches(|c: char| !c.is_ascii_digit() && !matches!(c, '+' | '-' | '−' | ',' | '.'));
+    let amount = amount.strip_suffix(".-").or_else(|| amount.strip_suffix(",-")).unwrap_or(amount).replace('−', "-");
+    let (sign, unsigned) = match amount.strip_prefix('-') {
+        Some(n) => ("-", n),
+        None => ("", amount.strip_prefix('+').unwrap_or(&amount)),
+    };
+    let (mantissa, exponent) = unsigned.split_at(unsigned.find(['e', 'E']).unwrap_or(unsigned.len()));
+    let dots = mantissa.matches('.').count();
+    let commas = mantissa.matches(',').count();
+    let decimal = match (dots, commas) {
+        (1, 0) => Some('.'),
+        (0, 1) => Some(','),
+        (1.., 1..) => Some(if mantissa.rfind('.') > mantissa.rfind(',') { '.' } else { ',' }),
+        _ => None,
+    };
+    let (integer, fraction) = decimal.and_then(|d| mantissa.split_once(d)).unwrap_or((mantissa, ""));
+    if !fraction.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    let (dots, commas) = (t.matches('.').count(), t.matches(',').count());
-    let t = if dots > 0 && commas > 0 {
-        // both: the last one is the decimal separator, the other one groups thousands
-        let (dec, group) = if t.rfind('.') > t.rfind(',') { ('.', ',') } else { (',', '.') };
-        t.replace(group, "").replace(dec, ".")
-    } else if commas > 0 {
-        if commas == 1 {
-            t.replace(',', ".")
-        } else {
-            t.replace(',', "")
+    let mut groups = integer.split(|c: char| c.is_whitespace() || matches!(c, '\'' | '’' | '.' | ','));
+    let first = groups.next()?;
+    let mut digits = first.to_string();
+    for group in groups {
+        if !(1..=3).contains(&first.len()) || group.len() != 3 || !group.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
         }
-    } else if dots > 1 {
-        t.replace('.', "")
-    } else {
-        t.to_string()
-    };
-    t.parse().ok()
+        digits.push_str(group);
+    }
+    if !first.bytes().all(|c| c.is_ascii_digit()) || (digits.is_empty() && fraction.is_empty()) {
+        return None;
+    }
+    format!("{sign}{digits}.{fraction}{exponent}").parse::<f64>().ok().filter(|v| v.is_finite())
 }

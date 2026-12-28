@@ -7,11 +7,10 @@ use kxcore::{exec_arg, Workspace};
 use kxkxp::library::Library as Definitions;
 use std::path::{Path, PathBuf};
 
-/// Company folder `<tmp>/kxcore-def-<tag>` with the company library «Firma HLK.ewl»; returns both.
-fn company(tag: &str) -> (PathBuf, PathBuf) {
-    let company = std::env::temp_dir().join(format!("kxcore-def-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&company);
-    let lib = kxsdk::api::library::field::create_company_library(&company, kxadapter::ewf::write_library).unwrap();
+/// A temporary company folder and its library.
+fn company(tag: &str) -> (kxtest::Temp, PathBuf) {
+    let company = kxtest::Temp::new(tag);
+    let lib = kxsdk::api::library::field::create_company_library(company.path(), kxadapter::ewf::write_library).unwrap();
     (company, lib)
 }
 
@@ -32,7 +31,7 @@ fn copy_of(lib: &Path, source: &str, name: &str) -> SaveInput {
 #[test]
 fn the_editor_keeps_the_definition_next_to_the_library_current() {
     let (company, lib) = company("editor");
-    let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let _firma = kxcore::projdata::CompanyDirHere::enter(company.path());
     let (mut w, _p) = open("editor", &lib);
     let twin = Definitions::twin_of(&lib);
     assert!(!twin.dir.exists(), "no definitions before the first save");
@@ -51,9 +50,36 @@ fn the_editor_keeps_the_definition_next_to_the_library_current() {
 }
 
 #[test]
+fn port_names_follow_a_move_and_failed_writes_keep_the_original() {
+    use kxsdk::api::principle::ports::PortTable;
+    let (company, lib) = company("port-move");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(company.path());
+    let (mut w, _p) = open("port-move", &lib);
+    let dir = lib.parent().unwrap();
+    let source = "FHP001";
+    let input = se::EditInput { library: lib.display().to_string(), id: source.into(), group: Some("Z".into()), ..Default::default() };
+    let before = PortTable::load_for_edit(dir).unwrap();
+    assert!(!before.names(source).is_empty());
+    let blocked = dir.join("ports.json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(se::edit_symbol(&mut w, &input).unwrap_err().contains("ports.json"));
+    assert!(se::delete_symbol(&mut w, source, &input.library, true).unwrap_err().contains("ports.json"));
+    assert!(w.doc.book.find(source).is_some());
+    assert_eq!(PortTable::load_for_edit(dir).unwrap(), before);
+    std::fs::remove_dir(&blocked).unwrap();
+    let moved = se::edit_symbol(&mut w, &input).unwrap();
+    assert_eq!(moved.id, "FHZ101");
+    let after = PortTable::load_for_edit(dir).unwrap();
+    assert_eq!(after.names(&moved.id), before.names(source));
+    assert!(after.names(source).is_empty());
+    se::delete_symbol(&mut w, &moved.id, &input.library, true).unwrap();
+    assert!(PortTable::load_for_edit(dir).unwrap().names(&moved.id).is_empty());
+}
+
+#[test]
 fn a_definition_is_placed_before_the_symbol_file_of_the_same_id() {
     let (company, lib) = company("wins");
-    let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let _firma = kxcore::projdata::CompanyDirHere::enter(company.path());
     let (w, _p) = open("wins", &lib);
     let before = w.doc.book.lookup()("FHB002").expect("in the library");
     let mut def = kxadapter::ewf::definition_of(&before).unwrap();
@@ -68,7 +94,7 @@ fn a_definition_is_placed_before_the_symbol_file_of_the_same_id() {
 #[test]
 fn sym_convert_writes_definitions_of_the_named_or_every_company_library() {
     let (company, lib) = company("convert");
-    let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let _firma = kxcore::projdata::CompanyDirHere::enter(company.path());
     let (mut w, _p) = open("convert", &lib);
     assert!(kxcore::commands::spec("sym.convert").is_some());
     // a library that does not exist
@@ -94,10 +120,8 @@ fn sym_convert_writes_definitions_of_the_named_or_every_company_library() {
 
 #[test]
 fn sym_convert_without_a_company_library_says_so() {
-    let company = std::env::temp_dir().join(format!("kxcore-def-none-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&company);
-    std::fs::create_dir_all(&company).unwrap();
-    let _firma = kxcore::projdata::CompanyDirHere::enter(&company);
+    let company = kxtest::Temp::new("no-library");
+    let _firma = kxcore::projdata::CompanyDirHere::enter(company.path());
     let proj = kxtest::Projekt::mehrzweckhalle("symbol-def-none");
     let mut w = Workspace::open(proj.path());
     let r = exec_arg(&mut w, "sym.convert", None);

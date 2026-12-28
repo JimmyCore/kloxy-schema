@@ -426,6 +426,7 @@ export interface FolderNode {
 
 export interface FolderTree {
   available: boolean;
+  error?: string;
   roots: FolderNode[];
   unsorted: FolderPage[];
   pages: FolderPage[];

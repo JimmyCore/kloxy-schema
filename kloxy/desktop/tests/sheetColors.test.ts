@@ -31,6 +31,8 @@ test("a new grid tint reaches both dots and lines, and ink changes invalidate th
   for (const css of [p.grid.fine.dot, p.grid.fine.line]) assert.match(css.replaceAll(" ", ""), /255,0,136/);
   assert.equal(lookOf(t).map!("rgb(0,0,0)"), "rgb(64,80,96)");
   assert.equal(lookOf(t).map!("rgb(245,20,5)"), "rgb(245,20,5)");
+  assert.equal(lookOf(t).map!("rgba(0,0,0,0.25)"), "rgba(64,80,96,0.25)");
+  assert.match(lookOf(LEITWARTE).map!("rgba(240,0,0,0)")!, /^rgba\([\d,]+,0\)$/);
   assert.equal(lookOf(PAPIER).map, undefined);
   assert.equal(withColors(PAPIER, { paper: "#121212" }).ink, LEITWARTE.ink);
   assert.equal(withColors(LEITWARTE, { paper: "#ffffff" }).ink, PAPIER.ink);

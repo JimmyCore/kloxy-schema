@@ -1,37 +1,17 @@
-// Reiter der Prüfungen im unteren Bereich: Standard (Firmenstandard), Texte (Kanaltexte der E/A-Boxen), Rohrnetz und Geräte.
-// Die Prüfung läuft im Kern (`kxcore::{standard, checks}`); hier stehen die Befundlisten mit Knöpfen. Ein Klick auf einen
-// Befund springt ins Blatt und wählt die Objekte. Hat sich das Schema seither geändert, ist die Liste „alt“ und
-// Korrigieren ist gesperrt, bis neu geprüft wurde.
+// Stale findings remain visible until the next check. Only current findings can be fixed.
 
 import { Info, Warning, WarningOctagon } from "@phosphor-icons/react";
 import { fixFindings, runDevices, runPipes, runStd, runTexts, showFinding } from "../commands/check";
 import type { Finding } from "./ipc";
 import { useCheckUi } from "../sheet";
-import { useUi, type Workspace } from "../state";
+import { useUi } from "../state";
 import { openPanel } from "../shell/panels/index";
 
 export type CheckTabId = "standard" | "texte" | "rohrnetz" | "geraetecheck";
 
-export interface CheckTab {
-  id: CheckTabId;
-  label: string;
-}
-
-const STD: CheckTab = { id: "standard", label: "Standard" };
-const TEXTE: CheckTab = { id: "texte", label: "Texte" };
-const ROHR: CheckTab = { id: "rohrnetz", label: "Rohrnetz" };
-const GERAETE: CheckTab = { id: "geraetecheck", label: "Geräte" };
-
-/** Zusätzliche Reiter je Arbeitsbereich (hinter den vorhandenen). */
-export const CHECK_TABS: Record<Workspace, CheckTab[]> = {
-  elektro: [STD, TEXTE, ROHR, GERAETE],
-  prinzip: [ROHR, STD, TEXTE],
-  sps: [TEXTE],
-};
-
 export const isCheckTab = (id: string): id is CheckTabId => id === "standard" || id === "texte" || id === "rohrnetz" || id === "geraetecheck";
 
-/** Zahl der Befunde im Reiter (leer, solange nicht geprüft). */
+/** The badge is empty before the first check. */
 export function CheckTabCount({ id }: { id: CheckTabId }) {
   const n = useCheckUi((s) => (id === "standard" ? s.std?.findings.length : id === "texte" ? s.texts?.items.length : id === "rohrnetz" ? s.pipes?.items.length : s.devices?.items.length));
   return n ? <span className="count">{n}</span> : null;
@@ -39,7 +19,7 @@ export function CheckTabCount({ id }: { id: CheckTabId }) {
 
 const SEV = { fehler: "Fehler", warnung: "Warnung", hinweis: "Hinweis" } as const;
 
-/** Befunde mit Form: Achteck = Fehler, Dreieck = Warnung, i = Hinweis. */
+/** Use distinct shapes for errors, warnings and notes. */
 function SevIcon({ s }: { s: Finding["severity"] }) {
   const a = { size: 14, "aria-label": SEV[s], style: { flex: "none", color: s === "fehler" ? "var(--danger)" : "var(--ink)" } } as const;
   return s === "fehler" ? <WarningOctagon {...a} weight="fill" /> : s === "warnung" ? <Warning {...a} /> : <Info {...a} />;
@@ -187,7 +167,6 @@ function DevicesTab() {
   );
 }
 
-/** Inhalt eines Prüfreiters. */
 export function CheckTabBody({ id }: { id: CheckTabId }) {
   return id === "standard" ? <StandardTab /> : id === "texte" ? <TextsTab /> : id === "rohrnetz" ? <PipesTab /> : <DevicesTab />;
 }

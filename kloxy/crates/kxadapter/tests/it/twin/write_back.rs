@@ -84,6 +84,12 @@ fn only_the_sheets_changed_since_the_last_write_back_are_synced() {
     let p = kxtest::Projekt::mehrzweckhalle("twin-scope");
     let mut t = open_twin(p.path(), None).unwrap();
     assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![]), "a new twin is in step");
+    // Incomplete change tracking requires a full sync.
+    for (key, value) in [("ü", "value"), ("", "value"), ("d?", "value"), ("p42", "missing-sheet")] {
+        let mut damaged = t.link.clone();
+        damaged.twin_records.insert(key.into(), value.into());
+        assert_eq!(changed_sheets(&t.project, &damaged), None, "{key}");
+    }
     let (sheet, id, at) = motor(&mut t);
     t.project.apply(&Edit::Move { sheet, ids: vec![id], by: [20.0, 0.0], wires: Wires::Follow }).expect("moved");
     assert_eq!(changed_sheets(&t.project, &t.link), Some(vec![sheet]));

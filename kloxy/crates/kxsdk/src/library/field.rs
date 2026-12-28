@@ -127,9 +127,8 @@ pub fn library() -> LibraryContent {
 /// Writes (or renews) the company library into `<company>/Symbole/` with `write` and returns its folder.
 pub fn create_company_library(company_dir: &Path, write: WriteLibrary) -> std::io::Result<PathBuf> {
     let dir = company_dir.join("Symbole");
+    let mut table = crate::principle::ports::PortTable::load_for_edit(&dir)?;
     let root = write(&dir, &library())?;
-    // names of the connection points of the principle symbols; what was entered stays
-    let mut table = crate::principle::ports::PortTable::load(&dir);
     table.fill_from(&crate::principle::ports::starter_table());
     table.save(&dir)?;
     Ok(root)

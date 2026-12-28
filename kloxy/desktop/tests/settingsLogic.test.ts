@@ -190,6 +190,7 @@ test("rule fields round trip into the argument", () => {
   const f = ruleFields({ anl: "H1", ort: "", from: 10, to: null, text: "a;b" });
   assert.deepEqual(f, { anl: "H1", ort: "", from: "10", to: "", text: "a;b" });
   assert.equal(ruleArg(f), "anl=H1;ort=;von=10;bis=;text=a,b");
+  assert.equal(ruleArg({ ...f, anl: "A;ort=B", ort: "X;bis=5" }), "anl=A,ort=B;ort=X,bis=5;von=10;bis=;text=a,b");
 });
 
 test("folder arguments", () => {
@@ -214,6 +215,7 @@ test("folder tree texts and addable pages", () => {
   assert.deepEqual(addablePages(tree, cur).map((p) => p.num), [1, 3]);
   assert.equal(unsortedText(tree), "1 von 3 Blättern liegen in keinem Ordner.");
   assert.equal(foldersError(tree), "");
+  assert.equal(foldersError({ ...tree, available: false, error: "ordner.json nicht lesbar" }), "ordner.json nicht lesbar");
   assert.equal(foldersError({ ...tree, available: false }), "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt.");
   assert.equal(foldersError(null), "");
   assert.equal(folderTitle(cur), "A");

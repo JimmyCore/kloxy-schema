@@ -37,7 +37,7 @@ pub fn guess_role(name: &str, function: &str) -> ConnRole {
 pub fn parse_supply(s: &str) -> (Option<f64>, Option<Current>) {
     let t = s.to_uppercase().replace(',', ".");
     let digits: String = t.trim_start().chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
-    let volts = digits.parse::<f64>().ok().filter(|v| *v > 0.0);
+    let volts = digits.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
     let current = match (t.contains("AC"), t.contains("DC")) {
         (true, true) => Some(Current::AcDc),
         (true, false) => Some(Current::Ac),
@@ -48,11 +48,16 @@ pub fn parse_supply(s: &str) -> (Option<f64>, Option<Current>) {
     (volts, current)
 }
 
+/// Use the device prefix before limiting the length of the file name.
+pub fn device_type_id(maker: &str, typ: &str) -> String {
+    crate::import::entry_id("geraet", maker, typ)
+}
+
 /// A draft device type for the article `p`: its terminals with roles guessed from label and function, supply and
 /// signal as limits. Without terminals: supply terminals by the kind of current, and the signal on two terminals.
 /// All connections estimated.
 pub fn from_product(p: &Product) -> DeviceType {
-    let id = crate::import::product_id(&p.maker, &p.typ).replacen("prod.", "geraet.", 1);
+    let id = device_type_id(&p.maker, &p.typ);
     let c = p.connection.clone().unwrap_or_default();
     let (volts, current) = parse_supply(&c.supply);
     let supply = Limits { volts, current, ..Default::default() };

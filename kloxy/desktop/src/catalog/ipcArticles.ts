@@ -115,13 +115,6 @@ export interface MasterCand {
   page: number;
 }
 
-export interface EvalKind {
-  id: string;
-  title: string;
-  description: string;
-  sheet: boolean;
-}
-
 export const art = {
   table: () => invoke("article_table", { dir: null }),
   set: (origin: ArtOrigin, id: string, version: number, field: ArtField, value: string) => invoke("article_set", { origin, id, version, field, value }),

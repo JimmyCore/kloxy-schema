@@ -107,6 +107,9 @@ fn two_makers_types_with_the_same_slug_do_not_overwrite_each_other() {
     let p = plan(&c, &t, &opts(&t));
     assert!(matches!(&p.outcomes[0], RowOutcome::Skipped { reason, .. } if reason.contains("gehört schon zu")), "{:?}", p.outcomes);
     assert_eq!(product_id("Müller & Söhne", "Typ ß/2"), "prod.mueller-soehne-typ-ss-2");
+    assert!(product_id("", "---").is_empty());
+    let empty = parse_table("Hersteller;Typ\n;---\n");
+    assert_eq!(plan(&c, &empty, &opts(&empty)).counts(), (0, 0, 0, 1));
 }
 
 #[test]

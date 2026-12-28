@@ -57,7 +57,6 @@ onSymbolsChanged(() => {
 });
 
 let favs: string[] = [];
-let favsLoaded = false;
 
 /** Fetch the favourites again (at start and when the window gets focus: a detached explorer changes them in the other window). */
 export function loadFavs(): Promise<void> {
@@ -69,7 +68,6 @@ export function loadFavs(): Promise<void> {
 
 /** Take over a new favourites list; also tells the symbol explorer in the same window. */
 export function setFavs(next: string[]) {
-  favsLoaded = true;
   if (next.length === favs.length && next.every((f, i) => f === favs[i])) return;
   favs = next;
   emit();
@@ -89,5 +87,3 @@ export async function setFav(id: string, on: boolean): Promise<void> {
     store.set({ message: String(e) });
   }
 }
-
-export const favsReady = () => favsLoaded && syms.size > 0;

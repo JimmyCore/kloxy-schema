@@ -512,8 +512,24 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
     assert!(!w.flags().can_undo && !w.flags().dirty);
     // a project opened anew reads the same folders
     let path = w.doc.path.clone().unwrap();
-    let mut w2 = Workspace::open(&path);
+    let w2 = Workspace::open(&path);
     assert_eq!(w2.doc.folders_tree().roots.len(), 5);
+}
+
+#[test]
+fn folder_commands_preserve_an_unreadable_tree() {
+    let (mut w, _p) = open("broken-folders");
+    let file = kxsdk::api::project::folders::folders_path(w.doc.path.as_deref().unwrap());
+    assert!(exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok);
+    let original = std::fs::read(&file).unwrap();
+    std::fs::write(&file, b"{").unwrap();
+    let tree = w.doc.folders_tree();
+    assert!(!tree.available && tree.error.unwrap().contains("ordner.json"));
+    let result = exec_arg(&mut w, "proj.folders", Some("aktion=neu;name=Test"));
+    assert!(!result.ok && result.message.contains("ordner.json"), "{}", result.message);
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+    std::fs::write(&file, original).unwrap();
+    assert_eq!(w.doc.folders_tree().roots.len(), 5);
 }
 
 #[test]
@@ -523,8 +539,11 @@ fn folder_entries_find_a_renumbered_sheet_by_its_title() {
     let id = w.doc.folders_tree().roots[0].id;
     assert!(exec_arg(&mut w, "proj.folders", Some(&format!("aktion=blatt_dazu;id={id};blatt={PRINCIPLE}"))).ok);
     // the sheet gets a new number (the file remembers number and title)
+    let file = kxsdk::api::project::folders::folders_path(w.doc.path.as_deref().unwrap());
+    let saved = std::fs::read(&file).unwrap();
     w.page_move(PRINCIPLE, 150).expect("Blatt verschieben");
     let t = w.doc.folders_tree();
+    assert_eq!(std::fs::read(&file).unwrap(), saved, "reading unsaved changes must not rewrite the folder file");
     assert_eq!(t.roots[0].pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![150], "über den Titel wiedergefunden");
     assert_eq!(t.missing, 0);
     // a removed sheet: the entry stays as missing, "abgleich" cleans up

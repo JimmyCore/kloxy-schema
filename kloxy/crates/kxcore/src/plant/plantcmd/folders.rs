@@ -27,8 +27,10 @@ pub struct FolderNode {
     pub children: Vec<FolderNode>,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct FolderTree {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
     /// folders exist only in projects
     pub available: bool,
     pub roots: Vec<FolderNode>,
@@ -41,14 +43,16 @@ pub struct FolderTree {
 
 impl Document {
     /// The folder tree, matched with the pages (renumbered pages are found again by title).
-    pub fn folders_tree(&mut self) -> FolderTree {
+    pub fn folders_tree(&self) -> FolderTree {
         let pages = self.folder_pages();
         let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
-        let Some(file) = self.folders_file() else { return FolderTree { available: false, roots: vec![], unsorted: vec![], pages: vec![], missing: 0 } };
-        let mut f = Folders::load(&file);
-        if f.reconcile(&pairs) {
-            let _ = f.save(&file);
-        }
+        let Some(file) = self.folders_file() else { return FolderTree::default() };
+        let mut f = match Folders::load(&file) {
+            Ok(f) => f,
+            Err(e) => return FolderTree { error: Some(format!("{} nicht lesbar: {e}", file.display())), ..Default::default() },
+        };
+        // The open document may contain unsaved page moves.
+        f.reconcile(&pairs);
         let nums: std::collections::HashSet<i64> = pairs.iter().map(|p| p.0).collect();
         fn node(f: &Folders, id: u64, pages: &[PageInfo], nums: &std::collections::HashSet<i64>) -> Option<FolderNode> {
             let fo = f.get(id)?;
@@ -66,6 +70,7 @@ impl Document {
         let sorted = f.sorted_pages();
         FolderTree {
             available: true,
+            error: None,
             roots,
             unsorted: pages.iter().filter(|p| !sorted.contains(&p.num)).map(|p| FolderPage { num: p.num, title: p.title.clone(), missing: false }).collect(),
             pages: pages.iter().map(|p| FolderPage { num: p.num, title: p.title.clone(), missing: false }).collect(),
@@ -112,7 +117,10 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let pages = w.doc.folder_pages();
     let pairs: Vec<(i64, String)> = pages.iter().map(|p| (p.num, p.title.clone())).collect();
     let title_of = |n: i64| pages.iter().find(|p| p.num == n).map(|p| p.title.clone());
-    let mut f = Folders::load(&file);
+    let mut f = match Folders::load(&file) {
+        Ok(f) => f,
+        Err(e) => return out(w, false, format!("{} nicht lesbar: {e}", file.display()), vec![]),
+    };
     f.reconcile(&pairs);
     let msg: Result<String, String> = (|| -> Result<String, String> {
         match action.as_str() {
@@ -210,7 +218,7 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     match msg {
         Ok(m) => match f.save(&file) {
             Ok(()) => out(w, true, m, vec![]),
-            Err(e) => out(w, false, format!("{m} Gespeichert werden konnte nicht: {}: {e}", file.display()), vec![]),
+            Err(e) => out(w, false, format!("Ordneränderung konnte nicht gespeichert werden: {}: {e}", file.display()), vec![]),
         },
         Err(e) => out(w, false, e, vec![]),
     }

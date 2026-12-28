@@ -237,19 +237,20 @@ impl Catalog {
     /// Id for a new aggregate type: `aggr.pu`, or `aggr.pu-<name>` when that is taken (variant of a code).
     pub fn suggest_type_id(&self, code: &str, name: &str) -> String {
         let base = format!("aggr.{}", code.trim().to_lowercase());
+        let base = if crate::model::valid_id(&base) { base } else { crate::import::entry_id("aggr", "", code) };
         if self.aggregate_type(&base).is_none() && base.len() > 5 {
             return base;
         }
-        let tail = crate::import::product_id("", name).trim_start_matches("prod.").trim_start_matches('-').to_string();
-        let first = if tail.is_empty() { format!("{base}-2") } else { format!("{base}-{tail}") };
-        let mut id = first.clone();
-        let mut n = 2;
-        while self.aggregate_type(&id).is_some() {
-            id = format!("{first}-{n}");
-            n += 1;
-        }
-        id.truncate(64);
-        id
+        let tail = crate::import::product_id("", name);
+        let tail = tail.trim_start_matches("prod.");
+        let first = if base.is_empty() {
+            format!("aggr.{tail}")
+        } else if tail.is_empty() {
+            format!("{base}-2")
+        } else {
+            format!("{base}-{tail}")
+        };
+        crate::model::available_id(&first, |id| self.aggregate_type(id).is_some())
     }
 
     pub fn product(&self, id: &str) -> Option<&Product> {

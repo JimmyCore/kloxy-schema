@@ -239,12 +239,7 @@ pub fn article_add(src: &ArtPaths, maker: &str, typ: &str) -> Result<ArticleItem
     if cat.products().iter().any(|o| o.typ.trim().eq_ignore_ascii_case(typ) && o.maker.trim().eq_ignore_ascii_case(maker)) {
         return Err(format!("{maker} {typ} gibt es schon.").trim().to_string());
     }
-    let mut id = import::product_id(maker, typ);
-    let mut n = 2;
-    while cat.product(&id).is_some() {
-        id = format!("{}-{n}", import::product_id(maker, typ));
-        n += 1;
-    }
+    let id = kxcatalog::model::available_id(&import::product_id(maker, typ), |id| cat.product(id).is_some());
     let mut meta = Meta::new(&id);
     meta.status = Status::Released;
     let p = Product { meta, maker: maker.into(), typ: typ.into(), ..Default::default() };

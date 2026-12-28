@@ -16,8 +16,9 @@ export function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   const integrated = useDock((s) => zoneOfTab(s, "blaetter") === "left");
   const pages = useUi((s) => s.pages);
   const panel = useUi((s) => s.panel);
-  const sig = pages.map((p) => p.num).join(",");
-  const [tree, setTree] = useState<FolderTree | null>(pagesMemo.treeSig === sig ? pagesMemo.tree : null);
+  const path = useUi((s) => s.docPath);
+  const [folders, setFolders] = useState(pagesMemo.folders);
+  const tree = folders?.path === path && folders.pages === pages ? folders.tree : null;
   const [mode, setMode] = useState<PagesView>(pagesMemo.view);
   const [, bump] = useState(0);
   // read again when the sheets change or a window (maintain folders, plant …) closes
@@ -25,15 +26,15 @@ export function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
     if (mode !== "ordner" || pages.length === 0 || panel) return;
     let alive = true;
     const set = (t: FolderTree | null) => {
-      pagesMemo.tree = t;
-      pagesMemo.treeSig = sig;
-      if (alive) setTree(t);
+      if (!alive) return;
+      pagesMemo.folders = t ? { path, pages, tree: t } : undefined;
+      setFolders(pagesMemo.folders);
     };
     void settingsIpc.foldersTree().then(set).catch(() => set(null));
     return () => {
       alive = false;
     };
-  }, [pages, panel, mode]);
+  }, [path, pages, panel, mode]);
   const toggle = (id: number) => {
     if (!collapsed.delete(id)) collapsed.add(id);
     lsSet(COLLAPSED_KEY, JSON.stringify([...collapsed]));
@@ -47,9 +48,9 @@ export function PageList({ onMenu }: { onMenu: (m: MenuAt) => void }) {
   // folders exist only in projects (.ewf); a single sheet has the number 0
   const single = pages.length === 1 && pages[0].num === 0;
   const hasFolders = !!tree && tree.roots.length > 0;
-  const content = single || mode === "liste" ? (
+  const content = single || mode === "liste" || !tree?.available ? (
     <ListPages onMenu={onMenu} />
-  ) : !tree ? null : (
+  ) : (
     <div className="sg-tree" role="tree" aria-label="Ordner der Blätter">
       <FolderRows nodes={tree.roots} depth={0} onMenu={onMenu} toggle={toggle} />
       {hasFolders && tree.unsorted.length > 0 && <div className="sg-group"><span>Ohne Ordner</span><span>{tree.unsorted.length}</span></div>}

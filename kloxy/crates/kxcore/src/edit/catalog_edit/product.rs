@@ -152,16 +152,8 @@ fn save_into(cat: &mut dyn CatalogEditor, input: &ProductInput) -> Result<SaveOu
         return Err(format!("Produkt „{}“ gibt es nicht mehr. Bitte neu laden.", input.id.trim()));
     }
     let created = existing.is_none();
-    let id = if created {
-        if input.id.trim().is_empty() {
-            import::product_id(&maker, &typ)
-        } else {
-            input.id.trim().to_string()
-        }
-    } else {
-        input.id.trim().to_string()
-    };
-    if !valid_id(&id) || id == "prod.-" {
+    let id = if input.id.trim().is_empty() { import::product_id(&maker, &typ) } else { input.id.trim().to_string() };
+    if !valid_id(&id) || matches!(id.as_str(), "prod." | "prod.-") {
         return Err(format!("Aus „{maker} {typ}“ lässt sich keine Kennung bilden."));
     }
     let mut p = existing.clone().unwrap_or_else(|| Product {

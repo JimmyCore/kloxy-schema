@@ -202,7 +202,6 @@ fn changed_since(project: &Project, link: &EwfLink, sheets: &BTreeMap<String, St
         ids.extend(project.folder.data.placements.iter().filter(|p| added.contains(p.symbol.as_str())).map(|p| p.sheet));
     }
     // what changed in the register, by device, cable and placement
-    let on_sheet = |v: &String| v.rsplit_once('@').and_then(|(_, n)| n.parse::<u32>().ok());
     let mut owners: std::collections::HashSet<i64> = std::collections::HashSet::new();
     let keys: std::collections::BTreeSet<&String> = now.keys().chain(link.twin_records.keys()).filter(|k| !k.starts_with("s:") && !WHOLE.contains(&k.as_str())).collect();
     for k in keys {
@@ -210,9 +209,20 @@ fn changed_since(project: &Project, link: &EwfLink, sheets: &BTreeMap<String, St
         if a == b {
             continue;
         }
-        match k.split_at(1) {
-            ("p", _) => ids.extend(a.into_iter().chain(b).filter_map(on_sheet)),
-            (_, id) => owners.extend(id.parse::<i64>().ok()),
+        // Unknown or incomplete records cannot safely narrow the sync to individual sheets.
+        let (kind, raw) = k.split_at_checked(1)?;
+        let id = raw.parse::<i64>().ok()?;
+        match kind {
+            "p" => {
+                for value in a.into_iter().chain(b) {
+                    let (_, number) = value.rsplit_once('@')?;
+                    ids.insert(number.parse::<u32>().ok()?);
+                }
+            }
+            "d" | "c" => {
+                owners.insert(id);
+            }
+            _ => return None,
         }
     }
     let placements = &project.folder.data.placements;

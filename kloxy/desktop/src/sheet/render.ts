@@ -1,11 +1,10 @@
-// Zeichnet die Zeichenliste eines Blatts in einen Canvas 2D.
-// Regeln wie `msedit/src/sheet/canvas.rs` (Strich-Mindestbreite, Textlage, Schriftzuordnung).
+// Draw a sheet display list on a 2D canvas.
 
 import type { ImageItem, Item, PageData, PathItem, TextItem } from "./decode";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** Blatt → Bildschirm: Blattpunkt (0, Papierhöhe) liegt bei (ox, oy) logischen Pixeln; zoom = Pixel je Punkt. */
+/** Sheet point (0, paperH) maps to (ox, oy) in logical pixels. */
 export interface Cam {
   zoom: number;
   ox: number;
@@ -14,7 +13,7 @@ export interface Cam {
   dpr: number;
 }
 
-/** Aussehen des Blatts: Papierfarbe und Umrechnung der Blattfarben (dunkles Blatt). */
+/** Paper colour and optional colour mapping. */
 export interface Look {
   paper: string;
   map?: (css: string) => string;
@@ -22,23 +21,20 @@ export interface Look {
 
 export const LIGHT_LOOK: Look = { paper: "#ffffff" };
 
-/** Umrechnung der Blattfarben auf ein dunkles Blatt: Zahlen für Farbige (Helligkeit und Sättigung); Grautöne laufen zwischen Papier und Tinte. */
+/** Tone limits for coloured lines. Neutral tones interpolate between ink and paper. */
 export interface Tone {
-  /** hellste und dunkelste Helligkeit (HSL) einer farbigen Linie */
+  /** HSL lightness range. */
   lMin: number;
   lMax: number;
-  /** höchste Sättigung */
+  /** Maximum saturation. */
   sMax: number;
-  /** Farbige Linien werden so weit aufgehellt, bis sie dieses Kontrastverhältnis zum Papier erreichen (fehlt: wie früher, ohne) */
+  /** Optional minimum contrast against the paper. */
   minContrast?: number;
 }
 
 export const DEFAULT_TONE: Tone = { lMin: 0.58, lMax: 0.8, sMax: 0.85 };
 
-/**
- * Dunkles Blatt wie msedit `ink_dark`: Graustufen zwischen Papier und Tinte gespiegelt, Farben behalten den Farbton.
- * Die Abbildung merkt sich jede Farbe einmal (Zwischenspeicher je Aufruf), damit das Zeichnen nichts neu rechnet.
- */
+/** Cache each converted colour for the lifetime of this theme. */
 export function inkLook(paper: [number, number, number], ink: [number, number, number], tone: Tone | null = DEFAULT_TONE): Look {
   const cache = new Map<string, string>();
   const lerp = (a: number, b: number, t: number) => Math.round(Math.min(255, Math.max(0, a + (b - a) * t)));
@@ -57,7 +53,7 @@ export function inkLook(paper: [number, number, number], ink: [number, number, n
   const map = (css: string): string => {
     const hit = cache.get(css);
     if (hit) return hit;
-    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(css);
+    const m = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.%]+))?\s*\)$/.exec(css);
     if (!m) return css;
     const [r, g, b] = [+m[1] / 255, +m[2] / 255, +m[3] / 255];
     const max = Math.max(r, g, b);
@@ -79,7 +75,7 @@ export function inkLook(paper: [number, number, number], ink: [number, number, n
       const s2 = Math.min(s, tone.sMax);
       let rgb = hsl(h, s2, l2);
       if (tone.minContrast) {
-        // dunkle Farbtöne (Blau) brauchen mehr Helligkeit, um sich vom Papier abzuheben
+        // Dark hues may need extra lightness to stand out.
         while (l2 < 0.92 && (lumOf(rgb[0], rgb[1], rgb[2]) + 0.05) / (paperLum + 0.05) < tone.minContrast) {
           l2 += 0.02;
           rgb = hsl(h, s2, l2);
@@ -87,29 +83,24 @@ export function inkLook(paper: [number, number, number], ink: [number, number, n
       }
       out = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     }
+    if (m[4] && out !== css) out = `rgba(${out.slice(4, -1)},${m[4]})`;
     cache.set(css, out);
     return out;
   };
   return { paper: `rgb(${paper[0]},${paper[1]},${paper[2]})`, map };
 }
 
-/** Dunkles Blatt mit den Vorgaben von früher (Leitwarte). */
-export function darkLook(paper: [number, number, number], ink: [number, number, number]): Look {
-  return inkLook(paper, ink);
-}
-
 export interface DrawOpts {
-  /** Farbumrechnung des Blatts */
   map?: (css: string) => string;
-  /** diese Objekte weglassen (z. B. während sie gezogen werden) */
+  /** Skip objects during dragging. */
   hidden?: Set<number>;
-  /** nur diese Objekte zeichnen */
+  /** Restrict drawing to these objects. */
   only?: Set<number>;
-  /** alle Farben ersetzen (Auswahl, Hover) */
+  /** Override colours for hover and selection. */
   tint?: string;
-  /** Versatz in Blatteinheiten */
+  /** Offset in sheet units. */
   offset?: [number, number];
-  /** nur Striche, um so viele Bildschirmpixel breiter (Schein hinter der Auswahl); Füllungen, Texte und Bilder entfallen */
+  /** Extra stroke width in screen pixels. Omit fills, text and images. */
   halo?: number;
 }
 
@@ -132,7 +123,7 @@ function addPath(ctx: Ctx, it: PathItem) {
   if (p.length < 2) return;
   ctx.moveTo(p[0], p[1]);
   if (p.length === 2) {
-    // einzelner Punkt
+    // Single point.
     ctx.lineTo(p[0] + 0.01, p[1]);
     return;
   }
@@ -140,7 +131,7 @@ function addPath(ctx: Ctx, it: PathItem) {
   if (it.closed) ctx.closePath();
 }
 
-/** Zeichnet Einträge; liefert die Zahl gezeichneter Einträge. */
+/** Return the number of rendered items. */
 export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}): number {
   const off = opts.offset ?? [0, 0];
   const tint = opts.tint;
@@ -159,7 +150,7 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
   };
   ctx.lineJoin = "round";
   ctx.lineCap = "butt";
-  // die Deckkraft des Aufrufers (Einblenden im Overlay) bleibt erhalten
+  // Preserve the caller’s overlay opacity.
   const a0 = ctx.globalAlpha;
   pathTransform(ctx, cam, off);
   let inPathMode = true;
@@ -219,13 +210,10 @@ export function drawItems(ctx: Ctx, items: Item[], cam: Cam, opts: DrawOpts = {}
   return drawn;
 }
 
-/** Umgefärbte Bilder je Farbumrechnung (dunkles Blatt), einmal gerechnet. */
+/** Cache each recoloured bitmap for the active mapping. */
 const themed = new WeakMap<ImageItem, { map: (css: string) => string; img: OffscreenCanvas }>();
 
-/**
- * Bild für ein umgefärbtes Blatt: Grautöne wie Linien und Schrift (Schwarz wird zur Tinte, Weiss zum Papier), Farben bleiben
- * (ein rotes Logo bleibt rot). Sonst wäre schwarze Schrift in einem Bild auf dem dunklen Blatt unsichtbar.
- */
+/** Map neutral pixels to keep text legible while preserving coloured logos. */
 function themedImage(it: ImageItem, map: (css: string) => string): OffscreenCanvas {
   const hit = themed.get(it);
   if (hit && hit.map === map) return hit.img;
@@ -264,7 +252,7 @@ function drawText(ctx: Ctx, it: TextItem, cam: Cam, off: [number, number], tint:
   if (px < 2) return lastFont;
   const font = fontFamily(it.font, it.bold, it.italic).replace("PX", px.toFixed(2));
   if (font !== lastFont) ctx.font = font;
-  // EWF `tkern`: Abstand je Zeichen als Bruchteil der Schriftgrösse
+  // EWF character spacing as a fraction of the font size.
   const spacing = it.kern ? `${(it.kern * px).toFixed(2)}px` : "0px";
   if (ctx.letterSpacing !== spacing) ctx.letterSpacing = spacing;
   ctx.fillStyle = tint ?? it.color;
@@ -307,7 +295,7 @@ function drawPlaceholder(ctx: Ctx, rect: [number, number, number, number], label
   ctx.fillText(label, sx + 4, sy + 4);
 }
 
-/** Ganzes Blatt in eine eigene Bitmap (Zwischenspeicher je Blatt und Stand). */
+/** Cache a whole sheet bitmap for a single revision. */
 export function renderPage(page: PageData, zoom: number, dpr: number, hidden?: Set<number>, look: Look = LIGHT_LOOK): { canvas: OffscreenCanvas; ms: number } {
   const t = performance.now();
   const [, , pw, ph] = page.paper;

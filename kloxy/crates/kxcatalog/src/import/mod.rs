@@ -19,5 +19,6 @@ mod table;
 
 pub use apply::{apply, Applied};
 pub use mapping::{auto_mapping, guess_header, header_matches, Field, Mapping, MappingMemory};
+pub(crate) use plan::entry_id;
 pub use plan::{plan, product_id, ImportOptions, ImportPlan, RowOutcome};
 pub use table::{decode_text, parse_number, parse_rows, parse_table, read_sheets, Sheet, Table};

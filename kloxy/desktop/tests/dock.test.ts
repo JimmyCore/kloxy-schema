@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeTab, defaultDock, floatTabs, isDockTab, moveTab, normalizeDock, zoneOfTab } from "../src/dock/model.ts";
+import { activeTab, defaultDock, dockFloat, floatTabs, isDockTab, moveTab, normalizeDock, setActive, setFloatRect, zoneOfTab } from "../src/dock/model.ts";
 
 test("the chat has a full column and all tool families are available at once", () => {
   const d = defaultDock();
@@ -15,6 +15,22 @@ test("the chat has a full column and all tool families are available at once", (
     assert.equal(zoneOfTab(moveTab(d, id, "left"), id), null);
   }
   assert.deepEqual(normalizeDock(d), d);
+});
+
+test("window actions cannot remove a docked column or resurrect a closed window", () => {
+  const d = defaultDock();
+  assert.equal(dockFloat(d, "left"), d);
+  assert.equal(setFloatRect(d, "left", { x: 10, y: 20, w: 400, h: 300 }), d);
+  const detached = floatTabs(d, ["chat"], "panel-chat");
+  const closed = dockFloat(detached, "panel-chat");
+  assert.equal(zoneOfTab(closed, "chat"), "right");
+  assert.equal(moveTab(closed, "chat", "panel-chat"), closed);
+});
+
+test("unknown active zones in saved layouts do not break the workspace", () => {
+  const d = defaultDock();
+  assert.deepEqual(normalizeDock({ ...d, active: { ...d.active, constructor: "chat" } }), d);
+  assert.equal(setActive(d, "constructor", "chat"), d);
 });
 
 test("upgrade only the original two right groups and preserve deliberate docking choices", () => {

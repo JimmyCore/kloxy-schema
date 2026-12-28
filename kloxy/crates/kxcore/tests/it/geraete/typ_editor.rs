@@ -73,15 +73,27 @@ fn a_contactor_type_gets_coil_main_and_auxiliary_contacts_and_the_check_lists_wh
 #[test]
 fn a_type_needs_a_designation_and_named_unique_connections() {
     assert!(de::new_type("Muster", " ", "").is_err());
-    let dir = std::env::temp_dir().join(format!("kxcore-typ-editor-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let temp = kxtest::Temp::new("typ-editor");
+    let dir = temp.path();
+    assert!(de::new_type("Maker", &"X".repeat(90), "").is_ok());
     let mut t = contactor();
     t.connections.push(Conn { name: "A1".into(), ..Default::default() });
-    assert_eq!(de::save_type(Some(&dir), t.clone(), true), Err("Anschluss A1 gibt es zweimal.".into()));
+    assert_eq!(de::save_type(Some(dir), t.clone(), true), Err("Anschluss A1 gibt es zweimal.".into()));
     t.connections.pop();
     t.connections.push(Conn::default());
-    assert_eq!(de::save_type(Some(&dir), t, true), Err("Jeder Anschluss braucht einen Namen.".into()));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(de::save_type(Some(dir), t, true), Err("Jeder Anschluss braucht einen Namen.".into()));
+}
+
+#[test]
+fn an_option_can_replace_a_pin_once_but_not_twice() {
+    let dir = kxtest::Temp::new("option-pins");
+    let mut t = contactor();
+    let pin = t.connections[0].clone();
+    t.options.push(kxcatalog::DevOption { key: "variant".into(), connections: vec![pin.clone(), pin], ..Default::default() });
+    assert_eq!(de::save_type(Some(dir.path()), t.clone(), true), Err("Anschluss A1 gibt es zweimal.".into()));
+    assert!(de::list_types(Some(dir.path())).is_empty());
+    t.options[0].connections.pop();
+    assert_eq!(de::save_type(Some(dir.path()), t, true), Ok(1));
 }
 
 #[test]

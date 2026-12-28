@@ -170,7 +170,7 @@ export const flatFolders = (n: FolderNode[], depth = 0): { n: FolderNode; depth:
 export const ruleFields = (r: FolderRule): RuleFields => ({ anl: r.anl, ort: r.ort, from: r.from?.toString() ?? "", to: r.to?.toString() ?? "", text: r.text });
 
 /** Rule part of a folder argument; a semicolon in the text would cut the argument. */
-export const ruleArg = (rule: RuleFields): string => `anl=${rule.anl};ort=${rule.ort};von=${rule.from};bis=${rule.to};text=${rule.text.replace(/;/g, ",")}`;
+export const ruleArg = (rule: RuleFields): string => `anl=${cleanFolderName(rule.anl)};ort=${cleanFolderName(rule.ort)};von=${cleanFolderName(rule.from)};bis=${cleanFolderName(rule.to)};text=${cleanFolderName(rule.text)}`;
 
 export const cleanFolderName = (name: string): string => name.trim().replace(/;/g, ",");
 
@@ -187,7 +187,7 @@ export const folderArg = {
   cleanup: "aktion=abgleich;fehlende=ja",
 };
 
-export const foldersError = (tree: FolderTree | null): string => (tree && !tree.available ? "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt." : "");
+export const foldersError = (tree: FolderTree | null): string => tree?.error ?? (tree && !tree.available ? "Ordner für Blätter gibt es nur in einem Schema, nicht im Einzelblatt." : "");
 
 /** Pages that are not yet in the folder. */
 export const addablePages = (tree: FolderTree, cur: FolderNode) => tree.pages.filter((p) => !cur.pages.some((x) => x.num === p.num));

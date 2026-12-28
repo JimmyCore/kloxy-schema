@@ -59,6 +59,8 @@ fn mains_without_terminals_give_l_n_pe() {
     assert_eq!(from_product(&p).connections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["L", "N", "PE"]);
     let bare = Product { meta: Meta::new("prod.y"), typ: "Y".into(), ..Default::default() };
     assert!(from_product(&bare).connections.is_empty(), "nothing known, nothing made up");
+    let long = Product { typ: "X".repeat(80), ..bare };
+    assert!(kxcatalog::model::valid_id(&from_product(&long).meta.id));
 }
 
 #[test]
@@ -73,6 +75,7 @@ fn roles_and_supplies_are_read_as_drawers_write_them() {
     assert_eq!(parse_supply("230VAC"), (Some(230.0), Some(Current::Ac)));
     assert_eq!(parse_supply("24 V DC"), (Some(24.0), Some(Current::Dc)));
     assert_eq!(parse_supply(""), (None, None));
+    assert_eq!(parse_supply(&"9".repeat(400)), (None, None));
 }
 
 #[test]

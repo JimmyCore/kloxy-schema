@@ -1,4 +1,5 @@
 import type { FolderTree } from "../../settings/ipc";
+import type { PageInfo } from "../../ipc";
 import { parseCollapsed } from "../panelsLogic";
 
 export type PagesView = "liste" | "ordner";
@@ -22,12 +23,7 @@ export const lsSet = (k: string, v: string) => {
 /** Collapsed folders (folder id), remembered across sessions. */
 export const collapsed = new Set<number>(parseCollapsed(lsGet(COLLAPSED_KEY)));
 
-/**
- * Remembered across sessions: the view. Last folder tree read: the folder view does not flash empty when the tab
- * switches. `treeSig` holds the sheet numbers `tree` belongs to: another project does not briefly show the old one's tree.
- */
-export const pagesMemo: { view: PagesView; tree: FolderTree | null; treeSig: string } = {
+/** Reuse the last tree across tab changes only for the same document and page snapshot. */
+export const pagesMemo: { view: PagesView; folders?: { path: string; pages: PageInfo[]; tree: FolderTree } } = {
   view: lsGet(VIEW_KEY) === "ordner" ? "ordner" : "liste",
-  tree: null,
-  treeSig: "",
 };

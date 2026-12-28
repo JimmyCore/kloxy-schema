@@ -76,12 +76,14 @@ impl RevisionFolder {
     /// restart never overwrites the history.
     pub fn read(&self) -> Result<Option<Store>, String> {
         let path = self.dir.join(STORE_FILE);
-        let text = std::fs::read_to_string(&path).or_else(|_| std::fs::read_to_string(path.with_extension("json.bak")));
-        let Ok(text) = text else {
-            if path.exists() || path.with_extension("json.bak").exists() {
-                return Err("Revisionsdatei ist gerade nicht lesbar. Bitte später erneut versuchen.".into());
-            }
-            return Ok(None);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match std::fs::read_to_string(path.with_extension("json.bak")) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(format!("Revisionssicherung nicht lesbar: {e}")),
+            },
+            Err(e) => return Err(format!("Revisionsdatei nicht lesbar: {e}")),
         };
         serde_json::from_str::<Store>(&text).map(Some).map_err(|e| format!("Revisionsdatei nicht lesbar: {e} (Sicherung .bak prüfen)"))
     }
@@ -98,10 +100,20 @@ impl RevisionFolder {
         let text = serde_json::to_string_pretty(st).map_err(|e| e.to_string())?;
         let tmp = path.with_extension("json.tmp~");
         let bak = path.with_extension("json.bak");
-        if path.exists() {
-            let _ = std::fs::copy(&path, &bak);
-        }
-        std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("Revisionsdaten konnten nicht gespeichert werden: {e}"))
+        let staged = path.with_extension("json.bak.tmp~");
+        let write = || -> std::io::Result<()> {
+            std::fs::write(&tmp, text)?;
+            if path.try_exists()? {
+                std::fs::copy(&path, &staged)?;
+                std::fs::rename(&staged, &bak)?;
+            }
+            std::fs::rename(&tmp, &path)
+        };
+        write().map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            let _ = std::fs::remove_file(&staged);
+            format!("Revisionsdaten konnten nicht gespeichert werden: {e}")
+        })
     }
 
     /// State of the revisions; a store that cannot be read counts as not started.
@@ -459,7 +471,33 @@ fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod rename_tests {
+mod tests {
+    use super::{RevisionFolder, Store, STORE_FILE};
+
+    #[test]
+    fn backup_failures_do_not_replace_the_current_revision() {
+        let dir = kxtest::Temp::new("revision-backup");
+        let folder = RevisionFolder::new(dir.path().to_path_buf());
+        let file = dir.join(STORE_FILE);
+        let backup = file.with_extension("json.bak");
+        let mut store = Store { version: 1, ..Default::default() };
+        folder.write(&store).unwrap();
+        std::fs::create_dir(&backup).unwrap();
+        store.version = 2;
+        assert!(folder.write(&store).unwrap_err().contains("Revisionsdaten"));
+        assert_eq!(folder.store().unwrap().version, 1);
+        assert!(!file.with_extension("json.tmp~").exists());
+        assert!(!file.with_extension("json.bak.tmp~").exists());
+        std::fs::remove_dir(&backup).unwrap();
+        folder.write(&store).unwrap();
+        assert_eq!(folder.store().unwrap().version, 2);
+        // A damaged current file must not silently revert the project to a previous revision.
+        std::fs::write(&file, [0xff]).unwrap();
+        assert!(folder.store().unwrap_err().contains("nicht lesbar"));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(folder.store().unwrap().version, 1);
+    }
+
     #[test]
     fn rename_dir_moves_a_folder_and_reports_a_missing_one_at_once() {
         let t = kxtest::Temp::new("rename-dir");

@@ -85,10 +85,16 @@ fn an_article_with_a_terminal_picture_gives_a_draft_type() {
         ..Default::default()
     };
     let mut cat = Catalog::open(&p.firma().join("Katalog"));
-    cat.save_product(product, None, &Author("Test".into()), "neu").unwrap();
+    cat.save_product(product.clone(), None, &Author("Test".into()), "neu").unwrap();
     let t = from_article(None, "SM24").unwrap();
     let got: Vec<(&str, ConnRole)> = t.connections.iter().map(|c| (c.name.as_str(), c.role)).collect();
     assert_eq!(got, [("1", ConnRole::Zero), ("2", ConnRole::Plus), ("3", ConnRole::SignalIn), ("5", ConnRole::SignalOut)]);
     assert_eq!(t.connections[2].limits.signals, ["0–10 V"]);
     assert!(from_article(None, "Gibt es nicht").unwrap_err().contains("gibt es im Katalog nicht"));
+    let mut other = product;
+    other.meta = Meta::new("prod.second-sm24");
+    other.maker = "Second".into();
+    cat.save_product(other, None, &Author("Test".into()), "neu").unwrap();
+    assert!(from_article(None, "sm24").unwrap_err().contains("mehrdeutig"));
+    assert_eq!(from_article(None, "prod.second-sm24").unwrap().maker, "Second");
 }

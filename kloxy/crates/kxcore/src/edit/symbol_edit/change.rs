@@ -109,14 +109,11 @@ pub(super) fn finish_edit(w: &mut Workspace, input: &EditInput, at: (PathBuf, St
             }
             let n = gname(&g);
             let id2 = write_symbol(w, &root, &g, &n, None, &def)?;
-            remove_files(w, &root, id)?;
-            // the names of the pin points follow the new id
-            if let Some(dir) = root.parent() {
-                let mut t = PortTable::load(dir);
-                if let Some(v) = t.symbols.remove(id) {
-                    t.symbols.insert(id2.clone(), v);
-                    let _ = t.save(dir);
+            if let Err(error) = remove_with_ports(w, &root, id, Some(&id2)) {
+                if Library::open(&root).find(id).is_some() {
+                    remove_files(w, &root, &id2).map_err(|cleanup| format!("{error} Kopie {id2} nicht entfernt: {cleanup}"))?;
                 }
+                return Err(error);
             }
             Ok(SavedSymbol {
                 message: format!("Symbol {id} ist jetzt {id2} „{}“ (Gruppe {g}). Geräte mit der alten Kennung bitte tauschen.", def.name),
@@ -134,6 +131,31 @@ pub(super) fn remove_files(w: &mut Workspace, root: &Path, id: &str) -> Result<(
     let removed = kxadapter::ewf::library::remove_symbol(root, id);
     refresh_library(w, root);
     removed
+}
+
+/// Keep the original symbol until its port names have been saved.
+fn remove_with_ports(w: &mut Workspace, root: &Path, id: &str, replacement: Option<&str>) -> Result<(), String> {
+    let dir = root.parent().ok_or("Bibliotheksordner fehlt.")?;
+    let mut table = PortTable::load_for_edit(dir).map_err(|e| format!("Anschlussnamen in ports.json nicht lesbar: {e}"))?;
+    let Some(names) = table.symbols.remove(id) else { return remove_files(w, root, id) };
+    if let Some(new) = replacement {
+        if table.symbols.contains_key(new) {
+            return Err(format!("Für Symbol {new} sind bereits Anschlussnamen vorhanden."));
+        }
+        table.symbols.insert(new.to_string(), names.clone());
+    }
+    table.save(dir).map_err(|e| format!("Anschlussnamen in ports.json nicht gespeichert: {e}"))?;
+    if let Err(error) = remove_files(w, root, id) {
+        if Library::open(root).find(id).is_some() {
+            if let Some(new) = replacement {
+                table.symbols.remove(new);
+            }
+            table.symbols.insert(id.to_string(), names);
+            table.save(dir).map_err(|e| format!("{error} Anschlussnamen nicht wiederhergestellt: {e}"))?;
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// How often the schematic uses the symbol (devices with this library id).
@@ -234,12 +256,6 @@ pub fn delete_symbol(w: &mut Workspace, id: &str, library: &str, force: bool) ->
     if used > 0 && !force {
         return Err(format!("Symbol {id} wird im offenen Schema benutzt ({used} Geräte). Erst die Geräte mit „Symbol tauschen“ umstellen."));
     }
-    remove_files(w, &root, id)?;
-    if let Some(dir) = root.parent() {
-        let mut t = PortTable::load(dir);
-        if t.symbols.remove(id).is_some() {
-            let _ = t.save(dir);
-        }
-    }
+    remove_with_ports(w, &root, id, None)?;
     Ok(format!("Symbol {id} ist aus der Bibliothek gelöscht."))
 }

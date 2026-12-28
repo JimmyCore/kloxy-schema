@@ -137,6 +137,18 @@ fn an_order_number_without_a_maker_cannot_replace_a_known_key() {
 }
 
 #[test]
+fn a_rejected_row_does_not_reserve_the_key_of_a_later_correction() {
+    let mut repo = Memory::default();
+    exercise(&mut repo);
+    let rows = [["Hersteller", "Typ", "GTIN", "Preis"], ["ABB", "Wrong", "00123456789012", "30"], ["ABB", "T", "00123456789012", "45"]];
+    let table = Table::from_rows(rows.into_iter().map(|r| r.into_iter().map(str::to_owned).collect()).collect(), 0);
+    let draft = import::plan(&repo, &table, &ImportOptions { mapping: import::auto_mapping(&table.headers), ..Default::default() });
+    assert_eq!(draft.counts(), (0, 1, 0, 1), "{draft:?}");
+    assert_eq!(import::apply(&mut repo, &draft, &Author("test".into()), "correction").updated, 1);
+    assert_eq!(repo.products()[0].price, Some(45.0));
+}
+
+#[test]
 fn two_writers_cannot_commit_the_same_revision() {
     let t = kxtest::Temp::new("concurrent-save");
     let mut source = Catalog::open(t.path());

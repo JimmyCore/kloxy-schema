@@ -65,7 +65,16 @@ impl PortTable {
     /// Reads `<dir>/ports.json` (`dir` = the `Symbole` folder of the company folder). A missing or
     /// damaged file gives an empty table.
     pub fn load(dir: &Path) -> PortTable {
-        std::fs::read(Self::path(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        Self::load_for_edit(dir).unwrap_or_default()
+    }
+
+    /// Writers must preserve unreadable names instead of replacing them with defaults.
+    pub fn load_for_edit(dir: &Path) -> std::io::Result<Self> {
+        match std::fs::read(Self::path(dir)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e),
+        }
     }
 
     /// Writes the table (atomically).
@@ -167,8 +176,8 @@ mod tests {
 
     #[test]
     fn the_table_is_saved_and_read_again() {
-        let dir = std::env::temp_dir().join(format!("kxsdk-ports-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let temp = kxtest::Temp::new("ports");
+        let dir = temp.path().to_path_buf();
         assert!(PortTable::load(&dir).symbols.is_empty(), "no file: empty");
         let mut t = PortTable::default();
         t.set("FHP001", vec![PortName { pt: [-20.0, 0.0], name: "Saug".into() }]);
@@ -176,6 +185,6 @@ mod tests {
         assert_eq!(PortTable::load(&dir).names("FHP001")[0].name, "Saug");
         std::fs::write(PortTable::path(&dir), b"{ kaputt").unwrap();
         assert!(PortTable::load(&dir).symbols.is_empty(), "damaged file: empty, no crash");
-        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(PortTable::load_for_edit(&dir).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
     }
 }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-/// Ein Blatt in einem Ordner.
+/// A page in a folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageRef {
     pub num: i64,
@@ -23,11 +23,11 @@ pub struct PageRef {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rule {
-    /// Anlage ohne `=`, z.B. `L01` (Gross/Klein egal)
+    /// Plant without the leading `=`, case insensitive.
     pub anl: String,
-    /// Ort ohne `+`
+    /// Location without the leading `+`.
     pub ort: String,
-    /// Nummernbereich, z.B. 100 … 199
+    /// Inclusive page range.
     pub from: Option<i64>,
     pub to: Option<i64>,
     /// word in the title
@@ -105,7 +105,6 @@ pub struct Folder {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Folders {
-    #[serde(default)]
     pub folders: Vec<Folder>,
     #[serde(default)]
     pub next_id: u64,
@@ -120,10 +119,15 @@ pub fn folders_path(schema: &Path) -> PathBuf {
 }
 
 impl Folders {
-    pub fn load(path: &Path) -> Folders {
-        let mut f: Folders = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        f.repair();
-        f
+    /// Only a missing file means that no folders have been created.
+    pub fn load(path: &Path) -> std::io::Result<Self> {
+        let mut folders: Self = match std::fs::read(path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e),
+        };
+        folders.repair();
+        Ok(folders)
     }
 
     /// Writes the file; without folders it is removed (nothing is left behind).
@@ -151,12 +155,12 @@ impl Folders {
                 f.id = 0;
             }
         }
-        let mut next = self.folders.iter().map(|f| f.id).max().unwrap_or(0).max(self.next_id.saturating_sub(1)) + 1;
-        for f in self.folders.iter_mut().filter(|f| f.id == 0) {
-            f.id = next;
-            next += 1;
+        self.next_id = self.next_id.max(self.folders.iter().map(|f| f.id).max().unwrap_or(0).saturating_add(1));
+        for i in 0..self.folders.len() {
+            if self.folders[i].id == 0 {
+                self.folders[i].id = self.allocate_id();
+            }
         }
-        self.next_id = next;
         let ids: HashSet<u64> = self.folders.iter().map(|f| f.id).collect();
         for i in 0..self.folders.len() {
             let id = self.folders[i].id;
@@ -170,6 +174,16 @@ impl Folders {
         }
     }
 
+    fn allocate_id(&mut self) -> u64 {
+        // A hand-edited counter may be at the integer limit.
+        let mut id = self.next_id.max(1);
+        while self.get(id).is_some() {
+            id = id.checked_add(1).unwrap_or(1);
+        }
+        self.next_id = id.checked_add(1).unwrap_or(1);
+        id
+    }
+
     pub fn get(&self, id: u64) -> Option<&Folder> {
         self.folders.iter().find(|f| f.id == id)
     }
@@ -178,7 +192,7 @@ impl Folders {
         self.folders.iter_mut().find(|f| f.id == id)
     }
 
-    /// Unterordner von `parent` in gespeicherter Reihenfolge.
+    /// Children of `parent` in stored order.
     pub fn children(&self, parent: Option<u64>) -> Vec<&Folder> {
         self.folders.iter().filter(|f| f.parent == parent).collect()
     }
@@ -212,9 +226,7 @@ impl Folders {
             name = format!("{base} {k}");
             k += 1;
         }
-        self.next_id = self.next_id.max(self.folders.iter().map(|f| f.id).max().unwrap_or(0) + 1);
-        let id = self.next_id;
-        self.next_id += 1;
+        let id = self.allocate_id();
         self.folders.push(Folder { id, name, parent, pages: Vec::new(), rule });
         id
     }
@@ -252,13 +264,16 @@ impl Folders {
     /// Hangs the folder under `parent` (None = top level), before `before` if given.
     /// Refused if it would then lie inside itself.
     pub fn move_folder(&mut self, id: u64, parent: Option<u64>, before: Option<u64>) -> bool {
-        if self.get(id).is_none() || parent.map(|p| self.get(p).is_none() || self.is_inside(p, id)).unwrap_or(false) {
+        if self.get(id).is_none()
+            || before.is_some_and(|b| b == id || self.get(b).is_none_or(|f| f.parent != parent))
+            || parent.map(|p| self.get(p).is_none() || self.is_inside(p, id)).unwrap_or(false)
+        {
             return false;
         }
         let pos = self.folders.iter().position(|f| f.id == id).expect("checked");
         let mut f = self.folders.remove(pos);
         f.parent = parent;
-        let at = before.filter(|b| *b != id).and_then(|b| self.folders.iter().position(|x| x.id == b)).unwrap_or(self.folders.len());
+        let at = before.and_then(|b| self.folders.iter().position(|x| x.id == b)).unwrap_or(self.folders.len());
         self.folders.insert(at, f);
         true
     }
@@ -267,14 +282,14 @@ impl Folders {
     /// only moved. Smart folders take nothing.
     pub fn add_page(&mut self, id: u64, num: i64, title: &str, before: Option<i64>) -> bool {
         let Some(f) = self.get_mut(id) else { return false };
-        if f.rule.is_some() {
+        if f.rule.is_some() || before.is_some_and(|b| b == num || !f.pages.iter().any(|p| p.num == b)) {
             return false;
         }
         let entry = match f.pages.iter().position(|p| p.num == num) {
             Some(i) => f.pages.remove(i),
             None => PageRef { num, title: title.to_string() },
         };
-        let at = before.filter(|b| *b != num).and_then(|b| f.pages.iter().position(|p| p.num == b)).unwrap_or(f.pages.len());
+        let at = before.and_then(|b| f.pages.iter().position(|p| p.num == b)).unwrap_or(f.pages.len());
         f.pages.insert(at, entry);
         true
     }
@@ -288,14 +303,14 @@ impl Folders {
 
     /// Moves a page from one folder to another.
     pub fn move_page(&mut self, from: u64, to: u64, num: i64, before: Option<i64>) -> bool {
-        if from == to {
-            return self.add_page(to, num, "", before);
-        }
-        let title = self.get(from).and_then(|f| f.pages.iter().find(|p| p.num == num)).map(|p| p.title.clone()).unwrap_or_default();
+        let Some(entry) = self.get(from).filter(|f| f.rule.is_none()).and_then(|f| f.pages.iter().find(|p| p.num == num)) else { return false };
+        let title = entry.title.clone();
         if !self.add_page(to, num, &title, before) {
             return false;
         }
-        self.remove_page(from, num);
+        if from != to {
+            self.remove_page(from, num);
+        }
         true
     }
 
@@ -392,7 +407,7 @@ mod tests {
         assert_eq!(f.children(Some(a)).len(), 2);
         assert_eq!(f.remove(a), 3);
         assert!(f.folders.is_empty());
-        // Ids werden nach dem Löschen nicht wieder vergeben
+        // Deleted ids are not reused.
         assert!(f.add("Neu", None, None) > c);
     }
 
@@ -407,6 +422,13 @@ mod tests {
         assert_eq!(f.get(a).unwrap().pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![10, 11, 12]);
         f.add_page(b, 12, "Steuerung", None);
         assert_eq!(f.sorted_pages().len(), 3);
+        // A stale drag must not create a new entry or reorder the target.
+        let before = f.clone();
+        assert!(!f.move_page(999, b, 10, None));
+        assert!(!f.move_page(b, a, 10, None));
+        assert!(!f.move_page(b, b, 10, None));
+        assert!(!f.move_folder(a, None, Some(a)));
+        assert_eq!(f, before);
         assert!(f.move_page(a, b, 10, Some(12)));
         assert_eq!(f.get(b).unwrap().pages.iter().map(|p| p.num).collect::<Vec<_>>(), vec![10, 12]);
         assert!(f.remove_page(a, 11));
@@ -420,7 +442,7 @@ mod tests {
         f.add_page(a, 12, "Querschlepper Steuerung", None);
         f.add_page(a, 13, "Lampen", None);
         f.add_page(a, 20, "Klemmenplan", None);
-        // 12 → 14 umnummeriert, 13 umbenannt, 20 gelöscht
+        // Renumber 12 to 14, rename 13 and delete 20.
         let now = pages(&[(13, "Betriebs- und Störungslampen"), (14, "Querschlepper Steuerung"), (21, "Kabelliste")]);
         assert!(f.reconcile(&now));
         let got: Vec<(i64, String)> = f.get(a).unwrap().pages.iter().map(|p| (p.num, p.title.clone())).collect();
@@ -435,7 +457,7 @@ mod tests {
         let mut f = Folders::default();
         let a = f.add("A", None, None);
         f.add_page(a, 5, "Steuerung", None);
-        // zwei Blätter heissen gleich, Nummer 5 gibt es noch mit neuem Titel
+        // Two sheets share a name and sheet 5 has a new title.
         let now = pages(&[(5, "Steuerung Pumpe"), (6, "Steuerung"), (7, "Steuerung")]);
         f.reconcile(&now);
         assert_eq!(f.get(a).unwrap().pages[0], PageRef { num: 5, title: "Steuerung Pumpe".into() });
@@ -447,7 +469,7 @@ mod tests {
         let a = f.add("A", None, None);
         f.add_page(a, 1, "X", None);
         f.add_page(a, 2, "Y", None);
-        // beide zeigen jetzt auf dasselbe Blatt (Y gelöscht, X auf 2)
+        // Both entries point at sheet 2 after removing Y and moving X.
         f.reconcile(&pages(&[(2, "X")]));
         assert_eq!(f.get(a).unwrap().pages.len(), 1);
     }
@@ -470,31 +492,40 @@ mod tests {
 
     #[test]
     fn save_load_roundtrip_and_cleanup() {
-        let dir = std::env::temp_dir().join(format!("sg-folders-{}", std::process::id()));
-        let path = folders_path(&dir.join("Projekt.ewf"));
+        let dir = kxtest::Temp::new("folders");
+        let path = folders_path(&dir.path().join("Projekt.ewf"));
         assert!(path.ends_with("Projekt.kx/ordner.json"));
         let mut f = Folders::default();
         let a = f.add("A", None, None);
         f.add_page(a, 3, "Drei", None);
         f.add("Filter", Some(a), Some(Rule { anl: "L01".into(), ..Default::default() }));
         f.save(&path).unwrap();
-        assert_eq!(Folders::load(&path), f);
+        assert_eq!(Folders::load(&path).unwrap(), f);
         Folders::default().save(&path).unwrap();
         assert!(!path.exists(), "leere Liste hinterlässt keine Datei");
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_ids_stay_unique_at_the_counter_limit() {
+        let dir = kxtest::Temp::new("folder-ids");
+        let path = dir.path().join("ordner.json");
+        std::fs::write(&path, r#"{"folders":[{"id":18446744073709551615,"name":"A"},{"id":0,"name":"B"}],"next_id":18446744073709551615}"#).unwrap();
+        let mut f = Folders::load(&path).unwrap();
+        let id = f.add("C", None, None);
+        assert_eq!(f.get(id).unwrap().name, "C");
+        assert_eq!(f.folders.iter().map(|x| x.id).collect::<HashSet<_>>().len(), 3);
+        assert!(f.folders.iter().all(|x| x.id > 0));
     }
 
     #[test]
     fn repair_hand_edited_file() {
         let json = r#"{"folders":[{"id":1,"name":"A","parent":2},{"id":2,"name":"B","parent":1},{"id":2,"name":"C"}]}"#;
-        let dir = std::env::temp_dir().join(format!("sg-folders-r-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("ordner.json");
+        let dir = kxtest::Temp::new("folders-repair");
+        let p = dir.path().join("ordner.json");
         std::fs::write(&p, json).unwrap();
-        let f = Folders::load(&p);
+        let f = Folders::load(&p).unwrap();
         let ids: HashSet<u64> = f.folders.iter().map(|x| x.id).collect();
         assert_eq!(ids.len(), 3, "Ids eindeutig");
         assert!(f.folders.iter().all(|x| x.parent.map(|p| !f.is_inside(p, x.id)).unwrap_or(true)), "kein Kreis");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

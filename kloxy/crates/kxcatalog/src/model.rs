@@ -408,7 +408,24 @@ impl AggregateType {
     }
 }
 
+const MAX_ID_LEN: usize = 64;
+
+/// Leave room for the suffix before checking a proposed id against existing entries.
+pub fn available_id(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    let mut suffix = String::new();
+    let mut next = 2;
+    loop {
+        let end = base.floor_char_boundary((MAX_ID_LEN - suffix.len()).min(base.len()));
+        let id = format!("{}{suffix}", base[..end].trim_end_matches('-'));
+        if !taken(&id) {
+            return id;
+        }
+        suffix = format!("-{next}");
+        next += 1;
+    }
+}
+
 /// Whether `id` is usable as entry id and file name.
 pub fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+    !id.is_empty() && id.len() <= MAX_ID_LEN && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
 }

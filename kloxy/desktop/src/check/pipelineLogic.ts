@@ -3,7 +3,7 @@
 // The window draws what the core sends; which parameters exist comes from the step kinds, not from here.
 
 import type { SettingDef } from "../settings/ipc";
-import type { Counts, Field, Gate, Layer, Param, PipelineEdit, PipelineView, Report, Severity, Step, StepKind, StepReport, Target, Trigger } from "./pipelineIpc";
+import type { Counts, Field, Layer, Param, PipelineEdit, PipelineView, Report, Severity, Step, StepKind, StepReport, Target, Trigger } from "./pipelineIpc";
 
 export const LAYER_LABEL: Record<Layer, string> = { profile: "Profil", company: "Firma", project: "Projekt" };
 
@@ -228,9 +228,6 @@ export function originText(origin: Layer, overridden: readonly Layer[]): string 
   return changed.length ? `${LAYER_LABEL[origin]}, ${changed.join(" und ")} geändert` : LAYER_LABEL[origin];
 }
 
-/** The origin a person may still change: the step of a lower layer is changed by writing this layer. */
-export const ownedBy = (origin: Layer, scope: Layer): boolean => origin === scope;
-
 // ---------------------------------------------------------------- the trial run
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -270,8 +267,6 @@ export function resultAt(report: Report | null, steps: readonly Step[], index: n
   const r = report.steps[index];
   return r && sameTarget(r.run, steps[index].run) ? r : null;
 }
-
-export const gateWord = (g: Gate): string => GATES.find((x) => x.value === (g.red_from ?? ""))?.label ?? "";
 
 /** Triggers with the one set or cleared; a run by hand is always possible and never listed. */
 export function toggleTrigger(list: readonly Trigger[], t: Trigger): Trigger[] {

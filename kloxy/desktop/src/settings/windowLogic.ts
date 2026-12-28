@@ -146,8 +146,6 @@ export function firstPage(tree: readonly Root[], scope?: SettingScope): Page | n
   return null;
 }
 
-export const hasPage = (tree: readonly Root[], p: { scope: SettingScope; area: string }): boolean => tree.some((r) => r.scope === p.scope && r.pages.some((x) => x.area === p.area));
-
 /** The settings of a page, in the order of the registry. */
 export const pageDefs = (defs: readonly SettingDef[], p: { scope: SettingScope; area: string }): SettingDef[] => defs.filter((d) => d.area === p.area && offers(d, p.scope));
 

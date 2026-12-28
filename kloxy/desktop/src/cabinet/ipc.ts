@@ -154,40 +154,6 @@ export interface CabTarget {
 
 // ---------------------------------------------------------------- Evaluations and macros
 
-export interface PartInfo {
-  typ: string;
-  name: string;
-  maker: string;
-  supplier: string;
-  etim: string;
-  /** Article number of the article master */
-  article_no: string;
-  qty: number;
-  price: number | null;
-  total: number | null;
-  width: number | null;
-  mass: number | null;
-  mount: string;
-  tags: string[];
-  unknown: boolean;
-}
-
-export interface PartsCabinet {
-  cabinet: string;
-  label: string;
-  parts: PartInfo[];
-  total_price: number;
-  total_mass: number;
-  total_width: number;
-  missing_price: number;
-}
-
-export interface PartsOverview {
-  cabinets: PartsCabinet[];
-  price_entries: number;
-  articles: number;
-}
-
 export interface MacroInfo {
   name: string;
   kind: "makro" | "netz";

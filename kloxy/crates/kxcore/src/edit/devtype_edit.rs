@@ -60,8 +60,8 @@ pub fn new_type(maker: &str, typ: &str, name: &str) -> Result<DeviceType, String
     if typ.is_empty() {
         return Err("Typ angeben.".into());
     }
-    let id = kxcatalog::import::product_id(maker, typ).replacen("prod.", "geraet.", 1);
-    if !kxcatalog::model::valid_id(&id) || id == "geraet.-" {
+    let id = kxcatalog::type_from::device_type_id(maker, typ);
+    if !kxcatalog::model::valid_id(&id) {
         return Err(format!("Aus „{maker} {typ}“ lässt sich keine Kennung bilden."));
     }
     Ok(DeviceType { meta: Meta::new(&id), maker: maker.into(), typ: typ.into(), name: name.trim().into(), ..Default::default() })
@@ -73,7 +73,17 @@ pub fn from_article(dir: Option<&Path>, article: &str) -> Result<DeviceType, Str
     let root = root(dir);
     let cat = kxcatalog::store::company(&root);
     let a = article.trim();
-    let p = cat.product(a).or_else(|| cat.products().iter().find(|p| p.typ.trim().eq_ignore_ascii_case(a))).ok_or_else(|| format!("Einen Artikel „{a}“ gibt es im Katalog nicht."))?;
+    let p = match cat.product(a) {
+        Some(p) => p,
+        None => {
+            let mut matches = cat.products().iter().filter(|p| p.typ.trim().eq_ignore_ascii_case(a));
+            let p = matches.next().ok_or_else(|| format!("Einen Artikel „{a}“ gibt es im Katalog nicht."))?;
+            if matches.next().is_some() {
+                return Err(format!("Der Typ „{a}“ ist mehrdeutig. Bitte die Artikelkennung angeben."));
+            }
+            p
+        }
+    };
     let mut p = p.clone();
     p.fill_from_etim(&kxcatalog::etim::EtimMap::load(&root));
     let t = kxcatalog::type_from::from_product(&p);
@@ -150,15 +160,6 @@ pub fn save_type(dir: Option<&Path>, mut t: DeviceType, created: bool) -> Result
     if let Some(problem) = hardware_findings(&t).into_iter().next() {
         return Err(problem);
     }
-    for c in t.connections.iter().chain(t.options.iter().flat_map(|o| o.connections.iter())) {
-        let n = c.name.trim();
-        if n.is_empty() {
-            return Err("Jeder Anschluss braucht einen Namen.".into());
-        }
-        if t.connections.iter().filter(|x| x.name.trim() == n).count() > 1 {
-            return Err(format!("Anschluss {n} gibt es zweimal."));
-        }
-    }
     let cat: &mut dyn kxcatalog::repository::DeviceTypeRepository = &mut kxcatalog::store::company(&root(dir));
     if created && cat.device_type(&t.meta.id).is_some() {
         return Err(format!("Gerätetyp „{}“ gibt es schon.", t.meta.id));
@@ -183,6 +184,18 @@ fn check_names<'a>(findings: &mut Vec<String>, label: &str, names: impl Iterator
 /// Shared by the live editor and the save command. Referenced types may be created later.
 fn hardware_findings(t: &DeviceType) -> Vec<String> {
     let mut out = Vec::new();
+    // An option can override a base connection, but names within one variant must be unique.
+    for pins in std::iter::once(&t.connections).chain(t.options.iter().map(|o| &o.connections)) {
+        let mut seen = std::collections::BTreeSet::new();
+        for pin in pins {
+            let name = pin.name.trim();
+            if name.is_empty() {
+                out.push("Jeder Anschluss braucht einen Namen.".into());
+            } else if !seen.insert(name) {
+                out.push(format!("Anschluss {name} gibt es zweimal."));
+            }
+        }
+    }
     check_names(&mut out, "Montageplatz", t.places.iter().map(|p| p.name.as_str()));
     for p in &t.places {
         if p.count == 0 {

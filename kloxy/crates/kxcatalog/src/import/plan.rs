@@ -63,6 +63,10 @@ impl ImportPlan {
 
 /// `Grundfos`, `Magna3 32-80` → `prod.grundfos-magna3-32-80`
 pub fn product_id(maker: &str, typ: &str) -> String {
+    entry_id("prod", maker, typ)
+}
+
+pub(crate) fn entry_id(prefix: &str, maker: &str, typ: &str) -> String {
     let slug = |s: &str| {
         let mut out = String::new();
         for c in s.to_lowercase().chars() {
@@ -79,9 +83,13 @@ pub fn product_id(maker: &str, typ: &str) -> String {
         out.trim_end_matches('-').to_string()
     };
     // an article without maker (company list): the type alone
-    let mut id = if slug(maker).is_empty() { format!("prod.{}", slug(typ)) } else { format!("prod.{}-{}", slug(maker), slug(typ)) };
-    id.truncate(64);
-    id.trim_end_matches('-').to_string()
+    let maker = slug(maker);
+    let typ = slug(typ);
+    if maker.is_empty() && typ.is_empty() {
+        return String::new();
+    }
+    let base = if maker.is_empty() { format!("{prefix}.{typ}") } else { format!("{prefix}.{maker}-{typ}") };
+    crate::model::available_id(&base, |_| false)
 }
 
 /// The product a row means: same id, else (row without maker) the only product of that type, else a product of that
@@ -146,7 +154,7 @@ pub fn plan(cat: &dyn CatalogView, table: &Table, opt: &ImportOptions) -> Import
             }
         };
         let id = old.map(|p| p.meta.id.clone()).unwrap_or_else(|| product_id(&maker, &typ));
-        if !valid_id(&id) || id == "prod.-" {
+        if !valid_id(&id) {
             out.outcomes.push(skip(format!("aus „{maker} {typ}“ lässt sich keine Kennung bilden")));
             continue;
         }
@@ -191,6 +199,13 @@ pub fn plan(cat: &dyn CatalogView, table: &Table, opt: &ImportOptions) -> Import
         let (article_no, supplier, etim, datasheet) = (cell(r, Field::ArticleNo), cell(r, Field::Supplier), cell(r, Field::Etim), cell(r, Field::Datasheet));
         let (name, group, note) = (cell(r, Field::Name), cell(r, Field::Group), cell(r, Field::Note));
         let price_date = if price.is_some() { opt.price_date.clone().unwrap_or_default() } else { String::new() };
+        if let Some(old) = old {
+            let same_maker = maker.is_empty() || old.maker.trim().is_empty() || old.maker.trim().to_lowercase() == maker.to_lowercase();
+            if !same_maker || old.typ.trim().to_lowercase() != typ.to_lowercase() {
+                out.outcomes.push(skip(format!("Kennung {id} gehört schon zu „{} {}“", old.maker, old.typ)));
+                continue;
+            }
+        }
         if let Err(first) = keys.record(&key, row) {
             out.outcomes.push(skip(format!("Artikelschlüssel kommt schon in Zeile {first} vor")));
             continue;
@@ -224,11 +239,6 @@ pub fn plan(cat: &dyn CatalogView, table: &Table, opt: &ImportOptions) -> Import
                 });
             }
             Some(old) => {
-                let same_maker = maker.is_empty() || old.maker.trim().is_empty() || old.maker.to_lowercase() == maker.to_lowercase();
-                if !same_maker || old.typ.to_lowercase() != typ.to_lowercase() {
-                    out.outcomes.push(skip(format!("Kennung {id} gehört schon zu „{} {}“", old.maker, old.typ)));
-                    continue;
-                }
                 // empty cells keep what is there
                 let mut p = old.clone();
                 let mut fields: Vec<String> = Vec::new();

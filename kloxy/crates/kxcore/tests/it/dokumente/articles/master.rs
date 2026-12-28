@@ -106,6 +106,17 @@ fn the_company_list_is_taken_over_once_with_line_breaks_quotes_and_windows_chara
 }
 
 #[test]
+fn long_article_names_with_a_shared_prefix_remain_distinct() {
+    let t = kxtest::Temp::new("article-key");
+    let src = paths(&t);
+    let prefix = "Long".repeat(18);
+    let a = kxdocs::articles::article_add(&src, "Maker", &format!("{prefix}A")).unwrap();
+    let b = kxdocs::articles::article_add(&src, "Maker", &format!("{prefix}B")).unwrap();
+    assert_ne!(a.id, b.id);
+    assert!(kxcatalog::model::valid_id(&b.id));
+}
+
+#[test]
 fn cells_are_changed_in_the_table_and_an_ewf_article_is_taken_over_on_change() {
     use kxdocs::articles::{article_add, article_set, price_map, ArtField, ArtOrigin};
     let t = kxtest::Temp::new("kxdocs-art-cells");

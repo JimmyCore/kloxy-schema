@@ -54,6 +54,8 @@ export function FoldersPanel() {
     >
       {!tree ? (
         <Note>Wird geladen …</Note>
+      ) : !tree.available ? (
+        <Btn disabled={busy} onClick={() => void run(async () => void (await load()))}>Erneut laden</Btn>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "230px 1fr", gap: 12, padding: "0 var(--form-pad)", minHeight: 0 }}>
           <div style={{ display: "grid", gap: 6, alignContent: "start" }}>
