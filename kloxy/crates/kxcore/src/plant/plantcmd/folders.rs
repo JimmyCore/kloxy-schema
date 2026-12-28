@@ -111,7 +111,6 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     let args = parse_args(arg);
     let action = get(&args, &["aktion", "action"]).or_else(|| crate::base::args::bare(&args)).unwrap_or("").to_lowercase();
     let id = get(&args, &["id", "ordner"]).and_then(|v| v.trim().parse::<u64>().ok());
-    let parent = get(&args, &["eltern", "parent"]).and_then(|v| v.trim().parse::<u64>().ok());
     let name = get(&args, &["name"]).unwrap_or("").to_string();
     let page = get(&args, &["blatt", "seite", "page"]).and_then(|v| v.trim().parse::<i64>().ok());
     let pages = w.doc.folder_pages();
@@ -123,12 +122,19 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
     };
     f.reconcile(&pairs);
     let msg: Result<String, String> = (|| -> Result<String, String> {
+        let target = |keys: &[&str]| -> Result<Option<u64>, String> {
+            let Some(value) = get(&args, keys) else { return Ok(None) };
+            let id = value.parse::<u64>().map_err(|_| format!("„{value}“ ist keine Ordnernummer."))?;
+            f.get(id).map(|_| Some(id)).ok_or_else(|| format!("Ordner {id} fehlt."))
+        };
         match action.as_str() {
             "neu" => {
+                let parent = target(&["eltern", "parent"])?;
                 let n = f.add(&name, parent, None);
                 Ok(format!("Ordner „{}“ angelegt.", f.get(n).map(|x| x.name.clone()).unwrap_or_default()))
             }
             "intelligent" => {
+                let parent = target(&["eltern", "parent"])?;
                 let rule = rule_of(&args)?;
                 if rule.is_empty() {
                     Err("Eine Regel braucht mindestens ein Merkmal (Anlage, Ort, Nummernbereich oder Wort).".to_string())
@@ -151,7 +157,8 @@ pub fn folders_cmd(w: &mut Workspace, arg: Option<&str>) -> CommandOut {
                 None => Err("Kein Ordner angegeben (id=…).".to_string()),
             },
             "verschieben" => {
-                let before = get(&args, &["vor", "before"]).and_then(|v| v.trim().parse::<u64>().ok());
+                let parent = target(&["eltern", "parent"])?;
+                let before = target(&["vor", "before"])?;
                 match id {
                     Some(i) if f.move_folder(i, parent, before) => Ok("Ordner verschoben.".to_string()),
                     Some(_) => Err("So lässt sich der Ordner nicht verschieben (nicht in sich selbst).".to_string()),

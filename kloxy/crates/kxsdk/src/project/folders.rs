@@ -118,6 +118,9 @@ pub fn folders_path(schema: &Path) -> PathBuf {
     crate::files::companion_dir(schema).join("ordner.json")
 }
 
+// Desktop commands round-trip folder ids through JavaScript numbers.
+const MAX_FOLDER_ID: u64 = (1 << 53) - 1;
+
 impl Folders {
     /// Only a missing file means that no folders have been created.
     pub fn load(path: &Path) -> std::io::Result<Self> {
@@ -155,17 +158,25 @@ impl Folders {
                 f.id = 0;
             }
         }
-        self.next_id = self.next_id.max(self.folders.iter().map(|f| f.id).max().unwrap_or(0).saturating_add(1));
+        let mut replaced = BTreeMap::new();
+        let largest = seen.iter().copied().filter(|id| *id < MAX_FOLDER_ID).max().unwrap_or(0);
+        self.next_id = if self.next_id > MAX_FOLDER_ID { largest + 1 } else { self.next_id.max(largest + 1) };
         for i in 0..self.folders.len() {
-            if self.folders[i].id == 0 {
-                self.folders[i].id = self.allocate_id();
+            let old = self.folders[i].id;
+            if old == 0 || old > MAX_FOLDER_ID {
+                let new = self.allocate_id();
+                self.folders[i].id = new;
+                replaced.insert(old, new);
             }
         }
-        let ids: HashSet<u64> = self.folders.iter().map(|f| f.id).collect();
+        // A missing parent must not start pointing to a newly allocated id.
+        for f in &mut self.folders {
+            f.parent = f.parent.filter(|p| *p != 0 && seen.contains(p)).map(|p| replaced.get(&p).copied().unwrap_or(p));
+        }
         for i in 0..self.folders.len() {
             let id = self.folders[i].id;
             let bad = match self.folders[i].parent {
-                Some(p) => !ids.contains(&p) || self.is_inside(p, id),
+                Some(p) => self.is_inside(p, id),
                 None => false,
             };
             if bad {
@@ -175,12 +186,11 @@ impl Folders {
     }
 
     fn allocate_id(&mut self) -> u64 {
-        // A hand-edited counter may be at the integer limit.
-        let mut id = self.next_id.max(1);
+        let mut id = if (1..=MAX_FOLDER_ID).contains(&self.next_id) { self.next_id } else { 1 };
         while self.get(id).is_some() {
-            id = id.checked_add(1).unwrap_or(1);
+            id = id % MAX_FOLDER_ID + 1;
         }
-        self.next_id = id.checked_add(1).unwrap_or(1);
+        self.next_id = id % MAX_FOLDER_ID + 1;
         id
     }
 
@@ -514,7 +524,23 @@ mod tests {
         let id = f.add("C", None, None);
         assert_eq!(f.get(id).unwrap().name, "C");
         assert_eq!(f.folders.iter().map(|x| x.id).collect::<HashSet<_>>().len(), 3);
-        assert!(f.folders.iter().all(|x| x.id > 0));
+        assert!(f.folders.iter().all(|x| x.id > 0 && x.id < (1 << 53)));
+    }
+
+    #[test]
+    fn folder_ids_survive_the_desktop_number_format() {
+        let dir = kxtest::Temp::new("folder-ids-desktop");
+        let path = dir.path().join("ordner.json");
+        std::fs::write(&path, r#"{"folders":[{"id":9007199254740992,"name":"A"},{"id":9007199254740993,"name":"B","parent":9007199254740992},{"id":1,"name":"C","parent":2}]}"#).unwrap();
+        let mut f = Folders::load(&path).unwrap();
+        let parent = f.folders[0].id;
+        let child = f.folders[1].id;
+        assert_ne!(parent as f64, child as f64);
+        assert_eq!(f.get(child).unwrap().parent, Some(parent));
+        assert_eq!(f.get(1).unwrap().parent, None);
+        assert!(f.add("D", Some(child), None) < (1 << 53));
+        f.save(&path).unwrap();
+        assert_eq!(Folders::load(&path).unwrap(), f);
     }
 
     #[test]

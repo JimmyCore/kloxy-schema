@@ -517,6 +517,24 @@ fn folders_tree_is_kept_next_to_the_schema_and_follows_the_pages() {
 }
 
 #[test]
+fn folder_commands_reject_invalid_destinations() {
+    let (mut w, _p) = open("invalid-folder-targets");
+    let file = kxsdk::api::project::folders::folders_path(w.doc.path.as_deref().unwrap());
+    assert!(exec_arg(&mut w, "proj.folders", Some("aktion=standard")).ok);
+    let id = w.doc.folders_tree().roots[0].id;
+    let original = std::fs::read(&file).unwrap();
+    for arg in [
+        format!("aktion=verschieben;id={id};eltern=abc"),
+        format!("aktion=verschieben;id={id};vor=-1"),
+        "aktion=neu;name=Test;eltern=999".to_string(),
+        "aktion=intelligent;anl=L01;parent=999".to_string(),
+    ] {
+        assert!(!exec_arg(&mut w, "proj.folders", Some(&arg)).ok, "{arg}");
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+}
+
+#[test]
 fn folder_commands_preserve_an_unreadable_tree() {
     let (mut w, _p) = open("broken-folders");
     let file = kxsdk::api::project::folders::folders_path(w.doc.path.as_deref().unwrap());
