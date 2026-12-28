@@ -1,11 +1,9 @@
-// Waagrecht schiebbare Leiste: nichts wird abgeschnitten. Passt der Inhalt nicht, erscheinen am Rand Pfeile, das Mausrad
-// schiebt waagrecht, und beim Darüberfahren zeigt sich unten eine dünne Laufleiste. Ein gewähltes Element (`cur`) rückt ins Bild.
-// Genutzt von Menüband, Reiterzeile des Menübands und den Reiterleisten der Spalten. Ohne Gleiten (nichts läuft nach).
+// Scrollable toolbar with fixed edge controls.
 
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { navigationIndex } from "./navigation";
 
-/** Weite eines Pfeilklicks: gut zwei Drittel der sichtbaren Breite, so bleibt ein Element als Anhaltspunkt stehen. */
 const STEP = 0.7;
 
 export function HScroll({
@@ -18,21 +16,18 @@ export function HScroll({
   watch,
   arrowSize = 12,
   reset,
+  onActivate,
 }: {
   children: ReactNode;
-  /** Klasse des äusseren Rahmens (Höhe, Hintergrund) */
   className?: string;
-  /** Klasse der schiebenden Spur (Abstände zwischen den Elementen) */
   trackClassName?: string;
   role?: string;
   label?: string;
-  /** CSS-Selektor des Elements, das sichtbar sein soll (z. B. der gewählte Reiter) */
   cur?: string | null;
-  /** Wert, bei dessen Änderung neu gemessen wird (Anzahl Elemente, Reiter) */
   watch?: unknown;
   arrowSize?: number;
-  /** bei Änderung von `watch` wieder ganz links beginnen (Menüband beim Reiterwechsel) */
   reset?: boolean;
+  onActivate?: (index: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState<{ l: boolean; r: boolean }>({ l: false, r: false });
@@ -43,16 +38,16 @@ export function HScroll({
     const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 0.5;
     setEdge((e) => (e.l === l && e.r === r ? e : { l, r }));
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     for (const c of el.children) ro.observe(c);
     el.addEventListener("scroll", measure, { passive: true });
-    // Rad senkrecht = waagrecht schieben (die Leiste hat keinen senkrechten Inhalt)
+
     const wheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth + 0.5) return;
+      if ((e.target as Element).closest("[data-ribbon-menu]") || el.scrollWidth <= el.clientWidth + 0.5) return;
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (!d) return;
       e.preventDefault();
@@ -66,16 +61,22 @@ export function HScroll({
       el.removeEventListener("scroll", measure);
       el.removeEventListener("wheel", wheel);
     };
-  }, [watch]);
-  useEffect(() => {
+  }, [watch, reset]);
+  useLayoutEffect(() => {
     const el = ref.current;
     const t = cur ? el?.querySelector<HTMLElement>(cur) : null;
     if (!el || !t) return;
-    const er = el.getBoundingClientRect();
-    const tr = t.getBoundingClientRect();
-    if (tr.left < er.left) el.scrollLeft -= er.left - tr.left;
-    else if (tr.right > er.right) el.scrollLeft += tr.right - er.right;
-    measure();
+    const reveal = () => {
+      const er = el.getBoundingClientRect();
+      const tr = t.getBoundingClientRect();
+      if (tr.left < er.left) el.scrollLeft -= er.left - tr.left;
+      else if (tr.right > er.right) el.scrollLeft += tr.right - er.right;
+      measure();
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(el.parentElement ?? el);
+    return () => observer.disconnect();
   }, [cur, watch]);
   const shift = (dir: -1 | 1) => {
     const el = ref.current;
@@ -88,7 +89,19 @@ export function HScroll({
           <CaretLeft size={arrowSize} weight="bold" />
         </button>
       )}
-      <div ref={ref} className={`hs-track${trackClassName ? ` ${trackClassName}` : ""}`} role={role} aria-label={label}>
+      <div ref={ref} className={`hs-track${trackClassName ? ` ${trackClassName}` : ""}`} role={role} aria-label={label}
+        onKeyDown={e => {
+          if (role !== "tablist" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+          const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+          const index = tabs.indexOf(e.target as HTMLElement);
+          if (index < 0) return;
+          const next = navigationIndex(e.key, index, tabs.length, "horizontal");
+          if (next == null) return;
+          e.preventDefault();
+          tabs[next].focus({ preventScroll: true });
+          if (onActivate) onActivate(next);
+          else tabs[next].click();
+        }}>
         {children}
       </div>
       {edge.r && (

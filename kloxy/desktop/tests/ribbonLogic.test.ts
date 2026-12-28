@@ -1,9 +1,10 @@
 // Logic of the ribbon (src/shell/ribbonLogic.ts). Run: `node --test "tests/*.test.ts"` in the desktop folder.
 
+import { navigationIndex } from "../src/shell/navigation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activeTabId,
+  activeTabId, ribbonCaption,
   barEntry,
   barMenuPosition,
   brief,
@@ -110,3 +111,21 @@ test("a mouse click on a command gives the focus back to the sheet, a key press 
   assert.equal(releasesFocus(1, true), false);
 });
 
+
+test("ribbon captions are local to the toolbar", () => {
+  assert.equal(ribbonCaption("proj.data", "Projektinformationen"), "Projektdaten");
+  assert.equal(ribbonCaption("file.save", "Speichern"), "Speichern");
+  assert.equal(tip({ label: "Projektinformationen" }), "Projektinformationen");
+});
+
+test("keyboard navigation wraps in the current tab row or menu only", () => {
+  assert.equal(navigationIndex("ArrowLeft", 0, 3, "horizontal"), 2);
+  assert.equal(navigationIndex("ArrowRight", 2, 3, "horizontal"), 0);
+  assert.equal(navigationIndex("ArrowDown", 2, 3, "horizontal"), null);
+  assert.equal(navigationIndex("ArrowDown", -1, 3, "vertical"), 0);
+  assert.equal(navigationIndex("ArrowUp", 0, 3, "vertical"), 2);
+  assert.equal(navigationIndex("Home", 2, 3, "vertical"), 0);
+  assert.equal(navigationIndex("End", 1, 3, "horizontal"), 2);
+  assert.equal(navigationIndex("End", 0, 0, "horizontal"), null);
+  assert.equal(navigationIndex("Escape", 1, 2, "vertical"), null);
+});

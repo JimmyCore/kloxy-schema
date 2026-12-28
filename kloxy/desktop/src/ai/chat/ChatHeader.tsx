@@ -26,7 +26,7 @@ export function ChatHeader({ agents, agent, session, onNew, onError }: { agents:
       <button type="button" className="sg-btn ch-overview" aria-label="Chats und Agenten" title="Chats und Agenten (Strg+Umschalt+A)" onClick={() => store.set({ aiList: true })}>
         <SidebarSimple size={16} /> Chats
       </button>
-      {agents && <AgentMenu agents={agents} cur={agent} onPick={(id) => store.set({ agent: id, aiTask: null })} />}
+      {agents && <AgentMenu agents={agents} cur={agent} onPick={(id) => { if (id !== agent?.id) store.set({ agent: id, aiTask: null }); }} />}
       {renaming !== null && session ? (
         <input
           className="sg-input ttl-in"
@@ -36,7 +36,7 @@ export function ChatHeader({ agents, agent, session, onNew, onError }: { agents:
           onChange={(e) => setRenaming(e.target.value)}
           onBlur={() => void renameTo(session.id)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void renameTo(session.id);
+            if (e.key === "Enter") e.currentTarget.blur();
             else if (e.key === "Escape") setRenaming(null);
           }}
         />

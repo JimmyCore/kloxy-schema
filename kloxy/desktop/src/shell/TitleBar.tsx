@@ -29,18 +29,17 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
   const qat = ["file.save", "edit.undo", "edit.redo", "file.print"];
   return (
     <div className="sg-titlebar" data-tauri-drag-region style={{ borderBottom: "1px solid var(--line)" }}>
-      <span className="sg-mark" title="Öffnen" aria-label="kloxy.ai, Öffnen" onClick={() => runCommand("file.open")}>
-        {/* Zeichen von kloxy.ai (wie Webseite): Rahmen in Grün, Diagonale hell */}
+      <button type="button" className="sg-mark" title="Öffnen" aria-label="kloxy.ai, Öffnen" onClick={() => runCommand("file.open")}>
         <svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><rect width="32" height="32" rx="3" fill="#08130f" /><rect x="7" y="7" width="18" height="18" fill="none" stroke="#1fb46a" strokeWidth="2.5" /><path d="M11.5 20.5 20.5 11.5" stroke="#eef4f0" strokeWidth="2.5" /></svg>
-      </span>
+      </button>
       <div className="sg-qat">
         {qat.map((id) => {
           const c = command(id);
           const off = !!c.stage || (id === "file.save" && !dirty) || (id === "edit.undo" && !canUndo) || (id === "edit.redo" && !canRedo);
           return (
-            <span key={id} role="button" tabIndex={0} aria-label={c.label} aria-disabled={off} title={`${c.label}${c.keys ? ` (${c.keys})` : ""}`} style={off ? { color: "var(--ink-disabled)" } : undefined} onClick={() => !off && runCommand(id)}>
+            <button type="button" key={id} disabled={off} aria-label={c.label} aria-disabled={off} title={`${c.label}${c.keys ? ` (${c.keys})` : ""}`} style={off ? { color: "var(--ink-disabled)" } : undefined} onClick={() => !off && runCommand(id)}>
               <CmdIcon id={id} />
-            </span>
+            </button>
           );
         })}
       </div>
@@ -55,11 +54,9 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
         )}
       </div>
       {waiting > 0 && (
-        <span
-          role="button"
-          tabIndex={0}
+        <button type="button"
           className="sg-waiting"
-          title="Aufträge, die dich brauchen (Klick: hin)"
+          title="Offene KI-Aufträge anzeigen"
           onClick={() => {
             // Focus a single waiting task, otherwise show the task list.
             const ai = store.get().ai;
@@ -72,19 +69,19 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
             } else store.set({ aiList: true });
           }}
         >
-          {waiting === 1 ? "1 wartet" : `${waiting} warten`}
-        </span>
+          KI · {waiting} offen
+        </button>
       )}
-      <div className="sg-cmdsearch" role="button" tabIndex={0} onClick={onSearch}>
+      <button type="button" className="sg-cmdsearch" aria-label="Befehl suchen" onClick={onSearch}>
         <MagnifyingGlass size={16} aria-hidden="true" />
-        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Suchen</span>
+        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Befehl suchen</span>
         <span className="sg-key">Strg K</span>
-      </div>
+      </button>
       <UserBadge />
       <div className="sg-win">
-        <span role="button" aria-label="Minimieren" onClick={() => void win()?.minimize()}><Minus size={16} /></span>
-        <span role="button" aria-label="Maximieren" onClick={() => void win()?.toggleMaximize()}><Square size={14} /></span>
-        <span role="button" aria-label="Schliessen" className="close" onClick={() => { void win()?.close(); }}><X size={16} /></span>
+        <button type="button" aria-label="Minimieren" onClick={() => void win()?.minimize()}><Minus size={16} /></button>
+        <button type="button" aria-label="Maximieren" onClick={() => void win()?.toggleMaximize()}><Square size={14} /></button>
+        <button type="button" aria-label="Schliessen" className="close" onClick={() => { void win()?.close(); }}><X size={16} /></button>
       </div>
     </div>
   );

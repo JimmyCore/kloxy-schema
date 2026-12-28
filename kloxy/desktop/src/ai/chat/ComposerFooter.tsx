@@ -2,10 +2,9 @@
 
 import { ArrowUp, Globe, Microphone, Plus, Stop } from "@phosphor-icons/react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { core, type AiAgent } from "../../ipc";
-import { syncAi } from "../sync";
+import type { AiAgent } from "../../ipc";
 import { stopSpeaking } from "../speech";
-import type { ChatChoice, ChatOptions, ChatSession } from "../ipc_chat";
+import type { ChatChoice, ChatOptions } from "../ipc_chat";
 import { OptionsMenu } from "./OptionsMenu";
 
 /** What the microphone button needs from the voice input. */
@@ -25,7 +24,6 @@ export interface MicButtonProps {
 export function ComposerFooter({
   children,
   agent,
-  session,
   opts,
   builtin,
   working,
@@ -37,11 +35,13 @@ export function ComposerFooter({
   onVoice,
   onChoose,
   onSend,
+  onStop,
+  optionsError,
+  retryOptions,
   mic,
 }: {
   children: ReactNode;
   agent: AiAgent | undefined;
-  session: ChatSession | undefined;
   opts: ChatOptions | null;
   builtin: boolean;
   working: boolean;
@@ -53,6 +53,9 @@ export function ComposerFooter({
   onVoice: () => void;
   onChoose: (p: Partial<ChatChoice>) => void;
   onSend: () => void;
+  onStop: () => void;
+  optionsError: string;
+  retryOptions: () => void;
   mic: MicButtonProps;
 }) {
   return (
@@ -98,11 +101,12 @@ export function ComposerFooter({
             </button>
           ))}
           {working ? (
-            <button type="button" className="sg-btn sg-btn--icon" aria-label="Stoppen" title="Stoppen" onClick={() => session && void core.aiStop(session.id).then(syncAi)}>
+            <button type="button" className="sg-btn sg-btn--icon" aria-label="Stoppen" title="Stoppen" onClick={onStop}>
               <Stop size={14} weight="fill" />
             </button>
-          ) : (
-            <button type="button" className="sg-btn sg-btn--icon ch-send" aria-label="Senden" title="Senden (Enter)" disabled={!canSend} onClick={onSend}>
+          ) : null}
+          {(!working || canSend) && (
+            <button type="button" className="sg-btn sg-btn--icon ch-send" aria-label={working ? "In Warteschlange" : "Senden"} title={working ? "Nach dem laufenden Auftrag senden (Enter)" : "Senden (Enter)"} disabled={!canSend} onClick={onSend}>
               <ArrowUp size={14} weight="bold" />
             </button>
           )}
@@ -114,6 +118,8 @@ export function ComposerFooter({
           <span className="sg-muted" style={{ flex: 1, padding: "0 6px" }}>ohne KI</span>
         ) : opts ? (
           <OptionsMenu opts={opts} onChoice={onChoose} onVoice={onVoice} />
+        ) : optionsError ? (
+          <button type="button" className="sg-btn" title={optionsError} onClick={retryOptions}>Modell neu laden</button>
         ) : <span className="sg-muted">Modell …</span>}
       </div>
     </>

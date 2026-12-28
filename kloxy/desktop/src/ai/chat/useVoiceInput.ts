@@ -11,6 +11,7 @@ import { Talk, type TalkState } from "../realtime";
 import { VAD_TICK, appendDictation, micRelease, routeHeard, vadStart, vadStep } from "../voiceFlow";
 import { dispatch, voice, type ChatSession, type VoiceInfo } from "../ipc_chat";
 import { REC_MAX } from "./status";
+import { sameChat } from "./sessionList";
 import { toggleTaskList } from "./taskListToggle";
 
 type Phase = "idle" | "recording" | "recognizing";
@@ -86,10 +87,12 @@ export function useVoiceInput({ vinfo, session, agent, working, proposal, speaki
   };
   /** Voice mode talks to the dispatcher kloxy: show its conversation task. */
   const toDispatcher = async () => {
-    const d = store.get().ai?.agents.find((a) => a.dispatch);
+    const origin = store.get();
+    const d = origin.ai?.agents.find((a) => a.dispatch);
     if (!d) return;
     try {
       const id = await dispatch.session();
+      if (!sameChat(origin, store.get())) return;
       store.set({ agent: d.id, aiTask: id, aiList: false });
       void syncAi();
     } catch {
@@ -169,6 +172,7 @@ export function useVoiceInput({ vinfo, session, agent, working, proposal, speaki
     if (msg) setNote(msg);
   };
   const pressMic = async () => {
+    if (session?.parent != null && !talk.current) return;
     // realtime: F8 or the microphone opens the conversation, a second time closes it
     if (realtimeOn()) {
       if (talk.current) {

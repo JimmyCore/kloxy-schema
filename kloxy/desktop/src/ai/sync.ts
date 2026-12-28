@@ -1,4 +1,4 @@
-// KI-Zustand aus dem Kern: bei jedem Ereignis „ai“ das Zustandsbild holen, geänderte Blätter neu laden.
+// Refresh session state and changed sheets on desktop events.
 
 import { listen } from "@tauri-apps/api/event";
 import { core, type AiSnapshot } from "../ipc";
@@ -13,7 +13,7 @@ let busy = false;
 let again = false;
 
 export async function syncAi() {
-  // ein gelöstes Fenster holt den Schnappschuss nie selbst (er leert die Liste geänderter Blätter): das Hauptfenster gleicht ab
+  // Only the main window consumes the list of changed sheets.
   if (IS_PANEL) {
     await remote?.call("syncAi").catch(() => undefined);
     return;
@@ -26,16 +26,22 @@ export async function syncAi() {
   try {
     do {
       again = false;
+      const project = store.get().docPath;
       const snap = await core.aiSnapshot();
+      if (project !== store.get().docPath) {
+        again = true;
+        continue;
+      }
       const before = store.get().ai;
       store.set({ ai: snap });
       if (before) notifyChanges(before, snap);
       applyFlags(snap.flags);
       const c = view.sheet;
-      // ein Agent hat ein Blatt angelegt (Vorschlag) oder ein Vorschlag mit neuem Blatt ist verworfen: Blattliste nachführen
+      // Proposal changes can add or remove sheets.
       const known = new Set(store.get().pages.map((p) => p.num));
       const proposalChanged = (before?.proposal?.session ?? null) !== (snap.proposal?.session ?? null);
       if (snap.pages || snap.changed.some((n) => !known.has(n)) || (proposalChanged && snap.changed.length)) await syncPages().catch(() => undefined);
+      if (project !== store.get().docPath) continue;
       if (c) {
         if (snap.changed.length) {
           refreshSheets(snap.changed, snap.gen);
@@ -43,7 +49,7 @@ export async function syncAi() {
         }
         c.setProposal(snap.proposal ? { page: snap.proposal.page, ids: new Set(snap.proposal.new) } : null);
         c.setAgentPointers(snap.pointers);
-        // kloxy zeigt ein Blatt: hinspringen, liegt dort ein Vorschlag, ihn markieren
+        // Focus the proposal when navigating to its sheet.
         if (snap.goto != null) {
           const g = snap.goto;
           if (snap.proposal && snap.proposal.page === g) void c.focusProposal(g, snap.proposal.new);
@@ -56,8 +62,7 @@ export async function syncAi() {
   }
 }
 
-/** Windows-Benachrichtigung, wenn ein Auftrag fertig wird oder dich braucht, solange das Fenster nicht vorne ist.
- *  Nur Aufträge, keine Unteraufträge (die meldet ihr Auftrag). Mehrere auf einmal: eine Meldung. */
+/** Notify once for newly finished or waiting top-level tasks while the app is in the background. */
 function notifyChanges(before: AiSnapshot, now: AiSnapshot) {
   if (!now.notify || document.hasFocus() || anyPanelFocused()) return;
   const hits: string[] = [];
@@ -76,7 +81,7 @@ function notifyChanges(before: AiSnapshot, now: AiSnapshot) {
 }
 
 export async function startAiSync() {
-  // das gezeigte Blatt dem Kern melden: Aufträge (auch die von kloxy) und Befehle ohne Auswahl wirken dort
+  // Commands without a selection target the current sheet.
   let shown = -1;
   store.subscribe(() => {
     const p = store.get().page;

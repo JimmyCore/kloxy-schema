@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emptyFilter, sessionList } from "../src/ai/chat/sessionList.ts";
+import { emptyFilter, sessionList, sameChat, restoreDraft } from "../src/ai/chat/sessionList.ts";
 import type { AiAgent, AiTask } from "../src/ipc";
 
 const agents: AiAgent[] = ["Leiter", "Zeichner"].map((name, id) => ({
@@ -26,4 +26,17 @@ test("pending decisions, active work and pins outrank recency without duplicatin
     task(4, { pinned: true }), task(5, { status: "wartet", need: "wartet auf Leiter" }), task(6, { parent: 99 })];
   const { groups } = sessionList(tasks, agents, emptyFilter);
   assert.deepEqual(groups.map(g => g.items.map(i => i.task.id)), [[2], [5], [4], [6, 1]]);
+});
+
+test("late replies cannot take over another chat, agent or project", () => {
+  const current = { docPath: "H01", agent: 1, aiTask: 7 };
+  assert.equal(sameChat(current, { ...current }), true);
+  for (const change of [{ agent: 2 }, { aiTask: 8 }, { aiTask: null }, { docPath: "L01" }]) {
+    assert.equal(sameChat(current, { ...current, ...change }), false);
+  }
+});
+
+test("a failed send keeps the message and any text entered while waiting", () => {
+  assert.equal(restoreDraft("Pumpe prüfen", ""), "Pumpe prüfen");
+  assert.equal(restoreDraft("Pumpe prüfen", "Ventil prüfen"), "Pumpe prüfen\nVentil prüfen");
 });

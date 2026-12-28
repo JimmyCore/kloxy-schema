@@ -7,9 +7,12 @@ import { store } from "../../state";
 import { CardView, StepItems, SubTaskRows } from "../Cards";
 import { Rich } from "../markdown";
 import { chat, type ChatSession } from "../ipc_chat";
+import { PlanningCard } from "./PlanningCard";
 import { ProposalCard } from "./ProposalCard";
 
 export interface MessageListProps {
+  onFollow: (value: boolean) => void;
+  onDraft?: (text: string) => void;
   listRef: RefObject<HTMLDivElement | null>;
   /** voice mode shows the cloud instead of the history */
   hidden: boolean;
@@ -20,6 +23,7 @@ export interface MessageListProps {
   proposal: AiProposal | null;
   /** revision whose proposal the check gate blocked */
   blocked: string | null;
+  pendingRevision: string | null;
   err: string;
   onError: (m: string) => void;
   onOpenTask: (id: number) => void;
@@ -30,9 +34,12 @@ export interface MessageListProps {
   onResume: () => void;
 }
 
-export function MessageList({ listRef, hidden, ai, agent, session, working, proposal, blocked, err, onError, onOpenTask, onAnswer, onWrite, decide, onResume }: MessageListProps) {
+export function MessageList({ listRef, onFollow, onDraft, hidden, ai, agent, session, working, proposal, blocked, pendingRevision, err, onError, onOpenTask, onAnswer, onWrite, decide, onResume }: MessageListProps) {
   return (
-    <div ref={listRef} style={{ flex: 1, minHeight: 0, overflowY: "auto", display: hidden ? "none" : undefined }}>
+    <div ref={listRef} className="ch-history" onScroll={event => {
+      const el = event.currentTarget;
+      onFollow(el.scrollHeight - el.clientHeight - el.scrollTop < 32);
+    }} style={{ flex: 1, overflowY: "auto", display: hidden ? "none" : undefined }}>
       {agent?.problem && (
         <div className="ch-access">
           <span className="sg-muted">{agent.problem}</span>
@@ -70,14 +77,16 @@ export function MessageList({ listRef, hidden, ai, agent, session, working, prop
         </div>
       )}
       {session && ai && <SubTaskRows tasks={ai.tasks.filter((t) => t.parent === session.id)} agentName={(id) => ai.agents.find((a) => a.id === id)?.name ?? "Agent"} onOpen={(t) => onOpenTask(t.id)} />}
-      {session?.card && <CardView card={session.card} plan={session.plan} busy={working} onAnswer={onAnswer} onWrite={onWrite} />}
-      {proposal && <ProposalCard key={proposal.revision} proposal={proposal} blocked={blocked} working={working} decide={decide} />}
-      {session?.status === "unterbrochen" && !working && (
+      <PlanningCard decision={session?.planning} onDraft={onDraft} />
+      {session?.overridden && <p role="status">Mit offenen Befunden übernommen · keine geprüfte Freigabe</p>}
+      {session?.parent == null && session?.card && <CardView card={session.card} plan={session.plan} busy={working} onAnswer={onAnswer} onWrite={onWrite} />}
+      {session?.parent == null && proposal && <ProposalCard key={proposal.revision} proposal={proposal} blocked={blocked} working={working || pendingRevision === proposal.revision} decide={decide} />}
+      {session?.parent == null && session?.status === "unterbrochen" && !working && (
         <div className="ch-resume">
           <button type="button" className="sg-btn sg-btn--primary" disabled={!!agent?.problem} onClick={onResume}>Fortsetzen</button>
         </div>
       )}
-      {err && <div className="sg-msg" style={{ color: "var(--danger)", whiteSpace: "pre-wrap" }}>{err}</div>}
+      {err && <div role="alert" className="sg-msg" style={{ color: "var(--danger)", whiteSpace: "pre-wrap" }}>{err}</div>}
     </div>
   );
 }

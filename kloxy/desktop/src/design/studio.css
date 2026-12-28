@@ -7,8 +7,21 @@
 }
 .dk-strip .dk-tab { font-size: 12px; }
 .sg .sg-rtab { font-size: 12px; }
-@media (max-width: 1150px) {
-  .sg .sg-titlebar .sg-doc { left: 41%; max-width: calc(100% - 620px); }
+.sg-titlebar :where(.sg-mark, .sg-qat button, .sg-win button) {
+  background: transparent; padding: 0; border: 0; color: inherit;
+}
+.sg-titlebar button:not(:disabled) { cursor: pointer; }
+.sg-titlebar button:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
+.sg-titlebar .sg-waiting { background: var(--selected-surface); color: var(--selected-ink); }
+.sg-titlebar .sg-cmdsearch { font: inherit; text-align: left; }
+.sg-titlebar .sg-cmdsearch:hover { border-color: var(--ink-muted); }
+.sg .sg-titlebar .sg-doc {
+  position: static; flex: 1; min-width: 0; max-width: none; transform: none;
+  text-align: center; padding-inline: 12px;
+}
+@media (max-width: 900px) {
+  .sg-titlebar .sg-cmdsearch { width: 30px; justify-content: center; padding: 0; }
+  .sg-titlebar .sg-cmdsearch span { display: none; }
 }
 .sg .sg-titlebar .sg-qat svg { width: 14px; height: 14px; }
 .sg .sg-status { gap: 6px; font-size: 12px; }
@@ -48,13 +61,39 @@
   .sg-status .sg-sproj span { display: none; }
 }
 /* The same editor stays mounted when an empty task becomes a conversation. */
-.ch-thread { container: chat / size; }
+.ch-thread { container: chat / size; overflow-y: auto; }
+.ch-thread .ch-history { min-height: min(28%, 100px); overflow-wrap: anywhere; }
+.ch-tools { margin: 0 0 8px; font-size: 12px; }
+.ch-tools summary, .ch-decision summary {
+  cursor: pointer; color: var(--ink-muted); padding: 5px 0; font-weight: 500;
+}
+.ch-tools summary:hover, .ch-decision summary:hover { color: var(--ink); }
+.ch-tools > div {
+  max-height: clamp(90px, 35cqh, 360px); overflow: auto; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--surface-2);
+}
+.ch-tools fieldset { border: none; min-width: 0; padding: 2px; margin: 0; }
+.ch-tools input { width: 100%; min-width: 0; font: inherit; color: var(--ink); background: var(--field-bg); padding: 5px; border: 1px solid var(--line); }
+.ch-tools .sg-btn, .ch-decision .sg-btn { white-space: normal; height: auto; min-height: var(--h-control); }
+.ch-decision {
+  display: grid; gap: 5px; padding: 10px 12px; overflow-wrap: anywhere; line-height: 1.5;
+  background: var(--surface-2); border-left: 3px solid var(--accent); max-height: 26vh; overflow: auto;
+}
+.ch-history .ch-decision { max-height: none; margin: 8px 12px; }
+.ch-decision .sg-btn { justify-self: start; }
+.ch-readonly, .ch-setup { padding: 10px 12px; line-height: 1.5; color: var(--ink-muted); overflow-wrap: anywhere; }
+.ch-setup { display: grid; justify-items: start; gap: 6px; padding-inline: 0; }
+.ch-thread .ch-access { overflow-wrap: anywhere; }
+.ch-thread .ch-entry .ch-files { max-height: 84px; overflow-y: auto; }
+.ch-thread .ch-entry .ch-chip { min-width: 0; }
+.ch-thread .ch-strip .is-now { font-weight: 500; }
+.ch-thread .ch-actions { flex-wrap: wrap; }
 .ch-thread .ch-head { height: 36px; padding: 0 8px; }
 .ch-compose { flex: none; width: min(100%, 740px); padding: 8px 16px 12px; align-self: center; }
 .is-new .ch-compose { margin-block: auto; }
 .ch-greeting {
   display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 22px;
-  font: 400 clamp(22px, 6.5cqw, 32px)/1.25 Georgia, serif; letter-spacing: -.02em;
+  font: 600 clamp(18px, 5cqw, 24px)/1.25 var(--font-ui); letter-spacing: -.02em;
   text-wrap: balance; overflow-wrap: anywhere;
 }
 .ch-greeting svg { color: var(--accent); flex: none; }
@@ -63,12 +102,12 @@
 .ch-entry { position: relative; }
 .ch-thread .sg-input-ki {
   flex-direction: column; align-items: stretch; gap: 10px; margin: 0; padding: 13px 10px 9px;
-  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); border-radius: 15px;
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); border-radius: 10px;
   background: color-mix(in srgb, var(--field-bg) 76%, var(--menu-surface));
   backdrop-filter: var(--menu-filter);
   box-shadow: 0 3px 10px rgb(0 0 0 / 5%); transition: border-color 120ms;
 }
-.ch-thread .sg-input-ki:focus-within { border-color: var(--ink-muted); }
+.ch-thread .sg-input-ki:focus-within { border-color: var(--accent); }
 .ch-thread .sg-input-ki textarea {
   min-height: 56px; max-height: clamp(68px, 25cqh, 200px); field-sizing: content;
   padding: 0 4px; font: 14px/1.5 var(--font-ui);

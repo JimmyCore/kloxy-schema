@@ -92,3 +92,16 @@ export const SELECTION_GROUPS: RibbonGroup[] = [
  * opens a menu keep it.
  */
 export const releasesFocus = (detail: number, opensMenu: boolean): boolean => detail > 0 && !opensMenu;
+
+/** The command palette and tooltip retain the full command name. */
+const captions: Record<string, string> = {
+  "sheet.props": "Blattdaten", "sheet.prev": "Zurück", "sheet.next": "Weiter",
+  "check.connections": "Verbindungen", "check.standard": "Standard",
+  "proj.data": "Projektdaten", "proj.create": "Aus Schema", "proj.join": "Schema hinzufügen",
+  "proj.buildings": "Gebäude", "proj.offers": "Offerten & Aufträge", "proj.documents": "Dokumente",
+  "lists.manage": "Listen verwalten", "tpl.convert": "Ordner umwandeln", "tpl.export": "Vorlagen exportieren",
+  "term.number": "Nummerieren", "term.plan": "Klemmenplan", "term.standard": "Firmenstandard",
+  "cable.number": "Nummerieren", "view.ribbon": "Menüband", "view.left": "Links",
+  "view.right": "Rechts", "view.bottom": "Unten", "ai.overview": "Chatverlauf",
+};
+export const ribbonCaption = (id: string, full: string) => captions[id] ?? full;

@@ -4,11 +4,11 @@ import { ArrowLeft, ArrowRight, Check, Star, X } from "@phosphor-icons/react";
 import { runCommand } from "../../commands/registry";
 import { moveKey, removeKey, resetBar, showsStd, toggleStd, type BarKey } from "../../symbols/parts";
 import { barMenuPosition, moveTargets } from "../ribbonLogic";
-import { useDismiss } from "./popup";
+import { useRibbonMenu } from "./popup";
 
 /** Right click on the bar: move or remove an entry, standard parts, reset. */
 export function BarMenu({ ws, k, x, y, index, count, onClose }: { ws: string; k: BarKey | null; x: number; y: number; index: number; count: number; onClose: () => void }) {
-  useDismiss(onClose);
+  const menu = useRibbonMenu(onClose);
   const std = showsStd(ws);
   const mv = moveTargets(index, count);
   const item = (label: string, run: () => void, opts: { off?: boolean; checked?: boolean; icon?: React.ReactNode } = {}) => (
@@ -30,7 +30,7 @@ export function BarMenu({ ws, k, x, y, index, count, onClose }: { ws: string; k:
     </div>
   );
   return (
-    <div className="sg-menu" role="menu" data-ribbon-menu style={{ position: "fixed", ...barMenuPosition(x, y, window.innerWidth), width: "auto", minWidth: 220, zIndex: 40, fontSize: 13 }}>
+    <div className="sg-menu" role="menu" data-ribbon-menu {...menu} style={{ position: "fixed", ...barMenuPosition(x, y, window.innerWidth), width: "auto", minWidth: 220, zIndex: 40, fontSize: 13 }}>
       {k && (
         <>
           {item("Nach links", () => moveKey(ws, k, mv.left), { off: mv.leftOff, icon: <ArrowLeft size={16} /> })}

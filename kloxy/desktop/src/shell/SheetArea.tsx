@@ -319,7 +319,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
   return (
     <main className="sheet-area">
       <div className="sheet-tabs" ref={bar}>
-        <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" role="tablist" label="Blatt-Tabs" cur={`[data-sheet-tab="${CSS.escape(t.active)}"]`} watch={tabs.map((x) => x.id).join(",")}>
+        <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" role="tablist" label="Blatt-Tabs" onActivate={i => activateSheetTab(tabs[i].id)} cur={`[data-sheet-tab="${CSS.escape(t.active)}"]`} watch={tabs.map((x) => x.id).join(",")}>
           {tabs.map((tab) => (
             <div
               key={tab.id}

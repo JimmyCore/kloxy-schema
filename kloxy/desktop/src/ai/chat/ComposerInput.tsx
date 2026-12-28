@@ -1,8 +1,7 @@
 // The input field of the chat: Enter sends, Shift+Enter breaks the line, Shift+Tab changes the mode, "/" and "@" suggest, files can be pasted.
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { core, type AiMode } from "../../ipc";
-import { syncAi } from "../sync";
+import type { AiMode } from "../../ipc";
 import { suggestionsFor, type Suggestion } from "./suggestionsLogic";
 import type { ChatSession } from "../ipc_chat";
 import { ATTACH_REFUSED } from "./useAttachments";
@@ -19,7 +18,7 @@ export function ComposerInput({
   onText,
   session,
   problem,
-  isChild,
+  onStop,
   answerHint,
   working,
   pages,
@@ -39,7 +38,7 @@ export function ComposerInput({
   onText: (t: string) => void;
   session: ChatSession | undefined;
   problem: string | null | undefined;
-  isChild: boolean;
+  onStop: () => void;
   answerHint: string;
   working: boolean;
   pages: { num: number; title: string }[];
@@ -60,8 +59,7 @@ export function ComposerInput({
       id="ai-input"
       rows={2}
       value={text}
-      disabled={isChild}
-      placeholder={isChild ? "Unterauftrag: schreibe dem Auftrag, der ihn vergeben hat (↑ oben)" : problem ? "Auftrag entwerfen …" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Was soll ins Schema?")}
+      placeholder={problem ? "Auftrag entwerfen …" : answerHint || (session?.card?.kind === "question" ? "Antwort an den Agenten …" : session?.card?.kind === "plan" ? "Änderung am Plan … (Enter schickt sie)" : working ? "Wird nach der laufenden Arbeit gesendet …" : "Was soll ins Schema?")}
       aria-label="Auftrag an die KI"
       onChange={(e) => {
         onText(e.target.value);
@@ -78,6 +76,7 @@ export function ComposerInput({
         else onError(ATTACH_REFUSED);
       }}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         if (sugg) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
@@ -108,7 +107,7 @@ export function ComposerInput({
           if (working && session) {
             e.preventDefault();
             e.stopPropagation();
-            void core.aiStop(session.id).then(syncAi);
+            onStop();
           } else e.currentTarget.blur();
         }
       }}

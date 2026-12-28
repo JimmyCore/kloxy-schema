@@ -1,10 +1,9 @@
-import { PlanningCard } from "./chat/PlanningCard";
 import { PointExamples } from "./chat/PointExamples";
 import { DraftReview } from "./chat/DraftReview";
 // The history shares the chat dock on wide screens and replaces the thread on narrow ones.
-import { emptyFilter } from "./chat/sessionList";
+import { emptyFilter, restoreDraft, sameChat } from "./chat/sessionList";
 import { Circuitry } from "@phosphor-icons/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { syncAi } from "./sync";
 import { stopSpeaking, useSpeaking } from "./speech";
 import { VoiceDialog } from "./VoiceDialog";
@@ -21,6 +20,7 @@ import { openSettings } from "../settings/openSettings";
 import "./chat.css";
 import { core, type AiAnswer, type AiMode, type AiTask } from "../ipc";
 import { chat, voice, type ChatChoice, type ChatOptions, type ChatSession, type VoiceInfo } from "./ipc_chat";
+import { runCommand } from "../commands/registry";
 import { showTab } from "../dock/actions";
 import { isFloat } from "../dock/model";
 import { store, useUi } from "../state";
@@ -78,7 +78,7 @@ export function ChatPanel() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const text = taskId == null ? "" : drafts[taskId] ?? "";
   const setText = useCallback((next: string | ((old: string) => string)) => {
-    if (taskId == null) return;
+    if (taskId == null || project !== store.get().docPath) return;
     setDrafts(previous => {
       const value = typeof next === "string" ? next : next(previous[taskId] ?? "");
       const copy = { ...previous };
@@ -86,13 +86,18 @@ export function ChatPanel() {
       else delete copy[taskId];
       return copy;
     });
-  }, [taskId]);
-  useEffect(() => {
+  }, [taskId, project]);
+  useLayoutEffect(() => {
     setFilter(emptyFilter);
     setDrafts({});
   }, [project]);
-  useEffect(() => { setSugg(null); setAnswerHint(""); }, [taskId]);
-  const [err, setErr] = useState("");
+  const [err, showError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  const location = { docPath: project, aiTask: taskId, agent: agentId };
+  const setErr = useCallback((message: string) => {
+    if (sameChat(location, store.get())) showError(message);
+  }, [project, taskId, agentId]);
   const [opts, setOpts] = useState<ChatOptions | null>(null);
   const optsRequest = useRef(0);
   const [vinfo, setVinfo] = useState<VoiceInfo | null>(null);
@@ -109,60 +114,75 @@ export function ChatPanel() {
   const list = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const sending = useRef(false);
-  useEffect(() => {
+  const sending = useRef(new Set<number>());
+  const creation = useRef(0);
+  useLayoutEffect(() => {
+    setSugg(null);
+    setAnswerHint("");
+    showError("");
+    setNote("");
+    setLoadError("");
+    return () => { creation.current++; };
+  }, [taskId, agentId, project]);
+  useLayoutEffect(() => {
     chatRef.input = area.current;
     return () => {
       chatRef.input = null;
     };
-  }, []);
-  const agent = ai?.agents.find((a) => a.id === agentId) ?? ai?.agents[0];
+  });
   const session: ChatSession | undefined = taskId === null ? undefined : ai?.sessions.find((s) => s.id === taskId);
+  const agent = session ? ai?.agents.find(a => a.id === session.agent)
+    : ai?.agents.find(a => a.id === agentId) ?? ai?.agents[0];
   // Which task is shown: without a choice the agent's last one (creates one if there is none); a chosen one that
   // is not loaded yet is loaded; one from another schematic (after switching schematics) no longer counts.
   const inList = !!session && (session.msgs.length === 0 || !!ai?.tasks.some((t) => t.id === session.id));
   useEffect(() => {
-    if (!ai || !agent) return;
-    if (taskId === null || (session && !inList)) {
-      let active = true;
-      void core.aiSession(agent.id).then((id) => {
-        if (!active) return;
-        store.set({ aiTask: id });
-        return syncAi();
-      }).catch(e => { if (active) setErr(String(e)); });
-      return () => { active = false; };
-    } else if (!session) {
-      void core
-        .aiOpenTask(taskId)
-        .then(() => syncAi())
-        .catch((e) => {
-          setErr(String(e));
-          store.set({ aiTask: null });
-        });
-    }
-  }, [!!ai, agent?.id, taskId, !!session, inList]);
-  // scroll down when something new comes
+    if (!ai || !agent || (session && inList)) return;
+    let active = true;
+    const choosing = taskId === null || !!session;
+    const request = choosing ? core.aiSession(agent.id) : core.aiOpenTask(taskId);
+    void request.then(id => {
+      if (!active || !sameChat(location, store.get())) return;
+      if (choosing) store.set({ aiTask: id, agent: agent.id });
+      return syncAi();
+    }).catch(e => {
+      if (active && sameChat(location, store.get())) setLoadError(String(e));
+    });
+    return () => { active = false; };
+  }, [!!ai, agent?.id, agentId, taskId, !!session, inList, project, retry]);
+  // Keep the reader's place when they scroll back during a streamed response.
+  const follow = useRef(true);
+  useLayoutEffect(() => { follow.current = true; }, [taskId, project]);
+
   const live = session?.live.length ?? 0;
   useEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [session?.msgs.length, live, taskId]);
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [session?.msgs.length, live, taskId, session?.card, ai?.proposal?.revision, session?.status, err, listOpen]);
 
   const working = session?.status === "arbeitet";
   const proposal = ai?.proposal && session && ai.proposal.session === session.id ? ai.proposal : null;
   const files = session?.files ?? [];
 
   // fetch the session options again (model, internet, attachments allowed?) when something essential changes
+  const [optionsError, setOptionsError] = useState("");
   const loadOpts = useCallback(() => {
-    if (!session || session.id !== store.get().aiTask) return Promise.resolve();
+    if (!session || !sameChat(location, store.get())) return Promise.resolve();
     const version = ++optsRequest.current;
     return chat.options(session.id).then(next => {
-      if (version === optsRequest.current && session.id === store.get().aiTask) setOpts(next);
-    }).catch(() => { if (version === optsRequest.current) setOpts(null); });
-  }, [session?.id]);
-  useEffect(() => {
+      if (version === optsRequest.current && sameChat(location, store.get())) { setOpts(next); setOptionsError(""); }
+    }).catch(e => {
+      if (version === optsRequest.current && sameChat(location, store.get())) {
+        setOpts(null);
+        setOptionsError(String(e));
+      }
+    });
+  }, [session?.id, taskId, project, agentId]);
+  useLayoutEffect(() => {
+    optsRequest.current++;
     setOpts(null);
-  }, [taskId]);
+    setOptionsError("");
+  }, [taskId, project, agentId]);
   useEffect(() => {
     void loadOpts();
   }, [loadOpts, editingAgents, agent?.model, session?.effective, session?.changed, session?.status, session?.msgs.length]);
@@ -175,30 +195,32 @@ export function ChatPanel() {
 
   const send = async (override?: string) => {
     const t = (override ?? text).trim();
-    if ((!t && files.length === 0) || !session || sending.current) return;
-    if (agent?.problem) {
+    if ((!t && files.length === 0) || !session || !agent || session.parent != null || sending.current.has(session.id) || !sameChat(location, store.get())) return;
+    if (agent.problem) {
       store.set({ dialog: "access" });
       return;
     }
     setAnswerHint("");
-    if (t.startsWith("/") && !t.includes(" ") && (await slash(t))) {
-      if (override === undefined) setText("");
-      return;
-    }
+
     // double Enter: until the core has taken the task, only the first counts
-    sending.current = true;
+    sending.current.add(session.id);
     setErr("");
-    stopSpeaking();
     const raw = override === undefined ? text : null;
     if (raw !== null) setText("");
     try {
+      if (t.startsWith("/") && !t.includes(" ") && (await slash(t))) return;
+      if (!sameChat(location, store.get())) {
+        if (raw !== null) setText(now => restoreDraft(raw, now));
+        return;
+      }
+      stopSpeaking();
       await core.aiSend(session.id, t, page);
     } catch (e) {
       setErr(String(e));
       // the long task stays (attachments sit in the session until it is taken and stay)
-      if (raw !== null) setText((now) => (now.trim() ? now : raw));
+      if (raw !== null) setText(now => restoreDraft(raw, now));
     } finally {
-      sending.current = false;
+      sending.current.delete(session.id);
     }
     void syncAi();
   };
@@ -217,7 +239,11 @@ export function ChatPanel() {
     return false;
   };
   const setMode = async (m: AiMode) => {
-    if (!session) return;
+    if (!session || session.parent != null || !sameChat(location, store.get())) return;
+    if (!modes.includes(m)) {
+      setErr("Dieser Modus ist für den Agenten nicht verfügbar.");
+      return;
+    }
     setErr("");
     try {
       await core.aiSetMode(session.id, m);
@@ -227,7 +253,7 @@ export function ChatPanel() {
     void syncAi();
   };
   const answer = async (a: AiAnswer) => {
-    if (!session) return;
+    if (!session || session.parent != null || !sameChat(location, store.get())) return;
     setErr("");
     setAnswerHint("");
     try {
@@ -239,19 +265,33 @@ export function ChatPanel() {
   };
   // the check gate blocked accepting: then "Trotzdem übernehmen" (the user decides)
   const [blocked, setBlocked] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (blocked !== null && blocked !== ai?.proposal?.revision) {
+      setBlocked(null);
+      showError(current => current.includes("gesperrt") ? "" : current);
+    }
+  }, [blocked, ai?.proposal?.revision]);
+  const deciding = useRef(false);
+  const [pendingRevision, setPendingRevision] = useState<string | null>(null);
   const decide = async (accept: boolean, force = false) => {
     setErr("");
     const revision = ai?.proposal?.revision;
-    if (!revision) return;
+    if (!revision || deciding.current || !sameChat(location, store.get()) || revision !== store.get().ai?.proposal?.revision) return;
+    deciding.current = true;
+    setPendingRevision(revision);
     try {
       store.set({ message: await core.aiDecide(revision, accept, force) });
       setBlocked(null);
     } catch (e) {
+      if (!sameChat(location, store.get()) || revision !== store.get().ai?.proposal?.revision) return;
       const m = String(e);
       setErr(m);
       // in voice mode the history is hidden: the message goes into the status line
       if (voiceViewRef.current) setNote(m);
       if (accept && m.includes("gesperrt")) setBlocked(revision);
+    } finally {
+      deciding.current = false;
+      setPendingRevision(null);
     }
     void syncAi();
   };
@@ -272,7 +312,7 @@ export function ChatPanel() {
     setSugg(null);
     // a "/" command runs at once
     if (x.insert.startsWith("/")) {
-      setText("");
+      setText(text.slice(caret).trimStart());
       void slash(x.insert);
       return;
     }
@@ -288,12 +328,18 @@ export function ChatPanel() {
   const keepHistory = () => store.get().aiList && !!root.current?.querySelector<HTMLElement>(".ch-thread")?.offsetWidth;
   const newTask = async (target = agent?.id) => {
     if (target == null) return;
+    const request = ++creation.current;
     setErr("");
     try {
       const id = await core.aiNewTask(target);
+      if (request !== creation.current || !sameChat(location, store.get())) return;
       store.set({ agent: target, aiTask: id, aiList: keepHistory() });
     } catch (e) {
-      setErr(String(e));
+      if (request === creation.current) {
+        if (loadError) setLoadError(String(e));
+        else setErr(String(e));
+      }
+      return;
     }
     void syncAi();
     requestAnimationFrame(() => area.current?.focus());
@@ -301,7 +347,7 @@ export function ChatPanel() {
 
   // ------------------------------------------------------------ Attachments
 
-  const { dragging, canAttach, attachBlobs, pickFiles, detach } = useAttachments(session, opts, root, setErr);
+  const { dragging, canAttach, attachBlobs, pickFiles, detach } = useAttachments(isChild ? undefined : session, isChild ? null : opts, root, setErr);
 
   // ------------------------------------------------------------ Choice for the session
 
@@ -329,12 +375,18 @@ export function ChatPanel() {
   const orbWord = talkState ? TALK_WORD[talkState] : phase === "recognizing" ? "Versteht" : undefined;
   const builtin = !!opts?.builtin;
   const voiceOn = !!vinfo?.config.enabled;
-  const name = useUi((s) => s.user?.name.trim().split(/\s+/)[0]);
-  const greet = name && name.length <= 15 && !/[@.]/.test(name) ? `, ${name}` : "";
-  const welcome = !!session && !session.msgs.length && !isChild && !session.card && !session.plan.length && !proposal && !working && !voiceView && !err;
+  const welcome = !!session && !session.msgs.length && !isChild && !session.card && !session.plan.length && !session.planning && !proposal && !working && !voiceView && !err;
   const sheet = pages.find(p => p.num === page);
   const subject = sheet ? [page ? "Blatt " + page : "Aktuelles Blatt", sheet.title].filter(Boolean).join(" · ") : "";
   const recent = welcome && ai?.tasks.find(t => t.parent == null && t.id !== session?.id && t.agent === agent?.id);
+  const stop = async () => {
+    if (!session || !working) return;
+    setErr("");
+    try {
+      await core.aiStop(session.id);
+      await syncAi();
+    } catch (e) { setErr(String(e)); }
+  };
   const example = (value: string) => {
     setSugg(null);
     setText(value);
@@ -369,147 +421,177 @@ export function ChatPanel() {
         />
       )}
       <div className={`ch-thread${welcome ? " is-new" : ""}`}>
-      <ChatHeader agents={ai?.agents} agent={agent} session={session} onNew={() => void newTask()} onError={setErr} />
+        <ChatHeader key={taskId} agents={ai?.agents} agent={agent} session={session} onNew={() => void newTask()} onError={setErr} />
 
-      {session?.parent != null && ai && <ParentLink ai={ai} session={session} onOpen={openTask} />}
-      {session && session.plan.length > 0 && session.card?.kind !== "plan" && <PlanBar plan={session.plan} />}
-      {voiceView && (
-        <VoiceStage
-          mode={orbMode}
-          word={orbWord}
-          heard={mic.heard}
-          said={mic.saying}
-          actions={<VoiceActions ai={ai} blocked={blocked} decide={decide} onOpenTask={(id) => { closeTalk(); setVoiceView(false); openTask(id); }} />}
-          onOrb={mic.toggleTalk}
-          onClose={() => { closeTalk(); stopSpeaking(); setVoiceView(false); }}
-        />
-      )}
-      <MessageList
-        listRef={list}
-        hidden={voiceView || welcome}
-        ai={ai}
-        agent={agent}
-        session={session}
-        working={working}
-        proposal={proposal}
-        blocked={blocked}
-        err={err}
-        onError={setErr}
-        onOpenTask={openTask}
-        onAnswer={(a) => void answer(a)}
-        onWrite={(hint) => {
-          setAnswerHint(hint);
-          area.current?.focus();
-        }}
-        decide={decide}
-        onResume={() => void send(RESUME)}
-      />
-
-      <div className="ch-compose">
-        {welcome && (
-          <h2 className="ch-greeting">
-            <Circuitry size={24} aria-hidden />
-            <span>Was planen wir{greet}?</span>
-          </h2>
-        )}
-        <div className="ch-strip" aria-live="polite" hidden={!st.text}>
-          <span className={`txt${st.now ? " is-now" : ""}`} title={st.text}>{st.text}</span>
-          {st.meter && !voiceView && <span className="ch-meter" aria-hidden="true"><i style={{ width: `${Math.round(mic.level * 100)}%` }} /></span>}
-        </div>
-
-        <PlanningCard decision={session?.planning} onDraft={!working && !text ? setText : undefined} />
-        {session?.overridden && <p role="status">Mit offenen Befunden übernommen · keine geprüfte Freigabe</p>}
-        {agent?.draw && !isChild && session && <DraftReview key={session.id} session={session.id} disabled={working} />}
-        {agent?.draw && !isChild && session && <PointExamples key={"examples-"+session.id} session={session.id} disabled={working} />}
-        <div className="ch-entry">
-          {sugg && <SuggestList items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
-          <ComposerFooter
+        {!session || !agent || !inList ? (
+          <div className="ch-access" role="status">
+            {ai && !agent ? <>
+              Agent nicht verfügbar
+              <button type="button" className="sg-btn" onClick={() => runCommand("ai.agents")}>Agenten verwalten</button>
+            </> : <>
+              {loadError || "Chat wird geladen …"}
+              {(!ai || loadError) && <button className="sg-btn" type="button" onClick={() => {
+                setLoadError("");
+                setRetry(n => n + 1);
+                if (!ai) void syncAi().catch(e => { if (sameChat(location, store.get())) setLoadError(String(e)); });
+              }}>Erneut laden</button>}
+              {loadError && agent && <button type="button" className="sg-btn" onClick={() => void newTask()}>Neuer Chat</button>}
+            </>}
+          </div>
+        ) : <>
+          {session?.parent != null && ai && <ParentLink ai={ai} session={session} onOpen={openTask} />}
+          {session && session.plan.length > 0 && session.card?.kind !== "plan" && <PlanBar plan={session.plan} />}
+          {voiceView && (
+            <VoiceStage
+              mode={orbMode}
+              word={orbWord}
+              heard={mic.heard}
+              said={mic.saying}
+              actions={<VoiceActions ai={ai} blocked={blocked} decide={decide} onOpenTask={(id) => { closeTalk(); setVoiceView(false); openTask(id); }} />}
+              onOrb={mic.toggleTalk}
+              onClose={() => { closeTalk(); stopSpeaking(); setVoiceView(false); }}
+            />
+          )}
+          <MessageList
+            listRef={list}
+            onFollow={value => { follow.current = value; }}
+            onDraft={!working && !text && !isChild ? example : undefined}
+            hidden={voiceView || welcome}
+            ai={ai}
             agent={agent}
             session={session}
-            opts={opts}
-            builtin={builtin}
             working={working}
-            speaking={speaking}
-            canAttach={canAttach}
-            canSend={(!!text.trim() || files.length > 0) && !agent?.problem}
-            modeControl={session && <ModeMenu
-              mode={session.mode} modes={modes} limit={session.limit} cost={session.cost} locked={working}
-              onMode={m => void setMode(m)}
-              onLimit={l => void core.aiSetLimit(session.id, l).catch(e => setErr(String(e))).finally(() => void syncAi())}
-              onSettings={() => openSettings({ key: "tasks.cost_limit" })}
-            />}
-            onPickFiles={() => void pickFiles()}
-            onVoice={() => setVoiceDlg(true)}
-            onChoose={(p) => void choose(p)}
-            onSend={() => void send()}
-            mic={{
-              recording: phase === "recording",
-              latched: mic.latched,
-              voiceOn,
-              disabled: !!agent?.problem || phase === "recognizing",
-              onDown: mic.micDown,
-              onUp: mic.micUp,
-              onCancel: mic.micCancel,
-              onKeyDown: mic.micKey,
+            proposal={proposal}
+            blocked={blocked}
+            pendingRevision={pendingRevision}
+            err={err}
+            onError={setErr}
+            onOpenTask={openTask}
+            onAnswer={(a) => void answer(a)}
+            onWrite={(hint) => {
+              setAnswerHint(hint);
+              area.current?.focus();
             }}
-          >
-            <QueueChips
-              selCount={selCount}
-              queue={session?.queue ?? []}
-              onBack={(i) =>
-                void core.aiQueueRemove(session!.id, i).then((t) => {
-                  setText((old) => (old.trim() ? `${old.trimEnd()}\n${t}` : t));
-                  area.current?.focus();
-                  return syncAi();
-                })
-              }
-              onDrop={(i) => void core.aiQueueRemove(session!.id, i).then(syncAi)}
-            />
-            <FileChips files={files} onDetach={detach} />
-            <ComposerInput
-              areaRef={area}
-              text={text}
-              onText={setText}
-              session={session}
-              problem={agent?.problem}
-              isChild={isChild}
-              answerHint={answerHint}
-              working={working}
-              pages={pages}
-              sugg={sugg}
-              setSugg={setSugg}
-              pickSuggestion={pickSuggestion}
-              onFocus={mic.inputFocused}
-              canAttach={canAttach && !agent?.problem}
-              attachBlobs={attachBlobs}
-              onError={setErr}
-              modes={modes}
-              setMode={setMode}
-              send={send}
-            />
-          </ComposerFooter>
-        </div>
-        {welcome && (
-          <div className="ch-starters">
-            {!text.trim() && !files.length && (
-              <div className="ch-examples">
-                {recent && <button type="button" title={recent.title} onClick={() => openTask(recent.id)}>Fortsetzen · {recent.title}</button>}
-                {sheet && <button type="button" title={subject} onClick={() => example(`Prüfe ${subject} auf fehlende Verbindungen und schlage Korrekturen vor.`)}>
-                  {page ? `Blatt ${page}` : "Aktuelles Blatt"} prüfen
-                </button>}
-                {agent?.draw && !recent && <button type="button" onClick={() => example(sheet ? `Entwirf für ${subject} eine Erweiterung. Frage mich zuerst nach den benötigten Funktionen.` : "Entwirf ein neues Schema. Frage mich zuerst nach der Anlage und den benötigten Funktionen.")}>
-                  {sheet ? "Schema erweitern" : "Schema entwerfen"}
-                </button>}
+            decide={decide}
+            onResume={() => void send(RESUME)}
+          />
+
+          {isChild ? <div className="ch-readonly">Unterauftrag · Antworten im Hauptauftrag</div> :
+            <div className="ch-compose">
+              {welcome && (
+                <h2 className="ch-greeting">
+                  <Circuitry size={24} aria-hidden />
+                  <span>Neuer Auftrag</span>
+                </h2>
+              )}
+              <div className="ch-strip" aria-live="polite" hidden={!st.text && !working}>
+                {working && <span className="is-now">In Arbeit{session.queue.length ? " · " + session.queue.length + " ausstehend" : ""}</span>}
+                <span className={`txt${st.now ? " is-now" : ""}`} title={st.text}>{st.text}</span>
+                {st.meter && !voiceView && <span className="ch-meter" aria-hidden="true"><i style={{ width: `${Math.round(mic.level * 100)}%` }} /></span>}
               </div>
-            )}
-            {agent?.problem && (
-              <button type="button" className="sg-btn" title={agent.problem} onClick={() => store.set({ dialog: "access" })}>
-                KI-Zugang einrichten …
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+
+              {agent.draw && (
+                <details className="ch-tools" hidden={voiceView} key={session.id}>
+                  <summary>Planungswerkzeuge</summary>
+                  <div>
+                    <DraftReview session={session.id} disabled={working} />
+                    <PointExamples session={session.id} disabled={working} />
+                  </div>
+                </details>
+              )}
+              <div className="ch-entry">
+                {sugg && <SuggestList items={sugg.items} active={sugg.active} onPick={(x) => pickSuggestion(x)} />}
+                <ComposerFooter
+                  agent={agent}
+                  opts={opts}
+                  builtin={builtin}
+                  working={working}
+                  speaking={speaking}
+                  canAttach={canAttach}
+                  canSend={(!!text.trim() || files.length > 0) && !agent?.problem}
+                  modeControl={session && <ModeMenu
+                    mode={session.mode} modes={modes} limit={session.limit} cost={session.cost} locked={working}
+                    onMode={m => void setMode(m)}
+                    onLimit={l => void core.aiSetLimit(session.id, l).catch(e => setErr(String(e))).finally(() => void syncAi())}
+                    onSettings={() => openSettings({ key: "tasks.cost_limit" })}
+                  />}
+                  onPickFiles={() => void pickFiles()}
+                  onVoice={() => setVoiceDlg(true)}
+                  onChoose={(p) => void choose(p)}
+                  onSend={() => void send()}
+                  onStop={() => void stop()}
+                  optionsError={optionsError}
+                  retryOptions={() => void loadOpts()}
+                  mic={{
+                    recording: phase === "recording",
+                    latched: mic.latched,
+                    voiceOn,
+                    disabled: !!agent?.problem || phase === "recognizing",
+                    onDown: mic.micDown,
+                    onUp: mic.micUp,
+                    onCancel: mic.micCancel,
+                    onKeyDown: mic.micKey,
+                  }}
+                >
+                  <QueueChips
+                    selCount={selCount}
+                    queue={session?.queue ?? []}
+                    onBack={(i) =>
+                      void core.aiQueueRemove(session.id, i).then((t) => {
+                        setText((old) => (old.trim() ? `${old.trimEnd()}\n${t}` : t));
+                        if (sameChat(location, store.get())) area.current?.focus();
+                        return syncAi();
+                      }).catch(e => setErr(String(e)))
+                    }
+                    onDrop={(i) => void core.aiQueueRemove(session.id, i).then(syncAi).catch(e => setErr(String(e)))}
+                  />
+                  <FileChips files={files} onDetach={detach} />
+                  <ComposerInput
+                    areaRef={area}
+                    text={text}
+                    onText={setText}
+                    session={session}
+                    problem={agent?.problem}
+                    onStop={() => void stop()}
+                    answerHint={answerHint}
+                    working={working}
+                    pages={pages}
+                    sugg={sugg}
+                    setSugg={setSugg}
+                    pickSuggestion={pickSuggestion}
+                    onFocus={mic.inputFocused}
+                    canAttach={canAttach && !agent?.problem}
+                    attachBlobs={attachBlobs}
+                    onError={setErr}
+                    modes={modes}
+                    setMode={setMode}
+                    send={send}
+                  />
+                </ComposerFooter>
+              </div>
+              {welcome && (
+                <div className="ch-starters">
+                  {!text.trim() && !files.length && (
+                    <div className="ch-examples">
+                      {recent && <button type="button" title={recent.title} onClick={() => openTask(recent.id)}>Fortsetzen · {recent.title}</button>}
+                      {sheet && <button type="button" title={subject} onClick={() => example(`Prüfe ${subject} auf fehlende Verbindungen und schlage Korrekturen vor.`)}>
+                        {page ? `Blatt ${page}` : "Aktuelles Blatt"} prüfen
+                      </button>}
+                      {agent?.draw && !recent && <button type="button" onClick={() => example(sheet ? `Entwirf für ${subject} eine Erweiterung. Frage mich zuerst nach den benötigten Funktionen.` : "Entwirf ein neues Schema. Frage mich zuerst nach der Anlage und den benötigten Funktionen.")}>
+                        {sheet ? "Schema erweitern" : "Schema entwerfen"}
+                      </button>}
+                    </div>
+                  )}
+                  {agent?.problem && (
+                    <div className="ch-setup" role="status">
+                      <span>{agent.problem}</span>
+                      <button type="button" className="sg-btn" onClick={() => store.set({ dialog: "access" })}>KI-Zugang einrichten</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>}
+        </>}
       </div>
       {voiceDlg && <VoiceDialog onClose={() => { setVoiceDlg(false); void loadVoice(); }} />}
     </div>

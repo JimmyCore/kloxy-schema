@@ -2,6 +2,7 @@
 
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { core, type Workspace } from "../ipc";
+import { syncAi } from "../ai/sync";
 import { loadProject } from "../project/sync";
 import { afterOpen } from "./check";
 import { docName } from "./docName";
@@ -11,8 +12,10 @@ import { selectionPatch } from "../selection";
 /** Takes over the state of an opened schematic (at start and after opening). */
 export function showWorkspace(w: Workspace) {
   const name = docName(w.path);
+  const switched = store.get().ready && (w.path ?? "") !== store.get().docPath;
   applyFlags(w.flags);
-  store.set({ pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, ...selectionPatch([], -1), selectionGeneration: 0, message: w.error ?? w.notice ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
+  store.set({ ...(switched ? { ai: null, aiTask: null, aiList: false } : {}), pages: w.pages, docName: name, docPath: w.path ?? "", page: 0, ...selectionPatch([], -1), selectionGeneration: 0, message: w.error ?? w.notice ?? (name ? `${name} geöffnet: ${w.pages.length} Blätter` : "Kein Schema geöffnet") });
+  if (switched) void syncAi().catch(e => store.set({ message: String(e) }));
   for (const c of view.all) {
     c.clearCache();
     c.setPages(w.pages);

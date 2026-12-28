@@ -1,7 +1,4 @@
-// Dock-Oberfläche: Seitenspalten (je bis zu zwei Gruppen übereinander), unterer Bereich und die Gruppe eines gelösten Fensters.
-// Eine Gruppe = Reiterleiste + Inhalt. Die Leiste bleibt eine Zeile und kürzt keine Beschriftung (13 px): passen nicht alle Reiter,
-// erscheinen am Rand Pfeile zum Schieben, das Mausrad schiebt auch, und der gewählte Reiter rückt immer ins Bild.
-// Reiter ziehen (drag.tsx) oder per Rechtsklick versetzen, lösen, ausblenden. Breiten und Höhen per Ziehen am Rand, gemerkt.
+// Dock groups, detachable tabs and resizable split panes.
 
 import { ArrowSquareIn, ArrowSquareOut, CaretDown, CaretLeft, CaretRight, Check, DotsThree } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
@@ -24,14 +21,13 @@ const MOVE_LABEL: Record<DockZone, string> = {
   bottom: "Nach unten",
 };
 
-/** Reiter, die gewählt bleiben, auch wenn ein anderer Reiter der Gruppe vorne ist (Entwurf in der Eingabe der KI). */
+// Keep chat drafts mounted when another tab is active.
 const KEEP_MOUNTED = new Set(["chat"]);
 
 function Empty({ text }: { text: string }) {
   return <div className="sg-muted" style={{ padding: "12px", lineHeight: "18px" }}>{text}</div>;
 }
 
-// ------------------------------------------------------------------ Menü am Reiter
 
 interface MenuAt {
   x: number;
@@ -69,7 +65,7 @@ function TabMenu({ at, zone, tabs, onClose, viewsOnly = false }: { at: MenuAt; z
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  // im Fenster halten (auch im kleinen gelösten Fenster)
+  // Keep the menu inside small detached windows.
   useEffect(() => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -120,7 +116,6 @@ function TabMenu({ at, zone, tabs, onClose, viewsOnly = false }: { at: MenuAt; z
   );
 }
 
-// ------------------------------------------------------------------ Gruppe
 
 // In the project column the group title doubles as the active tab. The handle remains draggable.
 function leftTitle(id: string) {
@@ -201,7 +196,7 @@ function DockTab({ id, zone, active, onMenu }: { id: string; zone: string; activ
   );
 }
 
-/** Reiterleiste und Inhalt eines Bereichs (`zone` = Bereich im Hauptfenster oder Name eines gelösten Fensters). */
+// One group per zone or detached window.
 export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.ReactNode; style?: React.CSSProperties }) {
   const list = useDock((s) => s.zones[zone]);
   const act = useDock((s) => s.active[zone]);
@@ -210,7 +205,6 @@ export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const left = zone === "left" || zone === "left2";
   const body = (id: string) => tabMeta(id)?.body ?? "scroll";
-  // Reiter, die auch verdeckt bleiben (KI), und der gewählte
   const mounted = tabs.filter((t) => t === cur || KEEP_MOUNTED.has(t));
   return (
     <div className="dk-group" data-dk-group={zone} style={style}>
@@ -231,7 +225,7 @@ export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.
             </div>
           )
         ) : (
-        <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" role="tablist" label={isFloat(zone) ? "Reiter des Fensters" : ZONE_NAME[zone as DockZone]} cur={cur ? `[data-dk-tab="${CSS.escape(cur)}"]` : null} watch={tabs.join(",")}>
+        <HScroll className="dk-tabs-wrap" trackClassName="dk-tabs" onActivate={i => activateTab(zone, tabs[i])} role="tablist" label={isFloat(zone) ? "Reiter des Fensters" : ZONE_NAME[zone as DockZone]} cur={cur ? `[data-dk-tab="${CSS.escape(cur)}"]` : null} watch={tabs.join(",")}>
           {tabs.map((t) => (
             <DockTab key={t} id={t} zone={zone} active={t === cur} onMenu={(x, y) => setMenu({ x, y, tab: t })} />
           ))}
@@ -257,7 +251,6 @@ export function DockGroup({ zone, tools, style }: { zone: string; tools?: React.
   );
 }
 
-// ------------------------------------------------------------------ Griffe (Breite, Höhe, Teilung)
 
 function startResize(e: React.PointerEvent<HTMLElement>, onMove: (dx: number, dy: number) => void) {
   if (e.button !== 0) return;
@@ -331,10 +324,8 @@ function HeightHandle() {
   );
 }
 
-// ------------------------------------------------------------------ Seitenspalten und unterer Bereich
 
-/** Linke oder rechte Spalte: obere Gruppe (`left`/`right`) und untere (`left2`/`right2`). Eine Gruppe, die so hoch wie ihr
- *  Inhalt ist (Eigenschaften), bekommt höchstens die halbe Höhe; zwei andere teilen sich die Spalte nach dem gemerkten Anteil. */
+// Content-sized panels share a column with a resizable neighbour.
 export function DockSide({ side }: { side: "left" | "right" }) {
   const [viewMenu, setViewMenu] = useState<MenuAt | null>(null);
   const open = useUi((s) => (side === "left" ? s.leftOpen : s.rightOpen));
@@ -346,8 +337,7 @@ export function DockSide({ side }: { side: "left" | "right" }) {
   const split = useDock((s) => (side === "left" ? s.size.leftSplit : s.size.rightSplit));
   const topAuto = !!topA && tabMeta(topA)?.body === "auto";
   const lowAuto = !!lowA && tabMeta(lowA)?.body === "auto";
-  // Zwei Gruppen: Teilung immer verstellbar. Eine Gruppe, die so hoch wie ihr Inhalt ist (Eigenschaften), wächst bis zur
-  // Teilungslinie und scrollt darüber; die andere füllt den Rest. So bleibt nichts abgeschnitten und kein Platz leer.
+  // Let short panels grow up to the splitter and scroll beyond it.
   const fill: React.CSSProperties = { flex: "1 1 0" };
   const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
   let topStyle = fill;
@@ -385,7 +375,7 @@ export function DockSide({ side }: { side: "left" | "right" }) {
   );
 }
 
-/** Unterer Bereich: Befehlszeile (immer) und darunter die Gruppe `bottom`. */
+// The command line stays visible when the bottom group is closed.
 export function DockBottom() {
   const open = useUi((s) => s.bottomOpen);
   const has = useDock((s) => (s.zones.bottom ?? []).length > 0);
@@ -409,7 +399,7 @@ export function DockBottom() {
   );
 }
 
-/** Knopf im gelösten Fenster: alle Reiter zurück ins Hauptfenster (wie Schliessen des Fensters). */
+// Dock the entire window.
 export function AttachButton({ label }: { label: string }) {
   return (
     <button type="button" className="sg-btn" title="Alle Reiter zurück ins Hauptfenster" onClick={() => attachWindow(label)}>

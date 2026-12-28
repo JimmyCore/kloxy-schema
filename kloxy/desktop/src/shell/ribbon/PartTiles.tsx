@@ -7,7 +7,7 @@ import { currentVariant, isArmed, isFav, isFavArmed, placeFav, placePart, placeT
 import { PartIcon } from "../../symbols/partIcons";
 import { CmdIcon } from "../icons";
 import { tip, variantChecked, variantTag } from "../ribbonLogic";
-import { Caret, popStyle, useDismiss, usePop } from "./popup";
+import { Caret, popStyle, useRibbonMenu, usePop } from "./popup";
 import { Thumb } from "./Thumb";
 
 /** Star in the menu: puts the symbol into the bar (as a favourite) or takes it out; the menu stays open. */
@@ -31,11 +31,11 @@ function StarBtn({ id }: { id: string }) {
 }
 
 function PartMenu({ p, at, onClose }: { p: Part; at: DOMRect; onClose: () => void }) {
-  useDismiss(onClose);
+  const menu = useRibbonMenu(onClose);
   const cur = currentVariant(p);
   const t = command("tool.terminal");
   return (
-    <div className="sg-menu sg-pmenu" role="menu" data-ribbon-menu style={popStyle(at)}>
+    <div className="sg-menu sg-pmenu" role="menu" data-ribbon-menu {...menu} style={popStyle(at)}>
       {p.terminal && (
         <>
           <div role="menuitem" className="sg-mi" style={{ cursor: "pointer" }} title={tip(t)} onClick={() => { onClose(); void placeTerminals(); }}>

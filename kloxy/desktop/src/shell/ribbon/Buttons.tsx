@@ -3,7 +3,7 @@
 import { command, runCommand } from "../../commands/registry";
 import { CmdIcon } from "../icons";
 import { MENUS } from "../ribbonLayout";
-import { tip } from "../ribbonLogic";
+import { ribbonCaption, tip } from "../ribbonLogic";
 import { MenuPop } from "./MenuPop";
 import { Caret, usePop } from "./popup";
 
@@ -15,11 +15,11 @@ export function Big({ id, menu }: { id: string; menu?: boolean }) {
   if (menu && ids) {
     return (
       <div data-ribbon-split className={`sg-rbig is-split${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`} title={tip(c)}>
-        <button type="button" aria-label={c.label} onClick={() => runCommand(id)}>
+        <button type="button" disabled={!!c.stage} aria-label={ribbonCaption(id, c.label)} onClick={() => runCommand(id)}>
           <CmdIcon id={id} size={19} />
         </button>
-        <button type="button" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${c.label}: Varianten`} onClick={m.toggle}>
-          <span>{c.label}</span>
+        <button type="button" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${ribbonCaption(id, c.label)}: Varianten`} onClick={m.toggle}>
+          <span>{ribbonCaption(id, c.label)}</span>
           <Caret />
         </button>
         {m.at && <MenuPop ids={ids} at={m.at} onClose={m.close} />}
@@ -27,9 +27,9 @@ export function Big({ id, menu }: { id: string; menu?: boolean }) {
     );
   }
   return (
-    <button type="button" className={`sg-rbig${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`} aria-disabled={!!c.stage} title={tip(c)} onClick={() => runCommand(id)}>
+    <button type="button" aria-label={ribbonCaption(id, c.label)} className={`sg-rbig${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`} disabled={!!c.stage} title={tip(c)} onClick={() => runCommand(id)}>
       <CmdIcon id={id} size={19} />
-      <span>{c.label}</span>
+      <span>{ribbonCaption(id, c.label)}</span>
     </button>
   );
 }
@@ -42,11 +42,11 @@ export function Small({ id }: { id: string }) {
   if (ids) {
     return (
       <div data-ribbon-split className={`sg-rsplit${on ? " is-active" : ""}`}>
-        <button type="button" className="sg-rsmall" title={tip(c)} onClick={() => runCommand(id)}>
+        <button type="button" disabled={!!c.stage} aria-label={ribbonCaption(id, c.label)} className="sg-rsmall" title={tip(c)} onClick={() => runCommand(id)}>
           <CmdIcon id={id} size={14} />
-          {c.label}
+          {ribbonCaption(id, c.label)}
         </button>
-        <button type="button" className="sg-rsmall sg-rarrow" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${c.label}: Varianten`} onClick={m.toggle}>
+        <button type="button" className="sg-rsmall sg-rarrow" aria-haspopup="menu" aria-expanded={!!m.at} aria-label={`${ribbonCaption(id, c.label)}: Varianten`} onClick={m.toggle}>
           <Caret />
         </button>
         {m.at && <MenuPop ids={ids} at={m.at} onClose={m.close} />}
@@ -54,9 +54,9 @@ export function Small({ id }: { id: string }) {
     );
   }
   return (
-    <button type="button" className={`sg-rsmall${on ? " is-active" : ""}`} aria-disabled={!!c.stage} title={tip(c)} style={c.stage ? { color: "var(--ink-disabled)" } : undefined} onClick={() => runCommand(id)}>
+    <button type="button" aria-label={ribbonCaption(id, c.label)} className={`sg-rsmall${on ? " is-active" : ""}`} disabled={!!c.stage} title={tip(c)} style={c.stage ? { color: "var(--ink-disabled)" } : undefined} onClick={() => runCommand(id)}>
       <CmdIcon id={id} size={14} />
-      {c.label}
+      {ribbonCaption(id, c.label)}
     </button>
   );
 }
@@ -73,8 +73,8 @@ export function IconBtn({ id }: { id: string }) {
         type="button"
         data-ribbon-split
         className={`sg-ricon${on ? " is-active" : ""}${c.stage ? " is-disabled" : ""}`}
-        aria-label={c.label}
-        aria-disabled={!!c.stage}
+        aria-label={ribbonCaption(id, c.label)}
+        disabled={!!c.stage}
         title={tip(c) + (ids ? "\nRechtsklick: Varianten" : "")}
         onClick={() => runCommand(id)}
         onContextMenu={(e) => {

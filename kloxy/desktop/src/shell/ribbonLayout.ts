@@ -98,7 +98,7 @@ const aendern: RibbonTab = {
 
 const klemmenKabel: RibbonTab = {
   id: "klemmen",
-  label: "Klemmen und Kabel",
+  label: "Klemmen & Kabel",
   groups: [
     { label: "Klemmen", items: [{ big: "tool.terminal" }, { stack: ["term.number", "term.plan", "term.breaks"] }, { stack: ["term.standard"] }] },
     { label: "Kabel", items: [{ big: "cable.cable" }, { stack: ["cable.number", "cable.wirenums"] }] },
@@ -142,12 +142,12 @@ const projekt: RibbonTab = {
   id: "projekt",
   label: "Projekt",
   groups: [
-    { label: "Neu", items: [{ big: "file.new" }, { stack: ["proj.create", "proj.join"] }] },
-    { label: "Projekt", items: [{ big: "proj.data" }, { big: "proj.company" }, { stack: ["proj.addressbook", "proj.buildings", "proj.engineering"] }, { stack: ["proj.offers", "proj.attributes", "proj.settings"] }, { stack: ["proj.translate"] }] },
-    { label: "Kennzeichnung", items: [{ big: "proj.tagrule" }, { big: "proj.number" }] },
-    { label: "Anlage", items: [{ big: "proj.plant.new" }, { big: "proj.levels" }, { big: "proj.folders" }] },
-    { label: "Dokumentation", items: [{ big: "proj.versions" }, { big: "proj.revisions", menu: true }, { big: "proj.documents" }, { big: "list.open", menu: true }, { big: "lists.manage" }] },
-    { label: "Firmenstandard", items: [{ big: "cat.edit" }, { big: "sym.edit", menu: true }, { big: "tpl.convert" }, { big: "tpl.export" }] },
+    { label: "Projekt", items: [{ big: "proj.data" }, { stack: ["file.new", "proj.create", "proj.join"] }] },
+    { label: "Stammdaten", items: [{ stack: ["proj.company", "proj.addressbook", "proj.offers"] }, { stack: ["proj.settings", "proj.attributes", "proj.translate"] }] },
+    { label: "Struktur", items: [{ stack: ["proj.buildings", "proj.engineering", "proj.plant.new"] }, { stack: ["proj.levels", "proj.folders"] }] },
+    { label: "Kennzeichnung", items: [{ stack: ["proj.tagrule", "proj.number"] }] },
+    { label: "Dokumentation", items: [{ stack: ["proj.versions", "proj.revisions", "proj.documents"] }, { stack: ["list.open", "lists.manage"] }] },
+    { label: "Firmenstandard", items: [{ stack: ["cat.edit", "sym.edit"] }, { stack: ["tpl.convert", "tpl.export"] }] },
   ],
 };
 
@@ -172,8 +172,8 @@ const ki: RibbonTab = {
   id: "ki",
   label: "KI",
   groups: [
-    { label: "Arbeitsbereich", items: [{ big: "ai.overview" }, { big: "ai.session" }, { big: "ai.check" }] },
-    { label: "Verwalten", items: [{ big: "ai.agents" }, { big: "ai.access" }] },
+    { label: "Aufträge", items: [{ big: "ai.session" }, { big: "ai.overview" }, { big: "ai.check" }] },
+    { label: "Einrichtung", items: [{ big: "ai.agents" }, { big: "ai.access" }] },
   ],
 };
 

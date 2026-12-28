@@ -41,3 +41,14 @@ export function sessionList(tasks: AiTask[], agents: AiAgent[], filter: SessionF
   for (const g of groups) g.items.sort((a, b) => b.updated - a.updated);
   return { names, counts, groups: groups.filter(g => g.items.length) };
 }
+
+type ChatLocation = { docPath: string; aiTask: number | null; agent: number };
+
+/** A late desktop reply must not navigate or show errors in a different conversation. */
+export function sameChat(a: ChatLocation, b: ChatLocation): boolean {
+  return a.docPath === b.docPath && a.aiTask === b.aiTask && a.agent === b.agent;
+}
+
+export function restoreDraft(sent: string, current: string): string {
+  return current.trim() ? sent + "\n" + current : sent;
+}
