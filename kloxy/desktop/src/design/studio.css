@@ -158,10 +158,37 @@
   .ch-greeting, .ch-starters .ch-examples { display: none; }
   .ch-thread.is-new .ch-compose { margin-top: auto; margin-bottom: 0; }
 }
-.sg .sg-proposal { background: var(--surface-2); border: 0; border-radius: 0; }
-.sg .sg-proposal .acts { flex-wrap: wrap; }
-.sg .sg-proposal .head { color: var(--ai); }
-.sg .sg-proposal ul { display: flex; flex-wrap: wrap; list-style: none; padding: 4px 10px; gap: 12px; }
+.sg .sg-proposal {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px;
+  padding: 10px 12px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.sg .sg-proposal .head { font-size: 14px; color: var(--ink); padding: 0; }
+.proposal-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-muted); margin: 4px 0; font-variant-numeric: tabular-nums; }
+.proposal-settings > div { border-top: 1px solid var(--line); margin: 8px 0; padding-top: 6px; user-select: text; }
+.proposal-settings small { font-size: 12px; color: var(--ink-muted); }
+.proposal-warning { display: flex; align-items: center; gap: 6px; color: var(--warn); margin-top: 8px; }
+.proposal-evidence { margin-top: 6px; border-top: 1px solid var(--line); }
+.proposal-evidence summary { padding-block: 6px; cursor: pointer; font-weight: 500; }
+.proposal-evidence summary:hover { text-decoration: underline; }
+.proposal-evidence .needs-review { color: var(--warn); }
+.proposal-evidence details { border-left: 2px solid var(--line-strong); padding-left: 9px; margin-bottom: 6px; user-select: text; }
+.proposal-evidence details p { margin: 4px 0; }
+.proposal-evidence details button { margin-block: 6px; }
+.sg .sg-proposal .acts { padding: 8px 0 0; flex-wrap: wrap; gap: 5px; }
+.sg .sg-proposal .sg-btn, .sg .proposal-confirm .sg-btn { min-height: 30px; font-size: 12px; cursor: pointer; }
+.sg .sg-proposal .sg-btn:disabled { cursor: default; }
+.sg .sg-proposal .proposal-discard { margin-left: auto; }
+.sg .sg-proposal .proposal-discard:hover { color: var(--danger); }
+.sg .proposal-force { color: var(--warn); border: 1px solid currentColor; }
+.sg .proposal-confirm {
+  margin: auto; padding: 20px; width: min(420px, 92vw); font: 14px/1.5 var(--font-ui);
+  color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: 8px;
+}
+.proposal-confirm::backdrop { background: rgb(4 9 14 / 45%); }
+.proposal-confirm h2 { font-size: 17px; margin: 0 0 10px; }
+.proposal-confirm p { margin: 6px 0; }
+.proposal-confirm > div { display: flex; justify-content: end; flex-wrap: wrap; margin-top: 18px; gap: 12px; }
+.ch-thread :is(button, summary):focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
 .sg .sg-msg { padding-block: 12px; line-height: 1.5; }
 
 /* Only the dialog shell carries the glass. Field backgrounds stay opaque. */
@@ -303,3 +330,37 @@
 :root[data-theme="dark"] select, :root[data-theme="dark"] input { color-scheme: dark; }
 .sg select:focus-visible { outline: 1px solid var(--ink-muted); outline-offset: -1px; }
 .sg select option { background: var(--surface-raised); color: var(--ink); }
+
+/* A blank drawing area still offers the primary entry points. */
+.sheet-start {
+  position: absolute; inset: 0; display: flex; overflow: auto; padding: 20px;
+  background: var(--surface-0); color: var(--ink); container-type: inline-size;
+}
+.sheet-start > div { margin: auto; width: min(100%, 336px); }
+.sheet-start h1 { font: 600 22px/1.35 var(--font-ui); margin: 0 8px 14px; letter-spacing: -.02em; }
+.sheet-start button {
+  width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; text-align: left;
+  font: 500 14px/1.4 var(--font-ui); color: inherit; background: none;
+  border: 0; border-top: 1px solid var(--line); padding: 8px; cursor: pointer;
+}
+.sheet-start button svg { flex: none; color: var(--ink-muted); }
+.sheet-start button:hover, .recent-row:hover { background: var(--control-hover); }
+.sheet-start kbd { margin-left: auto; white-space: nowrap; }
+@container (max-width: 244px) {
+  .sheet-start kbd { display: none; }
+}
+.sheet-start button:focus-visible, .recent-list button:focus-visible { outline: 2px solid var(--select); outline-offset: -2px; }
+.recent-list .sg-group { min-height: 32px; height: auto; flex-wrap: wrap; }
+.recent-row { display: flex; align-items: center; padding: 0 6px 0 12px; gap: 4px; }
+.recent-row button { background: none; text-align: left; color: var(--ink); font: inherit; padding: 5px 0; border: 0; cursor: pointer; }
+.recent-row button:first-child { min-width: 0; flex: 1; }
+.recent-row button:first-child span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; }
+.recent-row button[aria-disabled=true] { cursor: default; color: var(--ink-muted); }
+.recent-row .missing { color: var(--warn); }
+.recent-row button:last-child { flex: none; width: 28px; height: 28px; text-align: center; color: var(--ink-muted); font-size: 17px; }
+.recent-row button:last-child:hover { color: var(--danger); background: var(--surface-2); }
+.recent-row time { color: var(--ink-muted); font-size: 11px; }
+.recent-list [role=alert] { padding: 8px 12px; color: var(--danger); overflow-wrap: anywhere; }
+.sg-cmd:focus-within { box-shadow: inset 0 -2px var(--select); }
+.sg-cmd-list .sg-row { min-height: 28px; cursor: pointer; }
+.sg-cmd-list .sg-row[aria-disabled=true] { cursor: default; color: var(--ink-muted); }

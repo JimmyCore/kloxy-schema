@@ -34,6 +34,7 @@ import { FileChips, QueueChips } from "./chat/ComposerChips";
 import { money, statusLine } from "./chat/status";
 import { toggleTaskList } from "./chat/taskListToggle";
 import { useAttachments } from "./chat/useAttachments";
+import { needsProposalReview } from "./chat/proposalReview";
 import { useVoiceInput } from "./chat/useVoiceInput";
 
 export { toggleTaskList };
@@ -281,9 +282,14 @@ export function ChatPanel() {
   const deciding = useRef(false);
   const [pendingRevision, setPendingRevision] = useState<string | null>(null);
   const decide = async (accept: boolean, force = false) => {
-    setErr("");
     const revision = proposal?.revision;
     if (working || !revision || deciding.current || !sameChat(location, store.get()) || revision !== store.get().ai?.proposal?.revision) return;
+    if (force && (!accept || blocked !== revision || voiceViewRef.current)) return;
+    if (accept && !force && voiceViewRef.current && proposal && needsProposalReview(proposal, blocked)) {
+      setNote("Öffne den Vorschlag und prüfe die Details im Chat.");
+      return;
+    }
+    setErr("");
     deciding.current = true;
     setPendingRevision(revision);
     try {

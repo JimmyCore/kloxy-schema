@@ -11,7 +11,7 @@ import {
   CheckCircle, Circuitry, Copy, CornersOut, Cpu, Crosshair, Cursor, DotOutline, DotsNine, DotsSixVertical, Factory,
   File, FileArrowDown, FileArrowUp, FileCode, FilePdf, FilePlus, FileText, FileX, FileXls, FlipHorizontal, FloppyDisk, FolderOpen,
   Gauge, GitBranch, GitCommit, GridFour, Hash, IdentificationCard, Key, Layout, Lightning, LineSegment, LineSegments, ListChecks,
-  ListNumbers, Lock, LockOpen, MagnifyingGlassMinus, MagnifyingGlassPlus, Magnet, Package, Palette, Path, Swatches, Plug, PlugsConnected, PlusSquare,
+  ListNumbers, Lock, LockOpen, MagnifyingGlass, MagnifyingGlassMinus, MagnifyingGlassPlus, Magnet, Package, Palette, Path, Swatches, Plug, PlugsConnected, PlusSquare,
   Printer, Rows, SidebarSimple, SquareHalfBottom, Scissors, Shapes, SquaresFour, Stack, Sun, Swap, Table, TextT, Translate, Trash, UsersThree,
 } from "@phosphor-icons/react";
 
@@ -121,6 +121,7 @@ export const ICONS: Record<string, Icon> = {
   "view.focus": CornersOut,
   "view.chat.float": ArrowSquareOut,
   "view.layout.reset": LayoutReset,
+  "edit.find": MagnifyingGlass,
   "view.grid": DotsNine,
   "view.paths": Columns,
   "view.snap": Magnet,

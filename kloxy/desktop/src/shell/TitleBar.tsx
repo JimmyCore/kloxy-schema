@@ -72,7 +72,7 @@ export function TitleBar({ onSearch }: { onSearch: () => void }) {
           KI · {waiting} offen
         </button>
       )}
-      <button type="button" className="sg-cmdsearch" aria-label="Befehl suchen" onClick={onSearch}>
+      <button type="button" className="sg-cmdsearch" aria-label="Befehl suchen" aria-haspopup="dialog" aria-keyshortcuts="Control+k" onClick={onSearch}>
         <MagnifyingGlass size={16} aria-hidden="true" />
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Befehl suchen</span>
         <span className="sg-key">Strg K</span>

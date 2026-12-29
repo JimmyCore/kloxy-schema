@@ -71,6 +71,7 @@ export function keyName(e: KeyboardEvent): string {
 }
 
 export interface SheetKeyOptions {
+  search?: () => void;
   // Focus the command line with an optional initial character.
   commandLine?: (key?: string) => void;
   // Override command dispatch for detached windows.
@@ -82,6 +83,15 @@ export function sheetKey(e: KeyboardEvent, o: SheetKeyOptions = {}) {
   const run = o.run ?? runCommand;
   // Window and document events count as sheet events.
   const t = e.target instanceof Element ? (e.target as HTMLElement) : null;
+  if (e.isComposing) return;
+  if (o.search && keyName(e) === "Ctrl+K") {
+    if (e.defaultPrevented) return;
+    const { dialog, panel, picker, signIn } = store.get();
+    if (dialog || panel || picker || signIn || t?.closest('[role="dialog"], [role="menu"]')) return;
+    e.preventDefault();
+    if (!e.repeat) o.search();
+    return;
+  }
   if (t?.closest?.("input, textarea, [contenteditable]")) return;
   // Allow global shortcuts such as Ctrl+Z even if a button still has focus.
   const chord = e.ctrlKey || e.altKey || e.metaKey || /^F\d{1,2}$/.test(e.key);

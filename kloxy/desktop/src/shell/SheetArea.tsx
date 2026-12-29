@@ -1,7 +1,7 @@
 // The active sheet view receives commands. All tabs share the selection and page revisions.
 // The first tab contains all pages. Detached windows keep their own views.
 
-import { X } from "@phosphor-icons/react";
+import { ChatCenteredText, FilePlus, FolderOpen, X } from "@phosphor-icons/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
 import { applyGoto } from "../commands/edit";
@@ -272,10 +272,31 @@ function dragTab(e: React.MouseEvent, tab: SheetTab, bar: HTMLElement) {
   e.preventDefault();
 }
 
+// Keep the sheet controller mounted while the workspace is empty.
+function StartSheet() {
+  return (
+    <section className="sheet-start" aria-label="Erste Schritte">
+      <div>
+        <h1>Schema</h1>
+        <button type="button" onClick={() => runCommand("file.open")}>
+          <FolderOpen size={20} aria-hidden="true" /> Schema öffnen <kbd className="sg-key">Strg+O</kbd>
+        </button>
+        <button type="button" onClick={() => runCommand("file.new")}>
+          <FilePlus size={20} aria-hidden="true" /> Neu erstellen <kbd className="sg-key">Strg+N</kbd>
+        </button>
+        <button type="button" onClick={() => runCommand("ai.session")}>
+          <ChatCenteredText size={20} aria-hidden="true" /> Mit KI planen <kbd className="sg-key">Strg+L</kbd>
+        </button>
+      </div>
+    </section>
+  );
+}
+
 // Tab bar and attached views.
 export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }) {
   const t = useSheetTabs();
   const pages = useUi((s) => s.pages);
+  const empty = useUi(s => s.ready && !s.docName && !s.docPath && !s.pages.length);
   const bar = useRef<HTMLDivElement>(null);
   const tabs = docked(t);
   const title = (tab: SheetTab) => {
@@ -361,6 +382,7 @@ export function SheetArea({ boot }: { boot: (c: SheetController) => () => void }
             <SheetPane key={tab.id} tab={tab} active={tab.id === t.active} boot={tab.id === ALL_ID ? boot : undefined} />
           ),
         )}
+        {empty && t.active === ALL_ID && <StartSheet />}
       </div>
     </main>
   );

@@ -1,15 +1,14 @@
 import { FunctionMarkers } from "./project/panels/FunctionPanel";
-// kloxy.ai Desktop: Gerüst aus UX-Schritt 3–6 (Variante B „Ablauf“ mit Kopf K1, Look Leitwarte).
-// Titelleiste · Reiterzeile mit Arbeitsbereich · Menüband · Mitte Blatt · links, rechts und unten frei steckbare Reiter (dock/) ·
-// unten Befehlszeile · Statusleiste. Reiter lassen sich auch als eigene Fenster lösen (dock/PanelWindow.tsx).
+// Desktop shell, docked tools and workspace startup.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { runBench } from "./bench";
 import { bindKernel, execKernel, runCommand } from "./commands/registry";
 import { showWorkspace } from "./commands/open";
 import { startAiSync } from "./ai/sync";
 import { startFollowSync, startWrittenSync } from "./project/projectUi";
 import { core } from "./ipc";
+import { CommandSearch } from "./shell/CommandSearch";
 import { focusCommandLine } from "./shell/CommandLine";
 import { StatusBar } from "./shell/Panels";
 import { DockBottom, DockSide } from "./dock/DockArea";
@@ -40,10 +39,7 @@ import { speak } from "./ai/speech";
 import { SignInDialog } from "./users/SignInDialog";
 import { startSignIn } from "./users/session";
 
-/**
- * Start des Programms mit der Ansicht «Alle Blätter»: Schema aus dem Kern holen, Einstellungen, KI- und Nachlauf-Abgleich,
- * gelöste Fenster, Prüfstand. Gibt zurück, was beim Abbau zu beenden ist.
- */
+/** Initialise the main sheet and return the shutdown callback. */
 function boot(c: SheetController): () => void {
   let alive = true;
   (async () => {
@@ -61,8 +57,7 @@ function boot(c: SheetController): () => void {
     void startAiSync();
     void startFollowSync();
     void startWrittenSync();
-    // gelöste Fenster und Blatt-Tabs der letzten Sitzung wieder öffnen (Lage gemerkt) und dem Layout folgen; erst wenn das Hauptfenster
-    // ihre Anmeldung hört. Im Messlauf (--bench) nicht: dort zählt nur das Hauptfenster.
+    // Restore detached windows once the host is listening. Benchmarks only use the main window.
     if (!bench)
       void startDockHost()
         .then(startDockWindows)
@@ -70,7 +65,7 @@ function boot(c: SheetController): () => void {
     const start = await core.startPage();
     if (start != null) {
       c.scrollToPage(start, false);
-      // Diagnosezugang nur in Prüfstand-Läufen (--page): DevTools-Protokoll kann Zustand lesen und Auswahl auslösen
+      // Expose test controls only when a start page was explicitly requested.
       (window as unknown as { __sg: unknown }).__sg = { view, store, runCommand, execKernel, themes: SHEET_THEMES, dock, dockActions, speak };
     }
     if (bench) {
@@ -88,6 +83,7 @@ function boot(c: SheetController): () => void {
 }
 
 export function App() {
+  const [search, setSearch] = useState(false);
   const ribbonOpen = useUi((s) => s.ribbonOpen);
   const leftOpen = useUi((s) => s.leftOpen);
   const rightOpen = useUi((s) => s.rightOpen);
@@ -99,7 +95,7 @@ export function App() {
     void startDockHost();
   }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => sheetKey(e, { commandLine: focusCommandLine });
+    const onKey = (e: KeyboardEvent) => sheetKey(e, { commandLine: focusCommandLine, search: () => setSearch(true) });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
@@ -108,7 +104,7 @@ export function App() {
   const cols = `${leftOpen ? `${size.left}px` : "0px"} minmax(0, 1fr) ${rightOpen && hasRight ? `${size.right}px` : "0px"}`;
   return (
     <div className="sg app" style={{ gridTemplateRows: `var(--h-title) var(--h-rtabs) ${ribbonOpen ? "var(--h-ribbon)" : "0px"} minmax(0, 1fr) var(--h-status)` }}>
-      <TitleBar onSearch={() => focusCommandLine()} />
+      <TitleBar onSearch={() => setSearch(true)} />
       <Ribbon />
       {!ribbonOpen && <div />}
       <div className="workspace" style={{ gridTemplateRows: `minmax(0, 1fr) ${bottomH}`, gridTemplateColumns: cols }}>
@@ -128,6 +124,7 @@ export function App() {
       <ContextMenuHost />
       <QuickInsertHost />
       <DockDragLayer />
+      {search && <CommandSearch onClose={() => setSearch(false)} />}
     </div>
   );
 }

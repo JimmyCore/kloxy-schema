@@ -22,7 +22,7 @@ export interface KeyCommand {
 
 /** Keys that do not belong to a register command (they live in `App.tsx` and in the tools). */
 export const EXTRA_KEYS: KeyRow[] = [
-  { group: "Allgemein", keys: "Strg+K", what: "Befehlszeile (Buchstaben tippen genügt)" },
+  { group: "Allgemein", keys: "Strg+K", what: "Befehl suchen" },
   { group: "Allgemein", keys: "Enter, Leertaste", what: "Letzten Befehl wiederholen" },
   { group: "Allgemein", keys: "Esc", what: "Vorgang abbrechen, Werkzeug beenden" },
   { group: "Zeichnen", keys: "Tab (Leitung)", what: "Knick wechseln" },
